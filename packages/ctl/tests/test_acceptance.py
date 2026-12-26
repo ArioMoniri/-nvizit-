@@ -41,8 +41,21 @@ PRESENTATION = {
 }
 
 
+#: The booth's consent texts by sha256 (``GET /booth/consent-texts``): the only hashes a visit consents with.
+SHOWN = {
+    "terms_version": "kvkk-aydinlatma-v2",
+    "text_sha256": {
+        "health_data_processing": "1" * 64,
+        "ai_processing_cross_border": "2" * 64,
+        "voice_recording": "3" * 64,
+    },
+}
+
+
 class Booth(http.server.BaseHTTPRequestHandler):
     calls: list[tuple[str, str, Any]] = []
+    #: The pod gave back a visit it did not start (its open visit of that appointment).
+    resumed = False
     story_reads = 0
     tts_status = 200
     #: Who the pod says speaks a line said live (the pod's rule: Vela).
@@ -83,7 +96,12 @@ class Booth(http.server.BaseHTTPRequestHandler):
         if path == "/api/v1/booth/lookup":
             return self._send(200, {"lookup_id": "L", "appointments": [{"choice_id": "c1"}]})
         if path == "/api/v1/booth/sessions":
-            return self._send(201, {"session_id": "S", "state": state("consent")}, cookie=True)
+            started = {"session_id": "S", "state": state("question" if Booth.resumed else "consent")}
+            return self._send(
+                201 if not Booth.resumed else 200, {**started, "resumed": Booth.resumed}, cookie=True
+            )
+        if path == "/api/v1/booth/consent-texts?lang=tr":
+            return self._send(200, SHOWN)
         if "onvizit_booth=t0k" not in (self.headers.get("Cookie") or ""):
             return self._send(401, {"error": {"code": "booth_cookie_missing"}})
         if path == "/api/v1/booth/phrases?lang=tr":
@@ -102,6 +120,8 @@ class Booth(http.server.BaseHTTPRequestHandler):
             return None
         tail = path.removeprefix("/api/v1/sessions/S")
         if tail == "/consent":
+            if body["text_sha256"] != {s: SHOWN["text_sha256"][s] for s in body["scopes"]}:
+                return self._send(422, {"error": {"code": "consent_text_unknown"}})
             return self._send(200, state("narrative"))
         if tail == "/narrative":
             if body.get("done"):
@@ -145,7 +165,7 @@ def pod(tree: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[config.Bootstrap
     monkeypatch.setattr(health, "collect", lambda _cfg: {"checks": checks})
     # The speech round trip has its own tests (test_voice_check.py): here, what the table makes of it.
     monkeypatch.setattr(voice_check, "round_trip", lambda _booth, _tc, *, stand_in: "ok")
-    Booth.calls, Booth.story_reads, Booth.tts_status = [], 0, 200
+    Booth.calls, Booth.story_reads, Booth.tts_status, Booth.resumed = [], 0, 200, False
     Booth.live_speaker, Booth.presentation, Booth.phrases = "vela", PRESENTATION, {}
     yield config.load(path)
     for s in servers:
@@ -186,6 +206,12 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
         "/api/v1/sessions/S/story/decision",
         {"decision": "approved", "story_sha256": "a" * 64},
     ) in Booth.calls
+    consent = next(b for m, p, b in Booth.calls if p == "/api/v1/sessions/S/consent")
+    assert consent == {
+        "terms_version": "kvkk-aydinlatma-v2",
+        "scopes": ["health_data_processing", "ai_processing_cross_border"],
+        "text_sha256": {"health_data_processing": "1" * 64, "ai_processing_cross_border": "2" * 64},
+    }
     assert acceptance.main_output(rows) == 0
     out = capsys.readouterr().out
     assert TC not in out and out.strip().endswith("acceptance: PASS (12/12)")
@@ -193,6 +219,28 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
     asked = [b for m, p, b in Booth.calls if p == "/api/v1/tts"]
     assert {"text_tr": "Ateşiniz var mı?", "language": "tr", "speaker": "vela"} in asked
     assert {"text_tr": acceptance.UNSCRIPTED, "language": "tr"} in asked
+
+
+def test_a_visit_the_pod_gives_back_is_never_answered(pod: config.Bootstrap) -> None:
+    """12-24 review: the go-live check finished two patients' open visits ("unknown" answers, a placeholder
+    consent, the story approved). A start that comes back ``resumed`` stops the visit at once."""
+    Booth.resumed = True
+    rows = acceptance.run(pod, {"kardiyoloji": {"tc": TC}}, lambda _sid: (True, "schema_valid"))
+    assert ("interview kardiyoloji", False, acceptance.RESUMED_OPEN_VISIT) in [
+        (r.name, r.ok, r.code) for r in rows
+    ]
+    sent = [p for m, p, _b in Booth.calls if m == "POST" and p.startswith("/api/v1/sessions/")]
+    assert sent == []  # no consent, answer, confirmation or story decision in that visit
+    assert acceptance.main_output(rows) == 1
+
+
+def test_a_booth_that_names_no_consent_text_stops_the_visit_before_consent() -> None:
+    class NoTexts:
+        def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+            return 503, {"error": {"code": "consent_texts_unavailable"}}
+
+    body, code = acceptance.consent_body(NoTexts(), ["health_data_processing"])  # type: ignore[arg-type]
+    assert body is None and code == "consent:texts_consent_texts_unavailable"
 
 
 def test_a_question_that_cannot_be_heard_fails_acceptance(pod: config.Bootstrap) -> None:

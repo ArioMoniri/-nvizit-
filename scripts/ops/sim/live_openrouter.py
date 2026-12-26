@@ -78,7 +78,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "packages" / "ctl" / "src"))
 
-from onvizit_ctl.acceptance import TEXT_HASH, Booth  # noqa: E402
+from onvizit_ctl.acceptance import Booth, consent_body  # noqa: E402
 
 #: The six lanes the review reports on, by the inference job names each covers.
 LANES = {
@@ -599,13 +599,8 @@ class Visit:
                 status, st = self.call("POST", f"{s}/answerer", {"answerer": "parent", "reason": "start"})
                 self.step("answerer", "parent", status)
             elif screen == "consent":
-                scopes = ["health_data_processing", "ai_processing_cross_border"]
-                body = {
-                    "terms_version": "kvkk-aydinlatma-v1",
-                    "scopes": scopes,
-                    "text_sha256": dict.fromkeys(scopes, TEXT_HASH),
-                }
-                status, st = self.call("POST", f"{s}/consent", body)
+                body, _code = consent_body(self.b, ["health_data_processing", "ai_processing_cross_border"])
+                status, st = self.call("POST", f"{s}/consent", body) if body else (0, _code)
                 self.step("consent", None, status)
             elif screen == "department":
                 status, st = self.call("POST", f"{s}/department", {"code": self.P["dept"]})

@@ -62,6 +62,9 @@ class Booth(http.server.BaseHTTPRequestHandler):
         return self._send(404, {"error": {"code": "not_found"}})
 
     def do_GET(self) -> None:  # noqa: N802
+        if self.path.endswith("/booth/consent-texts?lang=tr"):
+            texts = {"health_data_processing": "1" * 64, "ai_processing_cross_border": "2" * 64}
+            return self._send(200, {"terms_version": "kvkk-aydinlatma-v2", "text_sha256": texts})
         if self.path.endswith("/done"):
             return self._send(200, {"marked": True})
         return self._send(404, {"error": {"code": "not_found"}})

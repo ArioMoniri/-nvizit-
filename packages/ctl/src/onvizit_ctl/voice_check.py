@@ -168,6 +168,8 @@ def open_voice_session(booth: Any, tc: str) -> tuple[str | None, str]:
     start = {"lookup_id": found["lookup_id"], "choice_id": found["appointments"][0]["choice_id"],
              "confirmed": True, "on_existing": "restart", "language": "tr", "mode": "voice"}  # fmt: skip
     status, started = booth.call("POST", "/booth/sessions", start)
+    if status in (200, 201) and isinstance(started, dict) and started.get("resumed"):
+        return None, acceptance.RESUMED_OPEN_VISIT  # never a visit it did not start (12-24 review)
     if status != 201 or not isinstance(started, dict):
         return None, "start_failed"
     sid = str(started["session_id"])
@@ -175,8 +177,9 @@ def open_voice_session(booth: Any, tc: str) -> tuple[str | None, str]:
     for _ in range(6):
         screen = state.get("screen") if isinstance(state, dict) else None
         if screen == "consent":
-            body = {"terms_version": "kvkk-aydinlatma-v1", "scopes": list(VOICE_SCOPES),
-                    "text_sha256": dict.fromkeys(VOICE_SCOPES, acceptance.TEXT_HASH)}  # fmt: skip
+            body, code = acceptance.consent_body(booth, list(VOICE_SCOPES))
+            if body is None:
+                return None, code
             status, state = booth.call("POST", f"/sessions/{sid}/consent", body)
         elif isinstance(state, dict) and (state.get("answerer") or {}).get("required"):
             status, state = booth.call(
@@ -194,6 +197,22 @@ def round_trip(booth: Any, tc: str, *, stand_in: bool, timeout: float = 60.0) ->
     sid, stopped = open_voice_session(booth, tc)
     if sid is None:
         return stopped
+    try:
+        return _round_trip(booth, sid, stand_in=stand_in, timeout=timeout)
+    finally:
+        close_session(booth, sid)
+
+
+def close_session(booth: Any, sid: str) -> None:
+    """The check's own visit ends with it (12-24 review: one left open at the complaint sat on the test
+    patient's row): its consent is withdrawn, which closes the session. Best effort."""
+    try:
+        booth.call("POST", f"/sessions/{sid}/consent/withdraw", {"scopes": list(VOICE_SCOPES)})
+    except Exception:  # noqa: BLE001, S110 - the row's code is the round trip's, whatever the close says
+        pass
+
+
+def _round_trip(booth: Any, sid: str, *, stand_in: bool, timeout: float) -> str:
     status, said = booth.call("POST", "/tts", {"text_tr": PHRASE, "language": "tr"})
     clip = said.get("clip_url") if status == 200 and isinstance(said, dict) else None
     if not isinstance(clip, str) or not clip:

@@ -40,7 +40,6 @@ Exit 0 when every row passes, 1 otherwise. Standard library only.
 
 from __future__ import annotations
 
-import hashlib
 import http.client
 import json
 import re
@@ -61,7 +60,9 @@ from onvizit_ctl.config import Bootstrap
 
 #: Fixed words of the scripted patient; nothing about a person.
 COMPLAINT = "Üç gündür başım ağrıyor."
-TEXT_HASH = hashlib.sha256(b"onvizit-acceptance").hexdigest()
+#: Where a scripted visit stops when the booth gave back a visit it did not start (12-24 review: the
+#: go-live check finished two patients' open visits). It never answers, consents or approves in one.
+RESUMED_OPEN_VISIT = "start:resumed_open_visit"
 MAX_STEPS = 150
 STORY_WAIT_S = 120.0
 
@@ -210,6 +211,21 @@ def _code(body: Any) -> str:
     return str(error.get("code")) if isinstance(error, dict) else "no_body"
 
 
+def consent_body(booth: Booth, scopes: list[str], lang: str = "tr") -> tuple[dict[str, Any] | None, str]:
+    """The consent a scripted visit gives: the terms version and the sha256 of each text the booth shows
+    (``GET /booth/consent-texts``), the only hashes the api records a consent against. ``(None, code)`` when
+    the booth names no text for a scope."""
+    status, shown = booth.call("GET", f"/booth/consent-texts?lang={lang}")
+    texts = shown.get("text_sha256") if status == 200 and isinstance(shown, dict) else None
+    if not isinstance(texts, dict) or any(not isinstance(texts.get(s), str) for s in scopes):
+        return None, f"consent:texts_{_code(shown) if status != 200 else 'missing'}"
+    return {
+        "terms_version": shown["terms_version"],
+        "scopes": scopes,
+        "text_sha256": {s: texts[s] for s in scopes},
+    }, ""
+
+
 def answer_for(question: dict[str, Any], skip: bool) -> dict[str, Any]:
     """A fixed, plain answer that fits the question's kind."""
     body: dict[str, Any] = {"item_id": question["item_id"], "mode": "typed", "skipped": False}
@@ -354,6 +370,8 @@ def interview(
         "mode": "typed",
     }
     status, started = booth.call("POST", "/booth/sessions", start)
+    if status in (200, 201) and isinstance(started, dict) and started.get("resumed"):
+        return str(started.get("session_id") or "") or None, RESUMED_OPEN_VISIT
     if status != 201 or not isinstance(started, dict):
         return None, f"start:{_code(started)}"
     sid = str(started["session_id"])
@@ -368,12 +386,9 @@ def interview(
             answered = "answerer"
             status, state = booth.call("POST", f"{s}/answerer", {"answerer": "parent", "reason": "start"})
         elif screen == "consent":
-            scopes = ["health_data_processing", "ai_processing_cross_border"]
-            body = {
-                "terms_version": "kvkk-aydinlatma-v2",
-                "scopes": scopes,
-                "text_sha256": dict.fromkeys(scopes, TEXT_HASH),
-            }
+            body, code = consent_body(booth, ["health_data_processing", "ai_processing_cross_border"])
+            if body is None:
+                return sid, code
             status, state = booth.call("POST", f"{s}/consent", body)
         elif screen == "narrative":
             told = bool(state.get("narrative_turns")) or "narrative" in refused

@@ -210,6 +210,8 @@ async def interview(
         "mode": "typed",
     }
     status, started = await booth.call("POST", "/booth/sessions", start)
+    if status in (200, 201) and isinstance(started, dict) and started.get("resumed"):
+        return Visit(None, acceptance.RESUMED_OPEN_VISIT)  # never a visit it did not start (12-24 review)
     if status != 201 or not isinstance(started, dict):
         return Visit(None, f"start:{status}:{code_of(started)}")
     visit = Visit(str(started["session_id"]), "too_many_steps")
@@ -223,10 +225,16 @@ async def interview(
                 "POST", f"{s}/answerer", {"answerer": "parent", "reason": "start"}
             )
         elif screen == "consent":
+            # The texts the booth shows, by sha256: the only hashes the api records a consent against.
+            status, shown = await booth.call("GET", "/booth/consent-texts?lang=tr")
+            texts = shown.get("text_sha256") if status == 200 and isinstance(shown, dict) else None
+            if not isinstance(texts, dict) or any(not isinstance(texts.get(x), str) for x in scopes):
+                visit.code = f"consent:texts:{status}"
+                return visit
             body = {
-                "terms_version": "kvkk-aydinlatma-v2",
+                "terms_version": shown["terms_version"],
                 "scopes": list(scopes),
-                "text_sha256": dict.fromkeys(scopes, acceptance.TEXT_HASH),
+                "text_sha256": {x: texts[x] for x in scopes},
             }
             status, state = await booth.call("POST", f"{s}/consent", body)
         elif screen == "narrative":

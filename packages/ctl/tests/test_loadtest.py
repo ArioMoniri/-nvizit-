@@ -49,6 +49,9 @@ class Booth(http.server.BaseHTTPRequestHandler):
             with Booth.lock:
                 Booth.numbers.append(body["tc"])
             return self._send(200, {"lookup_id": "L", "appointments": [{"choice_id": "c1"}]})
+        if path == "/api/v1/booth/consent-texts?lang=tr":
+            texts = {"health_data_processing": "1" * 64, "ai_processing_cross_border": "2" * 64}
+            return self._send(200, {"terms_version": "kvkk-aydinlatma-v2", "text_sha256": texts})
         if path == "/api/v1/booth/sessions":
             sid = f"S{next(Booth.ids)}"
             return self._send(201, {"session_id": sid, "state": state("consent")}, cookie=sid)
