@@ -2,8 +2,7 @@
 # each 3 times, at c3ac43339 (after) and 083a125a8 (before). Never merged.
 name: e2e-motion-rerun
 on:
-  push:
-    branches: [claude/v101-glisse-tiles-proof]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,8 @@
 # PROOF ONLY (C-ICONS, v1.0.1: the answer cards on Glisse; owner feedback: no letter placeholders, the tap movement plays): runs on claude/v101-glisse-tiles-proof only. Never merged.
 name: glisse-tiles-proof
 on:
+  push:
+    branches: [claude/v101-glisse-tiles-proof]
   workflow_dispatch:
 permissions:
   contents: read
