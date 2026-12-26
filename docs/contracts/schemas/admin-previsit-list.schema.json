@@ -120,6 +120,15 @@
         "icd_present": {
           "type": "boolean"
         },
+        "completion_status": {
+          "description": "Owner decision 221: the completion status of a written row; null while nothing is written.",
+          "enum": [
+            "complete",
+            "ended_early",
+            "abandoned",
+            null
+          ]
+        },
         "tc_masked": {
           "type": "string",
           "pattern": "^\\*{0,}[0-9]{0,2}$"
@@ -147,6 +156,7 @@
         "updated_at",
         "story_approved",
         "icd_present",
+        "completion_status",
         "tc_masked",
         "initials",
         "erased",

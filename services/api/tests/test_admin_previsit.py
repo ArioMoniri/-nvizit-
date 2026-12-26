@@ -247,9 +247,12 @@ async def test_list_shows_columns_without_identity_or_content(pod, raw_dsn):
         assert set(first) == {
             "id", "visit_date", "department", "department_code", "status", "red", "clinicalSeverity",
             "revision", "updated_at",
-            "story_approved", "icd_present", "tc_masked", "initials", "erased", "test",
+            "story_approved", "icd_present", "completion_status", "tc_masked", "initials", "erased", "test",
         }  # fmt: skip
         assert first["test"] is False
+        # Owner decision 221: a written row always has one of the three statuses; an empty row none.
+        assert first["completion_status"] in ("complete", "ended_early", "abandoned")
+        assert items[str(empty)]["completion_status"] is None
         assert (first["status"], first["red"], first["revision"], first["icd_present"]) == (
             "filled",
             True,

@@ -104,7 +104,9 @@ async def test_a_visit_still_under_way_is_never_backfilled(pod_factory) -> None:
     double.texts = "lane"
     flow = pod.services.previsit
     status = await flow.backfill_status()
-    assert (status["pending"], status["skipped"]) == (1, 1)
+    # The open visit is no candidate at all: neither waiting nor skipped (skipped counts the closed visits
+    # whose appointment began or that staff opened).
+    assert (status["pending"], status["skipped"]) == (1, 0)
     assert await flow.backfill_round() == {"written": 1, "outcome": "ok"}
     assert (await pod.row(one.person.tc))["revision"] == 2
     open_row = await pod.row(two.person.tc)

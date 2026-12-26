@@ -2730,6 +2730,7 @@ rows still reach the doctor's side only through the owner's own SQL.
       "updated_at": "2026-12-21T06:58:31Z",
       "story_approved": true,
       "icd_present": true,
+      "completion_status": "complete",
       "tc_masked": "*********46",
       "initials": "A. Y.",
       "erased": false,
@@ -2751,7 +2752,9 @@ rows still reach the doctor's side only through the owner's own SQL.
 - `content_json` is returned as stored and is read defensively: a block that is missing (for example
   `_onvizit.icd_suggestions` from a booth that does not write it yet) is `null` or absent, never an error.
   `icd` is `_onvizit.icd_suggestions`; `icd_present` is true when it has items or the form's diagnosis rows
-  are filled. `red_detail.rule_ids` are the `rule_id`s of `_onvizit.red.sources`. `structure` names the
+  are filled. `completion_status` (owner decision 221) is the written row's completion status (`complete`,
+  `ended_early`, `abandoned`), `null` while nothing is written. `red_detail.rule_ids` are the `rule_id`s of
+  `_onvizit.red.sources`. `structure` names the
   required top-level parts and `_onvizit` blocks of `previsit-content.schema.json` that are missing, and
   unexpected top-level keys; it is not a full schema validation and carries no value.
 - `checks` runs again, on what is stored now, what the write path (section 10.6) checks before a write. Each

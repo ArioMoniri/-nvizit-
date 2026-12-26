@@ -50,7 +50,9 @@ def _content() -> dict[str, Any]:
     }
 
 
-async def _bind(sm, case: SyntheticCase, day: dt.date) -> tuple[store.Binding, uuid.UUID]:
+async def _bind(
+    sm, case: SyntheticCase, day: dt.date, *, takeover: bool = False
+) -> tuple[store.Binding, uuid.UUID]:
     sid = uuid.uuid4()
     async with sm() as db, db.begin():
         binding = await store.create_or_bind(
@@ -59,6 +61,7 @@ async def _bind(sm, case: SyntheticCase, day: dt.date) -> tuple[store.Binding, u
             appointment_id=case.appointments[0].appointment_id,
             visit_date=day,
             session_id=sid,
+            takeover=takeover,
         )
         await eventstore.append(
             db, sid, "session_started", {"language": "tr", **store.start_event_payload(binding)}
@@ -128,7 +131,18 @@ async def test_the_same_day_and_an_unwritten_row_are_not_set_aside(sm, raw_dsn) 
     assert again.previsit_id == first.previsit_id  # an empty row simply serves the new day
     async with sm() as db:
         assert (await store.read(db, first.previsit_id)).visit_date == DAY2
-    filled, sid = await _bind(sm, case, DAY2)
+    # The same day, the earlier session still holds the empty row: a new session takes it only as the booth
+    # does once that session was closed without writing (``takeover``).
+    async with sm() as db, db.begin():
+        with pytest.raises(store.PrevisitBusy):
+            await store.create_or_bind(
+                db,
+                tc=case.person.tc,
+                appointment_id=case.appointments[0].appointment_id,
+                visit_date=DAY2,
+                session_id=uuid.uuid4(),
+            )
+    filled, sid = await _bind(sm, case, DAY2, takeover=True)
     async with sm() as db, db.begin():
         await store.write(db, filled.previsit_id, sid, content_json=_content(), html="<p>x</p>")
     same_day, _ = await _bind(sm, case, DAY2)

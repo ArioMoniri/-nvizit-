@@ -564,7 +564,10 @@ async def create_or_bind(
         # A test session never binds a real row, nor a real session a test row.
         raise PrevisitTestMismatch(row.id)
     if row.session_id != session_id:
-        if not takeover and await _in_use(db, row):
+        # 12-24 review B1: a session bound on an earlier visit day that never wrote no longer holds the row
+        # (its resume window ended with that day); the empty row serves the new visit day.
+        earlier_day = row.revision == 0 and row.visit_date is not None and row.visit_date < visit_date
+        if not takeover and not earlier_day and await _in_use(db, row):
             raise PrevisitBusy(row.id)
         row.session_id = session_id
     if row.status == "empty":

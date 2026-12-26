@@ -8,12 +8,13 @@ answer; the per-item ids are machine data, never rendered. Both the decision-221
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from test_previsit import SHA, WRITTEN, run
 
-from onvizit_protocols import completion, form_map, previsit, previsit_html
+from onvizit_protocols import PackRegistry, completion, form_map, previsit, previsit_html
 from onvizit_protocols.form_map import Field, Source
 
 
@@ -150,3 +151,48 @@ def test_an_option_field_takes_its_own_unknown_option_only(values, answer, want)
     field = _choice(values)
     ctx = SimpleNamespace(answers={} if answer is None else {"it": answer})
     assert form_map._fill(field, ctx).value == want
+
+
+def _multi(options: dict[str, str]) -> Field:
+    return Field(
+        id="m",
+        label="M",
+        kind="multi",
+        fill="always",
+        options=[form_map.Option(value=v, label=v) for v in options.values()],
+        source=Source(rule="multi", item="it", options={k: {"value": v} for k, v in options.items()}),
+    )
+
+
+@pytest.mark.parametrize(
+    ("options", "answer", "want"),
+    [
+        ({"a": "1", "b": "2", "unknown": "9"}, "unknown", ["9"]),  # the form's own "Bilinmiyor" option
+        ({"a": "1", "b": "2", "unknown": "9"}, ["unknown"], ["9"]),
+        ({"a": "1", "b": "2"}, "unknown", []),  # no such option: the Öykü and the query carry it
+        ({"a": "1", "b": "2", "unknown": "9"}, None, []),  # unasked: empty
+        ({"a": "1", "b": "2", "unknown": "9"}, ["b"], ["2"]),
+    ],
+)
+def test_a_multi_field_takes_its_own_unknown_option_only(options, answer, want) -> None:
+    field = _multi(options)
+    ctx = SimpleNamespace(answers={} if answer is None else {"it": answer}, regions={}, other_texts={})
+    assert form_map._fill(field, ctx).value == want
+
+
+# ------------------------------------------------ the "Yanıtlanmadı" staff line: «Bilmiyorum» only
+
+
+@pytest.mark.parametrize("status", ["unknown", "skipped", "not_asked"])
+def test_only_a_red_flag_answered_bilmiyorum_has_its_staff_line(status) -> None:
+    """Owner decision 221 (ruling of 2026-12-26): a red flag answered «Bilmiyorum» gets its signed
+    "Yanıtlanmadı" line, once; one skipped or never asked is empty and named nowhere."""
+    pack = PackRegistry.load(Path(__file__).resolve().parents[3] / "content" / "packs").pack("kadin_dogum")
+    item = "preg_vaginal_bleeding"
+    values = {item: "unknown"} if status == "unknown" else {}
+    rows = [{"item_id": item, "label_tr": pack.items[item].label_tr, "status": status}]
+    lines = previsit.row_staff_lines(pack, values, rows=rows)
+    want = [f"Yanıtlanmadı: {pack.items[item].label_tr} (bilinmiyor)"] if status == "unknown" else []
+    assert [x["text_tr"] for x in lines if x["text_tr"].startswith("Yanıtlanmadı: ")] == want
+    if want:
+        assert [x["item_ids"] for x in lines if x["text_tr"] == want[0]] == [[item]]

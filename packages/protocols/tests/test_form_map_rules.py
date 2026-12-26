@@ -114,8 +114,10 @@ def test_text_rule_guesses_nothing_for_a_code_the_map_does_not_know() -> None:
 def test_text_rule_places_a_free_reply_on_one_line_within_the_field_length() -> None:
     built = build({"extra_note": "  gece\n artıyor  ve geçmiyor "}, EXT)
     assert built.content["ornekBolumFormu"]["ob_free"] == "gece artıyor"
-    for nothing in ("unknown", "", 7, ["a"], None):
+    for nothing in ("", 7, ["a"], None):
         assert build({"extra_note": nothing}, EXT).content["ornekBolumFormu"]["ob_free"] == ""
+    # Owner decision 221: «Bilmiyorum» is an answer, written "Bilmiyor"; only an unasked item is empty.
+    assert build({"extra_note": "unknown"}, EXT).content["ornekBolumFormu"]["ob_free"] == "Bilmiyor"
 
 
 def test_flags_rule_collects_yes_answers_in_the_forms_option_order() -> None:
