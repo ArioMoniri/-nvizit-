@@ -280,11 +280,13 @@ def test_a_planner_item_opened_only_by_a_shut_item_is_shut_too() -> None:
     assert module_shut(pack, {"chest_pain_present": "yes", "cp_trigger": "rest"}, "cp_relief_rest")
 
 
+from onvizit_protocols.engine import ASKED_ONLY_ITEMS  # noqa: E402
+
 TOLD_DENIED_CASES = [
     (d.code, item_id)
     for d in REG.departments()
     for item_id, item in REG.pack(d.code).items.items()
-    if item.red_flag and item.kind == "yes_no"
+    if item.red_flag and item.kind == "yes_no" and item_id not in ASKED_ONLY_ITEMS  # revision 47: never told
 ]
 
 

@@ -82,6 +82,10 @@ _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
 _SETTLED = frozenset({"superseded", "merged", "retracted"})
+#: Pack revision 47 (C-MED ruling (b) on finding 13): asked directly only, never filled from the story, a
+#: reply or a rule: no signed told check of these items states only what was said (the finding-13 rule: never
+#: claim an untold part, here the 20 minutes "despite rest").
+ASKED_ONLY_ITEMS: frozenset[str] = frozenset({"cp_exertion_20min"})
 #: Sim review r16 M4: a yes/no item that opens a told or answered list, and that list
 #: (``medicines.LIST_OPENERS``). Once the parent is no longer "yes" (its told "yes" rejected, or answered
 #: "no" after a "yes"), the list's answer and pending facts are dropped: the summary never shows
@@ -1003,8 +1007,9 @@ class SessionEngine:
                 for n, f in enumerate(e.facts):
                     if pack.is_derived(f.item_id):
                         self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
-                    elif f.item_id in RED_CORE_ONLY_ITEMS:
+                    elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                         # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                        # Pack revision 47: asked directly only.
                         self._drop_fact(acc, e, n, "fact_dropped")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
@@ -1266,11 +1271,7 @@ class SessionEngine:
             # derived values). Every answer to it, a corrected one too: recording the item again clears its
             # derived values (verifier D1), so the told part is recorded again from the story's fact.
             parted = next(
-                (
-                    f
-                    for f in acc.facts.values()
-                    if f.item_id == e.item_id and f.told_part and f.related
-                ),
+                (f for f in acc.facts.values() if f.item_id == e.item_id and f.told_part and f.related),
                 None,
             )
             self._record(acc, e.item_id, e.value, evidence, "answer")
@@ -1747,8 +1748,9 @@ class SessionEngine:
                 self._drop_fact(acc, e, n, "fact_dropped")
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
-            elif f.item_id in RED_CORE_ONLY_ITEMS:
+            elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
             elif item.red_flag and not (f.flag_check and f.value == "yes"):
                 self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
@@ -1802,8 +1804,9 @@ class SessionEngine:
                 self._drop_fact(acc, e, n, "fact_dropped")
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
-            elif f.item_id in RED_CORE_ONLY_ITEMS:
+            elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
                 self._drop_fact(acc, e, n, "item_covered")

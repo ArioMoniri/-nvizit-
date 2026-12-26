@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: ea57668451e4f52886c2faaa3ec0bd0c864857859b1d7c974d846d3b05641873
+source_sha256: 506597bb3afd7b04e79f00a569cf92273831e63fb89bb550c4f8a123bb03fb59
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Кардиология
@@ -26,6 +26,7 @@ modules:
   weight_gain_detail: "Быстрая прибавка веса"
   chest_pain: Боль в груди
   cp_exertion: Боль в груди
+  cp_exertion_20min_detail: "Боль в груди"
   cp_breathless_detail: Боль в груди
   palpitation_detail: Сердцебиение
   hf_detail: "Одышка и отёки"
@@ -76,6 +77,10 @@ items:
     label: Сколько длится боль в груди
     text: Когда начинается боль в груди, сколько минут она обычно длится?
     unit: минут
+  cp_exertion_20min:
+    label: "Боль в груди при нагрузке, не прошедшая за двадцать минут покоя"
+    text: "Боль в груди, начавшаяся при ходьбе или подъёме по лестнице, длилась больше двадцати минут, даже после того как Вы остановились и отдохнули?"
+    proxy: "Боль в груди у пациента, начавшаяся при ходьбе или подъёме по лестнице, длилась больше двадцати минут, даже после того как он(а) остановился(ась) и отдохнул(а)?"
   cp_relief_rest:
     label: Боль в груди проходит в покое
     text: Когда Вы останавливаетесь и отдыхаете, боль в груди проходит за несколько минут?

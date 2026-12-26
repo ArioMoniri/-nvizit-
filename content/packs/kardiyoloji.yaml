@@ -21,7 +21,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.13"
+version: "0.1.14"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -52,6 +52,9 @@ modules:
   # Revision 10 (round-8 F1): opened when the chest pain comes with breathlessness; the title reuses the
   # signed chest-pain module title.
   - {id: cp_breathless_detail, title_tr: "Göğüs ağrısı"}
+  # Pack revision 47 (C-MED ruling (b) on finding 13; owner approved the wording 2026-12-26 via the orchestrator):
+  # opened by t_cp_exertion_20min; the title reuses the signed chest-pain module title.
+  - {id: cp_exertion_20min_detail, title_tr: "Göğüs ağrısı"}
   # Pack revision 16 (sign-off item 17): opened by palpitations = yes.
   - {id: palpitation_detail, title_tr: "Çarpıntı"}
   # Pack revision 17 (sign-off item 2): opened by breathlessness on exertion, leg swelling or orthopnoea.
@@ -167,6 +170,22 @@ items:
     max: 1440
   # Revision 9 (round-4 B1): asked only when the pain comes on exertion (cp_trigger exertion or both);
   # record only, no rule reads it.
+  # Pack revision 47 (C-MED ruling (b) on finding 13; owner approved the wording exactly as drafted, 2026-12-26,
+  # via the orchestrator): exertional chest pain that went on 20 minutes or more although the patient stopped and
+  # rested. A T0 red flag: "Evet" is RED (r_cp_exertion_20min, s_red_cardiac); a direct "Bilmiyorum" is the
+  # staff line y_red_flag_unknown, never RED. Asked once, only with chest_pain_present "yes", when the pain comes on
+  # exertion (cp_trigger exertion or both), its trigger is "Bilmiyorum", or the told 20-minute duration check
+  # (cp_rest_20min with cp_told_20min) was answered "Hayır". Never filled from the story or a reply (engine
+  # ASKED_ONLY_ITEMS): no signed told check states only what was said.
+  - id: cp_exertion_20min
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: cp_exertion_20min_detail
+    section: warning_signs
+    label_tr: "Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı"
+    text_tr: "Yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü mü?"
+    text_proxy_tr: "Hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü mü?"
   - id: cp_relief_rest
     kind: yes_no
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
@@ -330,6 +349,18 @@ triggers:
   - id: t_cp_exertion
     when: {item: cp_trigger, in: [exertion, both]}
     activate_modules: [cp_exertion]
+  # Pack revision 47 (C-MED ruling (b) on finding 13): the exertional 20-minute red flag.
+  - id: t_cp_exertion_20min
+    when:
+      all:
+        - {item: chest_pain_present, eq: "yes"}
+        - any:
+            - {item: cp_trigger, in: [exertion, both]}
+            - {item: cp_trigger, eq: "unknown"}
+            - all:
+                - {item: cp_told_20min, eq: "yes"}
+                - {item: cp_rest_20min, eq: "no"}
+    activate_modules: [cp_exertion_20min_detail]
   # Revision 11 (C12): the past-history list is the one past-history question here; "Başka uzun süreli
   # bir hastalık" opens the open list, and diabetes its treatment question.
   - id: t_heart_history_other
@@ -361,6 +392,17 @@ triggers:
     activate_modules: [hf_detail]
     activate_items: [breathless_at_rest]
 precedence:
+  # Pack revision 47 (C-MED ruling (b) on finding 13; the order of finding 10): once open, the exertional 20-minute
+  # red flag comes in the next batch, before the severity, the allergies, the medicines and the history block.
+  - {before: cp_exertion_20min, after: severity}
+  - {before: cp_exertion_20min, after: allergies}
+  - {before: cp_exertion_20min, after: current_medicines}
+  - {before: cp_exertion_20min, after: chronic_illness}
+  - {before: cp_exertion_20min, after: previous_surgery}
+  - {before: cp_exertion_20min, after: heart_history}
+  - {before: cp_exertion_20min, after: smoking}
+  - {before: cp_exertion_20min, after: family_history}
+  - {before: cp_exertion_20min, after: family_history_detail}
   - {before: cp_rest_20min, after: cp_trigger}
   - {before: cp_cold_sweat, after: cp_trigger}
   - {before: cp_breathless, after: cp_trigger}
@@ -426,6 +468,11 @@ red_rules:
   - id: r_cp_breathless_rest
     when: {item: cp_breathless_rest, eq: "yes"}
     script_id: s_red_cardiac
+  # Pack revision 47 (C-MED ruling (b) on finding 13; owner 2026-12-26): exertional chest pain lasting 20 minutes or
+  # more despite rest. Its "Bilmiyorum" is the staff line (y_red_flag_unknown) only; RED there is an owner question.
+  - id: r_cp_exertion_20min
+    when: {item: cp_exertion_20min, eq: "yes"}
+    script_id: s_red_cardiac
   - id: r_syncope
     when: {item: syncope, eq: "yes"}
     script_id: s_red_cardiac
@@ -480,6 +527,8 @@ yellow_rules:
         - {item: syncope, eq: "unknown"}
         - {item: cp_crescendo, eq: "unknown"}
         - {item: cp_breathless_rest, eq: "unknown"}
+        # Pack revision 47.
+        - {item: cp_exertion_20min, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
