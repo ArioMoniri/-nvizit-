@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
@@ -10,6 +11,10 @@ import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
  * the words takes its room too: the worst case), at the kiosk and laptop landscape sizes. Portrait and the phone
  * are shot to show them unchanged.
  */
+// her visible figure inside her clip square (as mascotClear.spec.ts): head (hair to chin) and torso (chin to the fade)
+const HOST = (JSON.parse(readFileSync(fileURLToPath(new URL("../../public/stage/clips/manifest.json", import.meta.url)), "utf8")) as {
+  characters: Record<"host", { head: number; chin: number; half: number; body: number }>;
+}).characters.host;
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 const TEXT: Record<"tr" | "ar" | "ru", { text: string; unit: string }> = {
   tr: { text: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz.", unit: "ay" },
@@ -55,9 +60,9 @@ for (const size of LANDSCAPE) {
       const fb = await field.boundingBox();
       await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
-      for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
+      if (lang === "tr") for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
       await page.waitForTimeout(2500); // the sheet's slide, her step aside, the layout's passes
-      const m = await page.evaluate(() => {
+      const m = await page.evaluate((a) => {
         const box = (el: Element | null) => {
           if (!el) return null;
           const r = el.getBoundingClientRect();
@@ -78,11 +83,19 @@ for (const size of LANDSCAPE) {
           sheet: box(sheet),
           field: box(document.querySelector(".sg-field")),
           say: box(document.querySelector(".sg-say")),
-          viva: viva ? { ...box(viva), hidden: getComputedStyle(viva).visibility === "hidden" } : null,
+          viva: viva
+            ? (() => {
+                const r = viva.getBoundingClientRect();
+                const s = r.width;
+                const cx = r.left + s / 2;
+                const w = Math.max(a.half, a.body) * s;
+                return { l: cx - w, r: cx + w, t: r.top + a.head * s, b: r.top + 0.94 * s, hidden: getComputedStyle(viva).visibility === "hidden" };
+              })()
+            : null,
           kbf: root?.style.getPropertyValue("--kbf") ?? "",
           fit: root?.style.getPropertyValue("--say-fit") ?? "",
         };
-      });
+      }, HOST);
       test.info().annotations.push({ type: `${size.name} ${lang}`, description: JSON.stringify(m) });
       mkdirSync(SHOTS, { recursive: true });
       await page.screenshot({ path: `${SHOTS}/kbq-${lang}-${size.width}x${size.height}.png` });
