@@ -1,0 +1,89 @@
+/*
+ * The shared Glisse control material (@onvizit/ui/glisse-material.css) on every button, key, pill and chip of the
+ * booth (owner, 2026-12-26). The booth's controls keep their markup: each family below takes the material through
+ * the shared custom properties (tint, rim, inner light, frost, shadow). Imported last, so it wins over the families'
+ * own solid fills at the same specificity; their states (pressed, selected, disabled) keep working on top.
+ */
+:is(
+    .sg-key,
+    .sg-opt,
+    .sg-hist,
+    .rp-entry,
+    .sg-chip,
+    .sg-storyfix,
+    .fin-checklist__edit,
+    .pw-textsize,
+    .pw-speed__btn,
+    .pw-choice,
+    .ov-btn--secondary,
+    .ov-btn--quiet,
+    .ov-btn--primary,
+    .ov-btn--accent,
+    .sg-yes,
+    .sg-no
+  ) {
+  --gm-tint: var(--gm-milk);
+  border: 1.5px solid transparent;
+  background:
+    var(--gm-light) padding-box,
+    linear-gradient(var(--gm-tint), var(--gm-tint)) padding-box,
+    var(--gm-rim) border-box;
+  -webkit-backdrop-filter: blur(var(--gm-blur)) saturate(var(--gm-sat));
+  backdrop-filter: blur(var(--gm-blur)) saturate(var(--gm-sat));
+  box-shadow: var(--gm-shadow);
+}
+:is(.sg-key--quiet, .ov-btn--quiet) {
+  --gm-tint: var(--gm-quiet);
+}
+:is(.sg-key--pri, .ov-btn--accent) {
+  --gm-tint: var(--gm-pri);
+  color: #fff;
+}
+/* the shared button's primary is the ink: dark glass */
+.ov-btn--primary {
+  --gm-tint: rgba(29, 29, 31, 0.92);
+  color: #fff;
+}
+.sg-yes {
+  --gm-tint: var(--gm-yes);
+}
+.sg-no {
+  --gm-tint: var(--gm-no);
+}
+/* the yes and no keys' marks take the deepened hue of their glass */
+.sg-yes .d {
+  color: #06563f;
+}
+.sg-no .d {
+  color: #8f1933;
+}
+:is(.sg-key--pri, .ov-btn--accent, .ov-btn--primary, .sg-yes, .sg-no) {
+  --gm-light: radial-gradient(120% 90% at 18% -30%, rgba(255, 255, 255, 0.3) 0, rgba(255, 255, 255, 0.06) 36%, rgba(255, 255, 255, 0) 60%);
+}
+/* a chosen answer: the selection blue, as milky glass */
+.sg-opt[aria-pressed="true"] {
+  --gm-tint: rgba(222, 234, 252, 0.94);
+  background:
+    var(--gm-light) padding-box,
+    linear-gradient(var(--gm-tint), var(--gm-tint)) padding-box,
+    var(--gm-rim) border-box;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .fin-checklist__edit, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
+    --gm-milk: #fff;
+    --gm-quiet: #ecece9;
+    --gm-pri: #0b44a0;
+    --gm-yes: #06563f;
+    --gm-no: #8f1933;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .fin-checklist__edit, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+}

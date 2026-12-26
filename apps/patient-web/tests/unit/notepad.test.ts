@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOST_CLIPS, MANIFEST } from "@/stage/mascot";
-import { CAMERA_IN, CLIP_PX, FRAME, INK_IN, ZOOM_CAP, ZOOM_CAP_LARGE, arrivedAt, cameraAt, framing, padAt, pageAt, pageTarget, zoomCap } from "@/stage/notepad";
+import { CAMERA_IN, CLIP_PX, FRAME, INK_IN, ZOOM_CAP, ZOOM_CAP_LARGE, arrivedAt, cameraAt, figureFrame, framing, padAt, pageAt, pageTarget, zoomCap } from "@/stage/notepad";
 import { sceneClip } from "@/stage/scene";
 
 const pub = (path: string) => resolve(__dirname, "../../public", `.${path}`);
@@ -193,5 +193,18 @@ describe("kit 3f.1: the still at its largest, its page whole on the screen", () 
       expect(f.frame.x + f.frame.w).toBeGreaterThanOrEqual(view.w - 0.01);
       expect(f.frame.y + f.frame.h).toBeGreaterThanOrEqual(view.h - 0.01);
     }
+  });
+});
+
+describe("bundle 12, item 4: the notepad camera starts from where she is seen", () => {
+  it("a peek at a smaller size (her still layout box moved and scaled about its centre) is the camera's frame", () => {
+    // her layout box at rest (800 px at 100, 50); the stage glides her to a 400 px peek whose top left is at (500, 300)
+    const box = { x: 100, y: 50, s: 800 };
+    const k = 0.5;
+    const glide = { tx: 500 - 100 - ((1 - k) * 800) / 2, ty: 300 - 50 - ((1 - k) * 800) / 2, k };
+    expect(figureFrame(box, glide)).toEqual({ x: 500, y: 300, s: 400 });
+    // at rest (no glide, or none on the stage) the layout box is the frame
+    expect(figureFrame(box, { tx: 0, ty: 0, k: 1 })).toEqual(box);
+    expect(figureFrame(box, null)).toEqual(box);
   });
 });

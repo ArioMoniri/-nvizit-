@@ -1,0 +1,78 @@
+/* v1.0.1 Glisse (C-PAPER): glass only AROUND the paper. The printer's body and the end card get a flat Glisse
+   layer (never a bend); the sheet, the plane, the stamp and the signature stay paper. Glisse handles reduced
+   transparency, contrast and motion for its own glass; the end card's frost is ours, so it has its plain fallback. */
+
+/* The printer's body keeps its warm clay white (scene.css); the glass lights its rim; the LED stays above. */
+/* Flat surfaces (C-UI 6235972c: as the dock): our own colour and frost stay on our element; Glisse adds only its
+   lit rim, clear and unblurred. Tokens go on Glisse's glass element itself (it sets them there). */
+.sg-printer__body:has(> .mt-layer) {
+  isolation: isolate;
+}
+:is(.sg-printer__body, .sg-fin) > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: transparent;
+  --lg-blur: 0px;
+  --lg-saturate: 1;
+  --lg-gain: 1;
+  --lg-shadow: transparent;
+  --lg-drop: transparent;
+}
+.sg-printer__body > .sg-printer__led {
+  z-index: 1;
+}
+
+/* The end card: the check, the title and the next steps sit on one pane of glass over the room. */
+.sg-fin:has(> .mt-layer) {
+  position: relative;
+  isolation: isolate;
+  border-radius: 1.6rem;
+  padding: 1.25rem 1.5rem 1.4rem;
+  background: rgb(255 255 255 / 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+/* Reduced transparency (the OS or the booth's own setting): the card goes plain, as Glisse's own glass does. */
+@media (prefers-reduced-transparency: reduce) {
+  .sg-fin:has(> .mt-layer) {
+    background: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+html[data-motion="reduce"] .sg-fin:has(> .mt-layer) {
+  background: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (max-width: 30rem) {
+  .sg-fin:has(> .mt-layer) {
+    padding: 1rem 1.1rem 1.15rem;
+    border-radius: 1.3rem;
+  }
+}
+
+/* The sheet's frame (C-UI: the one SheetGlass surface of mine): a thin glass tray the paper lies in. Its layer
+   bends only where the adapter's frame check allows; the paper above it is never bent. While the sheet prints
+   (gather, walk, print) the tray is not there yet: it comes in with the settle, so the slot cut stays clean. */
+.sg-paperwrap:has(> .mt-layer) {
+  isolation: isolate;
+  padding: 0.45rem;
+  border-radius: 1.3rem;
+}
+/* The frame bends where allowed, so Glisse carries its frost: our tint, blur and lift go into its tokens. */
+.sg-paperwrap > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: rgb(255 255 255 / 0.38);
+  --lg-blur: 16px;
+  --lg-saturate: 1.6;
+}
+.sg-paperwrap > .mt-layer {
+  transition: opacity 320ms ease;
+}
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap > .mt-layer {
+  opacity: 0;
+}
+@media (max-width: 30rem) {
+  .sg-paperwrap:has(> .mt-layer) {
+    padding: 0.3rem;
+    border-radius: 1.1rem;
+  }
+}

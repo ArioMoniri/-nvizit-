@@ -222,7 +222,7 @@
     --isl-floor: 9.25rem;
   }
 }
-.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"])[data-island] .sg-say {
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]):is([data-island], [data-tip]) .sg-say {
   top: max(var(--st), var(--isl-floor));
   transition:
     inset-inline-start var(--d-stage) var(--sp-smooth),
@@ -231,3 +231,23 @@
 }
 
 /* #425's inline "Dinle": its layout lives in stage.css (beside .sg-alt--inline). */
+
+/* v1.0.1 (owner, demo bundle 12): the microphone's reason («Ses çok kısık geliyor; biraz yaklaşın») has its own
+   lane, the island's: centred under the top row, only while the island is in (stage/Dock.tsx useMicReason), her
+   words stepped down under it (data-tip, as data-island above). Never over a control, a banner or her words. */
+.stg .sg-qmark-tip--lane {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(0.75rem + 3.25rem + 0.5rem);
+  margin-inline: auto;
+  z-index: 5;
+  inline-size: max-content;
+  max-inline-size: min(22rem, calc(100% - 2rem));
+  text-align: center;
+  pointer-events: none;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg .sg-qmark-tip--lane {
+    inset-block-start: calc(1rem + 3.25rem + 0.5rem);
+  }
+}

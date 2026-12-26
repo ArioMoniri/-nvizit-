@@ -705,7 +705,8 @@ describe("conversation page", () => {
 describe("RTL by construction", () => {
   it("chat CSS uses logical sides only, so Arabic mirrors without overrides", () => {
     const css = readFileSync(resolve(process.cwd(), "src/app/booth.css"), "utf8");
-    const chat = css.slice(css.indexOf("Conversation page"));
+    // The Vivax corner is upper-right in every language (owner decision 2026-12-26): its one marked block is exempt.
+    const chat = css.slice(css.indexOf("Conversation page")).replace(/\/\* physical-corner:start[\s\S]*?physical-corner:end \*\//, "");
     expect(chat).not.toMatch(/(margin|padding|border)-(left|right)\b|\b(left|right):|text-align:\s*(left|right)/);
     const ui = readFileSync(resolve(process.cwd(), "../../packages/ui/src/components.css"), "utf8");
     expect(ui).toMatch(/\.ov-bubble--assistant \{ align-self: flex-start/);

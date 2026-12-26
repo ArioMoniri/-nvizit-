@@ -69,7 +69,7 @@ async function faults(page: Page): Promise<string[]> {
       });
     const text = [...words(".sg-say .sg-line", "caption"), ...words(".sg-say .sg-pre", "lead"), ...words(".sg-won span", "headline"), ...boxes("tick", ".sg-won svg", region), ...boxes("colleague name", ".sg-who", region), ...boxes("way out", ".sg-alt"), ...boxes("thinking line", ".sg-think"), ...words(".sg-fin .sg-xl", "finish title"), ...words(".sg-fin .sg-next", "finish row"), ...boxes("finish ring", ".sg-fin svg")];
     const sheet = root.dataset.sheet ? boxes("sheet", ".sg-sheet") : [];
-    const controls = [...boxes("journey", ".sg-bar"), ...boxes("round control", ".sg-hist"), ...boxes("tray", ".sg-dock:not(.is-gone)"), ...boxes("patient tile", ".sg-heard:not(.is-gone)"), ...sheet, ...boxes("logo", ".sg-foot")];
+    const controls = [...boxes("journey", ".sg-bar"), ...boxes("round control", ".sg-hist"), ...boxes("tray", ".sg-dock:not(.is-gone)"), ...boxes("patient tile", ".sg-heard:not(.is-gone)"), ...sheet, ...boxes("logo", ".vx-corner")];
     const hv = root.dataset.stage === "hv";
     const actor = root.querySelector<HTMLElement>(hv ? ".sg-col" : ".sg-viva");
     const figure = (el: HTMLElement, a: { head: number; eyes: number; half: number }, name: string, to: number): B => {

@@ -1,0 +1,80 @@
+/*
+ * Glisse material for controls (owner, 2026-12-26: "the liquid-glass design isn't applied to buttons and other
+ * parts"). One shared material for every primary and secondary button, key, pill and chip, in the booth and on
+ * the printer surface (C-PAPER): frost (backdrop blur and saturation), a tint, a specular rim and an inner light.
+ * No lens bend here: the bend stays on the large glass containers that allow it (the tray, the bar).
+ *
+ * Use: add `gm` (secondary, milky) or `gm gm--pri` / `gm--yes` / `gm--no` / `gm--quiet` to a control, or map an
+ * existing selector onto the material by setting the same custom properties (see apps/patient-web glisse.css).
+ *
+ * Legibility (owner: ≥ 7:1): the coloured tints are the brand hues deepened so that white text keeps 7:1 even with
+ * the lightest page behind the 6 % of glass that shows through (tests/unit/glisseMaterial.test.ts checks it); the
+ * milky tint keeps the ink at ≥ 12:1 over any backdrop, black included.
+ */
+:root {
+  --gm-blur: 18px;
+  --gm-sat: 1.6;
+  --gm-ink: #1d1d1f;
+  --gm-milk: rgba(255, 255, 255, 0.86);
+  --gm-quiet: rgba(236, 236, 233, 0.9);
+  --gm-pri: rgba(11, 68, 160, 0.94);
+  --gm-yes: rgba(6, 86, 63, 0.94);
+  --gm-no: rgba(143, 25, 51, 0.94);
+  --gm-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.55) 20%, rgba(255, 255, 255, 0.1) 44%, rgba(29, 29, 31, 0.16) 68%, rgba(29, 29, 31, 0.06) 84%, rgba(255, 255, 255, 0.9) 100%);
+  --gm-light: radial-gradient(120% 90% at 18% -30%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0.12) 36%, rgba(255, 255, 255, 0) 60%);
+  --gm-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), inset 0 -1px 2px rgba(29, 29, 31, 0.08), 0 1px 2px rgba(29, 29, 31, 0.1), 0 6px 18px -8px rgba(29, 29, 31, 0.22);
+}
+
+/* The material: tint and inner light on the padding box, the rim on a 1.5 px transparent border (no pseudo
+   element, so a control's own ::before and ::after stay free). */
+.gm {
+  --gm-tint: var(--gm-milk);
+  color: var(--gm-fg, var(--gm-ink));
+  border: 1.5px solid transparent;
+  background:
+    var(--gm-light) padding-box,
+    linear-gradient(var(--gm-tint), var(--gm-tint)) padding-box,
+    var(--gm-rim) border-box;
+  -webkit-backdrop-filter: blur(var(--gm-blur)) saturate(var(--gm-sat));
+  backdrop-filter: blur(var(--gm-blur)) saturate(var(--gm-sat));
+  box-shadow: var(--gm-shadow);
+}
+.gm--quiet {
+  --gm-tint: var(--gm-quiet);
+}
+.gm--pri {
+  --gm-tint: var(--gm-pri);
+  --gm-fg: #fff;
+}
+.gm--yes {
+  --gm-tint: var(--gm-yes);
+  --gm-fg: #fff;
+}
+.gm--no {
+  --gm-tint: var(--gm-no);
+  --gm-fg: #fff;
+}
+/* the coloured glass's highlight is softer, so white text never sits on a bright streak */
+.gm:is(.gm--pri, .gm--yes, .gm--no) {
+  --gm-light: radial-gradient(120% 90% at 18% -30%, rgba(255, 255, 255, 0.3) 0, rgba(255, 255, 255, 0.06) 36%, rgba(255, 255, 255, 0) 60%);
+}
+/* reduced transparency: the same tints, opaque, and no frost */
+@media (prefers-reduced-transparency: reduce) {
+  .gm {
+    --gm-milk: #fff;
+    --gm-quiet: #ecece9;
+    --gm-pri: #0b44a0;
+    --gm-yes: #06563f;
+    --gm-no: #8f1933;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .gm {
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+}
