@@ -66,6 +66,7 @@ async function presence(page: Page, size: Size, screen: string): Promise<void> {
     return { x: Math.round(b.x + b.width / 2), w: Math.round(b.width), o: Number(getComputedStyle(f).opacity) };
   });
   console.log("PRESENCE " + JSON.stringify({ size: size.name, screen, seen, changes: r.changes, fig }));
+  if (process.env.VIVA_STILLS) await page.screenshot({ path: `${process.env.VIVA_STILLS}/${size.name}-${screen}.png` });
   if (RECORD) return;
   expect.soft(r.changes, `${size.name} ${screen}: her place changed at rest (${seen.join(" ↔ ")})`).toBe(0);
   const gone = (GONE[size.name] ?? []).includes(screen);
