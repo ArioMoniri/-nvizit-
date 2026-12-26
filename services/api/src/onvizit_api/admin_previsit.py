@@ -201,6 +201,11 @@ def _summary(row: PrevisitRecord) -> dict[str, Any]:
         "updated_at": iso(row.updated_at),
         "story_approved": row.patient_story_approved_at is not None,
         "icd_present": icd_present(row.content_json),
+        # Owner decision 221: the completion status column (complete, ended_early, abandoned) of a
+        # written row; none while nothing is written.
+        "completion_status": store.completion_status(row.completion, row.content_json)
+        if row.status == "filled"
+        else None,
         "tc_masked": "" if erased else mask_tc(row.tc),
         "initials": "" if erased else initials(row),
         "erased": erased,

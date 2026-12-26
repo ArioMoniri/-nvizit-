@@ -762,11 +762,32 @@ def _questions_ok(found: Any) -> bool:
 STOP_REASONS = ("finish_early", "abandoned", "timeout")
 
 
+#: Owner decision 221: the completion status of a written visit (``incomplete``: the RB-63 mark of rows
+#: written before it, always with a stop reason).
+COMPLETION_STATUSES = ("complete", "ended_early", "abandoned", "incomplete")
+#: Owner decision 221: the machine-only id lists of ``_onvizit.completion`` (never rendered as a list).
+COMPLETION_ID_LISTS = ("presented_unanswered", "not_reached", "skipped_by_patient", "not_asked_by_design")
+
+
 def _completion_ok(found: Any) -> bool:
-    """RB-63: an ``incomplete`` mark with a closed reason; the screen and item are ids, the counts whole."""
-    if not isinstance(found, Mapping) or found.get("status") != "incomplete":
+    """RB-63 and owner decision 221: a closed status, a closed stop reason whenever the visit stopped
+    (none on a complete one); the screen and item are ids, the counts whole; the id lists lists of ids and
+    ``covered_by`` an id → id map."""
+    if not isinstance(found, Mapping) or found.get("status") not in COMPLETION_STATUSES:
         return False
-    if found.get("reason") not in STOP_REASONS:
+    if found.get("status") == "complete":
+        if found.get("reason") is not None:
+            return False
+    elif found.get("reason") not in STOP_REASONS:
+        return False
+    for key in COMPLETION_ID_LISTS:
+        value = found.get(key)
+        if value is not None and not (isinstance(value, list) and all(isinstance(i, str) for i in value)):
+            return False
+    covered = found.get("covered_by")
+    if covered is not None and not (
+        isinstance(covered, Mapping) and all(isinstance(v, str) for v in covered.values())
+    ):
         return False
     for key in ("screen", "item_id"):
         if found.get(key) is not None and not isinstance(found.get(key), str):

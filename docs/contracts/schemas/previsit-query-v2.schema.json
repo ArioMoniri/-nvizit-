@@ -180,9 +180,19 @@
               "format": "date-time"
             },
             "completion": {
+              "description": "owner decision 221: the signed completion status, always filled",
               "enum": [
-                "tamamlandı",
-                "yarım kaldı"
+                "Tamamlandı",
+                "Erken bitirildi",
+                "Yarıda kaldı"
+              ]
+            },
+            "completionStatus": {
+              "description": "owner decision 221: the completion status code",
+              "enum": [
+                "complete",
+                "ended_early",
+                "abandoned"
               ]
             },
             "respondent": {
@@ -340,6 +350,7 @@
             "redReasons",
             "storyApprovedAt",
             "completion",
+            "completionStatus",
             "respondent",
             "important",
             "patientQuestions",
@@ -347,6 +358,54 @@
             "unanswered",
             "unconfirmed",
             "missingFields"
+          ],
+          "additionalProperties": false
+        },
+        "completionData": {
+          "description": "owner decision 221: machine data only (never rendered as a list): the ids of the items put but not answered, not reached, skipped by the patient, not asked by design, and those another answer covers (item -> covering item)",
+          "type": "object",
+          "properties": {
+            "presentedUnanswered": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "notReached": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "skippedByPatient": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "notAskedByDesign": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "coveredBy": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "presentedUnanswered",
+            "notReached",
+            "skippedByPatient",
+            "notAskedByDesign",
+            "coveredBy"
           ],
           "additionalProperties": false
         },
@@ -451,6 +510,7 @@
         "clinicalSeverity",
         "form",
         "summary",
+        "completionData",
         "icd",
         "html"
       ],

@@ -59,6 +59,10 @@ const rowStatus = (lang: Lang, r: { status: string; story_approved?: boolean; pa
     r.status === "filled" && !(r.story_approved ?? r.patient_story_approved_at) ? "filled_not_approved" : r.status,
   );
 
+/** Owner decision 221: the completion status column of a written row ("—" while nothing is written). */
+const completionText = (lang: Lang, r: { completion_status?: string | null }) =>
+  r.completion_status ? translateOr(lang, `records.completion.${r.completion_status}`, r.completion_status) : "—";
+
 // --- list ----------------------------------------------------------------------------------------------
 
 const FILTERS = ["from", "to", "department", "red", "status"] as const;
@@ -170,6 +174,7 @@ function RecordTable({ data, listAddress, here }: { data: PrevisitList; listAddr
                   [t("records.col.department"), r.department ?? t("records.none")],
                   [t("records.col.patient"), <span key="p" className="onp-mono">{patient(r)}</span>],
                   [t("records.col.status"), rowStatus(lang, r)],
+                  [t("records.col.completion"), completionText(lang, r)],
                   [t("records.col.red"), yesNo(t, r.red)],
                   [t("records.col.revision"), String(r.revision)],
                   [t("records.col.updated"), fmtDateTime(r.updated_at)],
@@ -191,6 +196,7 @@ function RecordTable({ data, listAddress, here }: { data: PrevisitList; listAddr
           { id: "department", header: t("records.col.department"), value: (r) => r.department ?? t("records.none") },
           { id: "patient", header: t("records.col.patient"), value: patient, searchable: false, sortable: false, cell: (r) => (r.erased ? t("records.erased") : <Masked row={r} />) },
           { id: "status", header: t("records.col.status"), value: (r) => rowStatus(lang, r) },
+          { id: "completion", header: t("records.col.completion"), value: (r) => completionText(lang, r) },
           { id: "red", header: t("records.col.red"), value: (r) => yesNo(t, r.red) },
           { id: "revision", header: t("records.col.revision"), value: (r) => r.revision, align: "end" },
           { id: "updated", header: t("records.col.updated"), value: (r) => fmtDateTime(r.updated_at), sortValue: (r) => r.updated_at, nowrap: true },

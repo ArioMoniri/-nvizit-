@@ -398,6 +398,11 @@ def build_patient_summary(
                     value_tr = staff_severity(item_id, answers, lang) or value_tr
             elif status == "told_unconfirmed":
                 value_tr = told_text[item_id]
+            elif voice == "staff":
+                # Owner decision 221 (C-MED ruling 5): for the doctor and staff an item without an answer
+                # (not asked, not reached, skipped) is empty, never a text; the visit's completion status
+                # says it was left unfinished. The patient's own summary keeps its signed texts.
+                value_tr = ""
             else:
                 value_tr = SKIPPED_TEXT[lang] if status == "skipped" else NOT_ASKED[lang]
             evidence = list(answers[item_id]["evidence"]) if item_id in answers else []

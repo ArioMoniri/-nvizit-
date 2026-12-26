@@ -1751,11 +1751,11 @@ describe("RecordsScreen", () => {
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     expect(calls.filter((c) => c.key.startsWith("GET /previsit")).map((c) => c.key)).toEqual([`GET /previsit?department=KARD&red=true&${range}`]);
     const heads = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(heads).toEqual(["Kayıt no", "Ziyaret tarihi", "Bölüm", "Hasta", "Durum", "Kırmızı", "Revizyon", "Güncellendi", "Hikâye onayı", "ICD"]);
+    expect(heads).toEqual(["Kayıt no", "Ziyaret tarihi", "Bölüm", "Hasta", "Durum", "Tamamlanma durumu", "Kırmızı", "Revizyon", "Güncellendi", "Hikâye onayı", "ICD"]);
     const first = screen.getByRole("row", { name: /0b7e4a51/ });
     const cells = within(first).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells.slice(0, 7)).toEqual(["19.12.2026", "Kardiyoloji", "*********47 · D. K.", "Dolduruldu", "Evet", "2", expect.any(String)]);
-    expect(cells.slice(7)).toEqual(["Evet", "Evet"]);
+    expect(cells.slice(0, 8)).toEqual(["19.12.2026", "Kardiyoloji", "*********47 · D. K.", "Dolduruldu", "—", "Evet", "2", expect.any(String)]);
+    expect(cells.slice(8)).toEqual(["Evet", "Evet"]);
     // The row opens a side drawer with its fields and the way to the whole row.
     fireEvent.click(within(first).getByRole("button", { name: "Ayrıntıyı aç: 0b7e4a51" }));
     const drawer = await screen.findByRole("dialog", { name: "Kayıt 0b7e4a51" });
@@ -1785,7 +1785,27 @@ describe("RecordsScreen", () => {
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const status = (name: RegExp) => within(screen.getByRole("row", { name })).getAllByRole("cell")[3]!.textContent;
     expect(status(/0b7e4a51/)).toBe("Dolduruldu");
-    expect(status(/7d2c9b10/)).toBe("Tamamlandı, onaylanmadı");
+    // Owner, 2026-12-26: the label says what is missing, so it is not read as the completion status.
+    expect(status(/7d2c9b10/)).toBe("Hikaye onaylanmadı");
+  });
+
+  it("shows each written row's completion status in its own column (owner decision 221)", async () => {
+    search = "from=2026-12-01&to=2026-12-19";
+    const base = PREVISIT.list.items[0]!;
+    const items = [
+      { ...base, completion_status: "complete" as const },
+      { ...base, id: "7d2c9b10-1a2b-4c3d-8e9f-0a1b2c3d4e5f", completion_status: "ended_early" as const },
+      { ...base, id: "9e1f2a30-1a2b-4c3d-8e9f-0a1b2c3d4e5f", completion_status: "abandoned" as const },
+      { ...base, id: "5a6b7c80-1a2b-4c3d-8e9f-0a1b2c3d4e5f", status: "in_progress", completion_status: null },
+    ];
+    renderInShell(<RecordsScreen />, {}, { "GET /previsit?from=2026-12-01&to=2026-12-19": json({ ...PREVISIT.list, total: 4, items }) });
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    expect(screen.getByRole("columnheader", { name: /Tamamlanma durumu/ })).toBeTruthy();
+    const completion = (name: RegExp) => within(screen.getByRole("row", { name })).getAllByRole("cell")[4]!.textContent;
+    expect(completion(/0b7e4a51/)).toBe("Tamamlandı");
+    expect(completion(/7d2c9b10/)).toBe("Erken bitirildi");
+    expect(completion(/9e1f2a30/)).toBe("Yarıda kaldı");
+    expect(completion(/5a6b7c80/)).toBe("—");
   });
 
   it("pages with the filters kept and says when nothing matches", async () => {

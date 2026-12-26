@@ -82,7 +82,8 @@
           "Gebelikte vajinal kanama"
         ],
         "storyApprovedAt": "2026-12-21T12:41:50+03:00",
-        "completion": "tamamlandı",
+        "completion": "Tamamlandı",
+        "completionStatus": "complete",
         "respondent": "hasta",
         "important": [
           {
@@ -157,6 +158,13 @@
           "smoking": "Hiç sigara içmediğini belirtiyor.",
           "alcohol": "Alkol kullanımı: Hiç kullanmıyorum."
         }
+      },
+      "completionData": {
+        "presentedUnanswered": [],
+        "notReached": [],
+        "skippedByPatient": [],
+        "notAskedByDesign": [],
+        "coveredBy": {}
       },
       "icd": {
         "version": "11",

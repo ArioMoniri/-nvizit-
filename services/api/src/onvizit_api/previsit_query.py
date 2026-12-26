@@ -84,10 +84,28 @@ UNANSWERED_TR = {
     "unknown": "bilmiyor",
 }
 RESPONDENT_TR = {"patient": "hasta", "parent": "ebeveyn", "child": "çocuk", "relative": "hasta yakını"}
-COMPLETION_TR = {"complete": "tamamlandı", "incomplete": "yarım kaldı"}
 #: The fixed opening of an unconfirmed value: the block it is in already says so.
 _UNCONFIRMED_PREFIX = re.compile(r"^Hasta anlattı \(doğrulanmadı\):\s*")
 ID_SOURCE_TR = {False: "PAS", True: "Önvizit"}
+
+
+def _completion_data(extras: Mapping[str, Any]) -> dict[str, Any]:
+    """Owner decision 221: the machine part of ``_onvizit.completion`` for the EHR, ids only: the items
+    put but not answered, not reached, skipped, not asked by design, and those another answer covers."""
+    block = _map(extras.get("completion"))
+    return {
+        **{name: [str(i) for i in _list(block.get(key))] for key, name in COMPLETION_ID_KEYS.items()},
+        "coveredBy": {str(k): str(v) for k, v in _map(block.get("covered_by")).items()},
+    }
+
+
+#: The id lists of ``_onvizit.completion`` (owner decision 221), as the EHR export names them.
+COMPLETION_ID_KEYS = {
+    "presented_unanswered": "presentedUnanswered",
+    "not_reached": "notReached",
+    "skipped_by_patient": "skippedByPatient",
+    "not_asked_by_design": "notAskedByDesign",
+}
 
 
 def _invalid(field: str) -> SafeError:
@@ -479,16 +497,21 @@ class QueryService:
             "clinicalSeverity": _severity(row),
             "form": form,
             "summary": self._summary(row, extras, version),
+            "completionData": _completion_data(extras),
             "icd": _icd(extras, content),
             "html": row.html,
         }
 
     def _summary(self, row: PrevisitRow, extras: Mapping[str, Any], version: str) -> dict[str, Any]:
         important = [_map(e) for e in _list(extras.get("important"))]
+        status = previsit_store.completion_status(row.completion, {"_onvizit": dict(extras)})
         return {
             "redReasons": _red_reasons(row, extras),
             "storyApprovedAt": _iso(row.patient_story_approved_at),
-            "completion": COMPLETION_TR.get(row.completion or "complete", "tamamlandı"),
+            # Owner decision 221: the signed status, always filled; the ids of what was left without an
+            # answer go in ``completionData`` (machine data, never a list for the doctor).
+            "completion": previsit_store.COMPLETION_LABEL_TR[status],
+            "completionStatus": status,
             "respondent": RESPONDENT_TR.get(str(_map(extras.get("respondent")).get("kind")), "hasta"),
             "important": _important(important),
             "patientQuestions": _questions(extras.get("patient_questions")),

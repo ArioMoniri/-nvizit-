@@ -531,6 +531,8 @@ export type PrevisitSummary = {
   updated_at: string;
   story_approved: boolean;
   icd_present: boolean;
+  /** Owner decision 221: the completion status of a written row; null while nothing is written. */
+  completion_status?: "complete" | "ended_early" | "abandoned" | null;
   tc_masked: string;
   initials: string;
   /** The person's identity was erased by the documented procedure. */

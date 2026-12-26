@@ -624,6 +624,43 @@ def test_the_patients_questions_are_in_turkish_with_their_own_words_beside() -> 
 # ---------------------------------------------------------------- RB-63: a pre-visit stopped before its end
 
 
+def test_the_completion_status_of_decision_221_is_checked_and_marks_the_card_unless_complete() -> None:
+    """Owner decision 221: ``complete`` (no stop reason), ``ended_early`` and ``abandoned`` (a stop reason),
+    with machine-only id lists; the card's mark for anything but complete, never a list of items."""
+    out = run()
+    lists = {
+        "presented_unanswered": ["fever"],
+        "not_reached": ["cough"],
+        "skipped_by_patient": [],
+        "not_asked_by_design": ["smoking"],
+        "covered_by": {"duration": "onset"},
+    }
+    for status, reason, marked in (
+        ("complete", None, False),
+        ("ended_early", "finish_early", True),
+        ("abandoned", "timeout", True),
+    ):
+        block = {"status": status, **({"reason": reason} if reason else {}), **lists}
+        content = previsit.content(
+            out.build, pack=out.pack, language="tr", written_at=WRITTEN, completion=block
+        )
+        assert not [p for p in previsit.problems(content, out.map) if p.code == "bad_completion"], status
+        html = previsit_html.render(content, out.map, content_sha256=SHA)
+        assert ('data-completion="incomplete"' in html) is marked, status
+        assert "presented_unanswered" not in html and "not_asked_by_design" not in html  # never shown
+    for broken in (
+        {"status": "complete", "reason": "abandoned"},
+        {"status": "abandoned"},
+        {"status": "done", "reason": "abandoned"},
+        {"status": "abandoned", "reason": "abandoned", "not_reached": "cough"},
+        {"status": "abandoned", "reason": "abandoned", "covered_by": {"a": 1}},
+    ):
+        content = previsit.content(
+            out.build, pack=out.pack, language="tr", written_at=WRITTEN, completion=broken
+        )
+        assert [p for p in previsit.problems(content, out.map) if p.code == "bad_completion"], broken
+
+
 def test_a_stopped_previsit_carries_its_completion_and_the_card_a_small_mark() -> None:
     out = run()
     stopped = {

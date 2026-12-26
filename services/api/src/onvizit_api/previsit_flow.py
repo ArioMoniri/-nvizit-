@@ -42,7 +42,7 @@ import datetime as dt
 import logging
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -765,7 +765,6 @@ class PrevisitFlow:
             if stop is None:
                 self._schedule_icd(db, loaded.session_id, icd_key, icd_facts, m)
             return False  # the same write again (a retry, a reload): nothing to do
-        mark = bool(stopped) and bool(m.settings.get(SAVE_INCOMPLETE))
         start = loaded.events[0].payload
         verbatim = (
             [t for t in (await svc.narrative_text(db, loaded)).split("\n") if t.strip()]
@@ -796,7 +795,9 @@ class PrevisitFlow:
             icd_suggestions=icd,
             identifiers=m.identifiers,
             selectors=m.selectors,
-            completion={"status": "incomplete", **stopped} if mark and stopped else None,
+            # Owner decision 221: every written visit carries its completion status (and, as machine data
+            # only, the ids of what was left without an answer); an unanswered item stays empty.
+            completion=completion_block(state, m.sheets.rows, stopped),
             degraded={"model": True} if without_model else None,
             narrative_verbatim=verbatim,
             model_note=m.model_note if stop is None else None,
@@ -1655,6 +1656,52 @@ def _answered_items(events: Any) -> set[str]:
 
 def _minute(start: dt.datetime | None, end: dt.datetime) -> float:
     return round(max(0.0, (end - start).total_seconds()) / 60, 1) if start is not None else 0.0
+
+
+def completion_block(
+    state: Any, rows: Iterable[Mapping[str, Any]], stopped: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """Owner decision 221, ``_onvizit.completion``: the status (``complete``, ``ended_early`` when the
+    patient asked to finish, ``abandoned`` when the page was left or timed out) and, as machine data only
+    (never rendered as a list for the doctor or staff), the ids of the items without an answer:
+    ``presented_unanswered`` (put to the patient, no answer before the end), ``not_reached`` (still to be
+    asked when the visit stopped), ``skipped_by_patient``, ``not_asked_by_design`` (gated out, not
+    applicable) and ``covered_by`` (an item another answer covers: the covering item). A stopped visit
+    also keeps where it stopped (RB-63: reason, screen, item, minute, counts). Ids and counts only."""
+    answers = to_plain(get(state, "answers")) or {}
+    skipped = [str(i) for i in to_plain(get(state, "skipped")) or []]
+    waived = to_plain(get(state, "waived")) or {}
+    done = set(answers) | set(skipped)
+    presented: list[str] = []
+    for entry in to_plain(get(state, "presented")) or []:
+        item = str((entry or {}).get("item_id") or "")
+        if item and item not in done and item not in presented:
+            presented.append(item)
+    reached = done | set(presented)
+    not_reached = (
+        [str(i) for i in to_plain(get(state, "askable")) or [] if str(i) not in reached] if stopped else []
+    )
+    covered = {str(i): str(by[0]) for i, by in waived.items() if by and str(i) not in done}
+    left = reached | set(not_reached) | set(covered)
+    by_design = [
+        str(r["item_id"])
+        for r in rows
+        if r.get("status") == "not_asked" and r.get("item_id") and str(r["item_id"]) not in left
+    ]
+    status = (
+        previsit_store.STATUS_OF_STOP.get(str(stopped["reason"]), previsit_store.ABANDONED)
+        if stopped
+        else previsit_store.COMPLETE
+    )
+    return {
+        "status": status,
+        **({k: v for k, v in stopped.items() if k != "status"} if stopped else {}),
+        "presented_unanswered": presented,
+        "not_reached": not_reached,
+        "skipped_by_patient": [i for i in skipped if i not in answers],
+        "not_asked_by_design": list(dict.fromkeys(by_design)),
+        "covered_by": covered,
+    }
 
 
 def stopped_at(loaded: Loaded, reason: str, upto: int | None = None) -> dict[str, Any]:

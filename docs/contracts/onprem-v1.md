@@ -2421,8 +2421,16 @@ revision (section 3.2).
   is set and one answer is recorded, it writes what was gathered: the signed template texts (no model call), no
   ICD suggestions, `completion = incomplete` and `stopped_at` (`abandoned` when the patient left, `timeout` when
   the API's retry loop finds it quiet past `ONVIZIT_IDLE_MINUTES`, 10). The block `_onvizit.completion`
-  (`{"status": "incomplete", "reason", "screen", "item_id", "minute", "asked", "answered"}`) is in the JSON and
-  the card carries its mark. The same session coming back and running to its end writes a `complete` revision.
+  (`{"status", "reason", "screen", "item_id", "minute", "asked", "answered", ...}`) is in the JSON and
+  the card carries its mark.
+- Owner decision 221: every written visit carries `_onvizit.completion`, whatever the switch: `status`
+  `complete`, `ended_early` (stop reason `finish_early`) or `abandoned` (`abandoned`, `timeout`); a stopped
+  one also where it stopped (above); and, as machine data only (never rendered as a list for the doctor or
+  staff), `presented_unanswered`, `not_reached`, `skipped_by_patient`, `not_asked_by_design` (id lists) and
+  `covered_by` (item → the item whose answer covers it). An item without an answer is empty on the doctor's
+  and staff side (never "Sorulmadı", never "no"); «Bilmiyorum» stays an answer. Rows written before the
+  decision keep `status: "incomplete"` and read as `abandoned` (or `ended_early` with reason `finish_early`).
+  The records list carries `completion_status`, shown as its own column («Tamamlanma durumu»). The same session coming back and running to its end writes a `complete` revision.
   With the switch off, or with nothing gathered, it wrote nothing and its row is `empty` again and free.
 - Metrics, with closed label values and no department, code or text (a stopped write counts as
   `onvizit_api_previsit_writes_total{outcome="partial"}`): `onvizit_api_previsit_sessions_total`,
@@ -3428,13 +3436,18 @@ department name as the service sent it), `writtenAt`, `revision`, `verified` and
 green anywhere in the answer). `html` is the doctor's hover
 card (section 10.4).
 
+`completionData` (owner decision 221) is machine data for the EHR, never a list for the doctor: the ids of
+`_onvizit.completion`, `{presentedUnanswered, notReached, skippedByPatient, notAskedByDesign: [id],
+coveredBy: {id: id}}`.
+
 `summary` is for the doctor, English keys and Turkish values:
 
 | Key | Content |
 | --- | --- |
 | `redReasons` | Why the visit is red: each source of `_onvizit.red.sources` as its signed `label` and the `answer` given (`"Gebelikte vajinal kanama: Evet"`; the label alone when a source has no answer, `Kırmızı bayrak` when none is labelled); empty when `clinicalSeverity` is `non_red`. |
 | `storyApprovedAt` | When the patient approved the story. |
-| `completion` | `tamamlandı` or `yarım kaldı` (section 10.6). |
+| `completion` | Owner decision 221, the signed status, always filled: `Tamamlandı`, `Erken bitirildi` or `Yarıda kaldı` (section 10.6). |
+| `completionStatus` | The same as a code: `complete`, `ended_early` or `abandoned`. |
 | `respondent` | `hasta`, `ebeveyn`, `çocuk` or `hasta yakını`. |
 | `important` | The must-know chips: `{type, label, value}`. |
 | `patientQuestions` | The patient's questions for the doctor, one per line: `{text, source}`, `source` `görüşme sırasında` or `sonda`. |

@@ -32,7 +32,8 @@ TriageLevel = Literal["GREEN", "YELLOW", "RED"]
 NOT_ASKED_TR = "Sorulmadı"
 #: The same "not asked" text in every patient language (draft translations: see content/packs/README.md).
 NOT_ASKED = {"tr": NOT_ASKED_TR, "en": "Not asked", "ar": "لم يُطرح هذا السؤال", "ru": "Не спрашивали"}
-_NOT_ASKED_TEXTS = frozenset(NOT_ASKED.values())
+#: Owner decision 221: on the doctor's and staff side an item without an answer is empty ("").
+_NOT_ASKED_TEXTS = frozenset({*NOT_ASKED.values(), ""})
 
 
 def canonical_json(obj: Any) -> str:
@@ -64,7 +65,9 @@ class SummaryItem(_Model):
     @model_validator(mode="after")
     def _not_asked_is_not_negative(self) -> Self:
         if self.status == "not_asked" and (self.evidence or self.value_tr not in _NOT_ASKED_TEXTS):
-            raise ValueError("a not_asked item shows the 'not asked' text and carries no evidence")
+            raise ValueError(
+                "a not_asked item is empty or shows the 'not asked' text, and carries no evidence"
+            )
         return self
 
 
