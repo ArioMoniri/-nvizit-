@@ -69,7 +69,16 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* Glisse adds its stylesheet only when no element has this id: it comes bundled instead (above). */}
         <meta id="glisse-styles" name="onvizit-material" content="bundled" />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Owner decision 2026-12-26: the Vivax name and logo stand at the upper-right corner of the whole page,
+            only there, the same spot on every screen and every size (smaller on a phone); not a control. */}
+        <div className="vx-corner" data-testid="vivax-mark" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}
+          <img src="/stage/logo.png" alt="" />
+          <span>Vivax</span>
+        </div>
+      </body>
     </html>
   );
 }

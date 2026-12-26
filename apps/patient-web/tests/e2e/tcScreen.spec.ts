@@ -84,9 +84,9 @@ async function measure(page: Page) {
       card: box(".sg-tcerr"),
       viva: box(".sg-viva:not(.sg-rest)"),
       brand: box(".ob-tcbrand .ob-wm"),
-      vivax: box(".sg-foot"),
+      vivax: box(".vx-corner"),
       onvizitBase: baseline(".ob-tcbrand .ob-wm__rest"),
-      vivaxBase: baseline(".sg-foot span"),
+      vivaxBase: baseline(".vx-corner span"),
       cells,
       keys,
       sideways: page.scrollWidth > window.innerWidth + 1,
@@ -138,11 +138,12 @@ for (const size of SIZES) {
     // Keys large enough to touch.
     expect(Math.min(...m.keys), `${size.name}: the smallest key`).toBeGreaterThanOrEqual(size.key - 0.5);
 
-    // The marks on one line: one baseline (±1.5 px); on a wide portrait screen, at the column's edges.
-    expect(Math.abs(m.onvizitBase! - m.vivaxBase!), `${size.name}: the two marks' baselines`).toBeLessThanOrEqual(1.5);
+    // Owner decision 2026-12-26: the Vivax mark at the upper-right corner of the page, the same spot on every
+    // screen (no longer at the column's end); Önvizit still starts the column on a wide portrait screen.
+    expect(m.W - m.vivax!.r, `${size.name}: Vivax at the page's right edge`).toBeLessThanOrEqual(40);
+    expect(m.vivax!.t, `${size.name}: Vivax at the page's top`).toBeLessThanOrEqual(28);
     if (size.width >= 700 && size.height >= size.width) {
       expect(Math.abs(m.brand!.l - m.say!.l), `${size.name}: Önvizit at the column's start`).toBeLessThanOrEqual(2);
-      expect(Math.abs(m.vivax!.r - m.say!.r), `${size.name}: Vivax at the column's end`).toBeLessThanOrEqual(2);
     }
 
     // No dead bands: between the greeting, the slots and the keypad, at most a tenth of the screen.

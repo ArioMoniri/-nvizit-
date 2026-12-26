@@ -59,7 +59,9 @@ test("notepad: she turns it to the patient, the sharp page fills the screen with
   await expect(root(page)).toHaveAttribute("data-notepad", "turn");
   await expect(root(page)).toHaveAttribute("data-pad-full", "");
   // Her turn clip (the landscape one on a landscape screen), and the close button from the first frame.
-  await expect(pad(page).locator("video.sg-turnpad__clip")).toHaveAttribute("src", /notepad-turn-landscape\.mp4$/);
+  const vp = page.viewportSize()!;
+  const shape = vp.width > vp.height ? "landscape" : "portrait";
+  await expect(pad(page).locator("video.sg-turnpad__clip")).toHaveAttribute("src", new RegExp(`notepad-turn-${shape}\\.mp4$`));
   await expect(page.locator(".sg-note-x")).toBeVisible();
   // The clip ends (5.2 s): kit 3f.1, the camera moves on from its last frame (a zoom, never a cut) until her
   // pad fills the screen; kit 3f.2, the clip and its own last frame move as one camera, and the summary is
@@ -72,7 +74,7 @@ test("notepad: she turns it to the patient, the sharp page fills the screen with
   const z = await cam.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
   expect(z).not.toBeCloseTo(1, 2);
   const still = cam.locator("img.sg-turnpad__still");
-  await expect(still).toHaveAttribute("src", /notepad-turn-landscape-last\.webp$/);
+  await expect(still).toHaveAttribute("src", new RegExp(`notepad-turn-${shape}-last\\.webp$`));
   await expect(still).toHaveAttribute("data-on", "");
   // The frame as it was drawn: never stretched.
   const sb = (await still.boundingBox())!;
