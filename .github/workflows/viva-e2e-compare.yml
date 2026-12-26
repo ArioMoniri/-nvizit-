@@ -8,7 +8,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +26,6 @@ jobs:
         working-directory: app
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: the failed specs
+      - name: orbTcFill 1280 x5
         working-directory: app/apps/patient-web
-        run: npx playwright test tests/e2e/avSync.spec.ts tests/e2e/castAv.spec.ts tests/e2e/designRegression.spec.ts tests/e2e/hearing.spec.ts tests/e2e/iconMotion.spec.ts tests/e2e/keyboardVisit.spec.ts tests/e2e/layoutMatrix.spec.ts tests/e2e/mascotClear.spec.ts tests/e2e/orb.spec.ts tests/e2e/orbTcFill.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/ownerSpeaker.spec.ts tests/e2e/readalong.spec.ts tests/e2e/restNod.spec.ts tests/e2e/symmetryLogo.spec.ts tests/e2e/tcErrors.spec.ts tests/e2e/tcLipsync.spec.ts tests/e2e/vivaMotion.spec.ts tests/e2e/voiceMeter.spec.ts tests/e2e/walkthrough.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "^ +(✓|✘|-) |passed|failed|flaky" || true
+        run: npx playwright test tests/e2e/orbTcFill.spec.ts -g "1280x800: the fill" --repeat-each=5 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | grep -E "^ +(✓|✘|-) |passed|failed|flaky" || true
