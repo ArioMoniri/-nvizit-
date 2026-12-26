@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        sha: [450dc4af0c7c5a3b762badc1b7c8168be5625447, c1d55651bedf7a4700c39815679c8595f3ed3c9b, 793c5464fc242b4262e1e404c0e808ed11d91673, b0314100fe31a19e2fea8c900518db1ae529d627, e40253df32c720085f0ecf05a5b62e29572a47b6, 4e6057ee4614d72fe39bc94682908ed174764401, 9744a718355a6263ba4fde88be80cdd805658b57, 952c76540e90c5e2e471e8dfaa65ba041962d92b, ff26e03aec9a8c1fbacca953c35508771b88287c, 67597ccd037b79fde437b06adcb0a824bd0d18e5, 1f30258e27e45e040cff5668591c8b9b2abc9bbc]
+        sha: [450dc4af0c7c5a3b762badc1b7c8168be5625447, 1ace5fbac12cc3cf096033959001234ad7f75c22, 9744a718355a6263ba4fde88be80cdd805658b57, 59f091ae5674a36707d10f7cd9cc989903084db3]
     steps:
       - uses: actions/checkout@v5
         with: { path: probe }
@@ -25,7 +25,7 @@ jobs:
           cp probe/apps/patient-web/tests/e2e/vivaPresence.spec.ts app/apps/patient-web/tests/e2e/
           f=app/apps/patient-web/src/stage/useStageLayout.ts
           grep -q "if (wordsFirst(p, anchors, ceiling, need, room, bare" $f
-          sed -i 's|^\(\s*\)if (wordsFirst(p, anchors, ceiling, need, room, bare|\1el.dataset.dbg = JSON.stringify({ need, room, bare, ceiling: Math.round(ceiling), cap: el.style.getPropertyValue("--cap") });\n\1if (wordsFirst(p, anchors, ceiling, need, room, bare|' $f
+          sed -i 's|^\(\s*\)if (wordsFirst(p, anchors, ceiling, need, room, bare|\1el.dataset.dbg = JSON.stringify({ need, room, bare, ceiling: Math.round(ceiling), rest, away, say: say ? box(say) : null, under: say ? crossesHer(rest, box(say).left, box(say).right) : null, fig: figure ? box(figure) : null, figVis: figure ? getComputedStyle(figure).visibility : null, p: { x: p.x, y: p.y, size: p.size, mode: p.mode } });\n\1if (wordsFirst(p, anchors, ceiling, need, room, bare|' $f
           grep -n "dataset.dbg" $f
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
