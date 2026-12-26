@@ -433,11 +433,15 @@ for (const c of THANKS_CASES) {
     // and the grid has settled (a tap during the move lands where the tile was).
     await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
     await booth.wait(1500);
-    // Playwright's own click: it waits until the tile has stopped moving (the grid settling, the microphone hint
-    // pushing the tiles down) and clicks where it is then. The probe's last coordinates can be stale. The tile's
-    // name carries its letter in front ("BBaskı").
-    await page.getByRole("button", { name: /Baskı$/ }).click();
-    const sent = await booth.until("the answer", () => barge.first("answer"), 15_000);
+    // The microphone hint («Sesinizi duyamıyorum», shown when the relay hears no speech) can push the tiles down
+    // as the tap lands: tap again where the tile is now, up to three times. The answer's value is checked, so a
+    // tap on another tile fails the test. The tile's name carries its letter in front ("BBaskı").
+    let tapped: Ev | undefined;
+    for (let i = 0; i < 3 && !tapped; i++) {
+      await booth.tap(/Baskı$/);
+      tapped = await booth.until("the answer", () => barge.first("answer"), 4000).catch(() => undefined);
+    }
+    const sent = tapped ?? (await booth.until("the answer", () => barge.first("answer"), 5000));
     expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "pressing" });
     // The next question (question_2), then every line before it has been said.
     const next = await booth.until("the next question", () => barge.first("line", sent.t, (e) => /aspirin/i.test(e.text!)), 40_000);
