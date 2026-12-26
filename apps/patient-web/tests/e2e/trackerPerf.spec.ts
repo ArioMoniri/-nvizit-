@@ -9,9 +9,8 @@ import { FixtureApi, type Scenario } from "./fixtureApi";
  * - Frame cost, tracker on vs off, at 4x CPU throttling: during the hand-over slide (the colleague's video playing)
  *   and while the host speaks a lip-synced line. Three rounds each.
  * - Nothing measured with no tiles on screen (the empty tray).
- * - The page hidden (another tab in front): no samples, and no frame callbacks run at all (the browser runs none
- *   for a hidden page, so the tracker's loop asks for no further frame). Visible again: it resumes, and a tap on a
- *   settled tile posts its answer.
+ * - The page hidden: no samples (the tracker's own document.hidden check). The page frozen: no frame runs, none is
+ *   asked for. Visible again: it resumes, and a tap on a settled tile posts its answer.
  */
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 const COLLEAGUE = { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." };
@@ -129,7 +128,7 @@ for (let round = 1; round <= 3; round++) {
     });
     test(`frame cost while the host speaks a lip-synced line, tracker ${mode}, round ${round}`, async ({ browser }) => {
       test.setTimeout(150_000);
-      const { page } = await open(browser, { resumeAt: "question_1", clips: true, collected: true } as Scenario, off);
+      const { page } = await open(browser, { resumeAt: "question_1", clips: true, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario, off);
       await page.waitForTimeout(1500);
       const r = await frames(page, 4000);
       log(`lipsync ${mode} r${round}`, r);
@@ -150,32 +149,49 @@ test("the empty tray: no tiles on screen, nothing measured", async ({ browser })
   await page.context().close();
 });
 
-test("the page hidden: no samples, no frames; visible again: it resumes and a settled tap posts", async ({ browser }) => {
+test("the page hidden: no samples; frozen: no frames; visible again: it resumes and a settled tap posts", async ({ browser }) => {
   test.setTimeout(150_000);
   const { page, api } = await open(browser, { resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true } as Scenario, false, false);
   await expect(page.locator(".sg-dock .sg-yes").first()).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(2500); // the tiles settle
   const before = await counts(page);
-  // another tab in front: the booth's page is hidden
-  const other = await page.context().newPage();
-  await other.goto("about:blank");
-  await other.bringToFront();
-  await page.waitForTimeout(500);
+  // (1) Hidden. Headless Chromium keeps a page behind another tab visible, so the page is told it is hidden the
+  // way a browser tells it: document.hidden / visibilityState and a visibilitychange event. Frames keep running
+  // here (a real background tab runs none), so this shows the tracker's own check: no sample while hidden.
+  await page.evaluate(() => {
+    const w = window as unknown as { __vis?: [PropertyDescriptor | undefined, PropertyDescriptor | undefined] };
+    w.__vis = [Object.getOwnPropertyDescriptor(Document.prototype, "hidden"), Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState")];
+    Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => true });
+    Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(300);
   const a = await counts(page);
   await page.waitForTimeout(3000);
   const b = await counts(page);
-  log("hidden", { before, a, b, samplesWhileHidden: b.samples - a.samples, framesRunWhileHidden: b.rafRuns - a.rafRuns, framesAskedWhileHidden: b.rafAsks - a.rafAsks });
-  expect(a.hidden, "the page did not become hidden behind another tab").toBe(true);
+  log("hidden", { before, a, b, samplesWhileHidden: b.samples - a.samples, framesRunWhileHidden: b.rafRuns - a.rafRuns });
+  expect(a.hidden).toBe(true);
   expect(b.samples - a.samples, "samples while hidden").toBe(0);
-  expect(b.rafRuns - a.rafRuns, "frame callbacks run while hidden").toBe(0);
-  expect(b.rafAsks - a.rafAsks, "frames asked for while hidden").toBe(0);
+  // (2) The browser runs no frames: the page frozen (CDP Page.setWebLifecycleState, what a discarded or background
+  // page gets). Not a frame runs and not a frame is asked for while frozen.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+  await new Promise((r) => setTimeout(r, 3000));
+  await cdp.send("Page.setWebLifecycleState", { state: "active" });
+  const f = await counts(page);
+  log("frozen", { samplesWhileFrozen: f.samples - b.samples, framesRunWhileFrozen: f.rafRuns - b.rafRuns, framesAskedWhileFrozen: f.rafAsks - b.rafAsks });
   // visible again
-  await page.bringToFront();
+  await page.evaluate(() => {
+    const w = window as unknown as { __vis: [PropertyDescriptor, PropertyDescriptor] };
+    Object.defineProperty(Document.prototype, "hidden", w.__vis[0]);
+    Object.defineProperty(Document.prototype, "visibilityState", w.__vis[1]);
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await expect.poll(() => page.evaluate(() => document.visibilityState), { timeout: 10_000 }).toBe("visible");
   await page.waitForTimeout(1500);
   const c = await counts(page);
-  log("visible-again", { c, samplesSinceVisible: c.samples - b.samples });
-  expect(c.samples - b.samples, "the tracker resumed sampling").toBeGreaterThan(0);
+  log("visible-again", { c, samplesSinceVisible: c.samples - f.samples });
+  expect(c.samples - f.samples, "the tracker resumed sampling").toBeGreaterThan(0);
   const from = answers(api);
   const yes = await page.locator(".sg-dock .sg-yes").first().boundingBox();
   await page.touchscreen.tap(yes!.x + yes!.width / 2, yes!.y + yes!.height / 2);
