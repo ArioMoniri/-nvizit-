@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-frost", "plain-paper"] as const) {
+  for (const mode of ["as-is", "plain-paper", "no-tilt", "no-viva", "no-shadow"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -116,12 +116,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         w.__on = false;
         w.__idle = [];
         w.__lt = [];
-        const css =
-          mode === "no-frost"
-            ? "*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
-            : mode === "plain-paper"
-              ? ".stg[data-feed] .sg-paper{-webkit-mask:none!important;mask:none!important;background:#fbf9f4!important}"
-              : "";
+        const css = (
+          {
+            "as-is": "",
+            "plain-paper": ".stg[data-feed] .sg-paper{-webkit-mask:none!important;mask:none!important;background:#fbf9f4!important}",
+            "no-tilt": ".stg[data-feed]:not([data-scene]) .sg-press>.sg-paperwrap{transform:none!important}",
+            "no-viva": ".sg-viva{display:none!important}",
+            "no-shadow": ".sg-paperwrap::after{display:none!important}",
+          } as Record<string, string>
+        )[mode];
         if (css) {
           const put = () => {
             const st = document.createElement("style");
