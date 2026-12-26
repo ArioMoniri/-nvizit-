@@ -16,9 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - name: before = the H1 page (e8976cc16), with H2's tests
+      - name: before = the H1 page (1fefa383), with H2's tests
         if: matrix.side == 'before'
-        run: git checkout e8976cc1614d6729c62bcbfd9465c2b424e39acd -- apps/patient-web/src
+        run: git checkout 1fefa383bd73b89b24a1aa378258b12e3561d1f4 -- apps/patient-web/src && git rm -q apps/patient-web/tests/unit/gridFold.test.ts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm }

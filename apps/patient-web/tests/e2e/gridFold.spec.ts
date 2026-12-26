@@ -30,13 +30,25 @@ async function openOn(browser: Browser, size: { width: number; height: number },
   await api.install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");
-  await expect(page.locator(".sg-dock .sg-opt").first()).toBeVisible({ timeout: 60_000 });
-  // let the grid settle (its fit is measured before paint; fonts can refit it once)
+  await expect(page.locator(".sg-dock[data-d]").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500); // the dock settles (its height eases for about a second after a question comes)
+  // then the grid holds still: three looks 400 ms apart agree
   await expect(async () => {
-    const a = await layout(page);
+    const a = JSON.stringify(await layout(page));
     await page.waitForTimeout(400);
-    expect(JSON.stringify(await layout(page))).toBe(JSON.stringify(a));
+    const b = JSON.stringify(await layout(page));
+    await page.waitForTimeout(400);
+    expect(JSON.stringify(await layout(page))).toBe(b);
+    expect(b).toBe(a);
   }).toPass({ timeout: 20_000 });
+  // a record of what the finger did (for a tap that posts nothing): the target at the press and at the click
+  await page.evaluate(() => {
+    const w = window as unknown as { __ev: string[] };
+    w.__ev = [];
+    const lab = (t: EventTarget | null) => ((t as Element | null)?.closest?.("button")?.textContent ?? (t as Element | null)?.className ?? "?").toString().trim().slice(0, 30);
+    for (const type of ["pointerdown", "click"]) document.addEventListener(type, (e) => w.__ev.push(`${type}:${lab(e.target)}`), { capture: true });
+    document.addEventListener("click", (e) => w.__ev.push(`click-bubbled:${lab(e.target)}:${e.defaultPrevented}`));
+  });
   return { page, api };
 }
 
@@ -52,7 +64,10 @@ async function layout(page: Page) {
     });
     const firstTop = cards.length ? Math.min(...cards.map((c) => c.top)) : 0;
     const bar = document.querySelector<HTMLElement>(".sg-dock .sg-more");
-    return { cards, firstRow: cards.filter((c) => Math.abs(c.top - firstTop) < 4).map((c) => c.label), bar: bar ? (bar.textContent ?? "").trim() : null };
+    const dock = document.querySelector<HTMLElement>(".sg-dock");
+    const quietKey = Array.from(document.querySelectorAll<HTMLElement>(".sg-dock button")).find((b) => (b.textContent ?? "").trim() === "Bilmiyorum" && !b.classList.contains("sg-opt"));
+    const qk = quietKey?.getBoundingClientRect();
+    return { d: dock?.dataset.d ?? null, cards, firstRow: cards.filter((c) => Math.abs(c.top - firstTop) < 4).map((c) => c.label), bar: bar ? (bar.textContent ?? "").trim() : null, quietKeyOnScreen: qk ? qk.top >= 0 && qk.bottom <= innerHeight && qk.width > 0 : null };
   });
 }
 
@@ -67,7 +82,14 @@ for (const size of SIZES) {
       const l = await layout(page);
       const unknown = l.cards.find((c) => c.label === UNKNOWN);
       const hidden = l.cards.filter((c) => !c.inside).length;
-      report.push(`${it.item_id}(${it.options.length}): hidden ${hidden}, bar ${l.bar ?? "-"}`);
+      report.push(`${it.item_id}(${it.options.length}) ${l.d}: hidden ${hidden}, bar ${l.bar ?? "-"}${l.cards.length ? "" : `, keys: «Bilmiyorum» on screen ${l.quietKeyOnScreen}`}`);
+      if (l.cards.length === 0) {
+        // answered with keys, not cards (a short list): «Bilmiyorum» is a key of its own, on screen, nothing folded
+        expect(l.quietKeyOnScreen, `${it.item_id} (${l.d}): «Bilmiyorum» on screen`).toBe(true);
+        expect(l.bar, `${it.item_id}: no bar`).toBeNull();
+        await page.context().close();
+        continue;
+      }
       expect(unknown, `${it.item_id}: «Bilmiyorum» on the grid`).toBeDefined();
       expect(unknown?.inside, `${it.item_id}: «Bilmiyorum» visible without opening the bar`).toBe(true);
       expect(l.firstRow, `${it.item_id}: «Bilmiyorum» in the first row`).toContain(UNKNOWN);
@@ -111,7 +133,13 @@ for (const size of SIZES) {
           const d = await done.boundingBox();
           await page.touchscreen.tap(d!.x + d!.width / 2, d!.y + d!.height / 2);
         }
-        await expect.poll(() => posts(api, from).length, { timeout: 15_000, message: `«${word}» posted` }).toBeGreaterThanOrEqual(1);
+        await expect
+          .poll(() => posts(api, from).length, { timeout: 8_000, message: `«${word}» posted` })
+          .toBeGreaterThanOrEqual(1)
+          .catch(async (e) => {
+            const ev = await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev);
+            throw new Error(`${(e as Error).message}\nevents: ${ev.join(" | ")}`);
+          });
         const p = posts(api, from)[0]!;
         expect(p.item_id).toBe(it.item_id);
         expect(Array.isArray(p.value) ? (p.value as unknown[]).includes(code) : p.value === code, `posted ${JSON.stringify(p.value)} for «${word}»`).toBe(true);
@@ -142,6 +170,25 @@ const onScreen = async (page: Page, sel: string) =>
     return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
   });
 
+
+/** A point on screen the body map's own hit test resolves to a place whose code matches `re`. */
+async function findPlace(page: Page, re: string): Promise<{ key: string | null; pt?: [number, number]; codes: string[] }> {
+  return page.evaluate((re) => {
+    const mv = (window as unknown as { __bodyMap: { hitAt: (x: number, y: number) => { code: string | null } | null } }).__bodyMap;
+    const r = document.querySelector(".sg-dock .bm-map")!.getBoundingClientRect();
+    const found: Record<string, [number, number][]> = {};
+    for (let y = Math.max(0, r.top); y < Math.min(innerHeight, r.bottom); y += 4)
+      for (let x = Math.max(0, r.left); x < Math.min(innerWidth, r.right); x += 4) {
+        const h = mv.hitAt(x, y);
+        if (h?.code) (found[h.code] ??= []).push([x, y]);
+      }
+    const key = Object.keys(found).find((k) => new RegExp(re).test(k)) ?? null;
+    if (!key) return { key: null, codes: Object.keys(found).slice(0, 30) };
+    const pts = found[key]!;
+    return { key, pt: pts[Math.floor(pts.length / 2)]!, codes: [] as string[] };
+  }, re);
+}
+
 for (const size of SIZES) {
   test(`(H2) the body map (pain_sites on the pod): «Bilmiyorum» on screen and a touch tap answers it: ${size.name}`, async ({ browser }) => {
     test.setTimeout(150_000);
@@ -166,26 +213,23 @@ for (const size of SIZES) {
       test.setTimeout(150_000);
       const { page, api } = await openMap(browser, size);
       // the whole figure from the back, then a point on screen the map's own hit test resolves to the place
-      await page.evaluate((face) => {
-        const mv = (window as unknown as { __bodyMap: { go: (s: object, o: object) => void } }).__bodyMap;
-        mv.go({ view: "whole", face, side: "sag" }, { instant: true });
-      }, c.face);
-      await page.waitForTimeout(800);
-      const at = await page.evaluate((re) => {
-        const mv = (window as unknown as { __bodyMap: { hitAt: (x: number, y: number) => { code: string | null } | null } }).__bodyMap;
-        const r = document.querySelector(".sg-dock .bm-map")!.getBoundingClientRect();
-        const found: Record<string, [number, number][]> = {};
-        for (let y = Math.max(0, r.top); y < Math.min(innerHeight, r.bottom); y += 4)
-          for (let x = Math.max(0, r.left); x < Math.min(innerWidth, r.right); x += 4) {
-            const h = mv.hitAt(x, y);
-            if (h?.code) (found[h.code] ??= []).push([x, y]);
-          }
-        const key = Object.keys(found).find((k) => new RegExp(re).test(k));
-        if (!key) return { key: null, codes: Object.keys(found).slice(0, 40) };
-        const pts = found[key]!;
-        return { key, pt: pts[Math.floor(pts.length / 2)]!, codes: [] as string[] };
-      }, c.re);
-      expect(at.key, `a place for «${c.want}» on screen (found: ${at.codes.join(", ")})`).not.toBeNull();
+      // the torso views, as a patient zooms in (the whole figure offers only parts to zoom into)
+      let at: { key: string | null; pt?: [number, number]; codes: string[] } = { key: null, codes: [] };
+      const seen: string[] = [];
+      for (const [view, face] of [["abd", "back"], ["chest", "back"], ["abd", "front"]] as const) {
+        await page.evaluate(([view, face]) => {
+          const mv = (window as unknown as { __bodyMap: { go: (s: object, o: object) => void } }).__bodyMap;
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+          mv.go({ view, face, side: "sag" }, { instant: true });
+        }, [view, face] as const);
+        await page.waitForTimeout(900);
+        at = await findPlace(page, c.re);
+        seen.push(`${view}-${face}: ${at.codes.join(",")}`);
+        if (at.key) break;
+      }
+      at.codes = seen;
+
+      expect(at.key, `a place for «${c.want}» on screen (found: ${at.codes.join(" ; ")})`).not.toBeNull();
       await page.waitForTimeout(700);
       await page.touchscreen.tap(at.pt![0], at.pt![1]);
       await page.waitForTimeout(700);
