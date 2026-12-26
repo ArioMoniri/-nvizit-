@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-video", "no-video-breath", "no-video-filter"] as const) {
+  for (const mode of ["as-is", "no-video", "no-video-keys-fade", "no-video-keys-late", "no-video-no-tray-lens", "no-video-no-frame-glass"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -126,6 +126,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-narrow": ".stg[data-feed] .sg-press>.sg-paperwrap{inline-size:auto!important;margin-inline:0!important}",
             // her rest pose breathes (a scale on the image inside her masked, filtered clip): stilled
             "no-video-breath": ".sg-actor>img{animation:none!important}",
+            // the keys come in by opacity alone (their tray's bent glass not moved while it fades in)
+            "no-video-keys-fade": "@keyframes sg-keys-after{0%,45%{opacity:0}}",
+            // the keys come in only at the rest (not during the settle)
+            "no-video-keys-late": ".stg[data-feed][data-scene=settle] :is(.sg-dock,.sg-alt){animation:none!important;opacity:0!important}",
+            // the tray's bent lens (the material layer under the keys) left out
+            "no-video-no-tray-lens": ".sg-glass--tray>.mt-layer,.sg-glass--tray .lg-glass{display:none!important}",
+            // the receipt frame's glass, which comes in at the rest, left out
+            "no-video-no-frame-glass": ".sg-paperwrap>.mt-layer{display:none!important}",
             // her clip without its filter (brightness) and its feathered mask
             "no-video-filter": ".sg-actor{filter:none!important;-webkit-mask:none!important;mask:none!important}",
             // the settle and the rest without any turn: the cost of rotating the receipt
