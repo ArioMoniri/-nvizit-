@@ -190,3 +190,87 @@ describe("the tile's own press feedback is not a shift (proof run 51950112756)",
     expect(tr.shifted(tile)).toBe(false);
   });
 });
+
+describe("a microphone card that keeps coming and going (a quiet patient, a weak microphone)", () => {
+  const rig = () => {
+    let t = 0;
+    let top = 100;
+    const root = document.createElement("div");
+    const tile = document.createElement("button");
+    tile.className = "sg-opt";
+    root.append(tile);
+    tile.getBoundingClientRect = () => ({ left: 10, top, width: 200, height: 80, right: 210, bottom: top + 80, x: 10, y: top, toJSON: () => ({}) }) as DOMRect;
+    const tr = createShiftTracker(() => root, () => t);
+    return { tr, tile, run: (from: number, to: number, toggleEvery: number) => {
+      const open: number[] = [];
+      for (let ms = from; ms <= to; ms += 16) {
+        if (Math.floor(ms / toggleEvery) !== Math.floor((ms - 16) / toggleEvery)) top = top === 100 ? 220 : 100;
+        t = ms;
+        tr.sample();
+        if (!tr.shifted(tile)) open.push(ms);
+      }
+      return open;
+    } };
+  };
+  it("toggling every 3 s: tappable again 500 ms after each move, for most of every cycle", () => {
+    const { run } = rig();
+    const open = run(0, 30_000, 3000);
+    for (let c = 1; c < 10; c++) {
+      const start = c * 3000;
+      expect(open.some((ms) => ms > start + SHIFT_WINDOW_MS && ms < start + 3000), `cycle ${c} reopens`).toBe(true);
+      expect(open.some((ms) => ms > start && ms < start + SHIFT_WINDOW_MS - 20), `cycle ${c} blocks just after the move`).toBe(false);
+    }
+    expect(open.length / (30_000 / 16)).toBeGreaterThan(0.8);
+  });
+  it("toggling faster than the window (every 300 ms): the 2 s cap makes the tile tappable while it keeps moving", () => {
+    const { run } = rig();
+    const open = run(0, 6000, 300);
+    expect(open.some((ms) => ms > 300 + SETTLE_CAP_MS && ms < 6000)).toBe(true);
+  });
+});
+
+describe("what is and is not a shift (C-MED)", () => {
+  const rig = () => {
+    let t = 0;
+    const parent = { left: 0, top: 500 };
+    const own = { dx: 0, dy: 0, scale: 1 };
+    let offsetTop = 10;
+    const root = document.createElement("div");
+    const holder = document.createElement("div");
+    const tile = document.createElement("button");
+    tile.className = "sg-opt";
+    holder.append(tile);
+    root.append(holder);
+    holder.getBoundingClientRect = () => ({ left: parent.left, top: parent.top, width: 400, height: 300, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    Object.defineProperty(tile, "offsetParent", { get: () => holder });
+    Object.defineProperty(tile, "offsetLeft", { get: () => 10 });
+    Object.defineProperty(tile, "offsetTop", { get: () => offsetTop });
+    Object.defineProperty(tile, "offsetWidth", { get: () => 180 });
+    Object.defineProperty(tile, "offsetHeight", { get: () => 72 });
+    tile.getBoundingClientRect = () => ({ left: parent.left + 10 + own.dx, top: parent.top + offsetTop + own.dy, width: 180 * own.scale, height: 72 * own.scale, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const tr = createShiftTracker(() => root, () => t);
+    tr.sample();
+    t = 1000;
+    tr.sample();
+    return { tr, tile, parent, own, setOffsetTop: (v: number) => (offsetTop = v), at: (ms: number) => (t = ms) };
+  };
+  it("a hover lift on the tile itself (its own transform) is not a shift", () => {
+    const r = rig();
+    r.own.dy = -4;
+    r.own.scale = 1.02;
+    r.at(1010);
+    expect(r.tr.shifted(r.tile)).toBe(false);
+  });
+  it("a translate of an ancestor (the dock sliding) is a shift", () => {
+    const r = rig();
+    r.parent.left = 120;
+    r.at(1010);
+    expect(r.tr.shifted(r.tile)).toBe(true);
+  });
+  it("a reflow (a card above pushing the tile down) is a shift", () => {
+    const r = rig();
+    r.setOffsetTop(130);
+    r.at(1010);
+    expect(r.tr.shifted(r.tile)).toBe(true);
+  });
+});
