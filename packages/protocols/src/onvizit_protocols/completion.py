@@ -33,7 +33,8 @@ def status_of(extras: Mapping[str, Any] | None, row_completion: str | None = Non
     """The visit's status from its ``_onvizit`` block and, when known, the row's ``completion`` column.
 
     A block with one of :data:`STATUSES` is taken as it is. RB-63's ``incomplete`` is read by its reason
-    (no reason: ``abandoned``). No block: ``abandoned`` on a row marked ``incomplete``, else ``complete``.
+    (no reason: ``abandoned``); any other or missing status: ``abandoned``. No block: ``abandoned`` on
+    a row marked ``incomplete``, else ``complete``.
     """
     block = extras.get("completion") if isinstance(extras, Mapping) else None
     if isinstance(block, Mapping):
@@ -42,4 +43,7 @@ def status_of(extras: Mapping[str, Any] | None, row_completion: str | None = Non
             return str(status)
         if status == "incomplete":
             return _REASONS.get(str(block.get("reason")), "abandoned")
+        # C-MED (2026-12-26): a block whose status is missing or not one of ours is never read as a
+        # finished visit.
+        return "abandoned"
     return "abandoned" if row_completion == "incomplete" else "complete"
