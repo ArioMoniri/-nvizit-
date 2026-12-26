@@ -66,7 +66,7 @@ for (const size of LANDSCAPE) {
       // never scroll, so no moment of a swing shows a cut line (C-VIVA run 52022244744: Arabic, a size that moved).
       const hold = await page.evaluate(
         () =>
-          new Promise<{ n: number; moves: number; maxScroll: number; kbf: string; fit: string; cap: string; client: number; scroll: number }>((done) => {
+          new Promise<{ n: number; moves: number; maxScroll: number; kbf: string; fit: string; cap: string; client: number; scroll: number; font: string }>((done) => {
             const root = document.querySelector<HTMLElement>(".stg")!;
             const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
             const read = () => `${root.style.getPropertyValue("--kbf")}|${root.style.getPropertyValue("--say-fit")}`;
@@ -84,7 +84,7 @@ for (const size of LANDSCAPE) {
               if (performance.now() < end) requestAnimationFrame(f);
               else {
                 const [kbf, fit] = now.split("|");
-                done({ n, moves, maxScroll, kbf: kbf ?? "", fit: fit ?? "", cap: root.style.getPropertyValue("--cap"), client: turn?.clientHeight ?? -1, scroll: turn?.scrollHeight ?? -1 });
+                done({ n, moves, maxScroll, kbf: kbf ?? "", fit: fit ?? "", cap: root.style.getPropertyValue("--cap"), client: turn?.clientHeight ?? -1, scroll: turn?.scrollHeight ?? -1, font: getComputedStyle(document.querySelector(".sg-say .sg-line") ?? root).fontSize });
               }
             };
             requestAnimationFrame(f);
