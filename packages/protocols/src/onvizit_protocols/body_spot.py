@@ -28,6 +28,7 @@ __all__ = [
     "FACES",
     "LABEL_TR",
     "NOT_INDICATED_TR",
+    "STEP_UI_TR",
     "SpotError",
     "check",
     "line_tr",
@@ -45,6 +46,18 @@ FACES = frozenset({"front", "back", "ftop", "fsole", "fmed", "flat", "hpalm", "h
 #: Signed (2026-12-26): the label before the term, and the line of a card whose spot step was skipped.
 LABEL_TR = "işaretlenen yer (yaklaşık)"
 NOT_INDICATED_TR = "tam yer belirtilmedi"
+
+
+#: The spot step's patient words (owner, via the orchestrator 2026-12-26; design c-icons-region-to-point): the
+#: heading after the card's own label, the skip key, and the question a tap outside the region asks. Turkish
+#: only: with no signed words in the session's language the booth is not offered the step.
+STEP_UI_TR = {
+    "heading": "{region} · Tam olarak neresi?",
+    "skip": "Bilmiyorum / Atla",
+    "outside": "Bu nokta seçtiğiniz bölgenin dışında. Seçiminizi değiştirmek ister misiniz?",
+    "outside_yes": "Evet",
+    "outside_no": "Hayır",
+}
 
 
 class SpotError(ValueError):
@@ -198,6 +211,11 @@ def check(item_id: str, value: Any, spots: Iterable[Mapping[str, Any]]) -> list[
 
 
 # ---------------------------------------------------------------- the signed words (C-MED table, 2026-12-26)
+#
+# Golden source: c-med-spot-clinical-terms-2026-12-26.md, its "Clarifications for the build" and its "Extra
+# strings SIGNED by the owner" (TR-clinical form). A leaf or face the table gives nothing for says nothing.
+
+_S = {"sag": "sağ", "sol": "sol"}
 
 #: Abdomen: the nine regions, one per atlas leaf (the drawing cuts the abdomen into them).
 _ABDOMEN = {
@@ -205,28 +223,53 @@ _ABDOMEN = {
     "karin_mide_ustu": "epigastrik bölge",
     "karin_ust_sol": "sol hipokondriyak bölge (sol üst kadran)",
     "karin_yan_sag": "sağ lomber bölge (sağ lateral karın)",
-    "karin_gobek": "umbilikal / periumbilikal bölge",
+    "karin_gobek": "periumbilikal bölge",
     "karin_yan_sol": "sol lomber bölge (sol lateral karın)",
-    "karin_alt_sag": "sağ iliak (inguinal) bölge (sağ alt kadran)",
-    "karin_kasik_ortasi": "hipogastrik / suprapubik bölge",
-    "karin_alt_sol": "sol iliak (inguinal) bölge (sol alt kadran)",
+    "karin_alt_sag": "sağ iliak bölge (sağ alt kadran)",
+    "karin_kasik_ortasi": "suprapubik bölge",
+    "karin_alt_sol": "sol iliak bölge (sol alt kadran)",
 }
 #: Back: the column from the leaf; the dot's vertical third adds «superior» / «inferior».
 _BACK = {
     "bel_orta": "lomber bölge, orta hat",
     "bel_sag": "lomber bölge, sağ paravertebral",
     "bel_sol": "lomber bölge, sol paravertebral",
-    "sirt_orta": "torakal bölge, orta hat / interskapular",
+    "sirt_orta": "torakal bölge, orta hat",
     "sirt_sag": "sağ skapular bölge",
     "sirt_sol": "sol skapular bölge",
 }
-_FLANK = {"yan_sag": "sağ flank", "yan_sol": "sol flank"}
-_HIP = {
-    "kalca_sag": "sağ kalça lateral yüzü (trokanterik bölge)",
-    "kalca_sol": "sol kalça lateral yüzü (trokanterik bölge)",
+#: Head, face and neck, by the booth code (the side is the leaf's).
+_HEAD = {
+    "bas_alin": "frontal",
+    "bas_sakak": "{s} temporal",
+    "bas_yan": "parietal",
+    "bas_tepe": "verteks",
+    "bas_ense": "oksipital",
+    "goz": "{s} periorbital",
+    "yanak": "{s} bukkal bölge",
+    "kulak": "{s} aurikular bölge",
+    "cene": "mandibular bölge",
+    "burun": "nazal bölge",
+    "agiz": "perioral bölge",
+    "boyun_on": "anterior",
+    "boyun_arka": "posterior",
+    "boyun_yan": "{s} lateral",
+    "kasik": "{s} inguinal bölge",
 }
+_LIMBS = frozenset({"kol_ust", "dirsek", "onkol", "uyluk", "diz", "baldir"})
+_ALONG = ("proksimal", None, "distal")
 _VERTICAL = ("superior", None, "inferior")
 _PORTION = ("superior kısım", None, "inferior kısım")
+_HAND = {"front": "palmar", "back": "dorsal", "hpalm": "palmar", "hback": "dorsal"}
+_FOOT = {"front": "dorsal", "ftop": "dorsal", "fsole": "plantar", "fmed": "medial", "flat": "lateral"}
+_TOES = {"front": "dorsal", "ftop": "dorsal", "fsole": "plantar"}
+_FINGER_LEAVES = re.compile(r"^(parmaklar|basparmak|el_parmak[2-5])$")
+_TOE_LEAVES = re.compile(r"^ayak_parmak(1|25)?$")
+_HEEL_LEAVES = re.compile(r"^(topuk|asil)$")
+_HAND_LEAVES = re.compile(r"^(el_avuc|el_ustu|el_bilegi|el_tenar|el_hipotenar)$")
+_FOOT_LEAVES = re.compile(
+    r"^(ayak_ustu(_orta|_on)?|ayak_bilegi(_ic|_dis)?|taban(_on|_kemer|_dis)?|ayak_dis_kenar)$"
+)
 
 
 def _thirds(spot: Mapping[str, Any]) -> tuple[int, int]:
@@ -237,21 +280,71 @@ def _thirds(spot: Mapping[str, Any]) -> tuple[int, int]:
     return min(2, max(0, int(u * 3))), min(2, max(0, int(v * 3)))
 
 
+def _across(side: str, face: str, col: int) -> str | None:
+    """Medial / lateral of a limb drawn on the front or back face, in the anatomical position: on the front
+    the patient's right is drawn on the viewer's left, so its medial side (towards the midline) is drawn
+    right."""
+    if col == 1:
+        return None
+    medial_right = (side == "sag") == (face == "front")
+    return "medial" if (col == 2) == medial_right else "lateral"
+
+
+def _limb(base: str, side: str, face: str, col: int, row: int) -> str | None:
+    if face not in ("front", "back"):
+        return None
+    across = _across(side, face, col)
+    if base == "diz" and face == "back":
+        main = ", ".join(t for t in ("popliteal", across) if t)
+    elif base == "onkol":
+        main = ", ".join(t for t in ("volar" if face == "front" else "dorsal", across) if t)
+    else:
+        prefix = "antero" if face == "front" else "postero"
+        main = f"{prefix}{across}" if across else ("anterior" if face == "front" else "posterior")
+    return ", ".join(t for t in (_ALONG[row], main) if t)
+
+
 def text_tr(spot: Mapping[str, Any]) -> str | None:
-    """The signed clinical term of one tapped spot, or None where the table has no row (nothing is shown)."""
+    """The signed clinical term of one tapped spot, or None where the table gives nothing (shown: nothing)."""
     leaf, face = str(spot.get("leaf") or ""), str(spot.get("face") or "")
     try:
-        _, v = _thirds(spot)
+        col, row = _thirds(spot)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
-    if leaf in _ABDOMEN and face == "front":
-        return _ABDOMEN[leaf]
-    if leaf in _BACK and face == "back":
-        return ", ".join(t for t in (_BACK[leaf], _VERTICAL[v]) if t)
-    if leaf in _FLANK and face == "front":
-        return ", ".join(t for t in (_FLANK[leaf], _PORTION[v]) if t)
-    if leaf in _HIP and face == "front":
-        return _HIP[leaf]
+    base, side = _SIDE.sub("", leaf), _side(leaf)
+    s = _S.get(side or "", "")
+    body = face in ("front", "back")
+    if leaf in _ABDOMEN:
+        return _ABDOMEN[leaf] if face == "front" else None
+    if leaf in _BACK:
+        return ", ".join(t for t in (_BACK[leaf], _VERTICAL[row]) if t) if face == "back" else None
+    if base == "yan" and s and face == "front":
+        return ", ".join(t for t in (f"{s} flank", _PORTION[row]) if t)
+    if base == "kalca" and s:
+        if face == "front":
+            return f"{s} kalça lateral yüzü (trokanterik bölge)"
+        return f"{s} gluteal bölge" if face == "back" else None
+    if base in _HEAD and body:
+        term = _HEAD[base]
+        if "{s}" in term:
+            return term.replace("{s}", s) if s else None
+        return term
+    if base == "omuz" and s and body:
+        if _across(side or "", face, col) == "lateral":
+            return f"{s} omuz, lateral (deltoid bölge)"
+        return f"{s} omuz, {'anterior' if face == 'front' else 'posterior'}"
+    if base in _LIMBS and s:
+        return _limb(base, side or "", face, col, row)
+    if _FINGER_LEAVES.match(base) and s and face in _HAND:
+        return f"{s} el parmakları, {_HAND[face]}"
+    if _HAND_LEAVES.match(base) and face in _HAND:
+        return _HAND[face]
+    if _TOE_LEAVES.match(base) and s and face in _TOES:
+        return f"{s} ayak parmakları, {_TOES[face]}"
+    if _HEEL_LEAVES.match(base) and s:
+        return f"{s} topuk (kalkaneal bölge)"
+    if _FOOT_LEAVES.match(base) and face in _FOOT:
+        return _FOOT[face]
     return None
 
 

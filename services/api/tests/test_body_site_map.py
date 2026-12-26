@@ -13,6 +13,12 @@ WORDS = {"map_label": "Vücut resmi", "front": "Ön"}
 
 
 class _Svc:
+    def __init__(self, lang: str = "tr") -> None:
+        self.lang = lang
+
+    def language_of(self, loaded: Any) -> str:
+        return self.lang
+
     async def optional(self, db: Any, loaded: Any, step: str, default: Any, fn: Any, *args: Any) -> Any:
         return await fn(*args)
 
@@ -40,6 +46,18 @@ async def test_a_body_place_question_carries_the_map_words(monkeypatch, item: st
     await localise_booth.overlay(_Svc(), None, None, out)  # type: ignore[arg-type]
     assert out["localise"] is None
     assert out["question"]["body_map"] == {"ui": WORDS}
+    # v1.0.1: the spot step is offered with its signed words (Turkish).
+    assert out["question"]["spot_step"]["ui"]["heading"] == "{region} · Tam olarak neresi?"
+    words = set(out["question"]["spot_step"]["ui"])
+    assert words >= {"heading", "skip", "outside", "outside_yes", "outside_no"}
+
+
+async def test_no_spot_step_without_signed_words_in_the_language(monkeypatch) -> None:
+    monkeypatch.setattr(localise_booth, "view", _no_place)
+    monkeypatch.setattr(localise_booth, "body_map_words", _words)
+    out: dict[str, Any] = {"question": {"item_id": "pain_sites", "kind": "multi_choice"}, "site_ask": None}
+    await localise_booth.overlay(_Svc("ar"), None, None, out)  # type: ignore[arg-type]
+    assert out["question"]["body_map"] == {"ui": WORDS} and "spot_step" not in out["question"]
 
 
 async def test_other_questions_and_a_map_switched_off_stay_as_they_were(monkeypatch) -> None:
@@ -51,7 +69,7 @@ async def test_other_questions_and_a_map_switched_off_stay_as_they_were(monkeypa
     monkeypatch.setattr(localise_booth, "body_map_words", _off)
     off: dict[str, Any] = {"question": {"item_id": "pain_sites", "kind": "multi_choice"}}
     await localise_booth.overlay(_Svc(), None, None, off)  # type: ignore[arg-type]
-    assert "body_map" not in off["question"]
+    assert "body_map" not in off["question"] and "spot_step" not in off["question"]
 
 
 async def test_the_place_question_still_comes_first(monkeypatch) -> None:

@@ -57,7 +57,7 @@ async def test_staff_read_the_signed_words_and_never_the_dot(make_app, staff_hea
         assert r.status_code == 200, r.text
         items = {i["item_id"]: i for s in r.json()["sections"] for i in s["items"]}
         value = items["pain_sites"]["value_tr"]
-        assert "Alt karın · işaretlenen yer (yaklaşık): sol iliak (inguinal) bölge (sol alt kadran)" in value
+        assert "Alt karın · işaretlenen yer (yaklaşık): sol iliak bölge (sol alt kadran)" in value
         assert "Bel · tam yer belirtilmedi" in value
         assert "Sağ diz ·" not in value
         assert "karin_alt_sol" not in r.text and '"box"' not in r.text and "0.4" not in value

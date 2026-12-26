@@ -820,7 +820,10 @@ chose «Bilmiyorum / Atla». A card with no entry had no spot step. Otherwise 42
 `spot_not_allowed` on any other item). An answer without `spot` is recorded as before. The entries are kept
 in `answer_recorded.spot`, with the raw dot for audit only. Staff and the record read only the signed words
 (`onvizit_protocols.body_spot`): the staff summary item's `value_tr` ends with "; <card> · işaretlenen yer
-(yaklaşık): <term>" or "; <card> · tam yer belirtilmedi". No rule, route or question reads a spot.
+(yaklaşık): <term>" or "; <card> · tam yer belirtilmedi". No rule, route or question reads a spot. The
+booth is offered the step only by `question.spot_step: {ui: {heading, skip, outside, outside_yes,
+outside_no}}`, the owner-signed words (`heading` holds `{region}`, the card's label), sent with the body map's
+words on a body-place question when the session's language is Turkish; the genital area has no spot step.
 Sim review r27 D1: once the patient answered Vela's check of that "yes" (decision 105) "yes, not now" on a
 red-flag question, where the yes stays, an item that is no red flag and no RED-rule input is passed over all
 the same (`premise_gone: true`); an item asked again after a premise denial carries

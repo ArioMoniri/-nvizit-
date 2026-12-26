@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import body_map_modes as bmm
-from onvizit_protocols import ddx
+from onvizit_protocols import body_spot, ddx
 from onvizit_protocols import localisation as loc
 from onvizit_protocols import localisation_ddx as lddx
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
@@ -388,7 +388,11 @@ async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, out: dict
     if isinstance(q, dict) and q.get("item_id") in BODY_SITE_ITEMS and q.get("kind") == "multi_choice":
         words = await svc.optional(None, loaded, "localise_body_map", None, body_map_words, svc, db, loaded)
         if words:
-            out["question"] = {**q, "body_map": {"ui": words}}
+            q = out["question"] = {**q, "body_map": {"ui": words}}
+            # v1.0.1 spot step: offered only where the server records `AnswerBody.spot` and has the step's
+            # signed words in the session's language (Turkish); an old server never sends it.
+            if _lang(svc, loaded) == "tr":
+                out["question"] = {**q, "spot_step": {"ui": dict(body_spot.STEP_UI_TR)}}
 
 
 def _refused(code: str, message: str, status: int) -> SafeError:

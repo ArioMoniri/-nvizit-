@@ -34,11 +34,11 @@ def tap(leaf: str, face: str, col: int = 1, row: int = 1, code: str = "x") -> di
         ("karin_mide_ustu", "epigastrik bölge"),
         ("karin_ust_sol", "sol hipokondriyak bölge (sol üst kadran)"),
         ("karin_yan_sag", "sağ lomber bölge (sağ lateral karın)"),
-        ("karin_gobek", "umbilikal / periumbilikal bölge"),
+        ("karin_gobek", "periumbilikal bölge"),
         ("karin_yan_sol", "sol lomber bölge (sol lateral karın)"),
-        ("karin_alt_sag", "sağ iliak (inguinal) bölge (sağ alt kadran)"),
-        ("karin_kasik_ortasi", "hipogastrik / suprapubik bölge"),
-        ("karin_alt_sol", "sol iliak (inguinal) bölge (sol alt kadran)"),
+        ("karin_alt_sag", "sağ iliak bölge (sağ alt kadran)"),
+        ("karin_kasik_ortasi", "suprapubik bölge"),
+        ("karin_alt_sol", "sol iliak bölge (sol alt kadran)"),
     ],
 )
 def test_the_abdomen_reads_the_nine_regions(leaf: str, term: str) -> None:
@@ -53,7 +53,7 @@ def test_the_abdomen_reads_the_nine_regions(leaf: str, term: str) -> None:
         ("bel_orta", 1, "lomber bölge, orta hat"),
         ("bel_sag", 0, "lomber bölge, sağ paravertebral, superior"),
         ("bel_sol", 2, "lomber bölge, sol paravertebral, inferior"),
-        ("sirt_orta", 2, "torakal bölge, orta hat / interskapular, inferior"),
+        ("sirt_orta", 2, "torakal bölge, orta hat, inferior"),
         ("sirt_sag", 1, "sağ skapular bölge"),
         ("sirt_sol", 0, "sol skapular bölge, superior"),
     ],
@@ -83,6 +83,131 @@ def test_one_sided_areas_read_height_only(leaf: str, row: int, term: str) -> Non
     assert bs.text_tr(tap(leaf, "front", 1, row)) == term
 
 
+def test_the_buttock_is_gluteal_on_the_back_face() -> None:
+    assert bs.text_tr(tap("kalca_sag", "back", 0, 0)) == "sağ gluteal bölge"
+    assert bs.text_tr(tap("kalca_sol", "back", 2, 2)) == "sol gluteal bölge"
+
+
+@pytest.mark.parametrize(
+    ("leaf", "face", "col", "term"),
+    [
+        ("omuz_sag", "front", 1, "sağ omuz, anterior"),
+        ("omuz_sag", "back", 1, "sağ omuz, posterior"),
+        # outer third: front, the patient's right is drawn on the viewer's left
+        ("omuz_sag", "front", 0, "sağ omuz, lateral (deltoid bölge)"),
+        ("omuz_sag", "front", 2, "sağ omuz, anterior"),
+        ("omuz_sol", "front", 2, "sol omuz, lateral (deltoid bölge)"),
+        ("omuz_sol", "back", 0, "sol omuz, lateral (deltoid bölge)"),
+        ("omuz_sol", "back", 2, "sol omuz, posterior"),
+    ],
+)
+def test_the_shoulder(leaf: str, face: str, col: int, term: str) -> None:
+    assert bs.text_tr(tap(leaf, face, col, 1)) == term
+
+
+@pytest.mark.parametrize(
+    ("leaf", "face", "col", "row", "term"),
+    [
+        # along (vertical third, proximal at the top) + face/across; middles add nothing
+        ("uyluk_sag", "front", 1, 1, "anterior"),
+        ("uyluk_sag", "front", 2, 2, "distal, anteromedial"),  # right limb, front: medial is drawn right
+        ("uyluk_sag", "front", 0, 0, "proksimal, anterolateral"),
+        ("uyluk_sol", "front", 0, 2, "distal, anteromedial"),  # left limb, front: medial is drawn left
+        ("uyluk_sol", "front", 2, 1, "anterolateral"),
+        ("baldir_sag", "back", 0, 0, "proksimal, posteromedial"),  # back: medial of the right is drawn left
+        ("baldir_sol", "back", 0, 2, "distal, posterolateral"),
+        ("baldir_sol", "back", 1, 1, "posterior"),
+        ("kol_ust_sag", "front", 2, 0, "proksimal, anteromedial"),
+        ("kol_ust_sol", "back", 1, 2, "distal, posterior"),
+        ("dirsek_sag", "back", 2, 1, "posterolateral"),
+        ("diz_sag", "front", 1, 0, "proksimal, anterior"),
+        ("diz_sag", "back", 1, 1, "popliteal"),
+        ("diz_sag", "back", 0, 1, "popliteal, medial"),
+        ("diz_sol", "back", 0, 2, "distal, popliteal, lateral"),
+        ("onkol_sag", "front", 1, 2, "distal, volar"),
+        ("onkol_sag", "front", 2, 1, "volar, medial"),
+        ("onkol_sol", "back", 2, 0, "proksimal, dorsal, medial"),
+    ],
+)
+def test_limbs_in_the_anatomical_position(leaf: str, face: str, col: int, row: int, term: str) -> None:
+    assert bs.text_tr(tap(leaf, face, col, row)) == term
+
+
+def test_limb_terms_never_join_along_and_across() -> None:
+    for leaf in ("uyluk_sag", "baldir_sol", "kol_ust_sag", "onkol_sol", "diz_sag"):
+        for face in ("front", "back"):
+            for col in range(3):
+                for row in range(3):
+                    t = bs.text_tr(tap(leaf, face, col, row)) or ""
+                    assert not re.search(r"(disto|proksimo)(medial|lateral)", t), t
+                    assert "santral" not in t and "/" not in t
+
+
+@pytest.mark.parametrize(
+    ("leaf", "face", "term"),
+    [
+        ("el_avuc_sag", "hpalm", "palmar"),
+        ("el_ustu_sol", "hback", "dorsal"),
+        ("el_bilegi_sag", "front", "palmar"),
+        ("el_hipotenar", "hpalm", "palmar"),
+        ("parmaklar_sag", "hpalm", "sağ el parmakları, palmar"),
+        ("el_parmak3_sol", "hback", "sol el parmakları, dorsal"),
+        ("basparmak_sag", "hback", "sağ el parmakları, dorsal"),
+        ("taban_sag", "fsole", "plantar"),
+        ("taban_kemer_sol", "fsole", "plantar"),
+        ("ayak_ustu_sag", "ftop", "dorsal"),
+        ("ayak_bilegi_ic_sag", "fmed", "medial"),
+        ("ayak_dis_kenar_sol", "flat", "lateral"),
+        ("ayak_parmak_sag", "fsole", "sağ ayak parmakları, plantar"),
+        ("ayak_parmak1_sol", "ftop", "sol ayak parmakları, dorsal"),
+        ("topuk_sag", "fsole", "sağ topuk (kalkaneal bölge)"),
+        ("asil_sol", "fmed", "sol topuk (kalkaneal bölge)"),
+    ],
+)
+def test_hands_and_feet_read_the_face_only(leaf: str, face: str, term: str) -> None:
+    # Detail faces are region-only until C-UI's orientation table: every third gives the same term.
+    for col in range(3):
+        for row in range(3):
+            assert bs.text_tr(tap(leaf, face, col, row)) == term
+
+
+@pytest.mark.parametrize(
+    ("leaf", "term"),
+    [
+        ("bas_alin", "frontal"),
+        ("bas_sakak_sag", "sağ temporal"),
+        ("bas_sakak_sol", "sol temporal"),
+        ("bas_yan_sag", "parietal"),
+        ("bas_tepe", "verteks"),
+        ("bas_ense", "oksipital"),
+        ("goz_sag", "sağ periorbital"),
+        ("goz_sol", "sol periorbital"),
+        ("yanak_sag", "sağ bukkal bölge"),
+        ("kulak_sol", "sol aurikular bölge"),
+        ("cene_sag", "mandibular bölge"),
+        ("burun", "nazal bölge"),
+        ("agiz", "perioral bölge"),
+        ("boyun_on", "anterior"),
+        ("boyun_arka", "posterior"),
+        ("boyun_yan_sag", "sağ lateral"),
+        ("boyun_yan_sol", "sol lateral"),
+        ("kasik_sag", "sağ inguinal bölge"),
+        ("kasik_sol", "sol inguinal bölge"),
+    ],
+)
+def test_head_face_neck_and_groin(leaf: str, term: str) -> None:
+    face = "back" if leaf in ("bas_ense", "boyun_arka") else "front"
+    for col in range(3):
+        assert bs.text_tr(tap(leaf, face, col, 1)) == term
+
+
+def test_the_genital_area_never_has_a_spot() -> None:
+    assert bs.text_tr(tap("cinsel_bolge", "front")) is None
+    for item in ("pain_sites", "skin_sites"):
+        with pytest.raises(bs.SpotError):
+            bs.check(item, ["cinsel_bolge"], [tap("cinsel_bolge", "front", code="cinsel_bolge")])
+
+
 def test_a_leaf_or_face_the_table_has_no_row_for_says_nothing() -> None:
     assert bs.text_tr(tap("gogus_sag", "front")) is None  # chest: no spot step
     assert bs.text_tr(tap("karin_gobek", "back")) is None
@@ -101,8 +226,8 @@ def test_lines_tell_skipped_from_not_offered() -> None:
             "item_id": "pain_sites",
             "code": "karin",
             "status": "indicated",
-            "text_tr": "sağ iliak (inguinal) bölge (sağ alt kadran)",
-            "line_tr": "Karın · işaretlenen yer (yaklaşık): sağ iliak (inguinal) bölge (sağ alt kadran)",
+            "text_tr": "sağ iliak bölge (sağ alt kadran)",
+            "line_tr": "Karın · işaretlenen yer (yaklaşık): sağ iliak bölge (sağ alt kadran)",
         },
         {
             "item_id": "pain_sites",
@@ -196,6 +321,7 @@ _ALLOWED = {
     "packages/protocols/src/onvizit_protocols/previsit_html.py",
     "packages/protocols/src/onvizit_protocols/form_schema.py",
     "services/api/src/onvizit_api/booth_service.py",
+    "services/api/src/onvizit_api/localise_booth.py",  # offers the step's signed words; reads no spot
     "services/api/src/onvizit_api/staff_view.py",
     "services/api/src/onvizit_api/previsit_flow.py",
     "services/api/src/onvizit_api/previsit_output.py",
