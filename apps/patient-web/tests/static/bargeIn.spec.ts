@@ -192,8 +192,8 @@ class Barge {
   }
 }
 
-async function open(page: Page, question: Record<string, unknown> | undefined, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number; pattern?: "voice" | "steady" | "beep"; lineS?: number; afterAnswer?: boolean } = {}) {
-  const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", ...(question ? { firstQuestion: question } : {}), presentation: { host: { intro_lines: [] }, voice }, clips: true });
+async function open(page: Page, question: Record<string, unknown> | undefined, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number; pattern?: "voice" | "steady" | "beep"; lineS?: number; afterAnswer?: boolean; scenario?: Record<string, unknown>; presentation?: Record<string, unknown> } = {}) {
+  const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", ...(question ? { firstQuestion: question } : {}), presentation: { host: { intro_lines: [] }, voice, ...opts.presentation }, clips: true, ...opts.scenario });
   await api.install(page);
   // Her lines: 8 s each, so a stop is never the line's own end.
   await page.route("**/api/v1/clips/**", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: wav(opts.lineS ?? 8) }));
@@ -377,4 +377,58 @@ for (const pattern of ["steady", "beep"] as const) {
       expect(barge.first("mic_quiet")).toBeUndefined(); // the sound went on all along
     });
   }
+}
+
+/**
+ * Owner 2026-12-26 («Viva and Vela double say Teşekkürler»): after the colleague's question the host's return
+ * line («Teşekkürler, not aldım. Devam edelim.») is the only thanks; the chat's brief acknowledgement, due on
+ * the same answer (the 4th, the count at 3 + 1), is not said too. Counted on screen (the captions) and in what
+ * is voiced (every `POST /tts`, with its speaker: Vela's carry `speaker: "vela"`).
+ */
+const VOICED = () => {
+  const fetch0 = window.fetch;
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    const url = String(input instanceof Request ? input.url : input);
+    if ((init?.method ?? "GET") === "POST" && /\/api\/v1\/tts$/.test(url) && typeof init?.body === "string") {
+      const b = JSON.parse(init.body) as { text_tr?: string; speaker?: string };
+      console.log("VOICED " + JSON.stringify({ text: b.text_tr ?? "", speaker: b.speaker ?? "viva" }));
+    }
+    return fetch0.call(this, input, init);
+  };
+};
+/** The answered question is not a red-flag item (no acknowledgement is ever said around one, C-MED v1.0.1). */
+const PLAIN_FIRST = { ...SINGLE, tier: "T2", red_flag: false };
+const RETURN_LINE = "Teşekkürler, not aldım. Devam edelim.";
+
+for (const lipOnly of [true, false]) {
+  test(`one «Teşekkürler» after the colleague's question: the return line only, never the acknowledgement too (${lipOnly ? "the pod's lip-sync-only voice" : "Viva's own voice"})`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const voiced: { text: string; speaker: string }[] = [];
+    page.on("console", (m) => m.text().startsWith("VOICED ") && voiced.push(JSON.parse(m.text().slice(7)) as { text: string; speaker: string }));
+    await page.addInitScript(VOICED);
+    const { booth, barge } = await open(page, PLAIN_FIRST, null, { confirm_heard: true }, {
+      lineS: 2,
+      scenario: { followupAt: "question_1" },
+      // Off: the host says her lines in her own voice, with or without a lip-synced video (owner hotfix 1.0.0a).
+      ...(lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
+    });
+    await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
+    await booth.tap("Baskı");
+    const sent = await booth.until("the answer", () => barge.first("answer"), 15_000);
+    expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "pressing" });
+    // The next question (question_2), then every line before it has been said.
+    const next = await booth.until("the next question", () => barge.first("line", sent.t, (e) => /aspirin/i.test(e.text!)), 40_000);
+    await booth.until("her voice done", () => !barge.sounding() && barge.first("voice_end", next.t), 30_000);
+    await booth.wait(800);
+    const shown = [...new Set(barge.log.filter((e) => e.ev === "line" && e.t >= sent.t).map((e) => e.text!))];
+    const thanksShown = shown.filter((t) => /teşekkür/i.test(t));
+    const thanksVoiced = [...new Map(voiced.filter((v) => /teşekkür/i.test(v.text)).map((v) => [`${v.speaker}|${v.text}`, v])).values()];
+    console.log(`after the answer: shown ${JSON.stringify(shown)}; thanks voiced ${JSON.stringify(thanksVoiced)}`);
+    expect(thanksShown).toEqual([RETURN_LINE]);
+    expect(thanksVoiced).toHaveLength(1);
+    expect(thanksVoiced[0]!.text).toBe(RETURN_LINE);
+    // One voice says it. With lip-sync only and no video of the return line, that voice is Vela's (still Viva's
+    // line, owner hotfix 1.0.0a); otherwise Viva's own.
+    expect(thanksVoiced[0]!.speaker).toBe(lipOnly ? "vela" : "viva");
+  });
 }
