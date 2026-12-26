@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-video", "no-video-keys-fade", "no-video-keys-late", "no-video-no-tray-lens", "no-video-no-frame-glass"] as const) {
+  for (const mode of ["as-is", "no-video", "no-video-solo", "no-video-solo-plain"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -126,6 +126,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-narrow": ".stg[data-feed] .sg-press>.sg-paperwrap{inline-size:auto!important;margin-inline:0!important}",
             // her rest pose breathes (a scale on the image inside her masked, filtered clip): stilled
             "no-video-breath": ".sg-actor>img{animation:none!important}",
+            // the moment alone: the receipt and its pill painted, nothing else of the booth (none of its glass, her,
+            // the keys, the wash): whether the moment itself holds 60 fps on this runner
+            "no-video-solo": "body *{visibility:hidden!important}.sg-press,.sg-press *,.sg-printer,.sg-printer *{visibility:visible!important}",
+            // the same, and the pill without its frost
+            "no-video-solo-plain": "body *{visibility:hidden!important}.sg-press,.sg-press *,.sg-printer,.sg-printer *{visibility:visible!important}*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
             // the keys come in by opacity alone (their tray's bent glass not moved while it fades in)
             "no-video-keys-fade": "@keyframes sg-keys-after{0%,45%{opacity:0}}",
             // the keys come in only at the rest (not during the settle)
