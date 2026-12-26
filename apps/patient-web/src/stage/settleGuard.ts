@@ -63,6 +63,18 @@ export function tileMoving(tile: Element): boolean {
 /** A tile whose box changed less than this long before the finger came down is still moving (an instant reflow). */
 export const SHIFT_WINDOW_MS = 500;
 
+/**
+ * The tile's box without its own transform: its press feedback (`:active` scale) and its entrance are not a
+ * move (the entrance is tileMoving's). The offset parent's box carries every ancestor's move and transform.
+ */
+function layoutBox(el: Element): { left: number; top: number; width: number; height: number } {
+  const h = el as HTMLElement;
+  const op = h.offsetParent;
+  if (!op) return el.getBoundingClientRect();
+  const r = op.getBoundingClientRect();
+  return { left: r.left + h.offsetLeft, top: r.top + h.offsetTop, width: h.offsetWidth, height: h.offsetHeight };
+}
+
 type Track = { x: number; y: number; w: number; h: number; last: number; since: number };
 
 /**
@@ -76,7 +88,7 @@ export function createShiftTracker(root: () => Element | null, now: () => number
   const seen = new WeakMap<Element, Track>();
   let scrolledAt = -Infinity;
   const measure = (el: Element, t: number) => {
-    const r = el.getBoundingClientRect();
+    const r = layoutBox(el);
     const k = seen.get(el);
     if (!k) {
       seen.set(el, { x: r.left, y: r.top, w: r.width, h: r.height, last: -Infinity, since: -Infinity });
