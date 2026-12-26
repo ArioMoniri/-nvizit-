@@ -70,6 +70,10 @@ metrics:
     type: counter
     labels: []
     help: Stretches of voice under the STT gate's level ended by a pause (utterances never transcribed)
+  - name: onvizit_inference_stt_sneezes_total
+    type: counter
+    labels: []
+    help: Utterances taken for a sneeze that the STT endpoint heard no words in (voice/sneeze.py)
   - name: onvizit_inference_stt_relay_errors_total
     type: counter
     labels: [stage]

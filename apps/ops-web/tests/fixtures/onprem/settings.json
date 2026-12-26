@@ -2033,6 +2033,17 @@
     },
     {
       "applied_by": "booth",
+      "bounds": "true or false; Viva says «Çok yaşayın!» when the patient sneezes (owner feature, v1.0.1)",
+      "default": true,
+      "editable": true,
+      "key": "voice.bless_sneeze",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
       "bounds": "30–1800, above `booth.idle_warn_s`",
       "default": 120,
       "editable": true,
@@ -3091,6 +3102,9 @@
       "minimum": 0.03,
       "type": "number"
     },
+    "voice.bless_sneeze": {
+      "type": "boolean"
+    },
     "voice.confirm_heard": {
       "type": "boolean"
     },
@@ -3340,6 +3354,7 @@
     "voice.answer_max_s": 20,
     "voice.barge_in": true,
     "voice.barge_level": 0.12,
+    "voice.bless_sneeze": true,
     "voice.confirm_heard": true,
     "voice.heard_pick_ms": 1500,
     "voice.rate_default": 1.2,

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "../lib/zod";
 import { api } from "@/lib/api";
-import { SttHearing, SttMessage, type SttWord } from "@/lib/schemas";
+import { SttHearing, SttMessage, SttSound, type SttWord } from "@/lib/schemas";
 import { Backchannel, Framer, VAD_DEFAULTS, Vad, type Heard } from "@/lib/vad";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
 import { recordTiming } from "@/lib/lineTiming";
@@ -141,10 +141,12 @@ const SttError = z.object({ type: z.literal("error"), code: z.string().optional(
  * `stop` releases the microphone at once and sends `{"type":"end"}`, so the server commits the last
  * words; their final still arrives (and updates `finalText`) while the socket drains.
  */
-export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: () => void; hearing?: boolean } = {}) {
+export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: () => void; hearing?: boolean; sounds?: boolean } = {}) {
   const record = !!opts.record;
   /** Ask the relay for its verdict on each utterance (`{"type": "hearing"}` events). */
   const wantHearing = !!opts.hearing;
+  /** Ask the relay to tell sounds that are not speech (`{"type": "sound"}`: a sneeze the speech service heard no words in). */
+  const wantSounds = !!opts.sounds;
   // The patient started speaking (first words recognised, or a sustained level): fired once per start.
   const onVoice = useRef(opts.onVoice);
   useEffect(() => {
@@ -161,6 +163,8 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   const [voiceState, setVoice] = useState<SttVoice>(QUIET);
   /** The server's verdict on the last utterance, when asked for. */
   const [hearing, setHearing] = useState<{ verdict: SttHearing; at: number } | null>(null);
+  /** When the relay last heard the patient sneeze (`performance.now()`), when asked for; 0: never. */
+  const [sneezeAt, setSneezeAt] = useState(0);
   const runId = useRef<string | null>(null);
   /** The live microphone's analyser while listening (a waveform reads it per frame, outside React). */
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -363,6 +367,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       gotWords = false;
       sock.onopen = () => {
         if (wantHearing) sock.send(JSON.stringify({ type: "hearing", on: true }));
+        if (wantSounds) sock.send(JSON.stringify({ type: "sounds", on: true }));
         for (const f of preopen.splice(0)) sock.send(f);
         if (teardown.current) setStatus("listening");
       };
@@ -410,6 +415,10 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         const verdict = SttHearing.safeParse(raw);
         if (verdict.success) {
           setHearing({ verdict: verdict.data, at: performance.now() });
+          return;
+        }
+        if (SttSound.safeParse(raw).success) {
+          setSneezeAt(performance.now());
           return;
         }
         const msg = SttMessage.safeParse(raw);
@@ -474,7 +483,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         // socket already closed
       }
     };
-  }, [sessionId, record, setFault, wantHearing]);
+  }, [sessionId, record, setFault, wantHearing, wantSounds]);
   useEffect(() => {
     startRef.current = start;
   }, [start]);
@@ -504,5 +513,5 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
 
   // What was heard so far, final and partial together (the stage view's live caption).
   const text = [finalText, partial].filter(Boolean).join(" ");
-  return { status, fault, text, finalText, partial, level, voice: voiceState, hearing, start, stop, reset, retry, sttRunId: runId, words: heard, analyser: analyserRef };
+  return { status, fault, text, finalText, partial, level, voice: voiceState, hearing, sneezeAt, start, stop, reset, retry, sttRunId: runId, words: heard, analyser: analyserRef };
 }

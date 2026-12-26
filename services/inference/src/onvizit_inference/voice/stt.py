@@ -28,6 +28,14 @@ SNR, clipping, speech ratio and the endpoint's confidence, and the verdict on th
 ``distance``, ``reason``) under the ``hearing.*`` thresholds. Numbers and words only, never logged with
 anything that names the patient. A client that does not ask gets the protocol above unchanged.
 
+Sneezes (``voice/sneeze.py``, v1.0.1): a client that sends ``{"type": "sounds", "on": true}`` (the booth, when
+``voice.bless_sneeze`` is on) has each utterance of a non-streaming adapter looked at as well. Every utterance
+is posted to the endpoint as before, and its ``final`` sent as before: no audio is ever dropped, so no word is
+ever lost to the detector. When the detector took the utterance for a sneeze and the endpoint heard no words
+in it (an empty ``final``), the client also gets ``{"type": "sound", "kind": "sneeze", "stt_run_id"}`` after
+that final, and no hearing event for it. Any words make it an ordinary final, with no sound event. Counted in
+``onvizit_inference_stt_sneezes_total``. A client that does not ask gets the protocol above unchanged.
+
 Interim transcripts (``hearing.interim_ms``, off at 0): a request/response endpoint gives no partials while
 the patient speaks. With the setting on, every ``interim_ms`` of an utterance in progress its audio so far
 is posted as a separate request, and the answer is sent as a ``partial`` (replaced by the utterance's
@@ -73,6 +81,7 @@ from onvizit_inference.voice.hearing import (
     confidence_of,
 )
 from onvizit_inference.voice.hearing import event as hearing_event
+from onvizit_inference.voice.sneeze import SneezeDetector
 
 __all__ = [
     "Connector",
@@ -283,6 +292,13 @@ class HearingState:
     interim: asyncio.Task[None] | None = None
     #: Finals given a hearing event (the utterance number of a streaming adapter, which has no commits).
     heard: int = 0
+    #: ``{"type": "sounds", "on": true}``: a sneeze the endpoint heard no words in is told
+    #: (``voice/sneeze.py``).
+    sounds: bool = False
+    sneeze: SneezeDetector = field(default_factory=SneezeDetector)
+    #: Every committed utterance with samples, waiting for its final: whether the detector took it for a
+    #: sneeze. A failed request's entry is removed, so the oldest entry is the one the next final belongs to.
+    suspects: dict[int, bool] = field(default_factory=dict)
 
     def next_pending(self) -> tuple[int, UtteranceQuality | None] | None:
         """The oldest committed utterance whose request did not fail: the one a ``final`` belongs to."""
@@ -337,6 +353,9 @@ class SttRelay:
             stats.commits += 1
             if hearing.on and stats.utterance_bytes:
                 hearing.pending[index] = hearing.meter.take()
+            if stats.utterance_bytes:
+                hearing.suspects[index] = hearing.sounds and hearing.sneeze.verdict().sneeze
+            hearing.sneeze.reset()
             stats.utterance_bytes = stats.interim_at = 0
             task = asyncio.create_task(self._commit(client, session, stats, run_id, hearing, index))
             commits.add(task)
@@ -465,7 +484,13 @@ class SttRelay:
                     continue
                 more: bytes | None = data
                 while more is not None:
+                    opening = not gate.in_speech
+                    room = gate.noise_dbfs
                     heard, ended = gate.feed(more)
+                    if heard and hearing.sounds:
+                        if opening:
+                            hearing.sneeze.reset(room)
+                        hearing.sneeze.feed(heard)
                     if heard:
                         stats.segment_bytes += len(heard)
                         stats.utterance_bytes += len(heard)
@@ -497,6 +522,9 @@ class SttRelay:
             if kind == "hearing":
                 hearing.on = control.get("on") is True
                 continue
+            if kind == "sounds":
+                hearing.sounds = control.get("on") is True and not self.adapter.streaming
+                continue
             if kind in {"commit", "end"}:
                 stats.last_chunk_at = time.perf_counter()
                 if gate is None:
@@ -506,6 +534,8 @@ class SttRelay:
                         stats.segment_bytes += len(tail)
                         stats.utterance_bytes += len(tail)
                         await session.send(tail)
+                        if hearing.sounds:
+                            hearing.sneeze.feed(tail)
                     commit()
                     await asyncio.sleep(0)
             if kind == "end":
@@ -540,6 +570,8 @@ class SttRelay:
         except AdapterError as exc:
             if hearing is not None and index in hearing.pending:
                 hearing.failed.add(index)
+            if hearing is not None:
+                hearing.suspects.pop(index, None)
             stats.failed_utterances += 1
             stats.last_failure = exc.code
             stats.segment_bytes = 0
@@ -571,12 +603,22 @@ class SttRelay:
         hearing: HearingState | None = None,
     ) -> None:
         async for event in session.events():
+            sneeze = False
             if event.type == "final":
                 self._observe_final(event, stats)
+                if hearing is not None and hearing.suspects and not self.adapter.streaming:
+                    sneeze = hearing.suspects.pop(min(hearing.suspects)) and not event.text.strip()
             await self._send(
                 client,
                 {"type": event.type, "text": event.text, "words": list(event.words), "stt_run_id": run_id},
             )
+            if sneeze and hearing is not None:
+                # Only a sneeze, and the endpoint heard no words in it: never an answer, never a hearing line.
+                if hearing.on:
+                    hearing.next_pending()
+                self.metrics.stt_sneezes.inc()
+                await self._send(client, {"type": "sound", "kind": "sneeze", "stt_run_id": run_id})
+                continue
             if event.type == "final" and hearing is not None and hearing.on:
                 await self._send_hearing(client, event, hearing, run_id)
 

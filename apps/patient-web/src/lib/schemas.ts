@@ -876,6 +876,15 @@ export const SttHearing = z.object({
 });
 export type SttHearing = z.infer<typeof SttHearing>;
 
+/**
+ * A sound the relay heard that was not speech (`{"type": "sound"}`, sent to a booth that asked with
+ * `{"type": "sounds", "on": true}`; services/inference voice/sneeze.py). Only `sneeze` (owner feature, v1.0.1): the
+ * utterance was taken for a sneeze and the speech service heard no words in it (its final was empty), so it is
+ * never an answer.
+ */
+export const SttSound = z.object({ type: z.literal("sound"), kind: z.literal("sneeze"), stt_run_id: z.string() });
+export type SttSound = z.infer<typeof SttSound>;
+
 /** A spoken line and who speaks it (owner decision 103); an answer without `speaker` is Viva's own voice. */
 export const TtsResponse = z.object({ clip_url: ClipUrl, speaker: Speaker.optional() });
 

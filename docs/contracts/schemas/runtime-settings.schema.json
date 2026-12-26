@@ -1220,6 +1220,10 @@
       "maximum": 0.6,
       "default": 0.12
     },
+    "voice.bless_sneeze": {
+      "type": "boolean",
+      "default": true
+    },
     "booth.idle_s": {
       "type": "integer",
       "minimum": 30,

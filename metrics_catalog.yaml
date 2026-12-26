@@ -512,6 +512,11 @@ metrics:
     help: Stretches of voice under the STT gate's level ended by a pause, that is utterances never transcribed.
     labels: []
     emitted_by: [inference]
+  - name: onvizit_inference_stt_sneezes_total
+    type: counter
+    help: Utterances taken for a sneeze that the STT endpoint heard no words in (voice/sneeze.py). No label.
+    labels: []
+    emitted_by: [inference]
   - name: onvizit_inference_stt_relay_errors_total
     type: counter
     help: STT relay task failures other than the adapter's, by stage. The label is a stage word only.

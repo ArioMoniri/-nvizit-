@@ -11,7 +11,7 @@
 language: ru
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "7a2ce06ad31d69ea39d3fe378dba1e44a100e154ba1478a457e79cad2bd3dfb7"
+source_sha256: "e1b4aa18cf843ded3fd7b0673d7d70959f2cbe12d0493563166a6f29dab61cf5"
 phrases:
   - id: greeting
     text: "Здравствуйте, добро пожаловать."
@@ -136,6 +136,8 @@ phrases:
     text: "Здесь немного шумно. Не могли бы Вы говорить немного ближе?"
   - id: hearing_unclear
     text: "Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз?"
+  - id: bless_sneeze
+    text: "Будьте здоровы!"
   - id: vela_intro
     text: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос."
   - id: declined_ack

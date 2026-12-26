@@ -11,7 +11,7 @@
 language: ar
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "7a2ce06ad31d69ea39d3fe378dba1e44a100e154ba1478a457e79cad2bd3dfb7"
+source_sha256: "e1b4aa18cf843ded3fd7b0673d7d70959f2cbe12d0493563166a6f29dab61cf5"
 phrases:
   - id: greeting
     text: "مرحبًا، أهلًا وسهلًا بكم."
@@ -136,6 +136,8 @@ phrases:
     text: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟"
   - id: hearing_unclear
     text: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟"
+  - id: bless_sneeze
+    text: "صحة!"
   - id: vela_intro
     text: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط."
   - id: declined_ack

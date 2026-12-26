@@ -354,6 +354,18 @@ _RB67 = (
         BOOTH,
         {"type": "number", "minimum": 0.03, "maximum": 0.6, "default": 0.12},
     ),
+    # Owner feature (v1.0.1, 2026-12-26): when the patient sneezes, Viva says «Çok yaşayın!» over the open
+    # question (services/inference voice/sneeze.py; only when the speech service heard no words in it).
+    # On at install.
+    _spec(
+        "voice.bless_sneeze",
+        "boolean",
+        "true or false; Viva says «Çok yaşayın!» when the patient sneezes (owner feature, v1.0.1)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
     _spec(
         "booth.idle_s",
         "integer",

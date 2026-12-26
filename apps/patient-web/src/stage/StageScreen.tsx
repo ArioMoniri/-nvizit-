@@ -59,6 +59,7 @@ import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, t
 import { tcIntroSaid } from "./useTcIntro";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, velaIntroAt, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
+import { mayBless } from "./sneeze";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { lipsFallback, useLineVideos } from "./lineVideos";
@@ -284,7 +285,8 @@ export default function StageScreen({
   const inIntro = !introDone && introLines.length > 0;
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
-  const stt = useStt(sessionId, { record: convo.recordIntake, hearing: voiceAllowed });
+  // v1.0.1: with `voice.bless_sneeze` the relay tells a sneeze it heard no words in and she says «Çok yaşayın!».
+  const stt = useStt(sessionId, { record: convo.recordIntake, hearing: voiceAllowed, sounds: voiceAllowed && presentation.voice.bless_sneeze });
   // #429: one input at a time: the field, a sheet, the report or the mute key closes the microphone, and
   // what it was hearing goes with it (never sent later, never put in the field).
   const micWanted = micOpen({ voiceAllowed, muted: turn.muted, typing: kb, sheet: sheet !== null, reporting });
@@ -980,6 +982,20 @@ export default function StageScreen({
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per stretch of speech
   }, [ownAt]);
+  // «Çok yaşayın!» (owner feature, v1.0.1; stage/sneeze.ts): an aside over the open question, never an answer.
+  const blessedAt = useRef(-Infinity);
+  const sneezeAt = stt.sneezeAt;
+  useEffect(() => {
+    if (!sneezeAt) return;
+    const text = (copy?.p ?? t.chat.phrases).bless_sneeze;
+    const now = performance.now();
+    if (!mayBless({ enabled: presentation.voice.bless_sneeze && voiceAllowed && maySpeak, text, speaking: sayingSomething, now, lastAt: blessedAt.current })) return;
+    blessedAt.current = now;
+    const id = asideSeq.current--;
+    setAside({ id, text });
+    speak({ id, text, clip: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sneeze
+  }, [sneezeAt]);
   // The patient speaks over her aside: she stops at once, as with any line.
   useEffect(() => {
     if (asideVoiced && turn.voiced) hush();
