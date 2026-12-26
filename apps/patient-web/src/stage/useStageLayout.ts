@@ -15,6 +15,8 @@ const KB_GIVE = 60;
  *  holds still, so a pixel of text measure (Arabic lines move by one or two between passes) never sets it swinging. */
 const KB_AIM = 4;
 const KB_SLACK = 10;
+/** The most her words shrink in one pass (of --say-fit). */
+const KB_STEP = 0.05;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -118,20 +120,26 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         need = turn ? turn.scrollHeight : 0;
         // Squeezed under her smallest figure, the words take the room and she leaves (wordsFirst).
         const squeezed = need > room + 1 && bare > room + 1;
-        el.style.setProperty("--cap", `${squeezed ? bare : room}px`);
+        // Typing on a landscape screen she stands in the strip beside her words (stage.css [data-kb]), never under
+        // them: their room is the room without her. Read with her, the moment after the tap (her words' column and
+        // she still on their way to their places, crossing) cost her words a dozen pixels and sent the fit to its
+        // floor for a second (C-VIVA run 52023237563: --say-fit 0.6, a 12 px scroll, then back).
+        const kbLand = el.dataset.kb !== undefined && W > H;
+        el.style.setProperty("--cap", `${squeezed || kbLand ? bare : room}px`);
         // Typing on a landscape screen: her words never lose a line to the keyboard sheet (owner 2026-12-26, H2).
         // What they lack, with the «Dinle» under them, is first taken from the sheet (shorter keys and gaps, down to
         // 48 px keys: stage.css --kbf, about KB_GIVE px in all), then from the words' own size (--say-fit). Both are
         // given back once there is room to spare (KB_SLACK). Each pass moves by what is measured, aiming at KB_AIM px
         // to spare, so it settles in a frame or two and then holds.
-        if (el.dataset.kb !== undefined && W > H) {
+        if (kbLand) {
           const listen = say.querySelector<HTMLElement>(".sg-listen");
           const underL = listen ? listen.offsetHeight + (parseFloat(getComputedStyle(listen).marginTop) || 0) : 0;
-          const fits = room - underL;
+          const fits = bare - underL;
           const spare = fits - need;
           if (spare < 0) {
             if (kbf.current < 1) kbf.current = Math.min(1, kbf.current + (KB_AIM - spare) / KB_GIVE);
-            else sayFit.current = Math.max(0.6, sayFit.current * ((fits - KB_AIM) / need));
+            // never more than KB_STEP a pass: what one odd measure says never shrinks her words at once
+            else sayFit.current = Math.max(0.6, sayFit.current - KB_STEP, sayFit.current * ((fits - KB_AIM) / need));
           } else if (spare > KB_SLACK) {
             if (sayFit.current < 1) sayFit.current = Math.min(1, sayFit.current * ((fits - KB_AIM) / Math.max(1, need)));
             else if (kbf.current > 0) kbf.current = Math.max(0, kbf.current - (spare - KB_AIM) / KB_GIVE);
