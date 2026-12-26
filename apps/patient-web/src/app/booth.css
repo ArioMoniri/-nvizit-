@@ -13,12 +13,16 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
+/* -webkit- spelled out: Safari before 18 ignores the bare property, so a long press or a double tap on the
+   consent page selected the whole page (owner, demo bundle 12). */
 body {
+  -webkit-user-select: none;
   user-select: none;
 }
 input,
 textarea,
 .pw-readback-text {
+  -webkit-user-select: text;
   user-select: text;
 }
 *,
@@ -29,6 +33,15 @@ textarea,
 :focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 3px;
+}
+/* v1.0.1 (owner, demo bundle 12): the page itself is never ringed. <main tabIndex=-1> (the skip target) can
+   take focus from a tap on its empty space and Safari then rings the whole page; a heading takes focus only to
+   be read out. Neither is a control. Every real control keeps its own :focus-visible ring above. */
+:root .pw-main:is(:focus, :focus-visible),
+:root .pw-title[tabindex="-1"]:is(:focus, :focus-visible),
+:root .pw-panel:is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 /*
  * Round controls (RB-31, "the square around the circle"): the focus ring is a box-shadow, which follows
