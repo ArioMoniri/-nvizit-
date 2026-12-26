@@ -62,7 +62,7 @@ export function StageRoot({
   flags?: Record<string, string | undefined>;
   children: (opts: { lens: boolean; /** Reduced motion or a weak device: nothing flies. */ still: boolean }) => ReactNode;
 }) {
-  const { t, lang } = useI18n();
+  const { lang } = useI18n();
   const reduced = usePrefersReducedMotion();
   const [weak] = useState(lowPower);
   const low = weak || reduced;
