@@ -687,6 +687,20 @@
 .stg[data-feed] .sg-paper::before {
   display: none;
 }
+/* the owner: the cut bottom never slices a line of text. The receipt's body scrolls inside it, and over its
+   bottom padding and teeth a fade to the paper's own tone (pinned to the bottom of the scroll) lets a line run out
+   softly instead of being cut through */
+.stg[data-feed] .sg-paper::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  /* over the last 0.6rem of the body, the bottom padding and the teeth; it adds no height to the scroll */
+  block-size: calc(2.1rem + var(--btooth));
+  margin-block: -0.6rem calc(-1.5rem - var(--btooth));
+  background: linear-gradient(rgba(244, 237, 221, 0), #f4eddd 50%);
+  pointer-events: none;
+}
 .stg[data-feed] .sg-paper__doc {
   border-bottom: 0;
   background: repeating-linear-gradient(90deg, rgba(60, 52, 40, 0.45) 0 5px, transparent 5px 9px) 0 100% / 100% 1.5px no-repeat;
@@ -993,7 +1007,8 @@
 }
 /* settle: it lifts clear with a tilt, comes back half way and rests tilted above the pill */
 .stg[data-feed] .sg-press > .sg-paperwrap {
-  --tilt: 2.5deg;
+  /* the owner: it rests straight, as the reference does (the tilt is only in the lift) */
+  --tilt: 0deg;
 }
 /* the receipt and its frame move as one (the frame's glass comes in round it once it rests) */
 .stg[data-feed] .sg-press > .sg-paperwrap {
@@ -1014,9 +1029,9 @@
   }
   92%,
   100% {
-    /* back down near where it was before the cutter's jump: the pill is gone by then, and it must not reach
-       her words above it */
-    transform: translateY(-0.5rem) rotate(var(--tilt));
+    /* back down to where it rested before the cutter's jump, straight: the pill is gone by then, and its top
+       zigzag stays clear of her words above it */
+    transform: translateY(-0.3rem) rotate(var(--tilt));
   }
 }
 .stg[data-feed][data-scene="settle"] .sg-press > .sg-paperwrap::after {
@@ -1030,7 +1045,7 @@
 }
 /* at rest it stays tilted, as the reference ends; the stamp or the flight straightens it first */
 .stg[data-feed]:not([data-scene]) .sg-press > .sg-paperwrap {
-  transform: translateY(-0.5rem) rotate(var(--tilt));
+  transform: translateY(-0.3rem) rotate(var(--tilt));
 }
 /* the pill keeps its check through the settle, then gives way to the keys */
 .stg[data-feed][data-scene="settle"] .sg-slot__fill {
