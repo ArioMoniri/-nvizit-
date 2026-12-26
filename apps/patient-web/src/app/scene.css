@@ -1042,9 +1042,16 @@
    receipt prints (the keys are not there yet), Viva is not shown for those 3.5 s; her read-back voice goes on and
    she is back, speaking, as the keys come in (C-VIVA: a scoped rule, place.ts unchanged) */
 @media (orientation: portrait) {
-  /* her own opacity transition (stage.css, 340 ms; none under reduced motion) brings her back */
+  /* her own opacity transition (stage.css, 340 ms; none under reduced motion) brings her back. Once faded she is
+     also not painted (her clip, its mask and filter, would otherwise still be drawn under the moving receipt). */
   .stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="cut"], [data-scene="settle"]) .sg-viva {
     opacity: 0;
+    animation: sg-viva-off 340ms step-end both;
+  }
+}
+@keyframes sg-viva-off {
+  to {
+    visibility: hidden;
   }
 }
 
