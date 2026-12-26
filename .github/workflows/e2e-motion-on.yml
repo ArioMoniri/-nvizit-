@@ -1,0 +1,48 @@
+# PROOF ONLY (C-ICONS, v1.0.1): the whole e2e suite with the shared fixture's stage.icon_animations true (after)
+# against false (before = 083a125a8), to find what relied on the tap movements being off. Never merged.
+name: e2e-motion-on
+on:
+  push:
+    branches: [claude/v101-glisse-tiles-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Before = the tiles before the fixture flip (083a125a8)
+        if: matrix.side == 'before'
+        run: |
+          git fetch -q origin 083a125a865d0b96b3efb65e5e2323bd2e5b201e
+          git checkout -q 083a125a865d0b96b3efb65e5e2323bd2e5b201e
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: e2e (booth, Chromium), shard ${{ matrix.shard }}/4
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test -c playwright.config.ts --trace off --shard=${{ matrix.shard }}/4 --reporter=list 2>&1 | tee e2e.log
+          s=${PIPESTATUS[0]}
+          grep -E "^\s+✘" e2e.log | sed -E 's/ \([0-9.]+m?s\)$//' | sort -u > failed.txt
+          echo "RESULT side=${{ matrix.side }} shard=${{ matrix.shard }} exit=$s failed=$(wc -l < failed.txt)"
+          cat failed.txt | sed 's/^/FAILED /'
+          mkdir -p ../../out && cp e2e.log failed.txt ../../out/
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.side }}-${{ matrix.shard }}
+          path: out
+          retention-days: 7
