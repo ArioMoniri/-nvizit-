@@ -125,8 +125,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(root).toHaveAttribute("data-scene", "print", { timeout: 20_000 });
     await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 10_000 });
     const ft = await page.evaluate(() => (window as unknown as { __ft: number[] }).__ft);
-    const dts = ft.slice(1).map((t, i) => t - ft[i]);
-    const frame = dts.length ? [...dts].sort((a, b) => a - b)[Math.floor(dts.length / 2)] : 16.7; // the display's own period
+    const dts = ft.slice(1).map((t, i) => t - (ft[i] ?? t));
+    const frame: number = [...dts].sort((a, b) => a - b)[Math.floor(dts.length / 2)] ?? 16.7; // the display's own period
     const dropped = dts.reduce((n, d) => n + Math.max(0, Math.round(d / frame) - 1), 0);
     const expected = dts.length + dropped;
     const pct = expected ? (100 * dropped) / expected : 0;
