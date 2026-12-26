@@ -300,7 +300,13 @@ for (const q of [
         // now posts it, within 2.2 s of the card.
         expect(down.moving || down.tile !== aimed, `nothing posted, though the tile «${aimed}» sat still under the finger`).toBe(true);
       }
-      if (posted.length === 0) {
+      const vp0 = page.viewportSize()!;
+      const anyTile = Object.values(await page.evaluate(() => (window as unknown as W).__now)).some((c) => c.x > 0 && c.y > 0 && c.x < vp0.width && c.y < vp0.height);
+      if (posted.length === 0 && !anyTile) {
+        // On the phone the card can leave no tile on screen at all: there is nothing to tap, and nothing posted (safe).
+        test.info().annotations.push({ type: "no tile on screen after the card", description: size.name });
+        expect(size.name, "only the phone may lose every tile to the card").toBe("phone");
+      } else if (posted.length === 0) {
         const t0 = Date.now();
         let last = down;
         while (posts(api, from).length === 0 && Date.now() - t0 < 1600) {
