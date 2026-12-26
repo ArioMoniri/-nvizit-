@@ -16,7 +16,9 @@
   --lg-shadow: transparent;
   --lg-drop: transparent;
 }
-.sg-printer__body > .sg-printer__led {
+/* v1.0.1: the printer body is now the feed's slot pill (scene.css); its label and fill stay above the rim */
+.sg-slot__pill > :not(.mt-layer) {
+  position: absolute;
   z-index: 1;
 }
 
@@ -67,7 +69,8 @@ html[data-motion="reduce"] .sg-fin:has(> .mt-layer) {
 .sg-paperwrap > .mt-layer {
   transition: opacity 320ms ease;
 }
-.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap > .mt-layer {
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap > .mt-layer,
+.stg[data-feed][data-scene="settle"] .sg-paperwrap > .mt-layer {
   opacity: 0;
 }
 @media (max-width: 30rem) {

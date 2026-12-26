@@ -153,7 +153,10 @@ export default function StageStory({
   // ── the scenes ──
   // The printing plays once, when the story screen opens (it waits, warming, for the story).
   const [intro, setIntro] = useState(state.screen === "story");
-  const printing = useScene(intro ? "print" : null, { still, ready: !!story, onDone: () => setIntro(false) });
+  // v1.0.1 (owner's reference): the sheet feeds out of a glass pill (`feed`); her walk to a printer (`print`) only
+  // with her own rendered printer clips, which no pack ships now.
+  const printScene = presentation.mascot.clips_enabled && sceneClip("walk_to_printer") ? "print" : "feed";
+  const printing = useScene(intro ? printScene : null, { still, ready: !!story, onDone: () => setIntro(false) });
   const paper = useRef<HTMLDivElement>(null);
   /** Where the sheet was when the patient approved: the plane folds from there, the drift starts there. */
   const from = useRef<DOMRect | null>(null);
@@ -354,7 +357,7 @@ export default function StageStory({
   // The stamp is "stamp" under reduced motion too: its own fade only, the page itself does not blink.
   const stampPhase = stamping.phase && stamping.phase !== "done" ? "stamp" : null;
   const phase = plane ? "plane" : stampPhase ? stampPhase : table ? (drifting.phase && drifting.phase !== "done" ? drifting.phase : null) : printing.phase && printing.phase !== "done" ? printing.phase : null;
-  const scene = plane ? "plane" : stampPhase ? "stamp" : table ? "drift" : "print";
+  const scene = plane ? "plane" : stampPhase ? "stamp" : table ? "drift" : printScene;
   const moving = phase !== null;
   const skip = () => {
     if (plane) setPlaneSkip((n) => n + 1);
@@ -440,7 +443,7 @@ export default function StageStory({
       alt
       label={s.title}
       vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px`, ...sceneVars(scene) }}
-      flags={{ scene: phase ?? undefined, hold: printing.holding && !table ? "" : undefined, table: table ? "" : undefined, walkclip: walkClip ? "" : undefined, atclip: atClip && atPrinter === "on" ? "" : undefined }}
+      flags={{ scene: phase ?? undefined, hold: printing.holding && !table ? "" : undefined, feed: printScene === "feed" && !table ? "" : undefined, table: table ? "" : undefined, walkclip: walkClip ? "" : undefined, atclip: atClip && atPrinter === "on" ? "" : undefined }}
     >
       {({ lens }) => (
         <>
@@ -464,6 +467,12 @@ export default function StageStory({
                         {/* #449: the report's head, as on a printed document: its title and the day (signed words only) */}
                         <header className="sg-paper__doc">
                           <div>
+                            {/* v1.0.1 (owner's reference): the house's mark heads the sheet, as on a printed slip */}
+                            <p className="sg-paper__brand">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- the bundled logo, small */}
+                              <img src="/stage/logo.png" alt="" />
+                              {t.stage.brand}
+                            </p>
                             <p className="sg-paper__title">{t.summary.title}</p>
                             <p className="sg-paper__date">{today}</p>
                             {dept ? (
@@ -528,7 +537,7 @@ export default function StageStory({
                     ) : null}
                     {stamped ? <ApprovedStamp word={t.summary.sectionApproved} play={stampOn} still={still} skip={stampSkip} ms={still ? FADE_MS : sceneMs("stamp")} sheetRef={paper} /> : null}
                   </div>
-                  {printer ? <Printer /> : null}
+                  {printer ? <Printer wait={s.preparing} done={t.chatx.orb.idle} /> : null}
                 </div>
                 {table ? (
                   <p className="sg-readaloud__status" aria-live="polite" data-testid="read-aloud">

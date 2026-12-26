@@ -9,7 +9,13 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  * a short fade only.
  *
  * - `print`: Viva gathers her notes, walks to the printer with the stage camera following her, and the
- *   printer prints the story onto a sheet (it waits, warming, until the story is there).
+ *   printer prints the story onto a sheet (it waits, warming, until the story is there). Only with her own
+ *   rendered printer clips (none ship: v1.0.1 retired them).
+ * - `feed` (v1.0.1, the owner's reference: no drawn printer): a dark glass pill rises where the keys will be
+ *   and is the slot. It waits, warming, until the story is there (`print` holds); then a fill sweeps across it
+ *   and it turns to its done colour with a check, a dashed tear line shows on its top edge, and the sheet
+ *   feeds up out of it in steps with a torn edge (`print`); then the sheet settles with a small tilt and a soft
+ *   overshoot and the pill gives way to the keys (`settle`). About 2.3 s; transforms and opacity only.
  * - `plane`: approved without research: the sheet folds into a paper plane that flies to the doctor.
  * - `drift`: approved with research: the sheet drifts down like paper in the wind onto the table, and
  *   the camera zooms in for the read-aloud.
@@ -20,7 +26,7 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  * - `plane` is two folds with perspective and shading (`fold`), a beat in the hand (`hold`), then a gentle
  *   ease-in-out arc off the screen with a soft trail (`fly`). Sign + plane together: about 4.9 s.
  */
-export type Scene = "print" | "plane" | "drift" | "stamp";
+export type Scene = "print" | "feed" | "plane" | "drift" | "stamp";
 export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "hold" | "fly" | "drift" | "land" | "zoom" | "sign" | "seal" | "rest";
 
 export interface Step {
@@ -38,6 +44,13 @@ export const TIMELINES: Record<Scene, readonly Step[]> = {
     { phase: "walk", ms: 1400 },
     { phase: "print", ms: 1250, waits: true },
     { phase: "settle", ms: 450 },
+  ],
+  // v1.0.1 (owner's reference): the pill rises, then (once the story is there) the sweep, the tear line and the
+  // feed in one 1.5 s phase (the stylesheet staggers them), then the settle. Within the owner's 1.8 to 2.4 s.
+  feed: [
+    { phase: "gather", ms: 300 },
+    { phase: "print", ms: 1500, waits: true },
+    { phase: "settle", ms: 550 },
   ],
   // v1.0.0 redo: two folds (the corners in, then the halves), a beat, then the arc away.
   plane: [

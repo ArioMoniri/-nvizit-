@@ -8,7 +8,7 @@ import { PLANE_FLAPS, PLANE_PATHS, PLANE_WING, SIGNATURE_PATH, TIMELINES, sceneC
  * left, one warm neutral and the jacket's navy, no outline. Decorative (hidden from assistive technology).
  * A bundled printer clip (stage/scene.ts `printer`) replaces the drawing when it exists.
  */
-export function Printer() {
+export function Printer({ wait, done }: { wait?: string; done?: string } = {}) {
   const clip = sceneClip("printer");
   if (clip) {
     return (
@@ -17,14 +17,23 @@ export function Printer() {
       </div>
     );
   }
-  // v1.0.1 (the owner: the old drawing was poor and overlapped the keys): a slim slot exactly the sheet's width,
-  // under it where the keys will be (they are hidden while it prints), drawn in CSS so it is crisp at every size.
+  // v1.0.1 (the owner's reference): no drawn printer. A dark glass pill where the keys will be is the slot: it
+  // says it is preparing while it waits for the story, a fill sweeps across it to its done colour with a check,
+  // a dashed tear line shows on its top edge, and the sheet feeds up out of that edge (scene.css). Decorative:
+  // her words above say the same (aria-hidden), so nothing is read twice.
   return (
-    <div className="sg-printer" aria-hidden="true" data-testid="printer">
-      <div className="sg-printer__slot" />
-      <div className="sg-printer__body">
+    <div className="sg-printer sg-slot" aria-hidden="true" data-testid="printer">
+      <div className="sg-printer__body sg-slot__pill">
         <MaterialLayer kind="flat" />
-        <span className="sg-printer__led" />
+        <span className="sg-slot__fill" />
+        <span className="sg-slot__label sg-slot__label--wait">{wait}</span>
+        <span className="sg-slot__label sg-slot__label--done">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+            <path d="M3.2 8.4 6.5 11.6 12.8 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {done}
+        </span>
+        <span className="sg-slot__tear" />
       </div>
     </div>
   );

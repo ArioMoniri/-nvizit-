@@ -154,17 +154,17 @@ async function frame(page: Page, name: string, at?: number) {
   await page.clock.resume();
 }
 
-test("print: she gathers her notes, walks to the printer, the story prints, then the keys", async ({ browser }) => {
+test("print (v1.0.1 feed): the pill rises and waits, sweeps to its check, the sheet feeds out of it and settles, then the keys", async ({ browser }) => {
   const { page } = await open(browser, story(), { scale: SHOTS ? 2 : 1 });
-  await reached(page, "walk", 10_000);
-  await frame(page, "print-1-walk", 520);
-  await reached(page, "print");
-  await frame(page, "print-2-printing", 620);
+  await expect(root(page)).toHaveAttribute("data-feed", "", { timeout: 10_000 });
+  await reached(page, "print", 10_000);
+  await frame(page, "print-1-sweep", 300);
+  await frame(page, "print-2-feeding", 1000);
   await reached(page, "settle");
-  await frame(page, "print-3-settle", 200);
+  await frame(page, "print-3-settle", 220);
   await expect(root(page)).not.toHaveAttribute("data-scene", /.*/, { timeout: 5000 });
-  // Every phase, once, in order.
-  expect(await phases(page)).toEqual(["gather", "walk", "print", "settle"]);
+  // Every phase, once, in order: no walk to a printer, there is none.
+  expect(await phases(page)).toEqual(["gather", "print", "settle"]);
   await expect(page.getByTestId("story")).toBeVisible();
   await expect(page.locator(".sg-dock .sg-key--pri")).toBeEnabled();
   await expect(page.locator(".sg-printer")).toHaveCount(0);
@@ -175,7 +175,7 @@ test("print: she gathers her notes, walks to the printer, the story prints, then
 
 test("print: a tap skips to the sheet at once", async ({ browser }) => {
   const { page } = await open(browser, story());
-  await expect(root(page)).toHaveAttribute("data-scene", /gather|walk/, { timeout: 10_000 });
+  await expect(root(page)).toHaveAttribute("data-scene", /gather|walk|print/, { timeout: 10_000 });
   await page.getByTestId("scene-skip").dispatchEvent("pointerdown");
   await expect(root(page)).not.toHaveAttribute("data-scene", /.*/);
   await expect(page.getByTestId("story-sheet")).toBeVisible();
