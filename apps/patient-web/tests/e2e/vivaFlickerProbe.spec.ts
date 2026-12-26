@@ -6,7 +6,7 @@ import { FixtureApi } from "./fixtureApi";
 const OUT = "proof-results/viva";
 const SIZES = { laptop: { width: 1440, height: 900 }, "kiosk-portrait": { width: 1080, height: 1920 } } as const;
 for (const [size, viewport] of Object.entries(SIZES)) {
-  test(`Viva at rest on the story screen (${size})`, async ({ browser }) => {
+  test(`Viva at rest on the story screen (${size})`, async ({ browser, browserName }) => {
     test.setTimeout(90_000);
     const ctx = await browser.newContext({ viewport, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
     const page = await ctx.newPage();
@@ -18,7 +18,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.waitForTimeout(800);
     const r = await page.evaluate(
       () =>
-        new Promise<{ runs: number; peeks: number; samples: string[] }>((res) => {
+        new Promise<{ runs: number; peeks: number; samples: string[]; dropped: number; frames: number; worst: number }>((res) => {
           const el = document.querySelector<HTMLElement>(".sg-viva");
           const stg = document.querySelector<HTMLElement>(".stg");
           let runs = 0;
@@ -26,6 +26,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           el?.addEventListener("transitionrun", () => runs++);
           if (stg) new MutationObserver(() => peeks++).observe(stg, { attributes: true, attributeFilter: ["data-peek"] });
           const samples: string[] = [];
+          const ts: number[] = [];
+          const tick = (t: number) => {
+            ts.push(t);
+            if (ts.length < 1000) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
           const t = setInterval(() => {
             if (!el) return;
             const cs = getComputedStyle(el);
@@ -34,15 +40,30 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           }, 100);
           setTimeout(() => {
             clearInterval(t);
-            res({ runs, peeks, samples });
+            const dts = ts.slice(1).map((t, i) => t - (ts[i] ?? t));
+            const dropped = dts.reduce((n, d) => n + Math.max(0, Math.round(d / 16.67) - 1), 0);
+            res({ runs, peeks, samples, dropped, frames: dts.length, worst: Math.round(Math.max(0, ...dts)) });
           }, 3000);
         }),
     );
     mkdirSync(OUT, { recursive: true });
-    await page.screenshot({ path: `${OUT}/${size}-rest.png` });
-    const row = { size, transitionRuns3s: r.runs, peekChanges3s: r.peeks, distinct: [...new Set(r.samples)] };
+    await page.screenshot({ path: `${OUT}/${browserName}-${size}-rest.png` });
+    const distinct = [...new Set(r.samples)];
+    const opacities = [...new Set(r.samples.map((x) => x.split("/")[0]))];
+    const row = {
+      browser: browserName,
+      size,
+      transitionRuns3s: r.runs,
+      peekFlips3s: r.peeks,
+      opacities,
+      droppedPct: Math.round((10000 * r.dropped) / (r.frames + r.dropped)) / 100,
+      worstFrameMs: r.worst,
+      distinct,
+    };
     appendFileSync(`${OUT}/viva.jsonl`, JSON.stringify(row) + "\n");
     console.log("VIVA " + JSON.stringify(row));
+    expect.soft(r.peeks, "data-peek flips at rest").toBe(0);
+    expect.soft(opacities, "her opacity at rest").toEqual(["1.00"]);
     await ctx.close();
   });
 }

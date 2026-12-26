@@ -1,9 +1,8 @@
-# PROBE ONLY (C-PAPER, for C-UI/C-VIVA): runs on claude/v101-viva-flicker-probe only. Never merged.
-# Bisect: the same probe spec against bundle12 commits, which one first puts the kiosk summary into the loop.
-name: viva-flicker-probe
+# PROOF ONLY (C-PAPER, for C-VIVA/C-UI/C-TRAIN): the flicker fix vs the bundle12 tip, Chromium and WebKit. Never merged.
+name: viva-flicker-fix-proof
 on:
   push:
-    branches: [claude/v101-viva-flicker-probe]
+    branches: [claude/v101-viva-flicker-fix-proof]
 permissions:
   contents: read
 jobs:
@@ -12,15 +11,18 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 5
       matrix:
-        sha: [c1d55651b, 793c5464f, b0314100f, e40253df3, 4e6057ee4, 9744a7183, 952c76540, ff26e03ae, 67597ccd0]
+        sha: [6c55d8e77f7eec855b0fde4e85c401fe7659aab8, 1f30258e2]
     steps:
       - uses: actions/checkout@v5
         with: { path: probe }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app, fetch-depth: 0 }
-      - run: cp probe/apps/patient-web/tests/e2e/vivaFlickerProbe.spec.ts app/apps/patient-web/tests/e2e/
+      - name: The probe spec, and WebKit allowed to run it
+        run: |
+          cp probe/apps/patient-web/tests/e2e/vivaFlickerProbe.spec.ts app/apps/patient-web/tests/e2e/
+          sed -i 's/(shape|scroll|/(vivaFlickerProbe|shape|scroll|/' app/apps/patient-web/playwright.config.ts
+          grep -n vivaFlickerProbe app/apps/patient-web/playwright.config.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
@@ -29,8 +31,21 @@ jobs:
         working-directory: app
       - run: pnpm --filter "@onvizit/patient-web..." build
         working-directory: app
-      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium webkit
         working-directory: app
-      - name: Viva at rest on the summary screen
+      - name: Viva at rest on the summary screen, Chromium then WebKit
         working-directory: app/apps/patient-web
-        run: npx playwright test tests/e2e/vivaFlickerProbe.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | sed "s/^VIVA /VIVA ${{ matrix.sha }} /"
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/vivaFlickerProbe.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/vivaFlickerProbe.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; w=$?
+          echo "probe ${{ matrix.sha }} chromium=$c webkit=$w"
+          exit $((c + w))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viva-fix-proof-${{ matrix.sha }}
+          path: app/apps/patient-web/proof-results
+          if-no-files-found: ignore
+          retention-days: 14
