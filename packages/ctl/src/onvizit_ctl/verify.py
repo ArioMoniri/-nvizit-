@@ -28,8 +28,9 @@ MANIFEST = "KNOWLEDGE.json"
 CLIP_MANIFEST = "content/clips/manifest.json"
 PROMPT_INDEX = "prompts.json"
 #: The sha256 of the consent texts the booth shows (12-24 review A2): an api without it takes no consent
-#: (the patient is sent to staff). Owner decision 2026-12-26 (option B): a warning, never a refusal; the
-#: pod runs degraded and ``onvizitctl health`` says so (check ``consent_texts``).
+#: (the patient is sent to staff). Owner decision 2026-12-26 (option B): a warning here, so a pod runs
+#: degraded and ``onvizitctl health`` says so (check ``consent_texts``); ``install.sh --upgrade`` still
+#: refuses a kit with this finding before anything stops (the running release keeps taking consent).
 CONSENT_TEXTS = "content/consent/text_sha256.json"
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: Category → path prefixes (a prefix ending in ``/`` is a folder, otherwise one file).

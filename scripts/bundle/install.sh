@@ -1370,13 +1370,22 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
 }
 
 check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
-  local release=$1 tmp
+  # Before anything stops: a refusal here leaves the running release, its services and the booth untouched.
+  local release=$1 tmp out
   tmp=$(release_config "$release")
-  if ! logged as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify; then
+  if ! out=$(as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify --json 2>&1); then
+    log_line "$out"
     rm -f "$tmp"
     die "$EXIT_FAIL" "the knowledge directory of $release does not verify; nothing was switched"
   fi
+  log_line "$out"
   rm -f "$tmp"
+  # Owner decision 2026-12-26 (B) and C-MED: a release without its consent texts would run degraded (no
+  # consent, every patient sent to staff). A fresh install goes ahead degraded with a WARNING; an upgrade
+  # never replaces a release that takes consent with one that cannot: it is refused here.
+  if grep -q '"consent_texts_' <<<"$out"; then
+    die "$EXIT_FAIL" "the consent texts of $release (knowledge/content/consent/text_sha256.json) are missing or unreadable; the upgrade is refused, nothing was switched or stopped: $(installed_version) keeps running"
+  fi
 }
 
 release_config() { # release_config RELEASE: a copy of the bootstrap file that points at RELEASE, for steps

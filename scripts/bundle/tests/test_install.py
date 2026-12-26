@@ -207,26 +207,32 @@ def test_fresh_rerun_upgrade_rollback_uninstall(
     assert purge.returncode == 0 and not pod.prefix.exists()
 
 
-def _kit_without_consent(pod: Pod, kit: Path, out: Path, version: str) -> Path:
+def _ctl_verify():
+    """``onvizit_ctl.verify`` of this tree (stdlib only): indexes a kit with no release installed."""
+    import importlib.util
+    import sys
+
+    path = BUNDLE.parents[1] / "packages" / "ctl" / "src" / "onvizit_ctl" / "verify.py"
+    spec = importlib.util.spec_from_file_location("_kit_verify", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look the module up by name
+    spec.loader.exec_module(module)
+    return module
+
+
+def _kit_without_consent(kit: Path, out: Path, version: str) -> Path:
     """A whole, consistent kit whose knowledge lacks the consent texts: a copy of ``kit`` as version
-    ``version`` with the file gone, its knowledge index, BUNDLE.env/json and SHA256SUMS made again (as a
+    ``version`` with the folder gone, its knowledge index, BUNDLE.env/json and SHA256SUMS made again (as a
     build that forgot the folder would make them), so only the consent texts are wrong."""
     tree = out / f"onvizit-{version}"
     shutil.copytree(kit, tree, symlinks=True)
     shutil.rmtree(tree / "knowledge" / "content" / "consent")
-    python = pod.prefix / "current" / "venv" / "bin" / "python"
     index = json.loads((tree / "knowledge" / "KNOWLEDGE.json").read_text())
-    done = subprocess.run(  # noqa: S603
-        [str(python), "-I", "-c",
-         "import sys; from pathlib import Path; from onvizit_ctl import verify;"
-         "print(verify.write_manifest(Path(sys.argv[1]), pack_revision=sys.argv[2],"
-         " requires_app=sys.argv[3])['knowledge_hash'])",
-         str(tree / "knowledge"), str(index.get("pack_revision", "")), version],
-        capture_output=True, text=True, timeout=120, check=True,
-        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
-    )  # fmt: skip
+    doc = _ctl_verify().write_manifest(
+        tree / "knowledge", pack_revision=str(index.get("pack_revision", "")), requires_app=version
+    )
     info = json.loads((tree / "BUNDLE.json").read_text())
-    info.update(version=version, knowledge_hash=done.stdout.strip())
+    info.update(version=version, knowledge_hash=doc["knowledge_hash"])
     (tree / "BUNDLE.json").write_text(json.dumps(info, indent=1, sort_keys=True) + "\n")
     (tree / "BUNDLE.env").write_text(
         "".join(
@@ -253,29 +259,53 @@ def _own_processes_ok(pod: Pod) -> dict[str, str]:
 @pytest.mark.skipif(
     os.geteuid() != 0, reason="the systemd mode is the root installation (CI runs this with sudo)"
 )
-def test_an_upgrade_without_the_consent_texts_runs_degraded_and_says_so(
+def test_an_upgrade_without_the_consent_texts_is_refused_and_the_booth_keeps_serving(
     bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
 ) -> None:
-    """Owner decision 2026-12-26 (option B): `install.sh --upgrade` with a kit whose knowledge lacks
-    content/consent goes ahead; the new api starts and serves (staff screens work), `onvizitctl health`
-    reports the pod degraded with its reason, and the installer prints that WARNING."""
+    """v1.0.1 (orchestrator and C-MED, with owner decision B): `install.sh --upgrade` with a kit whose
+    knowledge lacks content/consent is refused before anything stops: never switched, the running release
+    (which takes consent) and its booth serve throughout, and the operator is told which file is missing."""
     first = install(bundles.first, *_db_args(database))
     assert first.returncode == 0, (first.stdout + first.stderr)[-4000:]
-    assert "DEGRADED" not in first.stdout + first.stderr, "a complete kit: not degraded"
+    before = _own_processes_ok(pod)
+    calls = len(_calls(pod))
 
-    kit = _kit_without_consent(pod, bundles.second, tmp_path, "t3")
+    kit = _kit_without_consent(bundles.second, tmp_path, "t3")
     upgrade = install(kit, "--upgrade")
     out = upgrade.stdout + upgrade.stderr
-    assert upgrade.returncode == 0, out[-4000:]
-    assert "every file matches SHA256SUMS" in out, "a whole kit: only its consent texts are missing"
+    assert upgrade.returncode == 1, out[-4000:]
+    assert "every file matches SHA256SUMS" in out, "a whole kit: refused for its consent texts only"
+    assert (
+        "the consent texts of t3 (knowledge/content/consent/text_sha256.json) are missing or unreadable; "
+        "the upgrade is refused, nothing was switched or stopped: t1 keeps running"
+    ) in upgrade.stderr, upgrade.stderr[-3000:]
+    assert "Switched" not in out and "Switching back" not in out and "Database tables for" not in out
+    # Never stopped, restarted or switched: the services the booth runs on were not touched at all.
+    assert not any(word in call for call in _calls(pod)[calls:] for word in ("stop", "restart", "start"))
+    assert (pod.prefix / "current").resolve().name == "t1"
+    assert _own_processes_ok(pod) == before
+    consent = {c["name"]: c for c in _health(pod)["checks"]}["consent_texts"]
+    assert consent["status"] == "ok", "the running release keeps taking consent"
+
+
+@pytest.mark.skipif(
+    os.geteuid() != 0, reason="the systemd mode is the root installation (CI runs this with sudo)"
+)
+def test_a_fresh_install_without_the_consent_texts_runs_degraded_and_says_so(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    """Owner decision 2026-12-26 (B): with no running release to keep, a kit without content/consent
+    installs; the api and booth run (staff screens work), `onvizitctl health` reports the pod degraded with
+    its reason and a DEGRADED line, and the installer prints that WARNING."""
+    kit = _kit_without_consent(bundles.first, tmp_path, "t3")
+    first = install(kit, *_db_args(database))
+    out = first.stdout + first.stderr
+    assert first.returncode == 0, out[-4000:]
     assert (pod.prefix / "current").resolve().name == "t3"
-    assert "Switching back" not in out
-    assert "WARNING: this pod runs DEGRADED" in upgrade.stderr, upgrade.stderr[-3000:]
-    assert "are missing: no consent can be taken" in upgrade.stderr
-    _own_processes_ok(pod)  # the new api and the booth run
-    done = pod.ctl("health", "--json")
-    report = json.loads(done.stdout)
-    consent = {c["name"]: c for c in report["checks"]}["consent_texts"]
+    assert "WARNING: this pod runs DEGRADED" in first.stderr, first.stderr[-3000:]
+    assert "are missing: no consent can be taken" in first.stderr
+    _own_processes_ok(pod)  # the api and the booth run
+    consent = {c["name"]: c for c in _health(pod)["checks"]}["consent_texts"]
     assert (consent["status"], consent["code"]) == ("warn", "degraded_missing")
     assert consent["detail"]["state"] == "degraded"
     plain = pod.ctl("health")

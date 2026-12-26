@@ -379,9 +379,9 @@ def health_external(report: dict[str, Any], outages: dict[str, dict[str, str]] |
 
 
 def health_degraded(report: dict[str, Any]) -> list[str]:
-    """Owner decision 2026-12-26 (option B): the api starts without its consent texts, so an install or an
-    upgrade goes ahead; this WARNING, printed before the outside services' block, makes the degraded pod
-    impossible to miss. Empty when the consent texts read."""
+    """Owner decision 2026-12-26 (option B): the api starts without its consent texts, so a fresh install
+    (or a rollback) goes ahead degraded (an upgrade to such a kit is refused before anything stops); this
+    WARNING, printed before the outside services' block, makes the degraded pod impossible to miss."""
     found = [
         c for c in report.get("checks", []) if c.get("name") == "consent_texts" and c.get("status") != "ok"
     ]

@@ -9,11 +9,16 @@ with every option, the upgrade and rollback steps, the Chrome kiosk command line
 [`docs/ops/install.md`](ops/install.md). A bundle built with clips carries them; one built with
 `--no-clips` needs the clip import below before the booth speaks with the recorded voice.
 
-A kit that lacks the consent texts still installs, and the pod runs degraded (owner decision 2026-12-26):
-the installer ends with `WARNING: this pod runs DEGRADED. The consent texts (...) are missing`, and
-`onvizitctl health` shows check `consent_texts` as `warn degraded_missing` with a `DEGRADED:` line. Staff
-screens work, but no consent can be taken: every patient at the consent step is sent to staff («Lütfen
-görevliye başvurun.»). Install a complete kit with `--upgrade` as soon as possible.
+An upgrade whose kit lacks the consent texts stops before anything changes: the operator sees `install.sh:
+the consent texts of <new> (knowledge/content/consent/text_sha256.json) are missing or unreadable; the
+upgrade is refused, nothing was switched or stopped: <previous> keeps running` (exit code 1). The booth
+keeps serving on the previous release; get a complete kit and run the upgrade again.
+
+A pod without its consent texts (a fresh install from such a kit, or the file unreadable later) starts
+degraded (owner decision 2026-12-26): the installer ends with `WARNING: this pod runs DEGRADED. The consent
+texts (...) are missing`, and `onvizitctl health` shows check `consent_texts` as `warn degraded_missing`
+with a `DEGRADED:` line. Staff screens work, but no consent can be taken: every patient at the consent step
+is sent to staff («Lütfen görevliye başvurun.»). Install a complete kit with `--upgrade` as soon as possible.
 
 ## Voice clips: keep a verified copy
 
