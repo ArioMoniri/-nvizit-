@@ -27,6 +27,9 @@ from .dsl import Predicate
 MALE = "erkek"
 SEX_ITEM = "sex"
 PREGNANCY_ITEM = "pregnancy"
+#: Decision 222: the men's staff note; it opens the one check of his own statement (never a woman's item).
+MALE_NOTE_ITEM = "pregnancy_stated_outside"
+VERIFY_ITEM = "pregnancy_stated_verify"
 
 _CACHE: dict[str, frozenset[str]] = {}
 
@@ -96,7 +99,7 @@ def pregnancy_items(pack: CompiledPack) -> frozenset[str]:
 def _staff_pregnancy(items: Mapping[str, Any], item_id: str) -> bool:
     """A derived staff item of the pregnancy question (``pregnancy_stated_later``): read only for a woman."""
     item = items.get(item_id)
-    return item is not None and item.derived_from == PREGNANCY_ITEM
+    return item is not None and item.derived_from == PREGNANCY_ITEM and item_id != MALE_NOTE_ITEM
 
 
 def sex_pending(pack: CompiledPack, answers: Mapping[str, Any], skipped: Iterable[str]) -> bool:

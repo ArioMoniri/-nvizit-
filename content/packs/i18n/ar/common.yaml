@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
+source_sha256: 6b943fce6c252ef033cf32e15f7a177d8d5331b39c3c59990243e19ab280c0e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -27,6 +27,7 @@ sections:
   details: تفاصيل
 modules:
   pregnancy: الحمل
+  pregnancy_stated_verify: "الحمل"
   allergy_detail: عن الحساسية لديكم
   medicine_detail: عن أدويتكم
   pain: عن الألم لديكم
@@ -106,6 +107,10 @@ items:
   pregnancy_stated_outside:
     label: "ذُكر حمل؛ الجنس المسجّل ذكر، لم تُطرح أسئلة الحمل"
     text: "هل ذكرتم وجود حمل؟"
+  pregnancy_stated_verify:
+    label: "تأكيد التصريح بالحمل"
+    text: "ذكرتم أنكم حامل؛ هل فهمنا ذلك بشكل صحيح؟"
+    proxy: "ذكرتم أن المراجِع حامل؛ هل فهمنا ذلك بشكل صحيح؟"
   allergies:
     label: الحساسية
     text: هل لديكم حساسية من أي دواء أو طعام أو أي شيء آخر؟

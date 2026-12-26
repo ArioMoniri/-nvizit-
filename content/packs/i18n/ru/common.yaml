@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
+source_sha256: 6b943fce6c252ef033cf32e15f7a177d8d5331b39c3c59990243e19ab280c0e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -27,6 +27,7 @@ sections:
   details: Подробности
 modules:
   pregnancy: Беременность
+  pregnancy_stated_verify: "Беременность"
   allergy_detail: О Ваших аллергиях
   medicine_detail: О Ваших лекарствах
   pain: О Вашей боли
@@ -106,6 +107,10 @@ items:
   pregnancy_stated_outside:
     label: "Упомянута беременность; в записи указан мужской пол, вопросы о беременности не задавались"
     text: "Вы сказали, что беременны?"
+  pregnancy_stated_verify:
+    label: "Подтверждение заявления о беременности"
+    text: "Вы сказали, что беременны. Правильно ли мы поняли?"
+    proxy: "Вы сказали о беременности пациента. Правильно ли мы поняли?"
   allergies:
     label: Аллергия
     text: Есть ли у Вас аллергия на лекарства, еду или что-то другое?

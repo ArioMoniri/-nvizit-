@@ -43,7 +43,7 @@ from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
-from .sex_gate import SEX_ITEM, is_male, pregnancy_items, sex_pending
+from .sex_gate import MALE_NOTE_ITEM, SEX_ITEM, VERIFY_ITEM, is_male, pregnancy_items, sex_pending
 from .summary import (
     TOLD_PATIENT_TEXT,
     build_collected,
@@ -834,6 +834,10 @@ class SessionEngine:
             for derived in self.registry.pack(acc.department).derived_items(item_id):
                 acc.answers.pop(derived, None)
         acc.answers[item_id] = {"value": value, "source": source, "evidence": evidence}
+        if item_id == VERIFY_ITEM and value == "no":
+            # Owner ruling 2026-12-26: «Hayır» to the check of his own statement: no staff note. A later
+            # statement writes it again, never a second check (C-MED v3).
+            acc.answers.pop(MALE_NOTE_ITEM, None)
         if acc.answerer is not None:
             # RB-47: an answer keeps who gave it (absent in every session with no answerer chosen).
             acc.answers[item_id]["by"] = acc.answerer
@@ -2745,6 +2749,11 @@ class SessionEngine:
             else self._video_key_tr(pack, item_id, text_key, acc.answerer or "patient", acc.red is not None),
             "context": self._context(acc, pack, item_id),
             "told": told,
+            # Owner ruling 2026-12-26: the check of a man's own statement shows his words on screen (the
+            # spoken clip is the fixed signed line).
+            "quote_tr": (acc.answers.get(MALE_NOTE_ITEM) or {}).get("value")
+            if item_id == VERIFY_ITEM
+            else None,
             # Pack revision 10 (round-8 F7): the question put as a check of what the story told, from
             # the signed template, the item's signed label and the told value's signed text. The
             # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the

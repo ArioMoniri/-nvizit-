@@ -57,6 +57,8 @@ sections:
   - {id: details, title_tr: "Ayrıntılar"}
 modules:
   - {id: pregnancy, title_tr: "Gebelik"}
+  # Owner ruling 2026-12-26 (signed; C-MED v1-v8): the one check of a man's own pregnancy statement.
+  - {id: pregnancy_stated_verify, title_tr: "Gebelik"}
   - {id: allergy_detail, title_tr: "Alerjileriniz hakkında"}
   - {id: medicine_detail, title_tr: "İlaçlarınız hakkında"}
   - {id: pain, title_tr: "Ağrınız hakkında"}
@@ -222,6 +224,17 @@ items:
     section: history
     label_tr: "Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı"
     text_tr: "Hamile olduğunuzu söylediniz mi?"
+  # Owner ruling 2026-12-26 (wording signed via the orchestrator; C-MED v1-v8): a man's own statement
+  # ("hamileyim") is checked once, never the pregnancy question: «Evet», «Bilmiyorum» or no answer keep the
+  # staff note above (decision 222), «Hayır» removes it. Never RED, never a rule; the screen shows his words.
+  - id: pregnancy_stated_verify
+    kind: yes_no
+    tier: T0
+    module: pregnancy_stated_verify
+    section: history
+    label_tr: "Gebelik beyanı teyidi"
+    text_tr: "Hamile olduğunuzu söylediniz; doğru anladım mı?"
+    text_proxy_tr: "Hastanın hamile olduğunu söylediniz; doğru anladım mı?"
   - id: allergies
     kind: yes_no
     tier: T0
@@ -1022,6 +1035,10 @@ items:
     text_tr: "Eklemek istediğiniz başka bir şey var mı?"
     text_proxy_tr: "Hasta hakkında eklemek istediğiniz başka bir şey var mı?"
 triggers:
+  # Owner ruling 2026-12-26: the check of a man's own statement, once it is heard (the staff note).
+  - id: t_pregnancy_stated_verify
+    when: {item: pregnancy_stated_outside, answered: true}
+    activate_modules: [pregnancy_stated_verify]
   - id: t_pregnancy
     when:
       all:

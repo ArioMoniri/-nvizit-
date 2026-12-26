@@ -45,6 +45,8 @@ def _fact(item_id: str, value: Any, n: int = 0, **extra: Any) -> dict[str, Any]:
 
 def _safe(question: dict[str, Any]) -> Any:
     kind = question["kind"]
+    if question["item_id"] == "pregnancy_stated_verify":
+        return "yes"  # he confirms his own statement (the note stays)
     if kind == "yes_no":
         return "no"
     if kind == "single_choice":
@@ -341,3 +343,105 @@ def test_cmed_an_appointment_woman_keeps_her_told_red_flag_at_question_two() -> 
     assert asked == ["pregnancy", "preg_vaginal_bleeding"], asked
     # flow 2 records RED (no RED screen): held from the second answer
     assert [m["rule_id"] for m in state.red_marks] == ["r_preg_vaginal_bleeding"]
+
+
+# ------------------------------------------------------------------- owner ruling: verify once (C-MED v1-v8)
+
+
+def _verify_visit(answer: Any, *, again: bool = False) -> tuple[Any, list[str], dict[str, Any] | None]:
+    """A man of the pod (dahiliye) states «hamileyim» in his second reply (the booth's own-statement fact);
+    the check is answered ``answer`` (None: never answered, the visit ends there); ``again``: he says it
+    again after the check."""
+    log = _pod("dahiliye", [])
+    state = ENGINE.replay(log.events)
+    asked: list[str] = []
+    shown: dict[str, Any] | None = None
+    said = again_said = False
+    for _ in range(250):
+        if state.screen == "confirm":
+            for fact in state.pending_confirmations:
+                log.add("fact_decided", fact_id=fact["fact_id"], decision="confirm")
+        elif state.screen == "question" and state.question:
+            q = state.question
+            asked.append(q["item_id"])
+            if q["item_id"] == "pregnancy_stated_verify":
+                shown = q
+                if answer is None:
+                    break  # no answer: the visit ends there (a timeout); the note stays
+                log.answer(q["item_id"], answer)
+            else:
+                log.answer(q["item_id"], _safe(q))
+            note = (state.answers.get("pregnancy_stated_outside") or {}).get("value")
+            if not said and len(asked) == 2:
+                said = True
+                log.add(
+                    "facts_extracted",
+                    origin="reply",
+                    text_ref="r1",
+                    yellow_review=[],
+                    facts=[
+                        _fact(
+                            "pregnancy",
+                            "yes",
+                            9,
+                            told_part="restated",
+                            related=[{"item_id": "pregnancy_stated_outside", "value": "hamileyim"}],
+                        )
+                    ],
+                )
+            elif again and not again_said and "pregnancy_stated_verify" in asked[:-1]:
+                again_said = True
+                words = f"{note}; hamileyim dedim" if note else "hamileyim dedim"
+                log.add(
+                    "facts_extracted",
+                    origin="reply",
+                    text_ref="r2",
+                    yellow_review=[],
+                    facts=[
+                        _fact(
+                            "pregnancy",
+                            "yes",
+                            11,
+                            told_part="restated",
+                            related=[{"item_id": "pregnancy_stated_outside", "value": words}],
+                        )
+                    ],
+                )
+        else:
+            break
+        state = ENGINE.replay(log.events)
+    return state, asked, shown
+
+
+@pytest.mark.parametrize(("answer", "note"), [("yes", True), ("no", False), ("unknown", True), (None, True)])
+def test_v8_a_mans_own_statement_is_checked_once(answer: Any, note: bool) -> None:
+    state, asked, shown = _verify_visit(answer)
+    assert asked.count("pregnancy_stated_verify") == 1, asked
+    assert shown is not None and shown["quote_tr"] == "hamileyim"
+    assert shown["text_tr"] == "Hamile olduğunuzu söylediniz; doğru anladım mı?"
+    assert not pregnancy_items(REG.pack("dahiliye")) & set(asked)
+    assert ("pregnancy_stated_outside" in state.answers) is note
+    assert state.answers["sex"]["value"] == "erkek" and "pregnancy" not in state.answers
+    assert not state.red_marks
+
+
+def test_v3_a_repeated_statement_is_never_checked_again() -> None:
+    state, asked, _ = _verify_visit("yes", again=True)
+    assert asked.count("pregnancy_stated_verify") == 1, asked
+    assert "hamileyim dedim" in state.answers["pregnancy_stated_outside"]["value"]
+
+
+def test_v8_a_woman_never_sees_the_check() -> None:
+    _, asked, _ = _finish(_womans_pod())
+    assert "pregnancy_stated_verify" not in asked
+
+
+def _womans_pod() -> Log:
+    log = Log()
+    log.add("session_started", department_booked="dahiliye", language="tr", flow=2)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="dahiliye")
+    log.add("identity_verified", age_years=30, sex="kadin")
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    log.add("facts_extracted", facts=[_fact("pregnancy", "yes")], yellow_review=[])
+    return log

@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
+source_sha256: 6b943fce6c252ef033cf32e15f7a177d8d5331b39c3c59990243e19ab280c0e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -27,6 +27,7 @@ sections:
   details: Details
 modules:
   pregnancy: Pregnancy
+  pregnancy_stated_verify: "Pregnancy"
   allergy_detail: About your allergies
   medicine_detail: About your medicines
   pain: About your pain
@@ -106,6 +107,10 @@ items:
   pregnancy_stated_outside:
     label: "Mentioned a pregnancy; registered sex is male, pregnancy questions not asked"
     text: "Did you say you are pregnant?"
+  pregnancy_stated_verify:
+    label: "Pregnancy statement confirmation"
+    text: "You said you are pregnant. Did I understand that correctly?"
+    proxy: "You said the patient is pregnant. Did I understand that correctly?"
   allergies:
     label: Allergy
     text: Are you allergic to any medicine, food or anything else?

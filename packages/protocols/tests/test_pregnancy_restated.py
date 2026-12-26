@@ -43,6 +43,8 @@ def engine(repo: PackRegistry) -> SessionEngine:
 
 def _default(repo: PackRegistry, item_id: str) -> Any:
     item = repo.pack("kadin_dogum").items[item_id]
+    if item_id == "pregnancy_stated_verify":
+        return "yes"  # owner ruling 2026-12-26: he confirms his own statement, the note stays
     if item.kind == "yes_no":
         return "no"
     if item.kind == "single_choice":
