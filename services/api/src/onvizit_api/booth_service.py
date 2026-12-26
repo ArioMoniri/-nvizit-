@@ -41,7 +41,12 @@ from onvizit_protocols.decision_model import (
     settled,
     table_terms,
 )
-from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
+from onvizit_protocols.edit_reading import (
+    EDIT_PROTECTED_RED_INPUTS,
+    edit_residue,
+    read_choice_edit,
+    read_yes_no_edit,
+)
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
 from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
@@ -6185,7 +6190,9 @@ class BoothService:
             # stays a yes (never weakened). The words are kept as the note.
             yes = kind == "yes_no" and read_yes_no_edit(terms, text).value == "yes"
             # A red flag told "yes" is never weakened to "unknown" here: the words are read as before.
-            kept_yes = bool(spec.get("red_flag")) and previous == "yes"
+            # C-MED ruling (b) on decision 218: the exertional chest pain follow-ups are protected alike.
+            protected = bool(spec.get("red_flag")) or spec.get("item_id") in EDIT_PROTECTED_RED_INPUTS
+            kept_yes = protected and previous == "yes"
             if not yes and not kept_yes and value_fits(spec, "unknown"):
                 return EditReading("unknown", (), yes_no_reply(text) != "unknown")
         if kind == "yes_no":

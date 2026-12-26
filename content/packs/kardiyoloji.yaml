@@ -391,13 +391,14 @@ triggers:
                 - {item: cp_told_20min, eq: "yes"}
                 - {item: cp_rest_20min, eq: "no"}
     activate_modules: [cp_exertion_20min_detail]
-  # Pack revision 48 (decision 218): an exertional chest pain begun weeks ago asks whether it is new and ongoing.
+  # Pack revision 48 (decision 218): an exertional chest pain begun weeks ago asks whether it is new and ongoing;
+  # C-MED ruling (a): so does one whose onset is «Bilmiyorum» (never RED by itself; the pair decides).
   - id: t_cp_exertion_recent
     when:
       all:
         - {item: chest_pain_present, eq: "yes"}
         - {item: cp_trigger, in: [exertion, both]}
-        - {item: onset, eq: weeks}
+        - {item: onset, in: [weeks, unknown]}
     activate_modules: [cp_exertion_recent_detail]
   # Revision 11 (C12): the past-history list is the one past-history question here; "Başka uzun süreli
   # bir hastalık" opens the open list, and diabetes its treatment question.
@@ -536,20 +537,22 @@ red_rules:
     script_id: s_red_cardiac
   # Pack revision 48 (decision 218; owner signed 2026-12-26): new exertional chest pain.
   - id: r_cp_exertion_new
-    # Like the other chest-pain RED rules, it reads only the chest-pain module's items (asked only after a
-    # yes to the chest pain), never chest_pain_present itself, so the gate's answer reading is unchanged.
+    # It reads the confirmed chest pain too (a told exertional trigger never fires it after a «Hayır» to the
+    # chest pain); the gate's answer reading is unchanged by it (answer_support.READER_NEUTRAL_INPUTS).
     when:
       all:
+        - {item: chest_pain_present, eq: "yes"}
         - {item: cp_trigger, in: [exertion, both]}
         - {item: onset, in: [today, yesterday, few_days]}
     script_id: s_red_cardiac
   - id: r_cp_exertion_recent
-    # Like the other chest-pain RED rules, it reads only the chest-pain module's items (asked only after a
-    # yes to the chest pain), never chest_pain_present itself, so the gate's answer reading is unchanged.
+    # It reads the confirmed chest pain too (a told exertional trigger never fires it after a «Hayır» to the
+    # chest pain); the gate's answer reading is unchanged by it (answer_support.READER_NEUTRAL_INPUTS).
     when:
       all:
+        - {item: chest_pain_present, eq: "yes"}
         - {item: cp_trigger, in: [exertion, both]}
-        - {item: onset, eq: weeks}
+        - {item: onset, in: [weeks, unknown]}
         - any:
             - all:
                 - {item: cp_exertion_lt2wk, eq: "yes"}

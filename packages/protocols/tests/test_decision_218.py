@@ -128,3 +128,64 @@ def test_the_demo_59f_shape_is_red(engine: SessionEngine) -> None:
         state.answers["cp_trigger"]["value"] == "exertion" and state.answers["onset"]["value"] == "few_days"
     )
     assert NEW in state.triage["rules_fired"] and state.triage["level"] == "RED"
+
+
+# C-MED rulings on revision 48 (2026-12-26).
+
+
+@pytest.mark.parametrize("trigger", ["exertion", "both"])
+def test_cmed_a_unknown_onset_asks_the_pair_and_is_not_red_by_itself(
+    engine: SessionEngine, trigger: str
+) -> None:
+    state, asked = _visit(engine, cp_trigger=trigger, onset="unknown", **{LT2: "no", ONGOING: "no"})
+    assert LT2 in asked and ONGOING in asked
+    assert not {NEW, RECENT} & set(state.triage["rules_fired"])
+
+
+@pytest.mark.parametrize(("lt2", "ongoing"), [("yes", "yes"), ("unknown", "no")])
+def test_cmed_a_unknown_onset_then_the_pair_decides_by_the_rule(
+    engine: SessionEngine, lt2: str, ongoing: str
+) -> None:
+    state, _ = _visit(engine, cp_trigger="exertion", onset="unknown", **{LT2: lt2, ONGOING: ongoing})
+    assert RECENT in state.triage["rules_fired"] and state.triage["level"] == "RED"
+
+
+def test_decision_217_the_questions_keep_coming_after_the_218_red(engine: SessionEngine) -> None:
+    """Decision 217: after RED the full question flow continues (flow 2): the 20-minute red flag and the rest
+    of the interview are still asked after r_cp_exertion_new is recorded, up to the end of the questions."""
+    from test_flow_v2 import start
+
+    state, raw = _run(
+        engine,
+        start("kardiyoloji", age_years=58, sex="erkek"),
+        {"chest_pain_present": "yes", "cp_trigger": "exertion", "onset": "today"},
+        limit=80,
+    )
+    asked = _ids(raw)
+    assert state.flow == 2 and NEW in [m["rule_id"] for m in state.red_marks]
+    red_at = max(asked.index("cp_trigger"), asked.index("onset"))
+    later = set(asked[red_at + 1 :])
+    # Flow 2 asks the allergies and medicines early; the rest of the interview still follows the RED.
+    assert "cp_exertion_20min" in later and len(later) >= 5, asked
+    assert {"allergies", "current_medicines"} <= set(asked), asked
+    assert state.screen != "question"
+
+
+@pytest.mark.parametrize("item_id", [LT2, ONGOING])
+def test_cmed_b_an_unread_edit_never_leaves_a_follow_up_no_standing(
+    engine: SessionEngine, item_id: str
+) -> None:
+    """C-MED ruling (b): the follow-ups are RED inputs, so their review edits get the red flags' protection:
+    an edit the reader abstains on lifts a recorded «Hayır» to unknown (the 218 rule then decides)."""
+    from onvizit_protocols.answer_support import item_terms
+    from onvizit_protocols.edit_reading import EDIT_PROTECTED_RED_INPUTS, read_yes_no_edit
+    from onvizit_protocols.understand import understand
+
+    assert item_id in EDIT_PROTECTED_RED_INPUTS
+    terms = item_terms(engine.registry.pack("kardiyoloji"), item_id)
+    assert not terms.red_flag
+    text = "eşim öyle diyor"
+    assert understand(terms, text).abstain is not None
+    edit = read_yes_no_edit(terms, text, previous="no")
+    assert (edit.value, edit.noted) == ("unknown", True)
+    assert read_yes_no_edit(terms, "evet", previous="no").value == "yes"
