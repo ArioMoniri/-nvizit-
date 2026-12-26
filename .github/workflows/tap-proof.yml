@@ -41,6 +41,7 @@ jobs:
             for (const sp of r.suites.flatMap(walk)) for (const t of sp.tests) for (const res of t.results)
               console.log("TAP", res.status, "|", sp.title, "|", JSON.stringify(t.annotations));
           '
+          if [ "${{ matrix.side }}" = after ]; then npx playwright test tests/e2e/tapPerf.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; p=$?; echo "RESULT perf=$p"; fi
           echo "RESULT side=${{ matrix.side }} tapSettle=$a"
           [ "${{ matrix.side }}" = before ] && exit 0
           exit $a

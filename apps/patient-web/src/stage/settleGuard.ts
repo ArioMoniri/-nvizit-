@@ -95,10 +95,16 @@ export function createShiftTracker(root: () => Element | null, now: () => number
   };
   return {
     sample() {
+      // PROOF ONLY (frame-cost measurement, never merged): off switch and a count of tile measures.
+      const pw = window as unknown as { __noShiftTracker?: boolean; __shiftMeasures?: number };
+      if (pw.__noShiftTracker) return;
       const host = root();
       if (!host) return;
       const t = now();
-      for (const el of Array.from(host.querySelectorAll(ANSWER_TILES))) measure(el, t);
+      for (const el of Array.from(host.querySelectorAll(ANSWER_TILES))) {
+        pw.__shiftMeasures = (pw.__shiftMeasures ?? 0) + 1;
+        measure(el, t);
+      }
     },
     scrolled() {
       scrolledAt = now();
