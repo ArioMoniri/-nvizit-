@@ -150,3 +150,23 @@ def test_a_told_onset_count_alone_drops_the_unknown_ones_too() -> None:
 def test_an_unknown_onset_count_alone_is_still_read() -> None:
     lines = note_sentences("kardiyoloji", {**BASE, "onset_weeks_count": a("unknown")})
     assert any("bilmediğini" in s for s in lines), lines
+
+
+@pytest.mark.parametrize(
+    ("lang", "want"),
+    [
+        ("en", "From your appointment: age 61, male."),
+        ("ar", "حسب بيانات موعدكم: العمر 61، ذكر."),
+        ("ru", "По данным Вашей записи: возраст 61, мужской."),
+    ],
+)
+def test_the_appointments_age_is_said_in_the_booth_language(lang: str, want: str) -> None:
+    reg = repo()
+    answers = {**BASE, "age_years": appointment(61), "sex": appointment("erkek")}
+    localized = reg.localized("kardiyoloji", lang)
+    summary = build_patient_summary(
+        reg.pack("kardiyoloji"), list(answers), answers, [], set(), "GREEN", localized, voice="patient"
+    )
+    rows = [i for sec in summary["sections"] for i in sec["items"]]
+    text = story.story_text(reg.pack("kardiyoloji"), rows, answers, lang, localized=localized)
+    assert want in text and "yaş" not in text, text

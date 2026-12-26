@@ -14,8 +14,10 @@ said "Hasta 61 yaşında. Cinsiyet olarak erkek belirtiyor.", as if the patient 
 one sentence, said at the first of them, only for answers whose source is the appointment. An age the patient
 told ("4 yaşında") keeps the signed "Hasta {value} yaşında."; "Belirtmek istemiyorum" keeps `sex_declined`.
 
-`{value}` is the age with the pack's signed unit and/or the sex option's signed text, lower case, joined by ", "
-(Arabic "، "): "61 yaş, erkek".
+`{value}` is the age and/or the sex option's signed text in the booth language, lower case, joined by ", "
+(Arabic "، "). Turkish: the pack's signed unit, "61 yaş, erkek". English, Arabic and Russian say the age without a
+plural form: "age 61" / "العمر 61" / "возраст 61" (new words, part of this sign-off): "age 61, male",
+"العمر 61، ذكر", "возраст 61, мужской".
 
 | voice | tr | en | ar | ru |
 |---|---|---|---|---|

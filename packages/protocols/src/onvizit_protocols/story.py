@@ -201,6 +201,8 @@ _SCALES = {
 #: 12-24 demo review: the age and sex the appointment gave (engine source "appointment", never asked) are
 #: read as the appointment's, in one sentence ("Randevu bilgisine göre: 61 yaş, erkek."), never as told.
 _FROM_APPOINTMENT = ("age_years", "sex")
+#: The appointment's age in the other booth languages, without plural forms ("age 61").
+_APPOINTMENT_AGE = {"en": "age {value}", "ar": "العمر {value}", "ru": "возраст {value}"}
 #: Numbers read in their own sentence: ``{item_id: template key}``.
 _NUMBERS = {
     "fever_max": "fever_max",
@@ -1247,7 +1249,11 @@ def story_text(
             if sex_words:
                 appointment["sex"] = sex_words[0]
         elif number_of(item_id) is not None:
-            appointment[item_id] = _clause(str(by_id[item_id]["value_tr"]))
+            if lang == "tr":
+                appointment[item_id] = _clause(str(by_id[item_id]["value_tr"]))
+            else:
+                # The row's "61 yaş" is Turkish; the other languages say the number with their own word.
+                appointment[item_id] = _APPOINTMENT_AGE[lang].format(value=_number(number_of(item_id), lang))
     appointment_parts = [appointment[i] for i in _FROM_APPOINTMENT if i in appointment]
 
     for r in shown:
