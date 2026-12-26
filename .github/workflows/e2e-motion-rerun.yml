@@ -11,16 +11,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [before, after]
+        side: [old, new]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-      - name: pick the side
+      - name: pick the side (old = c3ac43339, new = 549f3dd39 with the one-frame-per-call decode)
         run: |
-          s=${{ matrix.side == 'before' && '083a125a865d0b96b3efb65e5e2323bd2e5b201e' || 'c3ac43339' }}
-          git fetch -q origin claude/v101-glisse-tiles 083a125a865d0b96b3efb65e5e2323bd2e5b201e
-          git checkout -q "$s" 2>/dev/null || git checkout -q FETCH_HEAD
+          git fetch -q origin claude/v101-glisse-tiles
+          git checkout -q ${{ matrix.side == 'old' && 'c3ac43339' || '549f3dd39' }}
           git log --oneline -1
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -28,19 +27,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter "@onvizit/patient-web..." build
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: bootFlash 1280x800, frames kept, 2 times
+      - run: pnpm --filter @onvizit/patient-web exec tsc --noEmit -p . && echo "TSC ok"
+      - name: bootFlash, both sizes, 3 times in one worker (the sequence that failed)
         working-directory: apps/patient-web
         run: |
           set +e
-          for r in 1 2; do
-            BOOT_FRAMES_DIR=$PWD/frames/$r npx playwright test -c playwright.config.ts --trace off --reporter=list tests/e2e/bootFlash.spec.ts -g "1280x800" 2>&1 | grep -E "^\s+(✓|✘)|Error:" | sed "s/^/RERUN side=${{ matrix.side }} run=$r /"
-            n=$(ls frames/$r/1280x800 2>/dev/null | grep -c frame-); b=$(du -sk frames/$r/1280x800 2>/dev/null | cut -f1)
-            echo "FRAMES side=${{ matrix.side }} run=$r count=$n kb=$b"
-          done
+          npx playwright test -c playwright.config.ts --trace off --workers=1 --repeat-each=3 --reporter=list tests/e2e/bootFlash.spec.ts:20 2>&1 | grep -E "^\s+(✓|✘)" | sed "s/^/RERUN side=${{ matrix.side }} /"
           exit 0
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: boot-${{ matrix.side }}
-          path: apps/patient-web/frames
-          retention-days: 7
