@@ -6,7 +6,7 @@ import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
 import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
-import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pictureFloor, pictureShare, rowsBox, sizedRows, stepWells, wholeRows } from "./optionFit";
+import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, pictureFloor, pictureShare, rowsBox, sizedRows, stepWells, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
@@ -184,11 +184,19 @@ export function Options({
     pending.current = { code: o.code, o, pic, timer: setTimeout(commit, ms) };
     setPendingCode(o.code);
   };
-  // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
-  // its other cards a neutral mark at the same size: "none", "other", "I do not know", else the name's first
-  // letter (never a tiny dot that reads as a missing picture).
+  // An object picture where the code has an honest one (optionIcons.ts), else its glyph where it has a real one
+  // (glyphOf). v1.0.1 (owner): an answer with no real icon is a plain button, its name only: never a letter
+  // placeholder and never a bead that reads as a missing picture.
   const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code, item)));
   const mixed = pics.some(Boolean);
+  /** The card's glyph, or null for none: in a set with pictures only the neutral marks ("none", "other", "I do
+   *  not know") keep theirs, beside the pictures; elsewhere a category glyph, never the bead ("dot"). */
+  const glyphOf = (o: Option, quiet: boolean): string | null => {
+    const g = quiet ? (o.glyph ?? "unknown") : (o.glyph ?? glyphFor(o.code));
+    const neutral = g === "none" || g === "other" || g === "unknown";
+    return !neutral && (mixed || g === "dot") ? null : g;
+  };
+  const plain = options.every((o, n) => !pics[n] && glyphOf(o, false) === null) && exclusive.every((o) => glyphOf(o, true) === null);
   const count = options.length + exclusive.length;
 
   // ── the layout (optionFit.ts), measured in the page before paint ──
@@ -200,7 +208,7 @@ export function Options({
   const last = useRef("");
   const hasTyping = !!typing;
   const hasTrailing = !!trailing;
-  const keyOf = [options.map((o) => o.code + o.label).join("|"), exclusive.length, hasTyping, hasTrailing, textLv, iconLv, mixed, lang].join("/");
+  const keyOf = [options.map((o) => o.code + o.label).join("|"), exclusive.length, hasTyping, hasTrailing, textLv, iconLv, mixed, plain, lang].join("/");
   const again = useRef<(force?: boolean) => void>(() => undefined);
   const where = () => {
     const sc = scroll.current;
@@ -246,22 +254,11 @@ export function Options({
     else sc.scrollBy({ top: (card?.offsetHeight ?? 120) + gap, behavior });
   };
 
-  const mark = (o: Option, quiet: boolean) => {
-    const g = quiet ? (o.glyph ?? "unknown") : (o.glyph ?? glyphFor(o.code));
-    const neutral = g === "none" || g === "other" || g === "unknown";
-    // in a set with pictures only the neutral marks keep their glyph; any other card shows its first letter
-    if (!neutral && (mixed || g === "dot"))
-      return (
-        <span className="sg-tok" data-glyph="letter" aria-hidden="true">
-          <b>{initialOf(o.label, lang)}</b>
-        </span>
-      );
-    return (
-      <span className="sg-tok" data-glyph={g} aria-hidden="true">
-        <Glyph name={g} />
-      </span>
-    );
-  };
+  const mark = (g: string) => (
+    <span className="sg-tok" data-glyph={g} aria-hidden="true">
+      <Glyph name={g} />
+    </span>
+  );
   const picture = (icon: string) => {
     const f = fitPicture(ICON_BOX[icon], fit.ratio);
     const style = {
@@ -291,11 +288,14 @@ export function Options({
       </span>
     );
   };
-  const card = (o: Option, n: number, icon: string | null, quiet: boolean) => (
+  const card = (o: Option, n: number, icon: string | null, quiet: boolean) => {
+    const g = icon ? null : glyphOf(o, quiet);
+    const cls = ["sg-opt", quiet ? "sg-opt--quiet" : "", icon || g ? "" : "sg-opt--plain"].filter(Boolean).join(" ");
+    return (
     <button
       key={o.code}
       type="button"
-      className={quiet ? "sg-opt sg-opt--quiet" : "sg-opt"}
+      className={cls}
       style={i(n)}
       aria-pressed={pendingCode !== null && !quiet ? pendingCode === o.code : picked.includes(o.code)}
       disabled={disabled}
@@ -303,7 +303,7 @@ export function Options({
     >
       {/* v1.0.1: the card's surface is the Glisse material, flat (frost, tint, lit rim; never a bend). material-tiles.css */}
       <MaterialLayer kind="flat" />
-      <span className="sg-well">{icon ? picture(icon) : mark(o, quiet)}</span>
+      {icon || g ? <span className="sg-well">{icon ? picture(icon) : mark(g!)}</span> : null}
       <span className="sg-lb">
         {o.label}
         {o.note ? (
@@ -315,7 +315,8 @@ export function Options({
       </span>
       <CheckBadge />
     </button>
-  );
+    );
+  };
   // the box around the grid scrolls (tiles.css): a grid that scrolled itself would squeeze its equal rows
   return (
     <>
@@ -330,7 +331,9 @@ export function Options({
             data-cols={fit.cols}
             data-many={count >= 7 ? "" : undefined}
             data-pics={mixed ? "" : undefined}
+            data-plain={plain ? "" : undefined}
             data-motion={moving ? "" : undefined}
+            data-still={moving ? undefined : animate ? "reduced-motion" : "setting-off"}
             data-break={fit.brk ? "" : undefined}
             style={{ "--cols": fit.cols, "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
           >

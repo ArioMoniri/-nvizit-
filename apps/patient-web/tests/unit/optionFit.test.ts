@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ICON_BOX } from "@/stage/iconBoxes";
 import { OPTION_ICON_FILES } from "@/stage/optionIcons";
-import { PICTURE_STEP, cardCap, columnsFor, sizedRows, stepWells, fitPicture, holes, initialOf, pictureFloor, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
+import { PICTURE_STEP, cardCap, columnsFor, sizedRows, stepWells, fitPicture, holes, pictureFloor, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
 
 describe("the answer cards' layout (RB-68 round 11)", () => {
   it("columns come from the screen and step alone: two on a phone, three on a tablet, kiosk and landscape, never more at a larger step", () => {
@@ -108,12 +108,5 @@ describe("the answer cards' layout (RB-68 round 11)", () => {
     const bottle = area("detergent", 4 / 3).a;
     expect(Math.max(tray, bottle) / Math.min(tray, bottle)).toBeLessThan(1.35);
     expect(fitPicture(undefined, 2)).toEqual({ scale: 1, dx: 0, dy: 0 });
-  });
-
-  it("the neutral mark of a card with no picture is the name's first letter, in any script", () => {
-    expect(initialOf("düzensiz", "tr")).toBe("D");
-    expect(initialOf("ılık", "tr")).toBe("I");
-    expect(initialOf("iyi", "tr")).toBe("İ");
-    expect(initialOf("  بشكل غير منتظم", "ar")).toBe("ب");
   });
 });

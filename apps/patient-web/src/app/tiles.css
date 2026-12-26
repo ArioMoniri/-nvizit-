@@ -309,6 +309,19 @@
   min-height: 0;
 }
 
+/* v1.0.1 (owner): an answer with no real icon is a plain button, its name only, centred (never a letter
+   placeholder or a bead); a whole set of them (data-plain) is a list of plain buttons */
+.stg .sg-opt--plain {
+  justify-content: center;
+}
+.stg .sg-opt--plain .sg-lb {
+  flex: none;
+  min-height: 0;
+}
+.stg .sg-grid[data-plain] .sg-opt {
+  min-height: 4rem;
+}
+
 /* ── the keys under the cards: one corner radius (--r-key, the bar's too), surface and height, side by side, each
    as wide as its name and the rest shared; a name never wraps inside its key: where the two do not fit side by
    side they stack, full width ── */
