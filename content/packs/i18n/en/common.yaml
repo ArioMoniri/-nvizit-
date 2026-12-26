@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 6b943fce6c252ef033cf32e15f7a177d8d5331b39c3c59990243e19ab280c0e2
+source_sha256: 480e5959885415963288d984bcefc2104d8af96831dcf86e6a27d4c0c80d5ede
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -106,7 +106,7 @@ items:
     text: "Did you say you are pregnant?"
   pregnancy_stated_outside:
     label: "Mentioned a pregnancy; registered sex is male, pregnancy questions not asked"
-    text: "Did you say you are pregnant?"
+    text: "You said you are pregnant. Did I understand that correctly?"
   pregnancy_stated_verify:
     label: "Pregnancy statement confirmation"
     text: "You said you are pregnant. Did I understand that correctly?"

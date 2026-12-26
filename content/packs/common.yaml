@@ -223,7 +223,9 @@ items:
     staff_only: true
     section: history
     label_tr: "Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı"
-    text_tr: "Hamile olduğunuzu söylediniz mi?"
+    # C-MED 2026-12-26: never asked or shown; its text is the signed verify line, so the pack carries no
+    # unsigned patient-facing wording.
+    text_tr: "Hamile olduğunuzu söylediniz; doğru anladım mı?"
   # Owner ruling 2026-12-26 (wording signed via the orchestrator; C-MED v1-v8): a man's own statement
   # ("hamileyim") is checked once, never the pregnancy question: «Evet», «Bilmiyorum» or no answer keep the
   # staff note above (decision 222), «Hayır» removes it. Never RED, never a rule; the screen shows his words.
