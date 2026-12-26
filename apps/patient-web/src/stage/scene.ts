@@ -14,8 +14,10 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  * - `feed` (v1.0.1, the owner's reference: no drawn printer): a dark glass pill rises where the keys will be
  *   and is the slot. It waits, warming, until the story is there (`print` holds); then a fill sweeps across it
  *   and it turns to its done colour with a check, a perforated tear line shows on its top edge, and the sheet
- *   feeds up out of it in steps with a torn edge (`print`); then the sheet settles with a small tilt and a soft
- *   overshoot and the pill gives way to the keys (`settle`). About 2.3 s; transforms and opacity only.
+ *   feeds up out of it line by line in seven small steps, a thermal receipt with a torn top (`print`); a cutter
+ *   snaps it free along the slot, a small jolt and its torn bottom edge (`cut`); it lifts clear with a tilt and
+ *   a soft overshoot, and the pill gives way to the keys (`settle`). About 3.5 s, matched to the owner's
+ *   reference; transforms, opacity and clip-path only.
  * - `plane`: approved without research: the sheet folds into a paper plane that flies to the doctor.
  * - `drift`: approved with research: the sheet drifts down like paper in the wind onto the table, and
  *   the camera zooms in for the read-aloud.
@@ -27,7 +29,7 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  *   ease-in-out arc off the screen with a soft trail (`fly`). Sign + plane together: about 4.9 s.
  */
 export type Scene = "print" | "feed" | "plane" | "drift" | "stamp";
-export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "hold" | "fly" | "drift" | "land" | "zoom" | "sign" | "seal" | "rest";
+export type Phase = "gather" | "walk" | "print" | "cut" | "settle" | "fold" | "hold" | "fly" | "drift" | "land" | "zoom" | "sign" | "seal" | "rest";
 
 export interface Step {
   phase: Phase;
@@ -45,12 +47,14 @@ export const TIMELINES: Record<Scene, readonly Step[]> = {
     { phase: "print", ms: 1250, waits: true },
     { phase: "settle", ms: 450 },
   ],
-  // v1.0.1 (owner's reference): the pill rises, then (once the story is there) the sweep, the tear line and the
-  // feed in one 1.5 s phase (the stylesheet staggers them), then the settle. Within the owner's 1.8 to 2.4 s.
+  // v1.0.1 redo (owner's reference, measured frame by frame: notes c-paper-ref-timing.md): the pill rises, then
+  // (once the story is there) the sweep, the check and the receipt's stepped feed (print); the cutter snaps it
+  // free at the slot (cut); it lifts with a tilt and settles (settle). Each within 10% of the reference.
   feed: [
-    { phase: "gather", ms: 300 },
-    { phase: "print", ms: 1500, waits: true },
-    { phase: "settle", ms: 550 },
+    { phase: "gather", ms: 200 },
+    { phase: "print", ms: 2280, waits: true },
+    { phase: "cut", ms: 540 },
+    { phase: "settle", ms: 440 },
   ],
   // v1.0.0 redo: two folds (the corners in, then the halves), a beat, then the arc away.
   plane: [

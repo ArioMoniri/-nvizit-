@@ -429,7 +429,7 @@ export default function StageStory({
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
   // The printer: the rendered scene's own (walk_to_printer / at_printer clips) when the media pack has them, so the
   // drawn one stands down and nothing overlaps; the drawn printer otherwise; a fade under reduced motion (no phases).
-  const printer = !table && !plane && !walkClip && !atClip && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
+  const printer = !table && !plane && !walkClip && !atClip && (phase === "gather" || phase === "walk" || phase === "print" || phase === "cut" || phase === "settle");
   // Once signed, the read-back instruction is done: the head says the sheet is approved until it flies, then sent.
   const shown = plane && planeAway ? t.stage.done.sent : plane || stamped ? t.summary.sectionApproved : table ? p.title : story ? s.intro : s.preparing;
   const rootRef = useStageLayout("host", [phase ?? "", table ? 1 : 0, fixing ?? "", story ? story.sentences.length : 0, next?.n ?? 0, recording ? 1 : 0, note ?? ""].join("|"));

@@ -127,13 +127,15 @@ describe("scene timelines (RB-61, RB-62)", () => {
     expect(at("stamp", "rest")).toBeGreaterThan(0);
   });
 
-  it("v1.0.1 feed out of the pill: about 1.8 to 2.4 s, the sweep and tear before the feed, within the budget with the drift", () => {
-    expect(sceneMs("feed")).toBeGreaterThanOrEqual(1800);
-    expect(sceneMs("feed")).toBeLessThanOrEqual(2400);
-    expect(TIMELINES.feed.map((x) => x.phase)).toEqual(["gather", "print", "settle"]);
+  it("v1.0.1 receipt out of the pill: the reference's phases within 10%, the cutter before the lift, within the budget with the drift", () => {
+    expect(TIMELINES.feed.map((x) => x.phase)).toEqual(["gather", "print", "cut", "settle"]);
     expect(TIMELINES.feed.find((x) => x.phase === "print")?.waits).toBe(true);
-    // the stylesheet starts the feed 500 ms into the print phase (sweep 380 ms, tear line at 360 ms)
-    expect(TIMELINES.feed.find((x) => x.phase === "print")!.ms).toBeGreaterThan(500 + 800);
+    // measured on the owner's reference (notes: c-paper-ref-timing.md), release to rest
+    const ref = { print: 2530, cut: 600, settle: 400 };
+    for (const [phase, ms] of Object.entries(ref)) {
+      const ours = TIMELINES.feed.find((x) => x.phase === phase)!.ms;
+      expect(Math.abs(ours - ms) / ms).toBeLessThanOrEqual(0.1);
+    }
     expect(sceneMs("feed") + sceneMs("drift")).toBeLessThanOrEqual(BUDGET_MS);
   });
 
