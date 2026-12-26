@@ -3009,7 +3009,9 @@ class BoothService:
             )
         if any(not _HEX64.match(text_sha256.get(s, "")) for s in wanted):
             raise invalid("consent_text_hash_required")
-        if consent_texts.unknown(self.s.settings, self.language_of(loaded), text_sha256, wanted):
+        if consent_texts.unknown(
+            self.s.settings, self.language_of(loaded), text_sha256, wanted, terms_version
+        ):
             # 12-24 review: a consent is recorded only against a text the booth shows (its sha256), never
             # a placeholder's.
             raise invalid("consent_text_unknown", "Onay metni tanınmadı. Lütfen onay ekranını yeniden açın.")

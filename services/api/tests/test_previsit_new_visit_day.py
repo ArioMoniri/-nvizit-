@@ -101,6 +101,8 @@ async def test_a_new_visit_day_gets_a_clean_row_and_the_earlier_red_report_stays
         assert new.content_json is None and new.red is False
         # The earlier visit: content, history and red kept, unbound, under its own date, still sound.
         assert await store.check(db, first.previsit_id) is None
+        earlier = await store.read(db, first.previsit_id)  # still readable, red and all
+        assert earlier.content_json == _content() and earlier.red is True
     old = (await _fetch(raw_dsn, "SELECT * FROM previsit_record WHERE id = $1", first.previsit_id))[0]
     assert old["appointment_id"] == f"{appointment_id}{store.PREVIOUS_VISIT_MARK}{DAY1.isoformat()}"
     assert old["red"] is True and old["revision"] == 1 and old["session_id"] is None

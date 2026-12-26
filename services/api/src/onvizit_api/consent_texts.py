@@ -43,11 +43,22 @@ def shown(settings: Any, lang: str) -> dict[str, Any]:
     return {"terms_version": base if lang == "tr" else f"{base}:{lang}", "text_sha256": dict(texts)}
 
 
-def unknown(settings: Any, lang: str, text_sha256: dict[str, str], scopes: list[str]) -> list[str]:
+def unknown(
+    settings: Any,
+    lang: str,
+    text_sha256: dict[str, str],
+    scopes: list[str],
+    terms_version: str | None = None,
+) -> list[str]:
     """The scopes whose hash is not the text the booth shows for that scope in ``lang`` (empty when every
-    one is). An unreadable file refuses every scope: a consent is never recorded against a text unchecked."""
+    one is). With ``terms_version``, a version other than the one shown refuses every scope: an earlier
+    text's consent is never taken once a new one is shown. An unreadable file refuses every scope: a
+    consent is never recorded against a text unchecked."""
     try:
-        texts = shown(settings, lang)["text_sha256"]
+        now = shown(settings, lang)
     except (OSError, ValueError):
         return list(scopes)
+    if terms_version is not None and terms_version != now["terms_version"]:
+        return list(scopes)
+    texts = now["text_sha256"]
     return [s for s in scopes if not texts.get(s) or texts.get(s) != text_sha256.get(s)]

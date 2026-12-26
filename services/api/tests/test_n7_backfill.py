@@ -121,9 +121,16 @@ async def test_an_approved_story_is_kept_with_its_approval_and_only_the_note_is_
     pod, double, one, _ = await _two_visits_without_the_model(pod_factory, approve_first=True)
     before = await pod.row(one.person.tc)
     assert before["patient_story_approved_at"] is not None
+    kinds = "SELECT type FROM events WHERE session_id = $1 ORDER BY seq"
+    log_before = [e["type"] for e in await pod.fetch(kinds, before["session_id"])]
     double.texts = "lane"
     assert await pod.services.previsit.backfill_one(before["id"], before["session_id"]) == "written"
     after = await pod.row(one.person.tc)
+    # Nothing is written as the patient's: the backfill adds the row's write and nothing else (no answer,
+    # no confirmed fact, no story decision), and red is what the patient's answers gave.
+    log_after = [e["type"] for e in await pod.fetch(kinds, before["session_id"])]
+    assert log_after[: len(log_before)] == log_before and log_after[len(log_before) :] == ["previsit_written"]
+    assert after["red"] == before["red"]
     assert after["revision"] == before["revision"] + 1
     assert after["patient_story"] == before["patient_story"]
     assert after["patient_story_approved_at"] == before["patient_story_approved_at"]

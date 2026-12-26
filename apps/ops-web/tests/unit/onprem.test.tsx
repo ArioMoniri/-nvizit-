@@ -1785,7 +1785,7 @@ describe("RecordsScreen", () => {
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
     const status = (name: RegExp) => within(screen.getByRole("row", { name })).getAllByRole("cell")[3]!.textContent;
     expect(status(/0b7e4a51/)).toBe("Dolduruldu");
-    expect(status(/7d2c9b10/)).toBe("Dolduruldu, öykü onaylanmadı");
+    expect(status(/7d2c9b10/)).toBe("Tamamlandı, onaylanmadı");
   });
 
   it("pages with the filters kept and says when nothing matches", async () => {

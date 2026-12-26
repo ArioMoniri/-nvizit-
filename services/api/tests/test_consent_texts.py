@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -68,6 +69,21 @@ def test_unknown_names_every_scope_whose_hash_is_no_shown_text() -> None:
     assert consent_texts.unknown(settings(), "tr", english, scopes) == scopes
     cloud = consent_texts.shown(settings("cloud"), "tr")["text_sha256"]
     assert consent_texts.unknown(settings(), "tr", cloud, scopes) == scopes
+    # One hash for two scopes is the text of at most one of them.
+    for one in (real[HEALTH_DATA], real[AI_CROSS_BORDER]):
+        assert consent_texts.unknown(settings(), "tr", dict.fromkeys(scopes, one), scopes) != []
+
+
+@pytest.mark.consent_texts_on
+def test_an_earlier_version_or_text_is_refused_once_a_new_one_is_shown() -> None:
+    real = consent_texts.shown(settings(), "tr")["text_sha256"]
+    scopes = [HEALTH_DATA, AI_CROSS_BORDER]
+    assert consent_texts.unknown(settings(), "tr", real, scopes, "kvkk-aydinlatma-v2") == []
+    assert consent_texts.unknown(settings(), "tr", real, scopes, "kvkk-aydinlatma-v1") == scopes
+    assert consent_texts.unknown(settings(), "en", real, scopes, "kvkk-aydinlatma-v2:en") == scopes
+    # The hash of an earlier wording (any other text) is no shown text.
+    older = {s: hashlib.sha256(f"eski metin {s}".encode()).hexdigest() for s in scopes}
+    assert consent_texts.unknown(settings(), "tr", older, scopes, "kvkk-aydinlatma-v2") == scopes
 
 
 @pytest.mark.consent_texts_on
@@ -94,15 +110,23 @@ async def test_a_placeholder_hash_is_refused_and_the_shown_texts_are_taken(pod_f
     scopes = [HEALTH_DATA, AI_CROSS_BORDER]
     body = {"terms_version": "kvkk-aydinlatma-v2", "scopes": scopes}
 
-    r = await pod.client.post(
-        f"/api/v1/sessions/{sid}/consent", json={**body, "text_sha256": dict.fromkeys(scopes, PLACEHOLDER)}
-    )
-    assert r.status_code == 422 and r.json()["error"]["code"] == "consent_text_unknown", r.text
-
+    events = "SELECT count(*) AS n FROM events WHERE session_id = $1"
+    before = (await pod.fetch(events, uuid.UUID(sid)))[0]["n"]
     shown = await pod.client.get("/api/v1/booth/consent-texts?lang=tr")
     assert shown.status_code == 200, shown.text
     assert shown.json()["terms_version"] == "kvkk-aydinlatma-v2"
     hashes = shown.json()["text_sha256"]
+    refused = [
+        {**body, "text_sha256": dict.fromkeys(scopes, PLACEHOLDER)},  # the 12-24 acceptance placeholder
+        {**body, "text_sha256": {HEALTH_DATA: hashes[AI_CROSS_BORDER], AI_CROSS_BORDER: hashes[HEALTH_DATA]}},
+        {**body, "text_sha256": dict.fromkeys(scopes, hashes[HEALTH_DATA])},  # one hash for two scopes
+        {**body, "terms_version": "kvkk-aydinlatma-v1", "text_sha256": {s: hashes[s] for s in scopes}},
+    ]
+    for wrong in refused:
+        r = await pod.client.post(f"/api/v1/sessions/{sid}/consent", json=wrong)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "consent_text_unknown", r.text
+    # A refusal writes nothing to the session: no consent recorded or renewed.
+    assert (await pod.fetch(events, uuid.UUID(sid)))[0]["n"] == before
     r = await pod.client.post(
         f"/api/v1/sessions/{sid}/consent", json={**body, "text_sha256": {s: hashes[s] for s in scopes}}
     )
