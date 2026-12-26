@@ -62,8 +62,8 @@ export const ar: Dict = {
       hearing_close: "صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟",
       hearing_noisy: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟",
       hearing_unclear: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟",
-      /** Owner feature (v1.0.1, `voice.bless_sneeze`): signed by the owner 2026-12-26 as «صحة!»; empty, so quiet, until C-MED applies it with content/phrases (docs/review/bless-sneeze-2026-12.md). */
-      bless_sneeze: "",
+      /** Owner feature (v1.0.1, `voice.bless_sneeze`): owner decision 226, signed 2026-12-26 (content/phrases/SIGNOFF.md); the api serves the same phrase. */
+      bless_sneeze: "صحة!",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending; formal plural).
       vela_intro: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط.",

@@ -268,6 +268,13 @@ phrases:
   - id: hearing_unclear
     kind: clarify
     text_tr: "Sizi tam anlayamadım, bir kez daha söyler misiniz?"
+  # Owner feature v1.0.1 (owner decision 226, signed 2026-12-26; content/phrases/SIGNOFF.md,
+  # docs/review/bless-sneeze-2026-12.md): said over the open question when the patient sneezes and the speech
+  # service heard no words in it (`voice.bless_sneeze`). Spoken live until its clip is rendered.
+  - id: bless_sneeze
+    kind: acknowledgement
+    review: pending
+    text_tr: "Çok yaşayın!"
   # Owner decision 162 (signed 2026-12-23 by the clinician role; content/phrases/SIGNOFF.md,
   # docs/review/signoff-162-vela.md): Vela introduces herself in the opening, voice only, right after the line that
   # introduces the colleague. {name}: the `vela.name` setting. Said live by Vela (template: never pre-rendered).

@@ -175,8 +175,8 @@ visit's log and never changes triage.
   make it an ordinary answer, with no sneeze told. Counted in `onvizit_inference_stt_sneezes_total`.
 - **Booth** (`stage/sneeze.ts`, `hooks/useStt.ts` `sounds`): the line is said as an aside (like a hearing line)
   when `voice.bless_sneeze` is on (on at install), speech is allowed, she is not speaking herself and she has
-  not said it in the last 10 s (one blessing per burst of sneezes). English, Arabic and Russian (signed by the owner 2026-12-26) stay quiet until they are
-  applied with `content/phrases` (`docs/review/bless-sneeze-2026-12.md`).
+  not said it in the last 10 s (one blessing per burst of sneezes). Lines: owner decision 226, signed 2026-12-26, in Turkish, English, Arabic
+  and Russian (`docs/review/bless-sneeze-2026-12.md`).
 - **Measured** on seeded synthetic sounds (`services/inference/tests/sounds.py`, license-free, 200 seeds each):
   sneezes 46/200 taken for one: those without a voiced "haa-" before the burst, about one in four of the
   generator's; a sneeze after a voiced "haa-" is never blessed (C-MED: voice before the burst may be an answer).

@@ -127,9 +127,9 @@ describe("mayBless", () => {
 });
 
 describe("the line and the setting", () => {
-  it("Turkish as approved; English, Arabic and Russian empty until the owner signs them; on at install", () => {
+  it("the signed lines (owner decision 226); on at install", () => {
     expect(tr.chat.phrases.bless_sneeze).toBe("Çok yaşayın!");
-    expect([en, ar, ru].map((d) => d.chat.phrases.bless_sneeze)).toEqual(["", "", ""]);
+    expect([en, ar, ru].map((d) => d.chat.phrases.bless_sneeze)).toEqual(["Bless you!", "صحة!", "Будьте здоровы!"]);
     expect(DEFAULT_PRESENTATION.voice.bless_sneeze).toBe(true);
     expect(Presentation.parse({}).voice.bless_sneeze).toBe(true);
   });

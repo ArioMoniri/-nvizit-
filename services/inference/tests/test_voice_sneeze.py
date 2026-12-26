@@ -159,12 +159,16 @@ def test_words_the_stt_hears_are_never_a_sneeze(relay, stt_stub):
     assert len(stt_stub.stub.received) == 1
 
 
-@pytest.mark.parametrize("where", ["before", "after"])
-def test_a_word_within_0_7_s_of_a_sneeze_is_always_kept(relay, stt_stub, where):
+@pytest.mark.parametrize(
+    ("where", "syllables"),
+    [("before", 2), ("after", 2), ("after", 1)],
+    ids=["evet-before", "hayir-after", "short-syllable-after"],
+)
+def test_a_word_within_0_7_s_of_a_sneeze_is_always_kept(relay, stt_stub, where, syllables):
     """The word and the sneeze are one utterance (a pause under the 700 ms commit): it is posted whole and its
     words come back as the answer, with no sneeze told."""
     sneeze = sounds.sneeze(3, inhale=False)[int(0.3 * sounds.SR) : -int(0.6 * sounds.SR)]
-    word = sounds.word(3, 2)
+    word = sounds.word(3, syllables)
     body = word + sounds.silence(0.3) + sneeze if where == "before" else sneeze + sounds.silence(0.3) + word
     samples = sounds.room(sounds._rng(3), sounds.silence(0.3) + body + sounds.silence(0.9), -55)
     with relay.websocket_connect("/internal/stt/s-near", headers=AUTH) as ws:
@@ -175,6 +179,18 @@ def test_a_word_within_0_7_s_of_a_sneeze_is_always_kept(relay, stt_stub, where):
     assert len(finals) == 1 and finals[0]["text"].strip()
     assert "sound" not in [m["type"] for m in got]
     assert len(stt_stub.stub.received) == 1
+
+
+def test_an_empty_transcript_of_no_sneeze_is_todays_empty_final(relay, stt_stub):
+    """No words heard in something that is not a sneeze (a mumble): an empty final, as before, no sound."""
+    stt_stub.stub.faults.set("silence")
+    with relay.websocket_connect("/internal/stt/s-mumble", headers=AUTH) as ws:
+        ws.send_text(json.dumps({"type": "sounds", "on": True}))
+        _send(ws, sounds.speech(7, loud=True))
+        got = _drain(ws)
+    assert [m["type"] for m in got] == ["final"]
+    assert got[0]["text"] == ""
+    assert "onvizit_inference_stt_sneezes_total 0.0" in relay.get("/metrics").text
 
 
 def test_a_booth_that_does_not_ask_gets_the_protocol_unchanged(relay, stt_stub):
