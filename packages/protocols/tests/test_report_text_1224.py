@@ -1,7 +1,8 @@
 """Doctor-report text of the 2026-12-24 demo visits (C-FORM, v1.0.1; kit/demo-1224/REPORT.md, local only).
 
 * A raw "unknown" in the allergies ("Şunlara alerjisi olduğunu söylüyor: unknown, Gluten").
-* An internal label in the note: "En kötü anındaki şiddet (sorulan): 8 / 10".
+* Internal labels in the note: "En kötü anındaki şiddet (sorulan): 8 / 10", "Şikâyetin şiddeti (sözle): Orta".
+* Age and sex the appointment gave read as told ("Cinsiyet olarak erkek belirtiyor").
 * "Başka bir şey yok" kept in the chief complaint.
 * A known onset beside "bilmediğini: başlayalı geçen hafta" in the note's sentences.
 
@@ -43,6 +44,10 @@ def note_sentences(dept: str, answers: dict[str, Any]) -> list[str]:
     return [s.text for s in story.template_sentences(repo().pack(dept), rows, answers, "tr", voice="staff")]
 
 
+def appointment(value: Any) -> dict[str, Any]:
+    return {"value": value, "source": "appointment", "evidence": [{"kind": "answer", "ref": "event:2"}]}
+
+
 BASE = {"chief_complaint": a("merdiven çıkınca göğsümde baskı oluyor")}
 
 
@@ -62,12 +67,40 @@ def test_an_unknown_list_answer_added_to_never_shows_the_code() -> None:
 # ---------------------------------------------------------------- internal labels
 
 
-def test_the_asked_worst_severity_reads_without_its_internal_label() -> None:
-    answers = {**BASE, "severity": a(5), "severity_worst": a(8)}
+def test_the_verbal_and_the_asked_worst_severity_read_without_internal_labels() -> None:
+    answers = {**BASE, "severity": a("unknown"), "severity_verbal": a("orta"), "severity_worst": a(8)}
     text = staff("kardiyoloji", answers)
-    assert "(sorulan)" not in text, text
+    assert "(sözle)" not in text and "(sorulan)" not in text, text
+    assert "Şikâyetinin şiddetini sözle şöyle anlatıyor: orta." in text, text
     assert "En kötü anında şiddetini 10 üzerinden 8 olarak veriyor." in text, text
-    assert "En kötü anında şiddetini 10 üzerinden 8 olarak verdiniz." in patient("kardiyoloji", answers)
+    told = patient("kardiyoloji", answers)
+    assert "(sözle)" not in told and "(sorulan)" not in told, told
+    assert "Şikâyetinizin şiddetini sözle şöyle anlattınız: orta." in told, told
+
+
+# ---------------------------------------------------------------- age and sex from the appointment
+
+
+def test_age_and_sex_from_the_appointment_read_as_the_appointments() -> None:
+    answers = {**BASE, "age_years": appointment(61), "sex": appointment("erkek")}
+    text = staff("kardiyoloji", answers)
+    assert "Randevu bilgisine göre: 61 yaş, erkek." in text, text
+    assert "belirtiyor" not in text.split("Randevu bilgisine göre")[1], text
+    assert "Cinsiyet olarak" not in text and "Hasta 61 yaşında" not in text, text
+    assert "Randevu bilginize göre: 61 yaş, erkek." in patient("kardiyoloji", answers)
+    # One sentence in the note's sentences too, stating both facts.
+    lines = [s for s in note_sentences("kardiyoloji", answers) if "Randevu" in s]
+    assert lines == ["Randevu bilgisine göre: 61 yaş, erkek."], lines
+
+
+def test_a_told_age_keeps_its_own_sentence() -> None:
+    text = staff("kardiyoloji", {**BASE, "age_years": a(61)})
+    assert "Hasta 61 yaşında." in text and "Randevu" not in text, text
+
+
+def test_only_the_appointments_part_is_read_as_the_appointments() -> None:
+    text = staff("kardiyoloji", {**BASE, "age_years": appointment(61), "sex": a("erkek")})
+    assert "Randevu bilgisine göre: 61 yaş." in text and "Cinsiyet olarak erkek belirtiyor." in text, text
 
 
 # ---------------------------------------------------------------- the chief complaint

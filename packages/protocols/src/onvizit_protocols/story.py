@@ -198,6 +198,9 @@ _SCALES = {
     "severity_worst": "severity_peak",
     "pain_score": "pain_score",
 }
+#: 12-24 demo review: the age and sex the appointment gave (engine source "appointment", never asked) are
+#: read as the appointment's, in one sentence ("Randevu bilgisine göre: 61 yaş, erkek."), never as told.
+_FROM_APPOINTMENT = ("age_years", "sex")
 #: Numbers read in their own sentence: ``{item_id: template key}``.
 _NUMBERS = {
     "fever_max": "fever_max",
@@ -279,6 +282,8 @@ _PATIENT_TR = {
     "fact": "{label}: {value}.",
     "sex": "Cinsiyet: {value}.",
     "sex_declined": "Cinsiyet: belirtilmedi.",
+    "from_appointment": "Randevu bilginize göre: {value}.",
+    "severity_verbal": "Şikâyetinizin şiddetini sözle şöyle anlattınız: {value}.",
     "smoking_current": "Sigara içiyorsunuz.",
     "smoking_former": "Eskiden sigara içiyordunuz.",
     "smoking_never": "Hiç sigara içmediniz.",
@@ -328,6 +333,8 @@ _PATIENT_EN = {
     "fact": "{label}: {value}.",
     "sex": "Sex: {value}.",
     "sex_declined": "Sex: not stated.",
+    "from_appointment": "From your appointment: {value}.",
+    "severity_verbal": "In words, you described how much it bothers you as: {value}.",
     "smoking_current": "You smoke.",
     "smoking_former": "You used to smoke.",
     "smoking_never": "You have never smoked.",
@@ -377,6 +384,8 @@ _PATIENT_AR = {
     "fact": "{label}: {value}.",
     "sex": "الجنس: {value}.",
     "sex_declined": "الجنس: لم يُذكر.",
+    "from_appointment": "حسب بيانات موعدكم: {value}.",
+    "severity_verbal": "وصفتم شدة الشكوى بالكلمات: {value}.",
     "smoking_current": "تدخّنون.",
     "smoking_former": "كنتم تدخّنون سابقًا.",
     "smoking_never": "لم تدخّنوا أبدًا.",
@@ -426,6 +435,8 @@ _PATIENT_RU = {
     "fact": "{label}: {value}.",
     "sex": "Пол: {value}.",
     "sex_declined": "Пол: не указан.",
+    "from_appointment": "По данным Вашей записи: {value}.",
+    "severity_verbal": "Словами Вы описали силу жалобы так: {value}.",
     "smoking_current": "Вы курите.",
     "smoking_former": "Раньше вы курили.",
     "smoking_never": "Вы никогда не курили.",
@@ -476,6 +487,8 @@ _STAFF_TR = {
     "told": "Hasta ayrıca şunları anlattı (doğrulanmadı): {value}.",
     "sex": "Cinsiyet olarak {value} belirtiyor.",
     "sex_declined": "Cinsiyetini belirtmek istemediğini söylüyor.",
+    "from_appointment": "Randevu bilgisine göre: {value}.",
+    "severity_verbal": "Şikâyetinin şiddetini sözle şöyle anlatıyor: {value}.",
     "smoking_current": "Sigara içtiğini belirtiyor.",
     "smoking_former": "Eskiden sigara içtiğini belirtiyor.",
     "smoking_never": "Hiç sigara içmediğini belirtiyor.",
@@ -526,6 +539,8 @@ _STAFF_EN = {
     "told": "The patient also told (not confirmed): {value}.",
     "sex": "The patient gives their sex as {value}.",
     "sex_declined": "The patient prefers not to state their sex.",
+    "from_appointment": "From the appointment: {value}.",
+    "severity_verbal": "In words, the patient describes the severity as: {value}.",
     "smoking_current": "The patient says they smoke.",
     "smoking_former": "The patient says they used to smoke.",
     "smoking_never": "The patient says they have never smoked.",
@@ -564,6 +579,8 @@ _CHILD_PATIENT_TR = {
     "age": "Çocuğunuz {value} yaşında.",
     "sex": "Çocuğunuzun cinsiyeti: {value}.",
     "sex_declined": "Çocuğunuzun cinsiyeti: belirtilmedi.",
+    "from_appointment": "Randevu bilgisine göre çocuğunuz: {value}.",
+    "severity_verbal": "Çocuğunuzun şikâyetinin şiddetini sözle şöyle anlattınız: {value}.",
     "fever_max": "Çocuğunuzun en yüksek ateşi: {value} derece.",
 }
 _CHILD_PATIENT_EN = {
@@ -582,6 +599,8 @@ _CHILD_PATIENT_EN = {
     "age": "Your child is {value} years old.",
     "sex": "Your child's sex: {value}.",
     "sex_declined": "Your child's sex: not stated.",
+    "from_appointment": "From the appointment, your child: {value}.",
+    "severity_verbal": "In words, you described how much your child's complaint bothers them as: {value}.",
     "fever_max": "Your child's highest temperature: {value} degrees.",
 }
 _CHILD_PATIENT_AR = {
@@ -600,6 +619,8 @@ _CHILD_PATIENT_AR = {
     "age": "عمر طفلكم {value} سنة.",
     "sex": "جنس طفلكم: {value}.",
     "sex_declined": "جنس طفلكم: لم يُذكر.",
+    "from_appointment": "حسب بيانات الموعد، طفلكم: {value}.",
+    "severity_verbal": "وصفتم شدة شكوى طفلكم بالكلمات: {value}.",
     "fever_max": "أعلى حرارة لطفلكم: {value} درجة.",
 }
 _CHILD_PATIENT_RU = {
@@ -618,6 +639,8 @@ _CHILD_PATIENT_RU = {
     "age": "Возраст ребёнка: {value}.",
     "sex": "Пол ребёнка: {value}.",
     "sex_declined": "Пол ребёнка: не указан.",
+    "from_appointment": "По данным записи, ребёнок: {value}.",
+    "severity_verbal": "Словами Вы описали силу жалобы ребёнка так: {value}.",
     "fever_max": "Самая высокая температура ребёнка (в градусах): {value}.",
 }
 #: ``CHILD_TEMPLATES[voice][language][key]``: the child-pack overrides of :data:`TEMPLATES`.
@@ -633,12 +656,14 @@ CHILD_TEMPLATES: Mapping[str, Mapping[str, Mapping[str, str]]] = {
             "complaint": "Şikâyet şöyle anlatılıyor: {value}.",
             "sex": "Çocuğun cinsiyeti olarak {value} belirtiliyor.",
             "sex_declined": "Çocuğun cinsiyetinin belirtilmesi istenmiyor.",
+            "from_appointment": "Randevu bilgisine göre çocuk: {value}.",
             "fever_max": "Çocuğun ateşinin en yüksek {value} derece olduğu söyleniyor.",
         },
         "en": {
             "complaint": "The complaint as told: {value}.",
             "sex": "The child's sex is given as {value}.",
             "sex_declined": "The parent prefers not to state the child's sex.",
+            "from_appointment": "From the appointment, the child: {value}.",
             "fever_max": "The child's highest temperature is given as {value} degrees.",
         },
     },
@@ -1212,6 +1237,18 @@ def story_text(
     ]
     # Smoking: the years and the cigarettes a day in one sentence when both are answered.
     smoked = (number_of("smoking_years"), number_of("smoking_per_day"))
+    # 12-24 demo review: the appointment's age and sex, one sentence, said at the first of them.
+    appointment: dict[str, str] = {}
+    for item_id in _FROM_APPOINTMENT:
+        if item_id not in answered or (answers.get(item_id) or {}).get("source") != "appointment":
+            continue
+        if item_id == "sex":
+            sex_words = words("sex", [value_of("sex")]) if value_of("sex") != _SEX_DECLINED else []
+            if sex_words:
+                appointment["sex"] = sex_words[0]
+        elif number_of(item_id) is not None:
+            appointment[item_id] = _clause(str(by_id[item_id]["value_tr"]))
+    appointment_parts = [appointment[i] for i in _FROM_APPOINTMENT if i in appointment]
 
     for r in shown:
         item_id = str(r["item_id"])
@@ -1248,6 +1285,14 @@ def story_text(
                 step.sentences.append(say(item_id, value=_number(number_of(item_id), lang)))
         elif item_id in _NUMBERS and number_of(item_id) is not None:
             step.sentences.append(say(_NUMBERS[item_id], value=_number(value, lang)))
+        elif item_id in appointment:
+            if appointment_parts:
+                step.sentences.append(
+                    say("from_appointment", value=_SEPARATOR.get(lang, ", ").join(appointment_parts))
+                )
+                appointment_parts = []
+        elif item_id == "severity_verbal" and words(item_id, [value]):
+            step.sentences.append(say("severity_verbal", value=words(item_id, [value])[0]))
         elif item_id == "sex" and value == _SEX_DECLINED:
             step.sentences.append(say("sex_declined"))
         elif item_id == "sex" and words(item_id, [value]):
@@ -1378,6 +1423,7 @@ _TOGETHER: tuple[frozenset[str], ...] = (
     frozenset(_OBSTETRIC),
     frozenset(SITE_ITEMS),
     frozenset({"severity", "pain_score"}),
+    frozenset(_FROM_APPOINTMENT),
     *(frozenset(pair) for pair in _LIST_OF.items()),
 )
 #: The order the sentences are read in: the brief's own (a "no" of the complaint or of a symptom is a
