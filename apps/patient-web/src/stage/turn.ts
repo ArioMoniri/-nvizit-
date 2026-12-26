@@ -35,6 +35,8 @@ export interface Line {
   /** Its video was made from a voice since regenerated: the host listens while it plays (owner decision 110). */
   listen?: boolean;
   speaker?: LineSpeaker;
+  /** The chat's brief acknowledgement («Teşekkürler.»): left out when the host says the return line. */
+  ack?: boolean;
 }
 
 export type Step =
@@ -291,10 +293,14 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
   let next = own;
   const mine = (text: string, video?: string | null): Line => ({ id: next--, text, source: "signed", ...(video ? { video } : {}) });
   const withColleague = settings.colleagueMode !== "off";
-  if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
+  const returns = owesReturn && withColleague && lines.length > 0 && !!settings.returnLine.trim();
+  if (returns) {
     steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim(), settings.returnVideo) });
   }
-  lines.forEach((line, i) => {
+  // Owner 2026-12-26 («Teşekkürler» said twice, by Viva and Vela): the return line already thanks the patient,
+  // so the chat's brief acknowledgement is not said after it.
+  const spoken = returns ? lines.filter((l) => !l.ack) : lines;
+  spoken.forEach((line, i) => {
     if (line.source === "side") {
       // Owner decision 105: a side line is Vela's (its speaker comes from the api's single rule), voice only.
       steps.push({ kind: "say", by: "vela", role: "line", line: { ...line, video: null } });
@@ -315,7 +321,7 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
       return;
     }
     // She looks at her notes before the question she asks herself (not before every lead-in).
-    if (line.question && i === lines.findIndex((l) => l.question)) steps.push({ kind: "check" });
+    if (line.question && i === spoken.findIndex((l) => l.question)) steps.push({ kind: "check" });
     steps.push({ kind: "say", by: "host", role: "line", line });
   });
   return { steps, own: next };

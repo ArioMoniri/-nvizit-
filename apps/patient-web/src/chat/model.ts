@@ -30,7 +30,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela"; notes?: boolean }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela"; notes?: boolean; ack?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -606,7 +606,9 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       } else if (!noted && prev === "question" && freshAnswer && !redTurn && state.progress.answered % 3 === 1) {
         // A brief acknowledgement now and then (never every turn, never echoing the answer).
         const acks = t.booth2.guide.acks;
-        s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);
+        // `ack`: the stage drops it when the host says the return line after her colleague's question (owner
+        // 2026-12-26: «Teşekkürler» said twice, once by Viva and once by Vela).
+        s = say(s, { text: acks[Math.floor(state.progress.answered / 3) % acks.length]!, ack: true });
       }
       if (state.site_ask && !red) {
         // ONVIZIT_SITE_ASK (draft texts): where the complaint is, before the question (live bug 2026-12-12).
