@@ -85,8 +85,8 @@ from types import SimpleNamespace
 from onvizit_api import consent_texts
 from onvizit_ctl import config
 cfg = config.load(sys.argv[1])
-env = config.render_env(cfg, "api", {})
-s = SimpleNamespace(deployment="onprem", packs_dir=env["ONVIZIT_PACKS_DIR"], env="production")
+# The api's ONVIZIT_PACKS_DIR exactly as config.render_env sets it (render_env itself also wants the secrets).
+s = SimpleNamespace(deployment="onprem", packs_dir=str(cfg.knowledge / "content" / "packs"), env="production")
 assert consent_texts.check_startup(s)
 shown = {lang: consent_texts.shown(s, lang) for lang in ("tr", "en", "ar", "ru")}
 print(json.dumps({"file": str(consent_texts.path(s).resolve()), "shown": shown}))

@@ -11,7 +11,7 @@ import jsonschema
 import pytest
 from conftest import free_port
 
-from onvizit_ctl import config, health, keys, libc
+from onvizit_ctl import config, health, keys, libc, verify
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -674,8 +674,12 @@ def test_without_its_consent_texts_the_pod_is_reported_degraded_never_down(pod) 
     degraded state obvious: check consent_texts (warn, degraded_missing, its reason), a DEGRADED line on
     standard error, and the installer's ready gate stays open."""
     cfg = pod()
-    (cfg.knowledge.resolve() / "content/consent/text_sha256.json").unlink()
+    root = cfg.knowledge.resolve()
+    (root / "content/consent/text_sha256.json").unlink()
+    verify.write_manifest(root, pack_revision="1")  # a kit built without the folder: whole, only that missing
     report = health.collect(cfg, database=False)
+    knowledge = by_name(report)["knowledge"]  # verify's finding: a warning, never a failure
+    assert (knowledge["status"], knowledge["code"]) == ("warn", "consent_texts_missing"), knowledge
     jsonschema.validate(report, health.schema())
     check = by_name(report)["consent_texts"]
     assert (check["status"], check["code"]) == ("warn", "degraded_missing")
