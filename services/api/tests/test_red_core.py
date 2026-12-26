@@ -16,7 +16,8 @@ from tests.conftest import INTERNAL, client_for
 from tests.test_staff_handoff import answer, at_narrative, fact, make_app, say  # noqa: F401
 
 pytestmark = pytest.mark.integration
-NOT_ASKED = "Sorulmadı, lütfen hastaya sorun"
+#: Owner decision 221 (ruling of 2026-12-26): an unasked RED-core row is empty; its status says not_asked.
+NOT_ASKED = ""
 
 
 async def bleeding_to_red(client, staff_headers, inference) -> tuple[str, dict[str, Any]]:
@@ -160,7 +161,7 @@ async def test_patient_can_stop_and_wait_for_staff(make_app, staff_headers, infe
         assert handoff["core_status"] == "patient_stop"
         core = {r["item_id"]: r for r in handoff["core"]}
         assert core["age_years"]["status"] == "answered"
-        assert core["allergies"]["value_tr"] == NOT_ASKED
+        assert core["allergies"]["value_tr"] == NOT_ASKED and core["allergies"]["status"] == "not_asked"
         # Idempotent on the RED screen.
         again = await client.post(f"/api/v1/sessions/{sid}/red/core/stop", json={})
         assert again.status_code == 200 and again.json()["screen"] == "red"

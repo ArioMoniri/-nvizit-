@@ -2423,6 +2423,17 @@ revision (section 3.2).
   the API's retry loop finds it quiet past `ONVIZIT_IDLE_MINUTES`, 10). The block `_onvizit.completion`
   (`{"status": "incomplete", "reason", "screen", "item_id", "minute", "asked", "answered"}`) is in the JSON and
   the card carries its mark. The same session coming back and running to its end writes a `complete` revision.
+- Owner decision 221 (2026-12-26): every written visit carries `_onvizit.completion`, whatever the switch:
+  `status` `complete`, `ended_early` (stop reason `finish_early`) or `abandoned` (`abandoned`, `timeout`); a
+  stopped one also where it stopped (above); and, as machine data only (never rendered as a list for the
+  doctor or staff), `presented_unanswered`, `not_reached`, `skipped_by_patient`, `not_asked_by_design` (id
+  lists) and `covered_by` (item → the item whose answer covers it). On the doctor's and staff side an item
+  without an answer is empty: the staff summary rows, the RED core and the age/sex rows (`value_tr` "", the
+  status `not_asked` kept), never "Sorulmadı" and never "no"; «Bilmiyorum» stays an answer. The signed
+  "Yanıtlanmadı: …" staff line names only red flags the patient answered «Bilmiyorum»; one skipped, not
+  reached or left by a timeout is never listed. The records list carries `completion_status`, shown as its
+  own column («Tamamlanma durumu»); the records label of a filled row with an unapproved story is
+  «Hikaye onaylanmadı».
   With the switch off, or with nothing gathered, it wrote nothing and its row is `empty` again and free.
 - Metrics, with closed label values and no department, code or text (a stopped write counts as
   `onvizit_api_previsit_writes_total{outcome="partial"}`): `onvizit_api_previsit_sessions_total`,

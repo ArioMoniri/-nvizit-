@@ -1679,7 +1679,9 @@ def completion_block(
             presented.append(item)
     reached = done | set(presented)
     not_reached = (
-        [str(i) for i in to_plain(get(state, "askable")) or [] if str(i) not in reached] if stopped else []
+        list(dict.fromkeys(str(i) for i in to_plain(get(state, "askable")) or [] if str(i) not in reached))
+        if stopped
+        else []
     )
     covered = {str(i): str(by[0]) for i, by in waived.items() if by and str(i) not in done}
     left = reached | set(not_reached) | set(covered)
@@ -1698,7 +1700,7 @@ def completion_block(
         **({k: v for k, v in stopped.items() if k != "status"} if stopped else {}),
         "presented_unanswered": presented,
         "not_reached": not_reached,
-        "skipped_by_patient": [i for i in skipped if i not in answers],
+        "skipped_by_patient": list(dict.fromkeys(i for i in skipped if i not in answers)),
         "not_asked_by_design": list(dict.fromkeys(by_design)),
         "covered_by": covered,
     }

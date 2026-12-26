@@ -101,7 +101,11 @@ _HAEMODYNAMIC_PACKS = frozenset({"dahiliye", "gastroenteroloji"})
 #: Static staff texts of pack revision 9 (docs/review/clinical-signoff-r4-defaults-2026-12-12.md;
 #: SIGNOFF.md revision 9). Turkish, staff only, never patient text; they never change triage.
 #: S3: age or sex not answered before a RED.
-NOT_ASKED_TR = "Sorulmadı, lütfen hastaya sorun"
+#: Owner decision 221 (ruling of 2026-12-26, overriding the RED core's display text of 2026-12-12): an item
+#: not asked is EMPTY for staff, the RED core's red-flag rows included; the row keeps its machine status
+#: ``not_asked``. The completion status is the only signal of an unfinished visit. (Was "Sorulmadı, lütfen
+#: hastaya sorun", pack revision 9.)
+NOT_ASKED_TR = ""
 #: Pack revision 11, "shorten the core": examination-page items the booth never asks (``doctor_completes``).
 DOCTOR_COMPLETES_TR = "Doktor tamamlar"
 #: S4 (classes from P1): on every RED, the medicines of these lexicon classes the patient named.

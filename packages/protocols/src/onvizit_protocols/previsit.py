@@ -454,7 +454,10 @@ def row_staff_lines(
     out: list[dict[str, Any]] = []
     rules: set[str] = set()
     texts: set[str] = set()
-    unanswered = unanswered_lines(pack, values, open_red_flags(pack, rows))
+    # Owner decision 221 (ruling of 2026-12-26 on revision 29 S2): only red flags the patient answered
+    # «Bilmiyorum» are named; one skipped, not reached or left by a timeout is empty and never listed (the
+    # visit's completion status says it was left unfinished). ``rows`` no longer feed this line.
+    unanswered = unanswered_lines(pack, values)
     checks = [
         {
             "rule_id": str(x["rule_id"]),

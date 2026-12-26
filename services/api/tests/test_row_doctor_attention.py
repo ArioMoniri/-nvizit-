@@ -314,10 +314,11 @@ def test_a_red_row_carries_a_told_in_red_line_with_the_signed_unconfirmed_mark()
 
 
 @pytest.mark.parametrize("status", ["unknown", "skipped", "not_asked", "told_unconfirmed"])
-def test_a_red_flag_that_ends_without_an_answer_writes_its_signed_unanswered_line(status: str) -> None:
-    """Decision 145, P0 from the pod evaluation (#271): a bleeding-only kadın doğum visit whose red flag
-    ``preg_vaginal_bleeding`` ends without a confirmed answer (a reading held back, "Bilmiyorum", skipped, or
-    the visit cut) is non-red with the signed "Yanıtlanmadı" line in the row, once."""
+def test_only_a_red_flag_answered_bilmiyorum_writes_its_signed_unanswered_line(status: str) -> None:
+    """Decision 145, P0 from the pod evaluation (#271), as the owner ruled under decision 221 (2026-12-26): a
+    bleeding-only kadın doğum visit whose red flag ``preg_vaginal_bleeding`` the patient answered
+    «Bilmiyorum» is non-red with the signed "Yanıtlanmadı" line in the row, once. Skipped, never asked
+    (the visit cut or timed out) or a reading held back: empty, no line; the completion status says it."""
     pack = REGISTRY.pack("kadin_dogum")
     item = "preg_vaginal_bleeding"
     label = pack.items[item].label_tr
@@ -335,23 +336,22 @@ def test_a_red_flag_that_ends_without_an_answer_writes_its_signed_unanswered_lin
         red=previsit.red_sources(pack, values, WRITTEN_AT),
         staff_lines=previsit.row_staff_lines(pack, values, rows=rows),
     )[EXTRAS_KEY]
-    want = f"Yanıtlanmadı: {label} (bilinmiyor)"
-    assert [x["text_tr"] for x in found["staff_lines"]] == [want], found["staff_lines"]
-    assert found["staff_lines"][0]["item_ids"] == [item]
+    want = [f"Yanıtlanmadı: {label} (bilinmiyor)"] if status == "unknown" else []
+    assert [x["text_tr"] for x in found.get("staff_lines", [])] == want, found.get("staff_lines")
+    if want:
+        assert found["staff_lines"][0]["item_ids"] == [item]
     assert found["red"]["value"] is False and found["clinicalSeverity"] == "non_red"
 
 
-def test_every_red_flag_of_every_pack_left_open_is_named_once() -> None:
-    """The same net for every red flag of every pack, those no signed rule names included (the signed
-    ``y_red_flag_unknown`` note); a question that is no red flag is never named; nothing turns red."""
+def test_no_red_flag_left_open_is_named_in_any_pack() -> None:
+    """Owner decision 221 (ruling of 2026-12-26): every red flag of every pack skipped, not reached or left
+    by a timeout names nothing (no "Yanıtlanmadı" line, no list); nothing turns red."""
     for dept in DEPARTMENTS:
         pack = REGISTRY.pack(dept)
-        flags = [i for i, it in pack.items.items() if it.red_flag]
-        rows = [{"item_id": i, "label_tr": pack.items[i].label_tr, "status": "skipped"} for i in pack.items]
-        lines = previsit.row_staff_lines(pack, {}, rows=rows)
-        named = [i for x in lines for i in x["item_ids"]]
-        assert sorted(named) == sorted(flags) and len(named) == len(set(named)), (dept, lines)
-        assert all(x["text_tr"].startswith(("Yanıtlanmadı: ", "Kafa içi basınç")) for x in lines), lines
+        for status in ("skipped", "not_asked"):
+            rows = [{"item_id": i, "label_tr": pack.items[i].label_tr, "status": status} for i in pack.items]
+            lines = previsit.row_staff_lines(pack, {}, rows=rows)
+            assert not [x for x in lines if x["text_tr"].startswith("Yanıtlanmadı: ")], (dept, status, lines)
         assert not previsit.red_sources(pack, {}, WRITTEN_AT)
 
 

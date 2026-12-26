@@ -36,7 +36,7 @@ def _notes(
 def test_the_staff_texts_are_the_signed_wording() -> None:
     from onvizit_api import staff_view as sv
 
-    assert sv.NOT_ASKED_TR == "Sorulmadı, lütfen hastaya sorun"
+    assert sv.NOT_ASKED_TR == ""  # owner decision 221: an unasked item is empty for staff
     assert sv.BLEEDING_RISK_TR == "Kanama riskini artırabilecek ilaç (doğrulanmadı)"
     assert sv.GLUCOSE_PROMPT_TR == "Ev şeker ölçümü: {value} mg/dL — hastaya sorun"
     signoff = (ROOT / "content" / "packs" / "SIGNOFF.md").read_text(encoding="utf-8")
@@ -94,7 +94,8 @@ async def test_s3_red_handoff_names_age_and_sex_not_asked(make_app, staff_header
         assert state["screen"] == "red_core"
         handoff = state["red"]["staff_handoff"]
         for key in ("age", "sex"):
-            assert handoff[key]["value_tr"] == "Sorulmadı, lütfen hastaya sorun", key
+            # Owner decision 221 (ruling of 2026-12-26): empty, its machine status still not_asked.
+            assert handoff[key]["value_tr"] == "" and handoff[key]["status"] == "not_asked", key
         assert "Sorulmadı" not in state["red"]["text_tr"]
 
 

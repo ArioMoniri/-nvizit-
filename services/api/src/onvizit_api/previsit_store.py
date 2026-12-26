@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from onvizit_protocols import completion as completion_rules
 from sqlalchemy import delete, select, text, union_all, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
@@ -123,32 +124,20 @@ AUDIT_REOPENED = "previsit.reopened"
 AUDIT_PREVIOUS_VISIT = "previsit.previous_visit_set_aside"
 #: Joins the appointment id and the earlier visit's date on a row moved aside (``<id>@visit:<date>``).
 PREVIOUS_VISIT_MARK = "@visit:"
-#: Owner decision 221 (signed 2026-12-26): the completion status of a written pre-visit
-#: (``_onvizit.completion.status``), the stop reasons it comes from (RB-63) and its signed labels: the
-#: records panel's column, the EHR export and the doctor's card. ``incomplete``: rows written before it.
-COMPLETE, ENDED_EARLY, ABANDONED = "complete", "ended_early", "abandoned"
+#: Owner decision 221 (signed 2026-12-26): the completion status of a written pre-visit and its signed
+#: labels, one set for the staff card, the query answer and the records panel
+#: (``onvizit_protocols.completion``);
+#: the RB-63 stop reasons it comes from.
+COMPLETE, ENDED_EARLY, ABANDONED = completion_rules.STATUSES
 STATUS_OF_STOP = {"finish_early": ENDED_EARLY, "abandoned": ABANDONED, "timeout": ABANDONED}
-COMPLETION_LABEL_TR = {COMPLETE: "Tamamlandı", ENDED_EARLY: "Erken bitirildi", ABANDONED: "Yarıda kaldı"}
-COMPLETION_LABEL_EN = {COMPLETE: "Complete", ENDED_EARLY: "Ended early", ABANDONED: "Not finished"}
-COMPLETION_HEADER_TR, COMPLETION_HEADER_EN = "Tamamlanma durumu", "Completion"
+COMPLETION_LABEL_TR, COMPLETION_LABEL_EN = completion_rules.STATUS_TR, completion_rules.STATUS_EN
+COMPLETION_HEADER_TR, COMPLETION_HEADER_EN = completion_rules.LABEL_TR, completion_rules.LABEL_EN
 
 
 def completion_status(completion: str | None, content_json: Any) -> str:
-    """Owner decision 221: a row's status, always one of the three: the content's own when it has one,
-    else from the row's ``completion`` column (an ``incomplete`` row written before the decision is
-    ``abandoned`` unless its stop reason says the patient finished early)."""
-    block = (
-        ((content_json or {}).get("_onvizit") or {}).get("completion")
-        if isinstance(content_json, dict)
-        else None
-    )
-    status = block.get("status") if isinstance(block, dict) else None
-    if status in COMPLETION_LABEL_TR:
-        return str(status)
-    if status == "incomplete" or completion == "incomplete":
-        reason = block.get("reason") if isinstance(block, dict) else None
-        return STATUS_OF_STOP.get(str(reason), ABANDONED)
-    return COMPLETE
+    """Owner decision 221: a row's status, always one of the three (rows written before it included)."""
+    extras = (content_json or {}).get("_onvizit") if isinstance(content_json, dict) else None
+    return completion_rules.status_of(extras if isinstance(extras, dict) else None, completion)
 
 
 #: Why a completed pre-visit is reopened: closed codes, so no free text (and no health data) reaches the
