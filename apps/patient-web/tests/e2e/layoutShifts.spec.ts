@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, renameSync } from "node:fs";
 import { FixtureApi, type Scenario } from "./fixtureApi";
 
 /**
@@ -27,7 +27,13 @@ const SITE = {
 };
 
 async function open(browser: Browser, viewport: { width: number; height: number }, scenario: Scenario) {
-  const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 1200, locale: "tr-TR", serviceWorkers: "block" });
+  const ctx = await browser.newContext({
+    viewport,
+    hasTouch: viewport.width < 1200,
+    locale: "tr-TR",
+    serviceWorkers: "block",
+    recordVideo: { dir: `${OUT}/video-tmp`, size: { width: Math.round(viewport.width / 2), height: Math.round(viewport.height / 2) } },
+  });
   const page = await ctx.newPage();
   await page.addInitScript(() => {
     const w = window as unknown as { __shifts: object[] };
@@ -63,6 +69,12 @@ const take = async (page: Page, from: number) => {
   const mine = all.filter((s) => s.t >= from);
   return { cls: Math.round(mine.filter((s) => !s.input).reduce((a, s) => a + s.v, 0) * 1000) / 1000, shifts: mine.filter((s) => s.v >= 0.005) };
 };
+/** Close the page's context and keep its film as test-results/proof/<browser>-<size>-shift-<screen>.webm. */
+const film = async (page: Page, name: string) => {
+  const v = page.video();
+  await page.context().close();
+  if (v) renameSync(await v.path(), `${OUT}/${name}.webm`);
+};
 const now = (page: Page) => page.evaluate(() => Math.round(performance.now()));
 const say = (page: Page) => page.evaluate(() => {
   const r = document.querySelector(".sg-say")?.getBoundingClientRect();
@@ -77,27 +89,27 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const rows: object[] = [];
     // A. Viva hands over to Vida and back (his prepared question, his clip)
     {
-      const { ctx, page } = await open(browser, viewport, { resumeAt: "question_1", vidaAt: "question_1" });
+      const { page } = await open(browser, viewport, { resumeAt: "question_1", vidaAt: "question_1" });
       await expect(page.locator(".sg-dock")).toBeVisible({ timeout: 60_000 });
       const t0 = await now(page);
       const before = await say(page);
       await page.waitForTimeout(9000);
       await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-vida.png` });
       rows.push({ screen: "viva-vida", before, after: await say(page), ...(await take(page, t0)), fromLoad: await take(page, 0) });
-      await ctx.close();
+      await film(page, `${browserName}-${size}-shift-vida`);
     }
     // B. the site question's cards with their big body pictures
     {
-      const { ctx, page } = await open(browser, viewport, { resumeAt: "question_1", firstQuestion: SITE, presentation: { host: { intro_lines: [] } } });
+      const { page } = await open(browser, viewport, { resumeAt: "question_1", firstQuestion: SITE, presentation: { host: { intro_lines: [] } } });
       await expect(page.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(4000);
       await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-site.png` });
       rows.push({ screen: "site-cards", fromLoad: await take(page, 0) });
-      await ctx.close();
+      await film(page, `${browserName}-${size}-shift-site`);
     }
     // C. the end sheet's «Düzelt» opens its box
     {
-      const { ctx, page } = await open(browser, viewport, { resumeAt: "story", language: "tr", research: false, presentation: { research: { enabled: false } } });
+      const { page } = await open(browser, viewport, { resumeAt: "story", language: "tr", research: false, presentation: { research: { enabled: false } } });
       await expect(page.locator(".sg-dock .sg-key--pri")).toBeEnabled({ timeout: 30_000 });
       await expect(page.locator(".stg")).not.toHaveAttribute("data-scene", /.*/, { timeout: 15_000 });
       await page.waitForTimeout(800);
@@ -107,7 +119,26 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await page.waitForTimeout(1500);
       await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-fix.png` });
       rows.push({ screen: "story-fix", before, after: await say(page), ...(await take(page, t0)) });
-      await ctx.close();
+      await film(page, `${browserName}-${size}-shift-fix`);
+    }
+    // D. during the questions: the history sheet's answer reopened (the "what you told" edit during the visit)
+    {
+      const { page } = await open(browser, viewport, { resumeAt: "question_2", collected: true, presentation: { host: { intro_lines: [] } } });
+      await expect(page.locator(".sg-dock")).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(2500);
+      try {
+        await page.getByRole("button", { name: "Görüşme geçmişini aç" }).click({ timeout: 10_000 });
+        await page.waitForTimeout(900);
+        const before = await say(page);
+        const t0 = await now(page);
+        await page.locator(".sg-turn .sg-it:not([disabled])").first().click({ timeout: 10_000 });
+        await page.waitForTimeout(2500);
+        await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-history-fix.png` });
+        rows.push({ screen: "history-fix", before, after: await say(page), ...(await take(page, t0)) });
+      } catch (e) {
+        rows.push({ screen: "history-fix", error: (e as Error).message.split("\n")[0] });
+      }
+      await film(page, `${browserName}-${size}-shift-history-fix`);
     }
     for (const r of rows) {
       appendFileSync(`${OUT}/shifts.jsonl`, JSON.stringify({ size, ...r }) + "\n");
