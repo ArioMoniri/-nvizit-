@@ -43,7 +43,7 @@ from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
-from .sex_gate import SEX_ITEM, is_male, pregnancy_items
+from .sex_gate import SEX_ITEM, is_male, pregnancy_items, sex_pending
 from .summary import (
     TOLD_PATIENT_TEXT,
     build_collected,
@@ -401,6 +401,11 @@ class _Acc:
     #: Finding 12 (C-MED ruling (c)): items answered "no" that a later reply stated, put once again as a
     #: check («Hamile olduğunuzu söylediniz…»); once per visit.
     restated: set[str] = field(default_factory=set)
+    #: Owner bug 2026-12-26: the pregnancy facts set aside when the sex became "erkek" (checked again when it
+    #: is corrected to a woman's).
+    male_retracted: set[str] = field(default_factory=set)
+    #: The department's items never put to a man (:func:`sex_gate.pregnancy_items`).
+    male_items: frozenset[str] = frozenset()
     red_at: datetime | None = None
     red_seq: int | None = None
     core_slots: list[list[str]] | None = None
@@ -795,7 +800,9 @@ class SessionEngine:
             entry["related"] = related
         acc.rejected.append(entry)
 
-    def _sex_gate_drop(self, acc: _Acc, pack: CompiledPack, e: Any, index: int, f: Any) -> bool:
+    def _sex_gate_drop(
+        self, acc: _Acc, pack: CompiledPack, e: Any, index: int, f: Any, ref: str | None = None
+    ) -> bool:
         """Owner bug of 2026-12-26 (:mod:`sex_gate`): a told fact refused because of the sex. The sex the
         appointment service gave is never re-read from words ("kızım", a misread "hamileyim"), and a man's
         pregnancy facts open nothing: their staff line (a derived staff-only value the API attached, the
@@ -811,7 +818,7 @@ class SessionEngine:
             if r.item_id in pack.items and pack.items[r.item_id].staff_only
         ]
         if staff:
-            ref = getattr(e, "text_ref", None) or "reply"
+            ref = ref or getattr(e, "text_ref", None) or "reply"
             evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s.start}-{s.end}"} for s in f.spans]
             for item_id, value in staff:
                 self._record(acc, item_id, value, evidence, "narrative")
@@ -833,12 +840,23 @@ class SessionEngine:
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
                 fact.status = "superseded"
-        if item_id == SEX_ITEM and value == "erkek" and acc.department is not None:
-            # Owner bug 2026-12-26: a man's pending pregnancy facts are never checked nor answered.
+        if item_id == SEX_ITEM and acc.department is not None:
             excluded = pregnancy_items(self.registry.pack(acc.department))
-            for fact in acc.facts.values():
-                if fact.item_id in excluded and fact.status == "pending":
-                    fact.status = "retracted"
+            if value == "erkek":
+                # Owner bug 2026-12-26: a man's pregnancy facts are never checked nor answered, and an answer
+                # given before the sex was known (a corrected sex) is no longer his record.
+                for fid, fact in acc.facts.items():
+                    if fact.item_id in excluded and fact.status == "pending":
+                        fact.status = "retracted"
+                        acc.male_retracted.add(fid)
+                for other in excluded:
+                    acc.answers.pop(other, None)
+            else:
+                # The sex corrected to a woman's: what was set aside for a man is checked again.
+                for fid in acc.male_retracted:
+                    if acc.facts[fid].status == "retracted":
+                        acc.facts[fid].status = "pending"
+                acc.male_retracted.clear()
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
         acc.premise_skips.pop(item_id, None)
@@ -977,6 +995,7 @@ class SessionEngine:
                     self._reject(acc, e, "unknown_department")
                 else:
                     acc.department = code
+                    acc.male_items = pregnancy_items(self.registry.pack(code))
             case ev.ModeSet():
                 if e.mode in _MODES:
                     acc.mode = e.mode
@@ -1034,7 +1053,7 @@ class SessionEngine:
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
                 for n, f in enumerate(e.facts):
-                    if self._sex_gate_drop(acc, pack, e, n, f):
+                    if self._sex_gate_drop(acc, pack, e, n, f, ref):
                         continue
                     if pack.is_derived(f.item_id):
                         self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
@@ -1171,7 +1190,9 @@ class SessionEngine:
                     self._reject(acc, e, "not_pending")
             case ev.SummaryEdited():
                 assert pack is not None
-                if self._value_ok(pack, e.item_id, e.value):
+                if is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never recorded for a man
+                elif self._value_ok(pack, e.item_id, e.value):
                     self._record(
                         acc, e.item_id, e.value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "edit"
                     )
@@ -1843,8 +1864,10 @@ class SessionEngine:
 
         C-MED (gate of e712bc1ff): every statement keeps its words for staff, whose line the API joins
         («1. kez: "…"; 2. kez: "…"»): a later one, one after RED (nothing is asked again: RED is latched)
-        and one while the item is outside its gate (never asked: a woman of 15, a man) record the staff line
-        only."""
+        record the staff line only. Owner rulings of 2026-12-26: a woman's statement while the item is outside
+        its age gate (a woman of 15 or 70) is a plain told fact, checked at the end, whose "yes" opens the
+        obstetric red flags (the API sends it so; this branch keeps it for a restated fact); a man's never
+        gets here (:meth:`_sex_gate_drop`)."""
         related = [(r.item_id, r.value) for r in f.related if r.item_id in pack.items]
         answered = acc.answers.get(f.item_id, {}).get("value")
         modules, opened = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
@@ -2196,7 +2219,9 @@ class SessionEngine:
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
-            waived=self._waived(acc) | (pregnancy_items(pack) if is_male(acc.answers) else frozenset()),
+            # Owner bug 2026-12-26 (sex_gate): never to a man, nor while the story's told "erkek" waits for
+            # its check (answered "Kadın" there, they are asked).
+            waived=self._waived(acc) | (pregnancy_items(pack) if self._male_now(acc) else frozenset()),
             told=told,
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
             # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
@@ -2205,6 +2230,13 @@ class SessionEngine:
             told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
         )
         frontier = compute_frontier(pack, inp)
+        if sex_pending(pack, acc.answers, acc.skipped) and not self._male_now(acc):
+            held = pregnancy_items(pack)
+            if held & frozenset(frontier.candidates or frontier.askable):
+                # Owner bug 2026-12-26 (sex_gate): a pregnancy item (a told pregnancy, its red flags) is next
+                # while the sex is not known (the booth asks it): the sex is asked first, then the item.
+                inp = replace(inp, pinned=(inp.pinned - held) | {SEX_ITEM})
+                frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
         if (
             opened & frozenset(frontier.eligible)
@@ -2216,6 +2248,15 @@ class SessionEngine:
             # before the optional questions can be settled away. Planning only: never triage (P2).
             frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
         return frontier
+
+    @staticmethod
+    def _male_now(acc: _Acc) -> bool:
+        """The sex answer is "erkek", or it is not answered and the story told "erkek" (pending)."""
+        if SEX_ITEM in acc.answers:
+            return is_male(acc.answers)
+        return any(
+            f.item_id == SEX_ITEM and f.status == "pending" and f.value == "erkek" for f in acc.facts.values()
+        )
 
     @staticmethod
     def _closing_flags(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
@@ -2498,10 +2539,13 @@ class SessionEngine:
 
     @staticmethod
     def _pending(acc: _Acc, origin: str | None = None) -> list[str]:
+        # Owner bug 2026-12-26: while the story's told "erkek" waits for its check, a told pregnancy item is
+        # not checked beside it (confirmed "erkek", it is set aside; corrected, it is checked after).
+        held = acc.male_items if SessionEngine._male_now(acc) else frozenset()
         return [
             fid
             for fid, f in acc.facts.items()
-            if f.status == "pending" and (origin is None or f.origin == origin)
+            if f.status == "pending" and (origin is None or f.origin == origin) and f.item_id not in held
         ]
 
     def _questioning_done(self, acc: _Acc, frontier: Frontier) -> bool:
