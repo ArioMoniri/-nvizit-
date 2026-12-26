@@ -328,10 +328,10 @@ function OnsetTray({ onPick }: { onPick: (v: string) => void }) {
     <div ref={ref}>
       <div className="sg-glass sg-dock" data-testid="dock">
         <div className="chatx-onset" role="radiogroup">
-          <button type="button" role="radio" className="chatx-onset__cell" onClick={() => onPick("weeks")}>
+          <button type="button" role="radio" aria-checked={false} className="chatx-onset__cell" onClick={() => onPick("weeks")}>
             Birkaç hafta önce
           </button>
-          <button type="button" role="radio" className="chatx-onset__cell" onClick={() => onPick("months")}>
+          <button type="button" role="radio" aria-checked={false} className="chatx-onset__cell" onClick={() => onPick("months")}>
             Birkaç ay önce ya da daha da önce
           </button>
         </div>
