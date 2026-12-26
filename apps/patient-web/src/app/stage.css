@@ -3745,7 +3745,8 @@ vsc-controller,
 }
 /* the fix box takes the whole row under its line */
 .stg:not([data-table]) .sg-paper .sg-story > li > .sg-fix {
-  grid-column: 1 / -1;
+  grid-column-start: 1;
+  grid-column-end: -1;
 }
 /* the kiosk's tall screen: read from a step back */
 @media (min-width: 60rem) and (min-height: 100rem) {
