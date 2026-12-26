@@ -86,3 +86,136 @@ def test_r14c_the_back_asks_the_cauda_equina_flags_first() -> None:
 def test_r14b_the_site_comes_before_any_back_question() -> None:
     asked = _visit({"pain_location": "back"})
     assert asked.index("pain_location") < min(asked.index(i) for i in asked if i in BACK_ITEMS), asked
+
+
+# ----------------------------------------------------------------- C-MED gate of d6f8c0a1b: two more tests
+
+CAUDA_TOLD = [
+    {"fact_id": "s0", "item_id": "bladder_bowel_change", "value": "yes", "spans": [{"start": 0, "end": 20}]},
+    {"fact_id": "s1", "item_id": "saddle_anaesthesia", "value": "yes", "spans": [{"start": 21, "end": 40}]},
+]
+
+
+def _told_cauda(site: str) -> tuple[Any, list[tuple[str, bool]], list[str]]:
+    """«İdrarımı tutamıyorum, kasıklarım uyuşuyor» in ortopedi, no site told; the site answered ``site``."""
+    log = Log()
+    log.add("session_started", department_booked="ortopedi", language="tr", flow=2)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="ortopedi")
+    log.add("identity_verified", age_years=45, sex="kadin")
+    log.add("narrative_submitted", text_ref="t1", source="voice", max_turns=1, time_cap_s=600)
+    log.add("facts_extracted", text_ref="t1", source="voice", facts=CAUDA_TOLD)
+    log.add("narrative_finished", reason="patient_done")
+    log.add("plan_merged", added=BACK_ADDED, run_id="r1")
+    state = ENGINE.replay(log.events)
+    asked: list[tuple[str, bool]] = []
+    confirmed: list[str] = []
+    for _ in range(80):
+        if state.screen == "confirm":
+            for f in state.pending_confirmations:
+                confirmed.append(f["item_id"])
+                log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
+        elif state.screen == "question" and state.question:
+            q = state.question
+            asked.append((q["item_id"], bool(q.get("told"))))
+            log.answer(
+                q["item_id"],
+                q["told"]["value"] if q.get("told") else _value(q["item_id"], {"pain_location": site}),
+            )
+        else:
+            break
+        state = ENGINE.replay(log.events)
+    return state, asked, confirmed
+
+
+def test_cmed_r14_told_cauda_with_a_back_site_comes_right_after_the_site_as_told_checks() -> None:
+    state, asked, _ = _told_cauda("back")
+    ids = [i for i, _ in asked]
+    site = ids.index("pain_location")
+    assert not BACK_ITEMS & set(ids[:site]), ids
+    assert asked[site + 1 : site + 3] == [("bladder_bowel_change", True), ("saddle_anaesthesia", True)], asked
+    assert {m["rule_id"] for m in state.red_marks} >= {"r_bladder_bowel_change", "r_saddle_anaesthesia"}
+
+
+def test_cmed_r14_told_cauda_with_a_limb_site_is_never_dropped() -> None:
+    """A knee: the back questions stay closed, but the told bladder and saddle facts are checked with the
+    patient and reach the RED check (never dropped because back pain stayed closed)."""
+    state, asked, confirmed = _told_cauda("knee")
+    assert not BACK_ITEMS & {i for i, _ in asked}, asked
+    assert {"bladder_bowel_change", "saddle_anaesthesia"} <= set(confirmed)
+    assert state.answers["bladder_bowel_change"]["value"] == "yes"
+    assert state.answers["saddle_anaesthesia"]["value"] == "yes"
+    assert {m["rule_id"] for m in state.red_marks} >= {"r_bladder_bowel_change", "r_saddle_anaesthesia"}
+
+
+def _neuro(planner: list[str], gate: bool) -> list[str]:
+    import onvizit_protocols.frontier as frontier
+
+    real = frontier.site_gated_modules
+    if not gate:
+        frontier.site_gated_modules = lambda pack: frozenset()
+    try:
+        engine = SessionEngine(REG)
+        pack = REG.pack("noroloji")
+        log = Log()
+        log.add("session_started", department_booked="noroloji", language="tr", flow=2)
+        log.add("consent_given", scopes=["care"], terms_version="v1")
+        log.add("department_set", code="noroloji")
+        log.add("identity_verified", age_years=60, sex="erkek")
+        log.add("narrative_submitted", text_ref="t1", source="voice", max_turns=1, time_cap_s=600)
+        story = [
+            {
+                "fact_id": "f0",
+                "item_id": "chief_complaint",
+                "value": "bacaklarımda güçsüzlük var",
+                "spans": [],
+            }
+        ]
+        log.add("facts_extracted", text_ref="t1", source="voice", facts=story)
+        log.add("narrative_finished", reason="patient_done")
+        if planner:
+            log.add("plan_merged", added=planner, run_id="r1")
+        state = engine.replay(log.events)
+        asked: list[str] = []
+        for _ in range(40):
+            if state.screen == "confirm":
+                for f in state.pending_confirmations:
+                    log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
+            elif state.screen == "question" and state.question:
+                item = pack.items[state.question["item_id"]]
+                asked.append(item.id)
+                value: Any = "no" if item.kind == "yes_no" else None
+                if item.kind == "single_choice":
+                    value = item.options[-1].code
+                elif item.kind == "multi_choice":
+                    value = [item.options[-1].code]
+                elif value is None:
+                    value = item.min if item.min is not None else "metin"
+                log.answer(item.id, value)
+            else:
+                break
+            state = engine.replay(log.events)
+        return asked
+    finally:
+        frontier.site_gated_modules = real
+
+
+@pytest.mark.parametrize(
+    "planner",
+    [
+        [],
+        ["worst_headache", "ha_thunderclap"],
+        ["weakness_progressive", "bladder_bowel_change", "saddle_anaesthesia"],
+    ],
+)
+def test_cmed_r14_a_neuro_leg_weakness_with_no_site_keeps_the_planner_order(planner: list[str]) -> None:
+    """noroloji, «bacaklarımda güçsüzlük var», no site ever asked: the stroke flags and every planner
+    addition (the cauda and progressive-weakness flags too) are asked as without the site gate."""
+    asked = _neuro(planner, gate=True)
+    assert asked == _neuro(planner, gate=False)
+    assert asked[:2] == ["sudden_one_side_weakness", "sudden_speech_difficulty"] or asked[:3] == [
+        "sudden_one_side_weakness",
+        "weakness_progressive",
+        "sudden_speech_difficulty",
+    ], asked
+    assert set(planner) <= set(asked)
