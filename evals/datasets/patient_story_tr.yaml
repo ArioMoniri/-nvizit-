@@ -15,16 +15,19 @@ cases:
         - {text: "Midem bulanıyor.", fact_ids: [headache_present]}
         - {text: "Görmem bozuldu.", fact_ids: [vision_change]}
     expect:
-      mode: mixed
+      # Owner pick (a), 2026-12-26: the patient story is in one voice, the signed (second-person) templates;
+      # every model sentence in the first person falls back, and every answered fact stays (asserted).
+      mode: template
       kept:
+        - "Görme değişikliği yok."
+        - "Şikâyetiniz 3 gün önce başladı."
+      dropped:
+      dropped:
         - "Başımın bir tarafı ağrıyor."
         - "Ağrım zonklayıcı."
         - "Başım zonklayarak ağrıyor, ışık beni rahatsız ediyor."
         - "Şu anda ağrım var."
         - "Ağrım başımda."
-        - "Görme değişikliği yok."
-        - "Şikâyetiniz 3 gün önce başladı."
-      dropped:
         - "Midem bulanıyor."
         - "Görmem bozuldu."
   - id: ps-nor-02
@@ -56,15 +59,18 @@ cases:
         - {text: "Çok sık göğüs ağrım oluyor.", fact_ids: [chest_pain_present]}
         - {text: "Merak etmeyin, ağrım geçecektir.", fact_ids: [chest_pain_present]}
     expect:
-      mode: mixed
+      # Owner pick (a), 2026-12-26: the patient story is in one voice, the signed (second-person) templates;
+      # every model sentence in the first person falls back, and every answered fact stays (asserted).
+      mode: template
       kept:
+        - "Çarpıntı yok."
+      dropped:
+      dropped:
         - "Göğsümde ağrı var."
         - "Dinlenince göğüs ağrım geçiyor."
         - "Ağrım sol koluma yayılıyor."
         - "Şeker hastalığım ve yüksek tansiyonum var."
         - "Sigara içiyorum."
-        - "Çarpıntı yok."
-      dropped:
         - "Çok sık göğüs ağrım oluyor."
         - "Merak etmeyin, ağrım geçecektir."
   - id: ps-kar-02
@@ -81,16 +87,19 @@ cases:
         - {text: "Astımım var.", fact_ids: [chronic_illness, chronic_illness_list]}
         - {text: "Kilo verdim.", fact_ids: [weight_loss]}
     expect:
-      mode: mixed
+      # Owner pick (a), 2026-12-26: the patient story is in one voice, the signed (second-person) templates;
+      # every model sentence in the first person falls back, and every answered fact stays (asserted).
+      mode: template
       # Pack revision 22 (sign-off item SC2): dahiliye's fever is a RED-rule input now (`r_low_urine`), so a
       # model sentence citing it is dropped (the template sentence stands).
       kept:
-        - "Ağrım gelip gidiyor."
-        - "Bulantım ve ishalim var, halsizim."
-        - "Astımım var."
         - "İstemeden kilo kaybı yok."
         - "Bilmiyorum: alerji."
       dropped:
+      dropped:
+        - "Ağrım gelip gidiyor."
+        - "Bulantım ve ishalim var, halsizim."
+        - "Astımım var."
         - "Karnım ağrıyor ve ateşim var."
         - "Kilo verdim."
   - id: ps-dah-02
@@ -108,8 +117,11 @@ cases:
       sentences:
         - {text: "Başım dönüyor ve ayakta duramıyorum.", fact_ids: [chief_complaint, dizziness]}
     expect:
-      mode: mixed
+      # Owner pick (a), 2026-12-26: the patient story is in one voice, the signed (second-person) templates;
+      # every model sentence in the first person falls back, and every answered fact stays (asserted).
+      mode: template
       kept:
-        - "Başım dönüyor ve ayakta duramıyorum."
         - "Hayatının en şiddetli baş ağrısı yok."
       rejected: {}
+      dropped:
+        - "Başım dönüyor ve ayakta duramıyorum."
