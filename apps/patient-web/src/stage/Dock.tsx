@@ -46,6 +46,21 @@ export interface Option {
   note?: string;
 }
 
+/** How many cards lie outside the visible box of whole rows: the number the «Diğer seçenekler» bar names (hotfix
+ * H2, owner decision 2026-12-26). A card counts by its centre, so an entrance's small lift never counts it hidden. */
+export function cardsOutside(box: { top: number; bottom: number }, cards: { top: number; height: number }[]): number {
+  return cards.filter((r) => {
+    const mid = r.top + r.height / 2;
+    return mid < box.top || mid > box.bottom;
+  }).length;
+}
+
+/** Where «Bilmiyorum» (the quiet cards) sits: the end of the first row, never behind the bar (hotfix H2). The
+ * options keep their order around it. Returns how many options come before it. */
+export function quietLead(options: number, quiet: number, cols: number): number {
+  return Math.max(0, Math.min(options, cols - quiet));
+}
+
 /**
  * Option cards (the owner's reference cards; RB-68 round 11, "the buttons' sizing and shapes"): every answer of a
  * question is the same card, the picture above and the name below INSIDE it, the whole card the button. One grid
@@ -203,14 +218,7 @@ export function Options({
     const sc = scroll.current;
     const g = grid.current;
     if (!sc || !g || sc.scrollHeight <= sc.clientHeight + 4) return 0;
-    const b = sc.getBoundingClientRect();
-    let n = 0;
-    for (const el of Array.from(g.children)) {
-      const r = el.getBoundingClientRect();
-      const mid = r.top + r.height / 2; // the centre: an entrance's small lift never counts a card as hidden
-      if (mid < b.top || mid > b.bottom) n++;
-    }
-    return n;
+    return cardsOutside(sc.getBoundingClientRect(), Array.from(g.children).map((el) => el.getBoundingClientRect()));
   };
   const where = () => {
     const sc = scroll.current;
@@ -350,7 +358,7 @@ export function Options({
             {/* «Bilmiyorum» (the quiet cards) always in the first row, at its end (owner decision 2026-12-26, hotfix
                 H2): never behind the bar. The options keep their order around it. */}
             {(() => {
-              const lead = Math.max(0, Math.min(options.length, fit.cols - exclusive.length));
+              const lead = quietLead(options.length, exclusive.length, fit.cols);
               return [
                 ...options.slice(0, lead).map((o, n) => card(o, n, pics[n] ?? null, false)),
                 ...exclusive.map((o, n) => card(o, lead + n, null, true)),
