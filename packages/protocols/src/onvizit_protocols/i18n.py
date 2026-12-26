@@ -83,6 +83,12 @@ class ItemTranslation(_Strict):
     #: (``text_told_tr``) and the relative's (``text_told_proxy_tr``).
     told: Text | None = None
     told_proxy: Text | None = None
+    #: Finding 13: the check of a told duration part (``text_told_duration_tr``) and the relative's.
+    told_duration: Text | None = None
+    told_proxy_duration: Text | None = None
+    #: Finding 12: the check of a stated "no" answer (``text_told_restated_tr``) and the relative's.
+    told_restated: Text | None = None
+    told_proxy_restated: Text | None = None
 
 
 class PageTranslation(_Strict):
@@ -184,6 +190,18 @@ def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
             ("proxy", item.text_proxy_tr is not None, t.proxy is not None),
             ("told", item.text_told_tr is not None, t.told is not None),
             ("told_proxy", item.text_told_proxy_tr is not None, t.told_proxy is not None),
+            ("told_duration", item.text_told_duration_tr is not None, t.told_duration is not None),
+            (
+                "told_proxy_duration",
+                item.text_told_duration_proxy_tr is not None,
+                t.told_proxy_duration is not None,
+            ),
+            ("told_restated", item.text_told_restated_tr is not None, t.told_restated is not None),
+            (
+                "told_proxy_restated",
+                item.text_told_restated_proxy_tr is not None,
+                t.told_proxy_restated is not None,
+            ),
         ):
             if has_tr != has_t:
                 problems.append(f"{iw}: {name} {'missing' if has_tr else 'not in the Turkish pack'}")
@@ -302,6 +320,14 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
             clips[f"item:{item_id}:told"] = localized_clip(t.told, language)
         if t.told_proxy:
             clips[f"item:{item_id}:told_proxy"] = localized_clip(t.told_proxy, language)
+        if t.told_duration:
+            clips[f"item:{item_id}:told_duration"] = localized_clip(t.told_duration, language)
+        if t.told_proxy_duration:
+            clips[f"item:{item_id}:told_proxy_duration"] = localized_clip(t.told_proxy_duration, language)
+        if t.told_restated:
+            clips[f"item:{item_id}:told_restated"] = localized_clip(t.told_restated, language)
+        if t.told_proxy_restated:
+            clips[f"item:{item_id}:told_proxy_restated"] = localized_clip(t.told_proxy_restated, language)
         for code in (o.code for o in pack.items[item_id].options):
             clips[f"item:{item_id}:option:{code}"] = localized_clip(t.options[code], language)
         if t.clarify:

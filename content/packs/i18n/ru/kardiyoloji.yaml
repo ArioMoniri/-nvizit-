@@ -5,10 +5,13 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner signed 2026-12-26 via the orchestrator):
+# the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
+# decision 144 (to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: a9556f6522ec04846af18e1db857be4f39c11e2d9a234eb54bf7c13f23ae89e8
+source_sha256: 18b2bccfd6f3a0dbf911deac4bcf9f3a31f8d8c9398284f19cfca76c6ec0cf23
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Кардиология
@@ -23,15 +26,22 @@ modules:
   weight_gain_detail: "Быстрая прибавка веса"
   chest_pain: Боль в груди
   cp_exertion: Боль в груди
+  cp_exertion_20min_detail: "Боль в груди"
+  cp_exertion_recent_detail: "Боль в груди"
   cp_breathless_detail: Боль в груди
   palpitation_detail: Сердцебиение
   hf_detail: "Одышка и отёки"
 items:
+  cp_told_20min:
+    label: "Боль в груди дольше двадцати минут (из рассказа)"
+    text: "Боль в груди длилась больше двадцати минут?"
   cp_rest_20min:
     label: Боль в груди в покое дольше двадцати минут
     text: Боль в груди началась в покое и длилась дольше двадцати минут?
     told: "Вы сказали, что боль в груди началась в покое и длилась больше двадцати минут. Это так?"
     told_proxy: "Вы сказали, что боль в груди у пациента началась в покое и длилась больше двадцати минут. Это так?"
+    told_duration: "Вы сказали, что боль в груди длилась больше двадцати минут. Она началась в покое?"
+    told_proxy_duration: "Вы сказали, что боль в груди у пациента длилась больше двадцати минут. Она началась в покое?"
     help: Вспомните боль, которая началась, когда Вы сидели или лежали, и никак не проходила.
     clarify: Была ли у Вас боль в груди, которая началась, когда Вы не двигались, и длилась дольше двадцати минут?
   cp_cold_sweat:
@@ -68,6 +78,20 @@ items:
     label: Сколько длится боль в груди
     text: Когда начинается боль в груди, сколько минут она обычно длится?
     unit: минут
+  cp_exertion_20min:
+    label: "Боль в груди при нагрузке, не прошедшая за двадцать минут покоя"
+    text: "Боль в груди, начавшаяся при ходьбе или подъёме по лестнице, длилась больше двадцати минут, даже после того как Вы остановились и отдохнули?"
+    proxy: "Боль в груди у пациента, начавшаяся при ходьбе или подъёме по лестнице, длилась больше двадцати минут, даже после того как он(а) остановился(ась) и отдохнул(а)?"
+    told: "По Вашим словам, боль в груди, начавшаяся при ходьбе или подъёме по лестнице, длилась больше двадцати минут, даже после остановки и отдыха. Это так?"
+    told_proxy: "По Вашим словам, боль в груди у пациента, начавшаяся при ходьбе или подъёме по лестнице, длилась больше двадцати минут, даже после остановки и отдыха. Это так?"
+  cp_exertion_lt2wk:
+    label: "Боль при нагрузке менее двух недель"
+    text: "Эта боль началась меньше двух недель назад?"
+    proxy: "Боль у пациента началась меньше двух недель назад?"
+  cp_exertion_ongoing:
+    label: "Боль при нагрузке бывает и в последние дни"
+    text: "Эта боль бывает и в последние дни?"
+    proxy: "Эта боль у пациента бывает и в последние дни?"
   cp_relief_rest:
     label: Боль в груди проходит в покое
     text: Когда Вы останавливаетесь и отдыхаете, боль в груди проходит за несколько минут?

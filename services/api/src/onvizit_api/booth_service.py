@@ -41,7 +41,12 @@ from onvizit_protocols.decision_model import (
     settled,
     table_terms,
 )
-from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
+from onvizit_protocols.edit_reading import (
+    EDIT_PROTECTED_RED_INPUTS,
+    edit_residue,
+    read_choice_edit,
+    read_yes_no_edit,
+)
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
 from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
@@ -75,6 +80,7 @@ from onvizit_protocols.narrative_fill import (
     ONSET_ITEM,
     SEVERITY_ITEM,
     SEVERITY_PEAK_ITEM,
+    TOLD_PART_RELATED,
     WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
@@ -102,6 +108,7 @@ from onvizit_protocols.narrative_fill import (
     reply_residue,
     story_symptom_fact,
     tightness_named,
+    told_part,
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -122,6 +129,7 @@ from onvizit_protocols.red_core import (
     red_core_told_open,
     thinner_rule_open,
 )
+from onvizit_protocols.sex_gate import is_male
 from onvizit_protocols.story import (
     CHILD_TEMPLATES,
     TEMPLATES,
@@ -164,6 +172,7 @@ from onvizit_protocols.understand import (
     negated_symptom_said,
     number_words_kept,
     off_topic_narrative,
+    pregnancy_stated_now,
     premise_label,
     proxied_relative,
     says_not_known,
@@ -511,6 +520,43 @@ _END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
 #: flag's "no" only once no red-flag question is due (``narrative.story_reopen``). Off: the old M6 order
 #: (the story at once, the told chest pain and its red flags only after it).
 REOPEN_AFTER_RED_FLAGS = True
+
+
+#: Finding 12 (C-MED ruling (c)): the pregnancy question, its week and the staff line of a pregnancy stated
+#: after a "no".
+_PREGNANCY_ITEM = "pregnancy"
+_GESTATION_ITEM = "gestation_weeks"
+_STATED_LATER_ITEM = "pregnancy_stated_later"
+_STATED_OUTSIDE_ITEM = "pregnancy_stated_outside"
+#: Owner ruling of 2026-12-26: a woman's pregnancy stated outside the question's age gate is a plain told
+#: fact.
+_TOLD_PREGNANCY = "told"
+
+
+def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """C-SIM verify-5 finding 13 (verifier defect 3): the told part of every story fact of the turn,
+    whoever read it (the model's ``cp_rest_20min`` "yes" from "yarım saattir" too, not only the rules
+    fill's), before the turn's event (P15). Its span, else the whole story. Wording only."""
+    for fact in facts:
+        if fact.get("told_part") is None:
+            _set_told_part(text, fact)
+        related = TOLD_PART_RELATED.get((str(fact.get("item_id")), fact.get("told_part")))
+        if related is not None and not fact.get("related"):
+            # C-MED ruling: the told duration, recorded when its check is answered
+            # (r_cp_told_20min_onset_unknown).
+            fact["related"] = [{"item_id": related[0], "value": related[1]}]
+    return facts
+
+
+def _set_told_part(text: str, fact: dict[str, Any]) -> None:
+    """The told part of one story fact, from its span (else the whole story)."""
+    spans = fact.get("spans") or [{"start": 0, "end": len(text)}]
+    first = spans[0] if isinstance(spans[0], Mapping) else {"start": 0, "end": len(text)}
+    start = int(first.get("start") or 0)
+    end = int(first.get("end") or len(text))
+    part = told_part(str(fact.get("item_id")), fact.get("value"), text, start, end)
+    if part is not None:
+        fact["told_part"] = part
 
 
 class BoothService:
@@ -4376,6 +4422,7 @@ class BoothService:
         )
         facts += site_facts
         facts += await opt("child_sex_fill", [], self._child_sex_fill, loaded, text, specs, facts, ref)
+        facts += await opt("male_pregnancy", [], self._male_pregnancy_staff, db, loaded, text, ref)
         facts += await opt(
             "medicine_fill", [], self._medicine_fill, db, loaded, dept, text, specs, facts, ref
         )
@@ -4390,6 +4437,7 @@ class BoothService:
         facts = [f for f in facts if not _cue_missing(f, text)]
         facts = self._plausible(loaded, dept, facts)
         facts = flank_not_chest(dept, text, facts)
+        facts = _mark_told_parts(text, facts)
         payload: dict[str, Any] = {
             "run_id": run_id,
             "facts": facts,
@@ -4571,6 +4619,40 @@ class BoothService:
         after = site_localise.next_note(note, reading)
         return new, (after if after != note else None)
 
+    async def _male_pregnancy_staff(
+        self, db: AsyncSession, loaded: Loaded, text: str, ref: str
+    ) -> list[dict[str, Any]]:
+        """Owner bug of 2026-12-26: in a man's session (the appointment's sex, or his own answer, "erkek")
+        story words that state his own pregnancy ("hamileyim"; never "eşim hamile", C-MED F-b) go to the
+        staff line ``pregnancy_stated_outside`` with his words, and open nothing: the engine drops the
+        pregnancy fact
+        and records only its staff value (``SessionEngine._sex_gate_drop``)."""
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        dept = department_code(loaded.state) or ""
+        try:
+            items = self.s.registry.pack(dept).items
+        except KeyError:
+            return []
+        if _STATED_OUTSIDE_ITEM not in items or not is_male(answers):
+            return []
+        # C-MED F-b: only his own statement ("hamileyim"), never someone else's ("eşim hamile"): a note
+        # beside a wife's pregnancy would have staff "check" a sex that is right.
+        if not pregnancy_stated_now(text, proxy=get(loaded.state, "informant") == "proxy"):
+            return []
+        words = await self._joined_statements(db, loaded, answers.get(_STATED_OUTSIDE_ITEM), text.strip())
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": _PREGNANCY_ITEM,
+                "value": "yes",
+                "spans": [{"start": 0, "end": len(text)}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+                "related": [{"item_id": _STATED_OUTSIDE_ITEM, "value": words}],
+            }
+        ]
+
     def _child_sex_fill(
         self,
         loaded: Loaded,
@@ -4679,8 +4761,11 @@ class BoothService:
                     told = story_symptom_fact(text, item_id, before, pediatric)
                 if told is not None:
                     found = [*found, told]
-        return [
-            {
+        out = []
+        for item_id, value, start, end in found:
+            if item_id in taken:
+                continue
+            fact = {
                 "fact_id": str(uuid7()),
                 "item_id": item_id,
                 "value": value,
@@ -4689,9 +4774,13 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in found
-            if item_id not in taken
-        ]
+            # C-SIM verify-5 finding 13: a chest pain told lasting 20 minutes or more, no word of rest: the
+            # told check states the duration and asks the rest (wording only).
+            part = told_part(item_id, value, text, start, end)
+            if part is not None:
+                fact["told_part"] = part
+            out.append(fact)
+        return out
 
     def _rules_taken(self, loaded: Loaded, facts: list[dict[str, Any]]) -> set[str]:
         """Items a rules fill leaves alone (sim review r7 M2): a fact of this turn (the model's or an
@@ -5502,7 +5591,25 @@ class BoothService:
         taken = {f.get("item_id") for f in facts}
         story = await self.narrative_text(db, loaded)
         pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
-        took = (to_plain(get(loaded.state, "answers")) or {}).get(answered)
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        took = answers.get(answered)
+        # Finding 12 (C-MED ruling (c)): a reply stating a pregnancy answered "no" ("Hamileyim, 26 hafta")
+        # puts the pregnancy once again as a check; the week it tells is read too (its told check follows).
+        # C-MED (gate of e712bc1ff): a later statement, and one while the question is outside its gate
+        # (never asked), keep their words for staff; a relative's reply speaks of the patient.
+        restated = self._pregnancy_statement(loaded, answers, taken, text)
+        if restated == _STATED_LATER_ITEM and (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no":
+            have = {c["item_id"] for c in specs}
+            specs = [
+                *specs,
+                *(
+                    c
+                    for c in catalogue(self.s.registry, dept, [])
+                    if c["item_id"] == _GESTATION_ITEM
+                    and c["item_id"] not in have
+                    and c["item_id"] not in answers
+                ),
+            ]
         found = reply_facts_from_text(
             text,
             [c for c in specs if c["item_id"] not in taken],
@@ -5542,7 +5649,77 @@ class BoothService:
                 }
             )
         out += await self._told_medicines(db, loaded, dept, answered, text, [*facts, *out], ref, pediatric)
+        if restated == _TOLD_PREGNANCY:
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": _PREGNANCY_ITEM,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(text)}],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                }
+            )
+        elif restated is not None:
+            words = await self._joined_statements(db, loaded, answers.get(restated), text.strip())
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": _PREGNANCY_ITEM,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(text)}],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                    "told_part": "restated",
+                    "related": [{"item_id": restated, "value": words}],
+                }
+            )
         return out
+
+    def _pregnancy_statement(
+        self, loaded: Loaded, answers: dict[str, Any], taken: set[Any], text: str
+    ) -> str | None:
+        """Finding 12: the staff item a reply's pregnancy statement goes to, or None.
+        ``pregnancy_stated_later`` when the pregnancy was answered "no" or stated before (the engine puts the
+        check once, then keeps the words only). Owner rulings of 2026-12-26: in a man's session
+        ``pregnancy_stated_outside`` for his own statement only (C-MED F-b: never "eşim hamile"), which opens
+        nothing; a woman outside the question's age gate (15, 70) tells it as a plain fact
+        (:data:`_TOLD_PREGNANCY`), which opens the obstetric red flags at any age. Never over a fact of the
+        same reply; for a woman never another person's pregnancy (:func:`pregnancy_stated_now`; a relative
+        speaks of the patient)."""
+        if is_male(answers):
+            # C-MED F-b: his own statement only (a relative's reply: one that speaks of the patient)
+            proxy = get(loaded.state, "informant") == "proxy"
+            return _STATED_OUTSIDE_ITEM if pregnancy_stated_now(text, proxy=proxy) else None
+        if _PREGNANCY_ITEM in taken:
+            return None
+        if not pregnancy_stated_now(text, proxy=get(loaded.state, "informant") == "proxy"):
+            return None
+        if (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no" or _STATED_LATER_ITEM in answers:
+            return _STATED_LATER_ITEM
+        active = set(to_plain(get(loaded.state, "active_items")) or [])
+        skipped = set(to_plain(get(loaded.state, "skipped")) or [])
+        if (
+            _PREGNANCY_ITEM not in answers
+            and _PREGNANCY_ITEM not in active
+            and _PREGNANCY_ITEM not in skipped
+        ):
+            return _TOLD_PREGNANCY
+        return None
+
+    async def _joined_statements(self, db: AsyncSession, loaded: Loaded, earlier: Any, words: str) -> str:
+        """C-MED (gate of e712bc1ff): the staff line holds every statement of the visit, in order: the first
+        alone, then «1. kez: "…"; 2. kez: "…"» (a later one can tell a new week or «ikiz»). Vaulted."""
+        before = earlier.get("value") if isinstance(earlier, dict) else None
+        old = await self.s.vault.resolve_refs(db, before) if isinstance(before, str) and before else None
+        if isinstance(old, str) and old.strip():
+            n = old.count(' kez: "')
+            joined = f'{old}; {n + 1}. kez: "{words}"' if n else f'1. kez: "{old}"; 2. kez: "{words}"'
+        else:
+            joined = words
+        return await self.s.vault.put_text(db, loaded.session_id, "answer_text", joined)
 
     async def _told_medicines(
         self,
@@ -6149,7 +6326,8 @@ class BoothService:
             # stays a yes (never weakened). The words are kept as the note.
             yes = kind == "yes_no" and read_yes_no_edit(terms, text).value == "yes"
             # A red flag told "yes" is never weakened to "unknown" here: the words are read as before.
-            kept_yes = bool(spec.get("red_flag")) and previous == "yes"
+            # C-MED ruling (b) on decision 218: the exertional chest pain follow-ups are protected alike.
+            kept_yes = careful_spec(spec) and previous == "yes"
             if not yes and not kept_yes and value_fits(spec, "unknown"):
                 return EditReading("unknown", (), yes_no_reply(text) != "unknown")
         if kind == "yes_no":
@@ -6687,7 +6865,7 @@ class BoothService:
             return True
         if item_id == "current_medicines" and stored in ("yes", "no") and yes_no_reply(text) is None:
             return True
-        if kind in ("yes_no", "scale", "number") and not (spec.get("red_flag") and stored == "yes"):
+        if kind in ("yes_no", "scale", "number") and not (careful_spec(spec) and stored == "yes"):
             terms = self.reader_terms(loaded, spec, dict(question))
             read = understand(terms, text, lexicon=self.lexicons).candidates
             if any(c.value == stored and c.confidence == "needs_check" for c in read):
@@ -6697,7 +6875,7 @@ class BoothService:
             read = understand(terms, text, lexicon=self.lexicons).candidates
             exact = {str(c.value) for c in read} == {str(v) for v in stored}
             return not (exact and all(c.confidence == "confident" for c in read))
-        if kind == "yes_no" and stored in ("yes", "no") and not (spec.get("red_flag") and stored == "yes"):
+        if kind == "yes_no" and stored in ("yes", "no") and not (careful_spec(spec) and stored == "yes"):
             # Sim review r14 (M2, M8): a hedged yes/no ("öksürünce artıyo galiba", "yok galiba") or a yes
             # read past a premise correction ("haftalardır değil. bu 5 günde biraz arttı gibi").
             terms = self.reader_terms(loaded, spec, dict(question))
@@ -6714,7 +6892,7 @@ class BoothService:
                 return False
             read = understand(terms, text, lexicon=self.lexicons).candidates
             return len({c.value for c in read}) > 1
-        if spec.get("red_flag") and kind == "yes_no" and stored == "no":
+        if careful_spec(spec) and kind == "yes_no" and stored == "no":
             if yes_no_reply(text) == "no":
                 return False
             # Only a "no" the words themselves gave with a check: words that read no answer to this
@@ -6889,7 +7067,12 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         facts = await self._reply_rules(db, loaded, dept, answered, text, specs, [], ref)
-        facts = [f for f in self._plausible(loaded, dept, facts) if f["item_id"] not in taken]
+        facts = [
+            f
+            for f in self._plausible(loaded, dept, facts)
+            # C-MED: a pregnancy statement keeps its words for staff after RED (the engine asks nothing).
+            if f["item_id"] not in taken or f.get("told_part") == "restated"
+        ]
         facts += self._core_reply_flags(loaded, dept, text, taken, ref)
         if not facts:
             return
@@ -7249,7 +7432,7 @@ class BoothService:
             # Review of pack revision 22 (SC8): the check of a told "no" was not shown (the plain question
             # after "Hayır", or an older booth): the reply answers the question itself, never the told "no".
             question = {k: v for k, v in question.items() if k != "confirm_tr"}
-        red_flag = bool(spec.get("red_flag"))
+        red_flag = careful_spec(spec)
         terms = self.reader_terms(loaded, spec, question)
         terms = await self.optional(None, loaded, "story_terms", terms, self.story_terms, db, loaded, terms)
         # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
@@ -9640,6 +9823,10 @@ def render_told(raw: Any) -> dict[str, Any] | None:
     }
     if raw.get("fact_id") is not None and raw.get("value") is not None:
         out |= {"value": raw["value"], "fact_id": str(raw["fact_id"])}
+    if raw.get("part"):
+        # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told; the kiosk takes its
+        # "Hayır" as the answer "no" (no re-ask of the signed question).
+        out["part"] = str(raw["part"])
     return out
 
 
@@ -9700,7 +9887,11 @@ def told_line_keys(registry: Any, language: str) -> frozenset[str]:
                 )
             except (AttributeError, KeyError, ValueError):
                 continue
-            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+            found |= {
+                c.sha256
+                for k, c in clips.items()
+                if k.endswith((":told", ":told_proxy", ":told_duration", ":told_proxy_duration"))
+            }
         _TOLD_KEYS[key] = frozenset(found)
     return _TOLD_KEYS[key]
 
@@ -9768,10 +9959,18 @@ def rendered_clips(manifest: str) -> frozenset[str] | None:
         return frozenset()
 
 
+def careful_spec(spec: dict[str, Any]) -> bool:
+    """A red flag, or a RED input read and checked as carefully as one (C-MED P3 on decision 218: the
+    exertional chest pain follow-ups, ``EDIT_PROTECTED_RED_INPUTS``). Never shown as a red flag."""
+    return bool(spec.get("red_flag")) or spec.get("item_id") in EDIT_PROTECTED_RED_INPUTS
+
+
 def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) -> ItemTerms:
     """Catalogue spec (labels and options in every language) → answer-support terms; the range
     (``min``/``max``) comes from the question as asked."""
     question = question or {}
+    # C-MED P3 on decision 218: the exertional chest pain follow-ups are read as carefully as a red flag.
+    careful = careful_spec(spec)
     return ItemTerms(
         item_id=str(spec["item_id"]),
         kind=str(spec.get("kind") or "free_text"),
@@ -9784,13 +9983,13 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
             if o.get("code")
         },
         unit=(spec.get("unit") or {}).get("code"),
-        red_flag=bool(spec.get("red_flag")),
+        red_flag=careful,
         min=_number_or_none(question.get("min")),
         max=_number_or_none(question.get("max")),
         # "Şu anda ne kadar şiddetli?": the number said for now is offered first (sim review r2 M3)
         question=str(question.get("text_tr") or ""),
         # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
-        past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
+        past_event=bool(question) and asks_past_event(question.get("text_tr"), careful),
         # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
         told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
         # Sim review r23 M4: the told value the question checks ("…: 56 kez. Doğru mu?"): a yes is that value.

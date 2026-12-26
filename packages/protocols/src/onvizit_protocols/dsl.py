@@ -204,6 +204,19 @@ class Item(_Strict):
     text_told_tr: TextTr | None = None
     #: Pack revision 33: the same confirmation for a relative who types for the patient (``text_proxy_tr``).
     text_told_proxy_tr: TextTr | None = None
+    #: C-SIM verify-5 finding 13 (C-MED ruling (a)): the check of a told "yes" when the story told only the
+    #: duration part of a two-part red flag (``Fact.told_part`` "duration"): it states that part and asks
+    #: the other ("Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?").
+    #: "Evet" is the told "yes", as with ``text_told_tr``. Absent: such a fact is asked with the signed
+    #: question (never the whole-item check).
+    text_told_duration_tr: TextTr | None = None
+    #: The same for a relative who types for the patient.
+    text_told_duration_proxy_tr: TextTr | None = None
+    #: Finding 12 (C-MED ruling (c)): the check put once when a later reply states what the patient answered
+    #: "no" to («Hamile olduğunuzu söylediniz. …», ``Fact.told_part`` "restated"). "Evet" is the stated value.
+    text_told_restated_tr: TextTr | None = None
+    #: The same for a relative who types for the patient.
+    text_told_restated_proxy_tr: TextTr | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a

@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: bd785db4de2f9aa631ecb63c81fbec712b3592e56b83a108cafae2f7266b0d62
+source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -97,6 +97,15 @@ items:
     text: Есть ли вероятность, что Вы сейчас беременны?
     proxy: "Есть ли вероятность, что пациентка сейчас беременна?"
     help: Мы спрашиваем об этом, чтобы обследования были для Вас безопасными.
+    # Finding 12 (revision 46): AI drafts of the re-ask, signed by the owner 2026-12-26 (via the orchestrator).
+    told_restated: "Вы сказали, что беременны. Вы сейчас беременны?"
+    told_proxy_restated: "Вы сказали, что пациентка беременна. Она сейчас беременна?"
+  pregnancy_stated_later:
+    label: "Сначала отрицала беременность, затем сообщила о ней"
+    text: "Вы сказали, что беременны?"
+  pregnancy_stated_outside:
+    label: "Упомянута беременность; в записи указан мужской пол, вопросы о беременности не задавались"
+    text: "Вы сказали, что беременны?"
   allergies:
     label: Аллергия
     text: Есть ли у Вас аллергия на лекарства, еду или что-то другое?

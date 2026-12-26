@@ -174,6 +174,48 @@ def red_completing_items(
     return frozenset(out)
 
 
+#: C-MED ruling P2 on decision 218 (2026-12-26): a gate asked first, before the history block, while the told
+#: and confirmed values of the listed inputs could complete a RED rule with the gate answered "yes" (a told
+#: exertional trigger and a told recent, weeks or unknown onset: the chest pain is asked at once, so the RED
+#: is reached early). Ordering only (P2): triage reads the confirmed answers.
+TOLD_ARMED_GATES: dict[str, tuple[str, ...]] = {"chest_pain_present": ("cp_trigger", "onset")}
+
+
+def _open_holds(p: Any, values: Mapping[str, Any]) -> bool | None:
+    """``p`` over ``values`` with every other item open: True or False when no further value changes it."""
+    if p.all_ is not None or p.any_ is not None:
+        parts = [_open_holds(c, values) for c in (p.all_ if p.all_ is not None else p.any_)]
+        decided = p.all_ is None
+        if decided in parts:
+            return decided
+        return None if None in parts else not decided
+    if p.not_ is not None:
+        inner = _open_holds(p.not_, values)
+        return None if inner is None else not inner
+    return evaluate_predicate(p, values) if p.item in values else None
+
+
+def told_armed_gates(pack: CompiledPack, inp: FrontierInput) -> frozenset[str]:
+    """:data:`TOLD_ARMED_GATES` whose listed inputs are all told or confirmed and leave a RED rule reading the
+    gate not ruled out with the gate "yes" (a months onset rules both 218 rules out): the gate while it is
+    unanswered; once it is answered "yes", its listed inputs still only told (checked next, so the rule can
+    fire at once)."""
+    out: set[str] = set()
+    for gate, inputs in TOLD_ARMED_GATES.items():
+        if gate not in pack.items or inp.answers.get(gate, "yes") != "yes":
+            continue
+        values = {**inp.told, **inp.answers}
+        if any(i not in values for i in inputs):
+            continue
+        trial = {**values, gate: "yes"}
+        if any(
+            gate in predicate_items(rule.when) and _open_holds(rule.when, trial) is not False
+            for rule in pack.red_rules
+        ):
+            out |= {gate} if gate not in inp.answers else {i for i in inputs if i not in inp.answers}
+    return frozenset(out)
+
+
 def _told_opens_flag(pack: CompiledPack, inp: FrontierInput, item_id: str) -> bool:
     """Sim review r24 S8: does ``item_id``'s told value (none told: True, as before) make a trigger hold
     that opens a red flag ("Göğüs ağrısı: Evet" opens the chest-pain flags; the hip opens none)?"""
@@ -517,15 +559,53 @@ def module_shut(
     )
 
 
-_RED_RELEVANT: dict[str, frozenset[str]] = {}
+#: The items that say where a pain is (C-MED R14).
+SITE_ITEMS: frozenset[str] = frozenset({"pain_location", "pain_sites"})
+_SITE_GATED: dict[str, frozenset[str]] = {}
 
 
-def red_relevant(pack: CompiledPack) -> frozenset[str]:
+#: The one department whose site-only modules are held from the planner (C-MED R14 ruling, 2026-12-26).
+SITE_GATE_DEPARTMENT = "ortopedi"
+
+
+def site_gated_modules(pack: CompiledPack) -> frozenset[str]:
+    """C-MED R14: the modules every opening trigger of which reads only where the pain is
+    (:data:`SITE_ITEMS`): ortopedi's back pain. The planner does not open them while the site is due or
+    known (:func:`compute_frontier`). Cached per pack.
+
+    C-MED ruling 2026-12-26: ortopedi only. In noroloji, beyin_cerrahisi and fiziksel_tip_rehabilitasyon a
+    limb site with new leg weakness, bladder or saddle symptoms is a cord or cauda question, not a limb one:
+    whatever the planner adds there is asked as before the gate."""
+    if pack.department_code != SITE_GATE_DEPARTMENT:
+        return frozenset()
+    cached = _SITE_GATED.get(pack.hash)
+    if cached is None:
+        opened: dict[str, list[set[str]]] = {}
+        for t in pack.triggers:
+            for m in t.activate_modules:
+                opened.setdefault(m, []).append(set(predicate_items(t.when)))
+        cached = frozenset(m for m, reads in opened.items() if all(r and r <= SITE_ITEMS for r in reads))
+        _SITE_GATED[pack.hash] = cached
+    return cached
+
+
+_RED_RELEVANT: dict[tuple[str, bool], frozenset[str]] = {}
+
+#: Pack revision 47 (C-MED ruling (b) on finding 13): red flags asked only while their gate is answered "yes"
+#: (``chest_pain_present``), never kept over a told gate the patient denied (:func:`told_gate_kept`), so their
+#: own openers (``cp_trigger``) are not kept either.
+ANSWERED_GATE_ONLY: frozenset[str] = frozenset({"cp_exertion_20min"})
+
+
+def red_relevant(pack: CompiledPack, *, kept_only: bool = False) -> frozenset[str]:
     """The red flags, the RED-rule inputs and, until nothing changes, the items of every trigger that opens
-    one of them or their module (the head strike in front of the head-injury red flags). Cached per pack."""
-    cached = _RED_RELEVANT.get(pack.hash)
+    one of them or their module (the head strike in front of the head-injury red flags). Cached per pack.
+    ``kept_only``: without :data:`ANSWERED_GATE_ONLY` (what a denied told gate keeps)."""
+    cached = _RED_RELEVANT.get((pack.hash, kept_only))
     if cached is None:
         found = {i for i, item in pack.items.items() if item.red_flag} | set(red_rule_inputs(pack))
+        if kept_only:
+            found -= ANSWERED_GATE_ONLY
         while True:
             modules = {pack.items[i].module for i in found if pack.items[i].module is not None}
             grown = set(found)
@@ -536,7 +616,7 @@ def red_relevant(pack: CompiledPack) -> frozenset[str]:
                 break
             found = grown
         cached = frozenset(found)
-        _RED_RELEVANT[pack.hash] = cached
+        _RED_RELEVANT[(pack.hash, kept_only)] = cached
     return cached
 
 
@@ -549,7 +629,7 @@ def told_gate_kept(
     if not told_denied:
         return frozenset()
     told = {**answers, **told_denied}
-    relevant = red_relevant(pack)
+    relevant = red_relevant(pack, kept_only=True)
     kept: set[str] = set()
     for t in pack.triggers:
         if not evaluate_predicate(t.when, told) or evaluate_predicate(t.when, answers):
@@ -557,7 +637,46 @@ def told_gate_kept(
         modules = set(t.activate_modules)
         opened = set(t.activate_items) | {i for i, item in pack.items.items() if item.module in modules}
         kept.update(opened & relevant)
-    return frozenset(kept)
+    # Decision 218 (cp_trigger now a RED-rule input itself): a kept item that is no red flag stays only
+    # while asking it can still lead to RED: a RED rule reading it, or a trigger it feeds that opens a
+    # red-relevant item, can still hold over the answers (a denied chest pain: nothing cp_trigger can make
+    # hold).
+    return frozenset(
+        i for i in kept if pack.items[i].red_flag or _may_lead_red(pack, i, answers, relevant, told_denied)
+    )
+
+
+def _may_lead_red(
+    pack: CompiledPack,
+    item_id: str,
+    answers: Mapping[str, Any],
+    relevant: frozenset[str],
+    told_denied: Mapping[str, Any],
+) -> bool:
+    from onvizit_protocols.engine import TOLD_DENIED_RED_RULES
+
+    def open_now(p: Any, given: Mapping[str, Any]) -> set[str]:
+        return {i for i in predicate_items(p) if i not in given}
+
+    told = {**answers, **told_denied}
+    for r in pack.red_rules:
+        if item_id not in predicate_items(r.when):
+            continue
+        if may_hold(r.when, answers, open_now(r.when, answers)) is not False:
+            return True
+        # TOLD_DENIED_RED (verifier of eaa3b8e78): a listed rule reads the story's told «evet» in place of
+        # the patient's «hayır», so it is judged over the told values too (a told fall denied once keeps
+        # cannot_bear_weight; the fever kept for chills, the reliever for the night waking).
+        if r.id in TOLD_DENIED_RED_RULES and may_hold(r.when, told, open_now(r.when, told)) is not False:
+            return True
+    for t in pack.triggers:
+        if item_id not in predicate_items(t.when):
+            continue
+        modules = set(t.activate_modules)
+        opened = set(t.activate_items) | {i for i, it in pack.items.items() if it.module in modules}
+        if opened & relevant and may_hold(t.when, answers, open_now(t.when, answers)) is not False:
+            return True
+    return False
 
 
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
@@ -570,6 +689,18 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # good (every trigger that opens it reads only answered items and none holds: "no" to chest pain) is
     # never asked: the chest pain's timing after a "no" to chest pain. The planner still only adds (P5).
     planned = {i for i in inp.planner_added if not module_shut(pack, inp.answers, i)}
+    # C-MED R14 (gate of d6f8c0a1b): a module only the pain site opens (back pain) is held from the planner
+    # while the site is still to be asked, and left to the site's answer once it is given. A site skipped,
+    # or never put in this visit (noroloji with no pain: a leg weakness story), keeps the planner's
+    # additions as before, so no red flag is lost because the site stayed unknown.
+    site_items = [s for s in SITE_ITEMS if s in pack.items]
+    site_known = any(s in inp.answers for s in site_items)
+    site_due = any(
+        s not in inp.skipped
+        and (pack.items[s].module is None or pack.items[s].module in modules or s in trigger_items)
+        for s in site_items
+    )
+    gated = site_gated_modules(pack) if site_known or site_due else frozenset()
     # Derived items are never asked: never active, so never askable, eligible or "not asked".
     active = tuple(
         i
@@ -583,7 +714,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             pack.items[i].module is None
             or pack.items[i].module in modules
             or i in trigger_items
-            or i in planned
+            # C-MED R14 (demo 12-24, session 841: a shoulder asked the cauda equina flags first): the
+            # planner does not open a module that only a body site opens (back pain: «bel» or the back
+            # as the pain site) while the site is due or known; the site answer or the told site does.
+            # Other planner additions stay (the stroke flags of a stroke story).
+            or (i in planned and pack.items[i].module not in gated)
             # C-MED ruling 8020546853: a red-flag question a told, then denied, fact opens stays asked.
             or i in kept
             # Pack revision 11 ("follow the complaint"): a told item that opens red-flag questions is
@@ -628,6 +763,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # C-MED 8023113519: what a told-then-denied gate keeps open is asked now, never left to the end check
     # (the told week after «hayır» to pregnancy: the input that makes a pre-eclampsia sign RED).
     deferred -= kept
+    # C-MED ruling P2 on decision 218: a told input the confirmed gate armed is checked now, not at the end.
+    deferred -= told_armed_gates(pack, inp)
     exempt = red_rule_inputs(pack)
     # Pack revision 12: optional items a ``protected`` row makes required on the confirmed answers.
     protected = protected_items(pack, inp.answers)
@@ -732,7 +869,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         candidates = tuple(i for i in candidates if i not in last)
     # Pack revision 15 (sign-off item 2): an item whose answer would complete a half-armed RED rule is
     # urgent: asked first, with what the patient mentioned.
-    urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered)
+    armed = told_armed_gates(pack, inp)
+    urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered) | armed
     first = tuple(i for i in ordered if i in urgent)
     # Sim review r24 S8: a red flag, a RED-rule input or a told value that opens a red flag comes before a
     # told value that opens none (the told hip among the pain sites waits behind the told head strike).
@@ -764,6 +902,14 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         # A red flag the patient told "yes" still comes first (one answer decides it).
         flags = tuple(i for i in first if items[i].red_flag and inp.told.get(i) == "yes")
         lead = flags + lead
+        first = lead + tuple(i for i in first if i not in lead)
+    armed_first = tuple(i for i in first if i in armed)
+    if armed_first and not lead:
+        # C-MED ruling P2 on decision 218: the told-armed gate, then its told inputs, before the other
+        # urgent items (the module's red flags are still asked right after). Ordering only. A red flag the
+        # patient told "yes" still comes first (one answer decides it; never later than before P2).
+        flags = tuple(i for i in first if items[i].red_flag and inp.told.get(i) == "yes" and i not in armed)
+        lead = flags + armed_first
         first = lead + tuple(i for i in first if i not in lead)
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
         ordered = first + tuple(i for i in ordered if i not in urgent)

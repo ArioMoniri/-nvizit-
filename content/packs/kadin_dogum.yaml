@@ -5,13 +5,16 @@
 # signs of ddx_obgyn make the visit RED from 20 weeks of pregnancy (red rules `r_obs_preeclampsia_*`).
 # Pack revision 35 (owner decision 158, 2026-12-23, clinician role): the same signs are RED when the week
 # question is answered "Bilmiyorum" (`gestation_weeks` = unknown), the same as from 20 weeks.
+# Pack revision 45 (C-SIM verify-5 finding 10; SIGNOFF.md row 45, awaiting the owner): in a pregnancy the pre-eclampsia
+# warning signs and the week question come after the obstetric red flags and before the severity, the allergies,
+# the medicines and the history block (precedence rows; tiers unchanged). Ordering only.
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
 # Combined at integration on the hospital line (2026-12-23; no wording or rule changed): revisions 34 and 35 (the
 # pre-eclampsia hotfix, decisions 155 and 158) and revision 33 (decision 160) each made this pack one step on; 0.1.9
 # carries all three.
-version: "0.1.9"
+version: "0.1.10"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
 # Revision 11 (ddx-depth): visit reason and pregnancy symptoms are the common pack ddx_obgyn.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn]
@@ -92,8 +95,14 @@ triggers:
   - id: t_kd_obstetric
     when: {item: sex, in: [kadin, belirtmek_istemiyorum]}
     activate_modules: [obstetric]
+  # Finding 12 (C-MED ruling (c), rule 3): and on "Bilmiyorum" after a pregnancy stated following a "no".
   - id: t_kd_warning
-    when: {item: pregnancy, eq: "yes"}
+    when:
+      any:
+        - {item: pregnancy, eq: "yes"}
+        - all:
+            - {item: pregnancy, eq: "unknown"}
+            - {item: pregnancy_stated_later, answered: true}
     activate_modules: [obstetric_warning]
   # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
   - id: t_bleeding_screen_gebelik
@@ -138,6 +147,41 @@ precedence:
   - {before: preg_severe_abdominal_pain, after: gestation_weeks}
   - {before: preg_reduced_movements, after: gestation_weeks}
   - {before: preg_fluid_leak, after: gestation_weeks}
+  # Pack revision 45 (C-SIM verify-5 finding 10, awaiting the owner): in a pregnancy the pre-eclampsia warning signs and
+  # the week question (RED-rule inputs) come before the severity, the allergies, the medicines and the history block,
+  # so a visit stopped early is not saved without them. Tiers unchanged (no RED input comes later). Ordering only.
+  - {before: obs_severe_headache_vision, after: severity}
+  - {before: obs_severe_headache_vision, after: allergies}
+  - {before: obs_severe_headache_vision, after: current_medicines}
+  - {before: obs_upper_abdominal_pain, after: severity}
+  - {before: obs_upper_abdominal_pain, after: allergies}
+  - {before: obs_upper_abdominal_pain, after: current_medicines}
+  - {before: obs_sudden_swelling, after: severity}
+  - {before: obs_sudden_swelling, after: allergies}
+  - {before: obs_sudden_swelling, after: current_medicines}
+  - {before: gestation_weeks, after: severity}
+  - {before: gestation_weeks, after: allergies}
+  - {before: gestation_weeks, after: current_medicines}
+  - {before: obs_severe_headache_vision, after: chronic_illness}
+  - {before: obs_severe_headache_vision, after: previous_surgery}
+  - {before: obs_severe_headache_vision, after: lmp_days_ago}
+  - {before: obs_severe_headache_vision, after: pregnancy_confirmed}
+  - {before: obs_severe_headache_vision, after: periods_stopped}
+  - {before: obs_upper_abdominal_pain, after: chronic_illness}
+  - {before: obs_upper_abdominal_pain, after: previous_surgery}
+  - {before: obs_upper_abdominal_pain, after: lmp_days_ago}
+  - {before: obs_upper_abdominal_pain, after: pregnancy_confirmed}
+  - {before: obs_upper_abdominal_pain, after: periods_stopped}
+  - {before: obs_sudden_swelling, after: chronic_illness}
+  - {before: obs_sudden_swelling, after: previous_surgery}
+  - {before: obs_sudden_swelling, after: lmp_days_ago}
+  - {before: obs_sudden_swelling, after: pregnancy_confirmed}
+  - {before: obs_sudden_swelling, after: periods_stopped}
+  - {before: gestation_weeks, after: chronic_illness}
+  - {before: gestation_weeks, after: previous_surgery}
+  - {before: gestation_weeks, after: lmp_days_ago}
+  - {before: gestation_weeks, after: pregnancy_confirmed}
+  - {before: gestation_weeks, after: periods_stopped}
 red_rules:
   - id: r_preg_vaginal_bleeding
     when: {item: preg_vaginal_bleeding, eq: "yes"}

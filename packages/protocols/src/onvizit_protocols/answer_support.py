@@ -1007,8 +1007,11 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
 
 
 _DURATION_UNIT = {"gun": "gun", "day": "gun", "days": "gun", "hafta": "hafta", "week": "hafta"}
+#: C-SIM verify-5 finding 12: "lık/luk" with an ending ("26 haftalığım", "2 haftalığına", "10 günlüğüne")
+#: is the unit word too; "26 haftalığım" to the last-period days question was read as 26 days.
 _UNIT_WORD = re.compile(
-    r"^(saat|gun|hafta|ay|yil|sene)(?:dir|dur|tir|tur|dan|den|tan|ten|da|de|ta|te|lik|luk|lar\w*|ler\w*)?$"
+    r"^(saat|gun|hafta|ay|yil|sene)"
+    r"(?:dir|dur|tir|tur|dan|den|tan|ten|da|de|ta|te|li[kg]\w*|lu[kg]\w*|lar\w*|ler\w*)?$"
 )
 
 
@@ -1055,11 +1058,34 @@ def _read_items(p: Any) -> set[str]:
     return out
 
 
+#: Decision 218 (verifier D1 of f0890c403): RED-rule inputs that do not make the answer reader stricter. The
+#: exertional chest pain rules read the confirmed chest pain so that a «Hayır» to it rules them out, but the
+#: chest-pain gate keeps the reading it had before decision 218 (episodic and contrast replies unchanged).
+READER_NEUTRAL_INPUTS: dict[str, frozenset[str]] = {
+    "r_cp_exertion_new": frozenset({"chest_pain_present"}),
+    "r_cp_exertion_recent": frozenset({"chest_pain_present"}),
+}
+
+
+#: C-MED rulings (b) and P3 on decision 218 (2026-12-26): RED-rule inputs that are no red flag but are read
+#: as carefully as one (``ItemTerms.red_flag``): a hedged «hayır galiba» or «evet galiba» is «Bilmiyorum»,
+#: and their edits get the red flags' protection. The two exertional chest pain follow-ups.
+CAREFUL_RED_INPUTS: frozenset[str] = frozenset({"cp_exertion_lt2wk", "cp_exertion_ongoing"})
+
+
+def _rule_reads_for_reader(pack: Any, item_id: str) -> bool:
+    """Whether a RED rule reads the item, for the answer reader (:data:`READER_NEUTRAL_INPUTS` left out)."""
+    return any(
+        item_id in _read_items(r.when) and item_id not in READER_NEUTRAL_INPUTS.get(r.id, frozenset())
+        for r in getattr(pack, "red_rules", None) or ()
+    )
+
+
 def guards_red_flag(pack: Any, item_id: str) -> bool:
     """Pack revision 10 (F1): an item a RED rule reads whose "yes" opens a red-flag question
     (``cp_breathless`` opens ``cp_breathless_rest``). A misread "no" would close that red-flag path, so
     its answer is read as carefully as a red flag's (mixed or episodic replies abstain)."""
-    if not any(item_id in _read_items(r.when) for r in getattr(pack, "red_rules", None) or ()):
+    if not _rule_reads_for_reader(pack, item_id):
         return False
     for trigger in getattr(pack, "triggers", None) or ():
         if item_id not in _read_items(trigger.when):
@@ -1076,8 +1102,12 @@ def guards_red_flag(pack: Any, item_id: str) -> bool:
 def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTerms:
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
-    careful = bool(getattr(item, "red_flag", False)) or guards_red_flag(pack, item_id)
-    red_rule = any(item_id in _read_items(r.when) for r in getattr(pack, "red_rules", None) or ())
+    careful = (
+        bool(getattr(item, "red_flag", False))
+        or guards_red_flag(pack, item_id)
+        or item_id in CAREFUL_RED_INPUTS
+    )
+    red_rule = _rule_reads_for_reader(pack, item_id)
     labels = [item.label_tr]
     # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.
     options: dict[str, list[str]] = {o.code: [o.text_tr, *(o.aliases_tr or ())] for o in item.options or ()}

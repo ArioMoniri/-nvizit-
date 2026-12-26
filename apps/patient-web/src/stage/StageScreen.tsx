@@ -14,7 +14,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { bindLineTiming, lineShown, setLineItem } from "@/lib/lineTiming";
-import { exampleChips, fold, intentOf, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
+import { exampleChips, fold, intentOf, isPartCheck, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
 import { ListReplyCard } from "@/chat/ListReplyCard";
@@ -1459,7 +1459,7 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            <YesNo yes={t.chat.yes} no={t.chat.no} pressed={heardPressed(heardHere)} onPick={(v) => (v === "yes" ? tapAnswer(check.label, () => convo.pick(q, check.value, check.label)) : tapAnswer(t.chat.no, () => dispatch({ type: "confirmNo", q })))} />
+            <YesNo yes={t.chat.yes} no={t.chat.no} pressed={heardPressed(heardHere)} onPick={(v) => (v === "yes" ? tapAnswer(check.label, () => convo.pick(q, check.value, check.label)) : tapAnswer(t.chat.no, () => (isPartCheck(q) ? convo.pick(q, "no", t.chat.no) : dispatch({ type: "confirmNo", q }))))} />
             {quietRow(2, !tray)}
             {tray}
           </>

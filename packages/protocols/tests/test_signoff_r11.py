@@ -387,7 +387,8 @@ def test_the_settled_differential_ends_the_optional_questions(engine: SessionEng
     discriminators stop and only the required questions follow (T0/T1 and red flags still asked)."""
     pack = engine.registry.pack("kardiyoloji")
     # Sim review r16 M7: an episode of minutes (a fleeting pain of seconds moves the differential away).
-    answers = {"chest_pain_present": "yes", "cp_duration": 5, "cp_radiation": "none"}
+    # Decision 218: an old pain ("months"): an exertional pain begun in the last days is RED by itself.
+    answers = {"chest_pain_present": "yes", "cp_duration": 5, "cp_radiation": "none", "onset": "months"}
     asked, state = _session(engine, "kardiyoloji", EXERTIONAL, answers, steps=60)
     # Settled (finish_early by the scorer) or the budget left no optional question: either way none.
     after_trigger = asked[asked.index("cp_relief_rest") + 1 :]

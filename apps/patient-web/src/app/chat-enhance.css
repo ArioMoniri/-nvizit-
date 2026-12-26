@@ -259,15 +259,16 @@
   border-color: var(--c-ink);
   color: var(--c-ink-on);
 }
-/* The owner's tile rule: a short last row stretches to the full width (3 + 2 with the two widened, never an empty
-   slot). Flex wrap with growing cells does that; the 140 px floor keeps the per-row count the old grid had. */
+/* The owner's tile rule: a short last row stretches to the full width, never an empty slot. The five cells sit in one
+   row where five fit (140 px each), else 3 + 2 with the two widened; on a phone too narrow for three, 2 + 2 + 1. */
 .chatx-onset {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
 }
 .chatx-onset__cell {
-  flex: 1 1 140px;
+  flex: 1 1 calc((100% - 2 * var(--s-2)) / 3 - 1px);
   min-inline-size: min(100%, 140px);
   position: relative;
   display: flex;
@@ -283,6 +284,11 @@
   color: var(--c-text);
   cursor: pointer;
   text-align: center;
+}
+@container (min-inline-size: 740px) {
+  .chatx-onset__cell {
+    flex-basis: 0;
+  }
 }
 .chatx-onset__micro {
   min-block-size: 1.2em;

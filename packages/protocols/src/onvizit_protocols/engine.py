@@ -25,6 +25,7 @@ from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip
 from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
+    ANSWERED_GATE_ONLY,
     Frontier,
     FrontierInput,
     active_modules,
@@ -43,6 +44,7 @@ from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
+from .sex_gate import SEX_ITEM, is_male, pregnancy_items, sex_pending
 from .summary import (
     TOLD_PATIENT_TEXT,
     build_collected,
@@ -82,6 +84,14 @@ _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
 _SETTLED = frozenset({"superseded", "merged", "retracted"})
+#: Pack revision 47 (C-MED ruling (b) on finding 13): items asked directly only, never filled from the story,
+#: a reply or a rule, while no signed told check of theirs states only what was said (the finding-13 rule:
+#: never claim an untold part). Empty since revision 49 (decision 224): ``cp_exertion_20min`` has its signed
+#: told check («Anlattığınıza göre … 20 dakikadan uzun sürdü. Doğru mu?»).
+ASKED_ONLY_ITEMS: frozenset[str] = frozenset()
+#: Decision 218: urgent only as RED-rule inputs whose told value can still complete the rule (``onset``: the
+#: new exertional chest pain rules); every other urgent item keeps the base behaviour.
+VALUE_GATED_URGENT: frozenset[str] = frozenset({"onset"})
 #: Sim review r16 M4: a yes/no item that opens a told or answered list, and that list
 #: (``medicines.LIST_OPENERS``). Once the parent is no longer "yes" (its told "yes" rejected, or answered
 #: "no" after a "yes"), the list's answer and pending facts are dropped: the summary never shows
@@ -242,7 +252,9 @@ def _flag_module_gates(pack: CompiledPack) -> frozenset[str]:
         opened = set(trigger.activate_items) | {
             i for i, item in pack.items.items() if item.module in trigger.activate_modules
         }
-        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+        # Pack revision 47: a flag asked only while its gate is answered "yes" (ANSWERED_GATE_ONLY) never
+        # keeps its opener ahead of a "no" that shut the gate (a told cp_trigger after a denied chest pain).
+        if any(pack.items[i].red_flag and i not in ANSWERED_GATE_ONLY for i in opened if i in pack.items):
             found |= _predicate_items(trigger.when)
     result = frozenset(i for i in found if i in pack.items)
     _FLAG_MODULE_GATES[pack.hash] = result
@@ -315,6 +327,8 @@ class _Fact:
     appends: bool = False
     #: Told by the model's late reading of a story turn (``facts_extracted`` ``origin: "late"``, R6-M1).
     late: bool = False
+    #: Finding 13: the part of a two-part red flag the story told alone (``Fact.told_part``).
+    told_part: str | None = None
 
 
 #: Item kinds a reply fact may add to (``Fact.appends``): a free-text list (sim review r12 M4) and, sim
@@ -395,6 +409,14 @@ class _Acc:
     waived: dict[str, list[str]] = field(default_factory=dict)
     #: Told items put to the patient now (``told_check_requested``, pack revision 11): asked as a check.
     early_checks: set[str] = field(default_factory=set)
+    #: Finding 12 (C-MED ruling (c)): items answered "no" that a later reply stated, put once again as a
+    #: check («Hamile olduğunuzu söylediniz…»); once per visit.
+    restated: set[str] = field(default_factory=set)
+    #: Owner bug 2026-12-26: the pregnancy facts set aside when the sex became "erkek" (checked again when it
+    #: is corrected to a woman's).
+    male_retracted: set[str] = field(default_factory=set)
+    #: The department's items never put to a man (:func:`sex_gate.pregnancy_items`).
+    male_items: frozenset[str] = frozenset()
     red_at: datetime | None = None
     red_seq: int | None = None
     core_slots: list[list[str]] | None = None
@@ -789,6 +811,31 @@ class SessionEngine:
             entry["related"] = related
         acc.rejected.append(entry)
 
+    def _sex_gate_drop(
+        self, acc: _Acc, pack: CompiledPack, e: Any, index: int, f: Any, ref: str | None = None
+    ) -> bool:
+        """Owner bug of 2026-12-26 (:mod:`sex_gate`): a told fact refused because of the sex. The sex the
+        appointment service gave is never re-read from words ("kızım", a misread "hamileyim"), and a man's
+        pregnancy facts open nothing: their staff line (a derived staff-only value the API attached, the
+        patient's words) is recorded and the fact dropped. True when dropped."""
+        if f.item_id == SEX_ITEM and acc.answers.get(SEX_ITEM, {}).get("source") == "appointment":
+            self._drop_fact(acc, e, index, "appointment_sex")
+            return True
+        if not is_male(acc.answers) or f.item_id not in pregnancy_items(pack):
+            return False
+        staff = [
+            (r.item_id, r.value)
+            for r in getattr(f, "related", None) or ()
+            if r.item_id in pack.items and pack.items[r.item_id].staff_only
+        ]
+        if staff:
+            ref = ref or getattr(e, "text_ref", None) or "reply"
+            evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s.start}-{s.end}"} for s in f.spans]
+            for item_id, value in staff:
+                self._record(acc, item_id, value, evidence, "narrative")
+        self._drop_fact(acc, e, index, "male_patient")
+        return True
+
     def _record(
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
     ) -> None:
@@ -804,6 +851,23 @@ class SessionEngine:
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
                 fact.status = "superseded"
+        if item_id == SEX_ITEM and acc.department is not None:
+            excluded = pregnancy_items(self.registry.pack(acc.department))
+            if value == "erkek":
+                # Owner bug 2026-12-26: a man's pregnancy facts are never checked nor answered, and an answer
+                # given before the sex was known (a corrected sex) is no longer his record.
+                for fid, fact in acc.facts.items():
+                    if fact.item_id in excluded and fact.status == "pending":
+                        fact.status = "retracted"
+                        acc.male_retracted.add(fid)
+                for other in excluded:
+                    acc.answers.pop(other, None)
+            else:
+                # The sex corrected to a woman's: what was set aside for a man is checked again.
+                for fid in acc.male_retracted:
+                    if acc.facts[fid].status == "retracted":
+                        acc.facts[fid].status = "pending"
+                acc.male_retracted.clear()
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
         acc.premise_skips.pop(item_id, None)
@@ -877,6 +941,10 @@ class SessionEngine:
             head.shown_related = head.shown_related or list(head.related)
             head.related = []
         head.value = merged
+        if head.told_part and new.told_part != head.told_part:
+            # Finding 13: another turn told the item whole (or another part): the check no longer states one
+            # part only.
+            head.told_part = None
         head.parts.append(new)
         new.status = "merged"
 
@@ -938,6 +1006,7 @@ class SessionEngine:
                     self._reject(acc, e, "unknown_department")
                 else:
                     acc.department = code
+                    acc.male_items = pregnancy_items(self.registry.pack(code))
             case ev.ModeSet():
                 if e.mode in _MODES:
                     acc.mode = e.mode
@@ -995,14 +1064,17 @@ class SessionEngine:
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
                 for n, f in enumerate(e.facts):
+                    if self._sex_gate_drop(acc, pack, e, n, f, ref):
+                        continue
                     if pack.is_derived(f.item_id):
                         self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
-                    elif f.item_id in RED_CORE_ONLY_ITEMS:
+                    elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                         # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                        # Pack revision 47: asked directly only.
                         self._drop_fact(acc, e, n, "fact_dropped")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
-                        fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                        fact = _Fact(f.item_id, f.value, spans, ref, voice, told_part=f.told_part)
                         fact.related = self._story_related(acc, pack, e, n, f)
                         head = next(
                             (
@@ -1092,13 +1164,18 @@ class SessionEngine:
                     self._reject(acc, e, "related_dropped")
             case ev.QuestionPresented():
                 assert pack is not None
-                if e.item_id in pack.items:
+                if e.item_id in pack.items and is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never put to a man
+                elif e.item_id in pack.items:
                     acc.presented.append({"item_id": e.item_id, "chosen_by": e.chosen_by})
                     acc.open_presentation = e.item_id
                 else:
                     self._reject(acc, e, "unknown_item")
             case ev.AnswerRecorded():
                 assert pack is not None
+                if is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never answered for a man
+                    return
                 self._answer(acc, pack, e)
             case ev.ItemCovered():
                 assert pack is not None
@@ -1125,7 +1202,9 @@ class SessionEngine:
                     self._reject(acc, e, "not_pending")
             case ev.SummaryEdited():
                 assert pack is not None
-                if self._value_ok(pack, e.item_id, e.value):
+                if is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never recorded for a man
+                elif self._value_ok(pack, e.item_id, e.value):
                     self._record(
                         acc, e.item_id, e.value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "edit"
                     )
@@ -1254,7 +1333,25 @@ class SessionEngine:
             # Owner decision 203: the answer is the told value a pending told fact of the item holds (the
             # question put as the told check, "Evet"; or a told red flag asked again as itself).
             told = self._told_same(acc, e.item_id, e.value)
+            # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told («… 20
+            # dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?») states that part and asks the
+            # rest; whatever the answer, the told part stands, recorded from the story's own words (its
+            # derived values). Every answer to it, a corrected one too: recording the item again clears its
+            # derived values (verifier D1), so the told part is recorded again from the story's fact.
+            parted = next(
+                (f for f in acc.facts.values() if f.item_id == e.item_id and f.told_part and f.related),
+                None,
+            )
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if parted is not None:
+                for item_id, value in parted.related:
+                    self._record(acc, item_id, value, self._span_evidence(parted), "narrative")
+                if parted.told_part == "restated":
+                    self._drop_orphaned_follow_ups(acc, {e.item_id})
+                    if e.value != "yes":
+                        # Verifier (criterion 4): what the same reply told under the pregnancy ("26 haftalık")
+                        # is set aside on a «Hayır» or «Bilmiyorum»: never checked next to a pregnancy denied.
+                        self._set_aside_told_under(acc, self.registry.pack(acc.department), parted)
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:
@@ -1557,6 +1654,8 @@ class SessionEngine:
             if item is None or not self._value_ok(pack, f.item_id, f.value) or _special(f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
                 continue
+            if self._sex_gate_drop(acc, pack, e, n, f):
+                continue
             head = next(
                 (h for h in acc.facts.values() if h.item_id == f.item_id and h.status == "pending"), None
             )
@@ -1723,15 +1822,20 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif self._sex_gate_drop(acc, pack, e, n, f):
+                pass
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
-            elif f.item_id in RED_CORE_ONLY_ITEMS:
+            elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
             elif item.red_flag and not (f.flag_check and f.value == "yes"):
                 self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
                 self._drop_fact(acc, e, n, "item_presented")
+            elif f.told_part == "restated":
+                self._restated(acc, pack, e, n, f, ref)
             elif f.appends and (item.kind not in _APPENDABLE or f.item_id not in acc.answers):
                 self._drop_fact(acc, e, n, "nothing_to_append")
             elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
@@ -1746,6 +1850,88 @@ class SessionEngine:
                 acc.facts[f.fact_id] = _Fact(
                     f.item_id, f.value, spans, ref, voice, origin="reply", appends=f.appends
                 )
+
+    @staticmethod
+    def _set_aside_told_under(acc: _Acc, pack: CompiledPack, parted: _Fact) -> None:
+        """Finding 12: the pending facts of the reply that stated the pregnancy (same text) whose item is not
+        open now (``gestation_weeks`` after a «Hayır») are set aside (``retracted``), so neither the end check
+        nor the summary shows them."""
+        modules, items = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        for f in acc.facts.values():
+            if f.status != "pending" or f.text_ref != parted.text_ref or f.item_id not in pack.items:
+                continue
+            module = pack.items[f.item_id].module
+            if module is not None and module not in modules and f.item_id not in items:
+                f.status = "retracted"
+
+    def _restated(
+        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, n: int, f: Any, ref: str
+    ) -> None:
+        """Finding 12 (C-MED ruling (c)): a reply states what the patient answered "no" to ("Hamileyim, 26
+        haftalığım" after "Hayır" to the pregnancy question). Its staff line (``Fact.related``: the derived
+        item that the item was denied and then stated, with the patient's words) is recorded whatever comes
+        next. The first time in the visit the answer is taken back and the item is put again at once as a
+        check of what was said (``told_part`` "restated": «Hamile olduğunuzu söylediniz…»): "Evet" is the
+        stated value, "Hayır" keeps "no", "Bilmiyorum" is unknown. A later statement is the staff line only.
+        Never triage of its own: the item's answer decides, as before (P2).
+
+        C-MED (gate of e712bc1ff): every statement keeps its words for staff, whose line the API joins
+        («1. kez: "…"; 2. kez: "…"»): a later one, one after RED (nothing is asked again: RED is latched)
+        record the staff line only. Owner rulings of 2026-12-26: a woman's statement while the item is outside
+        its age gate (a woman of 15 or 70) is a plain told fact, checked at the end, whose "yes" opens the
+        obstetric red flags (the API sends it so; this branch keeps it for a restated fact); a man's never
+        gets here (:meth:`_sex_gate_drop`)."""
+        related = [(r.item_id, r.value) for r in f.related if r.item_id in pack.items]
+        answered = acc.answers.get(f.item_id, {}).get("value")
+        modules, opened = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        module = pack.items[f.item_id].module
+        outside = (
+            answered is None
+            and f.item_id not in acc.skipped
+            and module is not None
+            and module not in modules
+            and f.item_id not in opened
+        )
+        if outside:
+            # Owner ruling of 2026-12-26: a woman's own pregnancy statement opens the obstetric red flags at
+            # any age (a man's never reaches here: :meth:`_sex_gate_drop`). Outside the age gate it is a told
+            # fact like the story's: pending, its value opening the obstetric modules until her end check.
+            if f.fact_id in acc.facts:
+                self._drop_fact(acc, e, n, "duplicate_fact")
+                return
+            spans = [{"start": s.start, "end": s.end} for s in f.spans]
+            acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, e.source == "voice", origin="reply")
+            return
+        if not related or not (answered == "no" or f.item_id in acc.restated):
+            self._drop_fact(acc, e, n, "item_covered")
+            return
+        spans = [{"start": s.start, "end": s.end} for s in f.spans]
+        evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s['start']}-{s['end']}"} for s in spans]
+        reason = (
+            "restated_once" if f.item_id in acc.restated else "after_red" if acc.red is not None else None
+        )
+        if reason is not None:
+            # The staff line only (the API's value holds every statement so far): never asked again.
+            for item_id, value in related:
+                self._record(acc, item_id, value, evidence, "narrative")
+            self._drop_fact(acc, e, n, reason)
+            return
+        acc.restated.add(f.item_id)
+        # The follow-ups of the "no" stay until the check is answered (never asked twice on a second "no");
+        # the answer then drops those it no longer opens (``_answer``).
+        del acc.answers[f.item_id]
+        for item_id, value in related:
+            self._record(acc, item_id, value, evidence, "narrative")
+        acc.facts[f.fact_id] = _Fact(
+            f.item_id,
+            f.value,
+            spans,
+            ref,
+            e.source == "voice",
+            origin="reply",
+            told_part="restated",
+            related=related,
+        )
 
     @staticmethod
     def _supersede(acc: _Acc, item_id: str) -> None:
@@ -1778,10 +1964,13 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif self._sex_gate_drop(acc, pack, e, n, f):
+                pass
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
-            elif f.item_id in RED_CORE_ONLY_ITEMS:
+            elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
                 self._drop_fact(acc, e, n, "item_covered")
@@ -1846,6 +2035,16 @@ class SessionEngine:
             # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
             # are asked and r_anticoag_head_strike fires with the told Coumadin.
             return False
+        if fact.item_id in VALUE_GATED_URGENT and fact.item_id in self.urgent_items(pack):
+            # Decision 218 (owner story «birkaç aydır»): a told onset is asked first only while its told
+            # value, with the other told values and the answers, can still complete a RED rule reading it (a
+            # few days ago with a told exertional pain); a told onset of months waits for the end check.
+            told = {**self._told_values(acc), **answers, fact.item_id: fact.value}
+            return any(
+                fact.item_id in (reads := set(_predicate_items(rule.when)))
+                and _may_hold(rule.when, told, reads - set(told)) is not False
+                for rule in pack.red_rules
+            )
         return fact.item_id in self.urgent_items(pack)
 
     def _red_partner_known(
@@ -1864,10 +2063,20 @@ class SessionEngine:
             for i, item in pack.items.items()
             if i != item_id and any(src in known for src in derived_sources(item))
         }
+        denied = self._told_denied(acc) if TOLD_DENIED_RED else {}
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
-            if item_id in reads and (reads - {item_id}) & known:
+            if item_id not in reads or not (reads - {item_id}) & known:
+                continue
+            # Decision 218: never a rule the confirmed answers already rule out (a "no" to the chest pain
+            # leaves r_cp_exertion_new nothing the told cp_trigger could complete). A TOLD_DENIED_RED rule
+            # is judged over the told values too: it reads the told «evet» in place of the «hayır».
+            if _may_hold(rule.when, answers, reads - set(answers)) is not False:
                 return True
+            if rule.id in TOLD_DENIED_RED_RULES:
+                told_view = {**answers, **{k: v for k, v in denied.items() if k in reads}}
+                if _may_hold(rule.when, told_view, reads - set(told_view)) is not False:
+                    return True
         return bool(_red_completing(pack, {**told, **answers}, [item_id]))
 
     def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
@@ -2044,7 +2253,9 @@ class SessionEngine:
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
-            waived=self._waived(acc),
+            # Owner bug 2026-12-26 (sex_gate): never to a man, nor while the story's told "erkek" waits for
+            # its check (answered "Kadın" there, they are asked).
+            waived=self._waived(acc) | (pregnancy_items(pack) if self._male_now(acc) else frozenset()),
             told=told,
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
             # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
@@ -2053,6 +2264,13 @@ class SessionEngine:
             told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
         )
         frontier = compute_frontier(pack, inp)
+        if sex_pending(pack, acc.answers, acc.skipped) and not self._male_now(acc):
+            held = pregnancy_items(pack)
+            if held & frozenset(frontier.candidates or frontier.askable):
+                # Owner bug 2026-12-26 (sex_gate): a pregnancy item (a told pregnancy, its red flags) is next
+                # while the sex is not known (the booth asks it): the sex is asked first, then the item.
+                inp = replace(inp, pinned=(inp.pinned - held) | {SEX_ITEM})
+                frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
         if (
             opened & frozenset(frontier.eligible)
@@ -2064,6 +2282,15 @@ class SessionEngine:
             # before the optional questions can be settled away. Planning only: never triage (P2).
             frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
         return frontier
+
+    @staticmethod
+    def _male_now(acc: _Acc) -> bool:
+        """The sex answer is "erkek", or it is not answered and the story told "erkek" (pending)."""
+        if SEX_ITEM in acc.answers:
+            return is_male(acc.answers)
+        return any(
+            f.item_id == SEX_ITEM and f.status == "pending" and f.value == "erkek" for f in acc.facts.values()
+        )
 
     @staticmethod
     def _closing_flags(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
@@ -2346,10 +2573,13 @@ class SessionEngine:
 
     @staticmethod
     def _pending(acc: _Acc, origin: str | None = None) -> list[str]:
+        # Owner bug 2026-12-26: while the story's told "erkek" waits for its check, a told pregnancy item is
+        # not checked beside it (confirmed "erkek", it is set aside; corrected, it is checked after).
+        held = acc.male_items if SessionEngine._male_now(acc) else frozenset()
         return [
             fid
             for fid, f in acc.facts.items()
-            if f.status == "pending" and (origin is None or f.origin == origin)
+            if f.status == "pending" and (origin is None or f.origin == origin) and f.item_id not in held
         ]
 
     def _questioning_done(self, acc: _Acc, frontier: Frontier) -> bool:
@@ -2664,6 +2894,10 @@ class SessionEngine:
         own = self._told_wording(item, told, loc, acc)
         if own is not None:
             return own
+        if told.get("part"):
+            # Finding 13: the generic check would show the item's whole label ("Dinlenirken 20 dakikadan uzun
+            # göğüs ağrısı: Evet"), the untold part too: no check, the signed question is asked.
+            return None
         directory = getattr(self.registry, "phrases_dir", None)
         if directory is None:
             return None
@@ -2692,6 +2926,13 @@ class SessionEngine:
         keys = [f"item:{item.id}:told"]
         if acc is not None and acc.proxy:
             keys.insert(0, f"item:{item.id}:told_proxy")
+        part = told.get("part")
+        if part:
+            # C-SIM verify-5 finding 13 (C-MED ruling (a)): the story told only this part ("yarım saattir",
+            # no word of rest): the check states that part and asks the other ("… 20 dakikadan uzun
+            # sürdüğünü söylediniz. Dinlenirken mi başladı?"). Without that wording no check claims the
+            # untold part: the signed question is asked.
+            keys = [f"{k}_{part}" for k in keys]
         clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
         return None if clip is None else clip.text
 
@@ -2729,6 +2970,8 @@ class SessionEngine:
             # Pack revision 10 (F7): "Evet" to the check answers with this value; "Hayır" asks the question.
             "value": fact.value,
             "fact_id": fact_id,
+            # Finding 13: the story told only this part of the item (null: all of it).
+            "part": fact.told_part,
         }
 
     def _project(

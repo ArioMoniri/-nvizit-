@@ -12,10 +12,12 @@
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
 # Re-pinned to the combined pack on the hospital line (revisions 33, 34 and 35); no translated text changed.
+# Re-pinned to pack revision 45 (C-SIM verify-5 finding 10; SIGNOFF.md row 45): ordering only (precedence of the
+# pre-eclampsia signs and the week question); no translated text changed.
 translation_version: 1
 pack_id: kadin_dogum
 language: en
-source_sha256: 340aa4de11c141e55b8ff89187ac1c89a59f60afe9870326183a7710e97101a4
+source_sha256: 7d776b1c210714be9554913daa0aa14360dbcc5bb0b1e1436bc09b286ace68a8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Obstetrics and Gynaecology

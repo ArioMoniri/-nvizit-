@@ -269,6 +269,16 @@ def _check_item(
         raise PackCompileError(f"{where}: a told confirmation (text_told_tr) is only for yes/no items")
     if item.text_told_proxy_tr and not item.text_told_tr:
         raise PackCompileError(f"{where}: text_told_proxy_tr needs text_told_tr")
+    # Finding 13: the duration-part check sits beside the whole check, a relative's beside the patient's.
+    if item.text_told_duration_tr and not item.text_told_tr:
+        raise PackCompileError(f"{where}: text_told_duration_tr needs text_told_tr")
+    if item.text_told_duration_proxy_tr and not (item.text_told_duration_tr and item.text_told_proxy_tr):
+        raise PackCompileError(
+            f"{where}: text_told_duration_proxy_tr needs text_told_duration_tr and text_told_proxy_tr"
+        )
+    # Finding 12: a relative's restated check beside the patient's.
+    if item.text_told_restated_proxy_tr and not item.text_told_restated_tr:
+        raise PackCompileError(f"{where}: text_told_restated_proxy_tr needs text_told_restated_tr")
 
 
 def _check_derived(
@@ -550,6 +560,16 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:told"] = _clip(item.text_told_tr)
         if item.text_told_proxy_tr:
             clips[f"item:{item.id}:told_proxy"] = _clip(item.text_told_proxy_tr)
+        if item.text_told_duration_tr:
+            # Finding 13: the check of a told duration part ("… söylediniz. Dinlenirken mi başladı?").
+            clips[f"item:{item.id}:told_duration"] = _clip(item.text_told_duration_tr)
+        if item.text_told_duration_proxy_tr:
+            clips[f"item:{item.id}:told_proxy_duration"] = _clip(item.text_told_duration_proxy_tr)
+        if item.text_told_restated_tr:
+            # Finding 12: the check of a stated "no" answer («Hamile olduğunuzu söylediniz. …»).
+            clips[f"item:{item.id}:told_restated"] = _clip(item.text_told_restated_tr)
+        if item.text_told_restated_proxy_tr:
+            clips[f"item:{item.id}:told_proxy_restated"] = _clip(item.text_told_restated_proxy_tr)
         if item.text_proxy_tr:
             # Pack revision 19 (sign-off item 7): the relative's wording; pack revision 20 (sign-off item
             # 7): asked in a relative's session (``SessionEngine._text_key``).
