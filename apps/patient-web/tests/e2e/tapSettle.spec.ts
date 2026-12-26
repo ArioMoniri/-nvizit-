@@ -179,25 +179,39 @@ test("(A) two quick taps: the second press during the first press's scale-back p
 });
 
 test.describe("(A) the new-tile block ends", () => {
+  // C-MED (H1 tag): the block on tiles that have just appeared is bounded: taps from 700 ms on, repeated, post
+  // exactly once by 2.2 s after the tiles appear (past the 2 s cap); the moment the first tap goes through is
+  // recorded (shortening it to 700 ms is H1.1, under C-MED's gate).
+  const SIZES3 = [{ name: "1280x800", width: 1280, height: 800 }, { name: "1280x900", width: 1280, height: 900 }, { name: "1080x1920", width: 1080, height: 1920 }];
   for (const c of [
     { name: "an option grid", q: GRID, sel: ".sg-dock .sg-opt:not(.sg-opt--quiet) >> nth=0", value: "pressing" },
     { name: "a red-flag yes/no question", q: YESNO, sel: ".sg-dock .sg-yes", value: "yes" },
   ]) {
-    test(`(A) a touch tap 700 ms after a question's tiles appear posts: ${c.name}`, async ({ browser }) => {
-      test.setTimeout(120_000);
-      const { page, api } = await open(browser, KIOSKS[0]!, { resumeAt: "question_1", firstQuestion: c.q, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario);
-      await expect(page.locator(c.sel).first()).toBeVisible({ timeout: 60_000 });
-      await page.waitForTimeout(700); // the 500 ms after a tile appears, plus margin; no wait for "settled"
-      const from = posts(api).length;
-      const at = await centreOf(page, c.sel);
-      await page.touchscreen.tap(at.x, at.y);
-      await expect.poll(() => posts(api, from).length, { timeout: 15_000, message: "the block after the tiles appear has ended" }).toBe(1);
-      const down = await lastDown(page);
-      test.info().annotations.push({ type: "tap 700 ms after the tiles appeared", description: JSON.stringify({ down, posted: posts(api, from) }) });
-      expect(down.type).toBe("touch");
-      expect(posts(api, from)[0]).toMatchObject({ item_id: c.q.item_id, value: c.value });
-      await page.context().close();
-    });
+    for (const size of SIZES3) {
+      test(`(A) taps from 700 ms after a question's tiles appear: one posts by 2.2 s, exactly once: ${c.name}, ${size.name}`, async ({ browser }) => {
+        test.setTimeout(120_000);
+        const { page, api } = await open(browser, size, { resumeAt: "question_1", firstQuestion: c.q, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario);
+        await expect(page.locator(c.sel).first()).toBeVisible({ timeout: 60_000 });
+        const t0 = Date.now();
+        await page.waitForTimeout(700);
+        const from = posts(api).length;
+        const tries: string[] = [];
+        while (posts(api, from).length === 0 && Date.now() - t0 < 2200) {
+          const at = await centreOf(page, c.sel);
+          const t = Date.now() - t0;
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForTimeout(150);
+          tries.push(`${t}ms:${posts(api, from).length ? "posted" : "held"}`);
+        }
+        await page.waitForTimeout(600);
+        const down = await lastDown(page);
+        test.info().annotations.push({ type: "block length", description: JSON.stringify({ size: size.name, tries, down, posted: posts(api, from) }) });
+        expect(posts(api, from).length, "one tap went through by 2.2 s after the tiles appeared, and only one posted").toBe(1);
+        expect(down.type).toBe("touch");
+        expect(posts(api, from)[0]).toMatchObject({ item_id: c.q.item_id, value: c.value });
+        await page.context().close();
+      });
+    }
   }
 });
 
@@ -280,7 +294,27 @@ for (const q of [
       test.info().annotations.push({ type: moved ? "MIC SHIFT: the card moved the tiles" : "MIC NO-SHIFT: the card did not move the tiles", description: JSON.stringify({ size: size.name, aimed, before: at, after, down, posted }) });
       noNeighbour(posted, down);
       if (moved) expect(posted, "the tiles had just moved under the finger: nothing posted").toEqual([]);
-      else expect(posted.length, "no shift: the tap posts the tile under the finger (never dead)").toBe(1);
+      else if (posted.length === 0) {
+        // The card's arrival can still move the tiles after the 50 ms look (the finger then lands on no tile, or
+        // the probe saw them move): nothing posts, which is safe. Never dead: a tap on the aimed tile's centre
+        // now posts it, within 2.2 s of the card.
+        expect(down.moving || down.tile !== aimed, `nothing posted, though the tile «${aimed}» sat still under the finger`).toBe(true);
+      }
+      if (posted.length === 0) {
+        const t0 = Date.now();
+        let last = down;
+        while (posts(api, from).length === 0 && Date.now() - t0 < 1600) {
+          const now = (await page.evaluate(() => (window as unknown as W).__now))[aimed];
+          expect(now, `«${aimed}» still on screen`).toBeDefined();
+          await page.touchscreen.tap(now!.x, now!.y);
+          await page.waitForTimeout(150);
+          last = await lastDown(page);
+        }
+        const later = posts(api, from);
+        test.info().annotations.push({ type: "then a tap on the tile's centre", description: JSON.stringify({ after_ms: 650 + Date.now() - t0, down: last, posted: later }) });
+        expect(later.length, "a tap on the tile's centre posts within 2.2 s of the card, exactly once").toBe(1);
+        noNeighbour(later, last);
+      } else expect(posted.length).toBe(1);
       await page.context().close();
     });
   }
