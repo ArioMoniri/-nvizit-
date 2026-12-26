@@ -241,7 +241,8 @@ test("her options are on screen on the question's first frame, and a tap on one 
   // (An option's text may start with its key hint.)
   for (const name of ["Baskı", "Yanma", "Batma"]) expect(q.opts!.some((o) => o.endsWith(name))).toBe(true);
   await booth.until("her voice on the question", () => barge.sounding() && barge.first("voice_on", q.t - 50), 20_000);
-  await booth.wait(300);
+  // The tap settle guard (hotfix H1) ignores a tap while the tiles still move into place; wait until they stand.
+  await booth.wait(1300);
   expect(barge.sounding()).toBe(true);
   const before = barge.log.length;
   await booth.tap("Yanma");
@@ -255,6 +256,29 @@ test("her options are on screen on the question's first frame, and a tap on one 
   expect(stop.poseMs!).toBeLessThanOrEqual(300);
   await booth.until("the answer", () => barge.first("answer", touch.t), 5000);
   expect(barge.first("answer", touch.t)!.body).toMatchObject({ item_id: "pain_kind", value: "burning" });
+});
+
+test("a tap the settle guard ignores leaves her speaking; the next tap answers and stops her voice", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { booth, barge } = await open(page, SINGLE);
+  const q = await booth.until("the question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 30_000);
+  await booth.until("her voice on the question", () => barge.sounding() && barge.first("voice_on", q.t - 50), 20_000);
+  // A tap about 1.2 s into her question, when the tiles may still be settling (the guard voided about half of
+  // these on 1fefa383): it either answers, or it is ignored and she goes on.
+  await booth.wait(300);
+  await booth.tap("Yanma");
+  const first = barge.log.findLast((e) => e.ev === "touch")!;
+  await booth.wait(1200);
+  if (!barge.first("answer", first.t)) {
+    expect(barge.sounding()).toBe(true); // never: her voice stopped and no answer (C-BARGEIN 8102709048)
+    await booth.wait(1500); // the tiles stand still now
+    await booth.tap("Yanma");
+    const touch = barge.log.findLast((e) => e.ev === "touch")!;
+    await booth.until("her voice stopped", () => barge.first("voice_off", touch.t), 3000);
+    expect(barge.first("voice_off", touch.t)!.t - touch.t).toBeLessThanOrEqual(300);
+  }
+  await booth.until("the answer", () => barge.first("answer", first.t), 5000);
+  expect(barge.first("answer", first.t)!.body).toMatchObject({ item_id: "pain_kind", value: "burning" });
 });
 
 test("'Geç' stops her voice within 300 ms and skips the question", async ({ page }) => {
