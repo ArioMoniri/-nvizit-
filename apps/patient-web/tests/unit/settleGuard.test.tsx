@@ -274,3 +274,47 @@ describe("what is and is not a shift (C-MED)", () => {
     expect(r.tr.shifted(r.tile)).toBe(true);
   });
 });
+
+describe("a tile that has just appeared (the grid replacing the hand-over tiles, C-VIVA 51950589746)", () => {
+  const mk = (root: Element, top: number) => {
+    const tile = document.createElement("button");
+    tile.className = "sg-opt";
+    tile.getBoundingClientRect = () => ({ left: 10, top, width: 200, height: 80, right: 210, bottom: top + 80, x: 10, y: top, toJSON: () => ({}) }) as DOMRect;
+    root.append(tile);
+    return tile;
+  };
+  it("is not tappable in the 500 ms after it appears, then is", () => {
+    let t = 0;
+    const root = document.createElement("div");
+    const tr = createShiftTracker(() => root, () => t);
+    tr.sample();
+    t = 1000;
+    const tile = mk(root, 100);
+    tr.sample();
+    t = 1030;
+    expect(tr.shifted(tile)).toBe(true);
+    t = 1000 + SHIFT_WINDOW_MS + 20;
+    expect(tr.shifted(tile)).toBe(false);
+  });
+  it("a tile first seen at the tap itself is not tappable", () => {
+    let t = 5000;
+    const root = document.createElement("div");
+    const tr = createShiftTracker(() => root, () => t);
+    expect(tr.shifted(mk(root, 100))).toBe(true);
+  });
+  it("tiles replaced over and over (every 200 ms) become tappable after the 2 s cap", () => {
+    let t = 0;
+    const root = document.createElement("div");
+    const tr = createShiftTracker(() => root, () => t);
+    let open = false;
+    for (let ms = 0; ms <= 4000; ms += 200) {
+      root.replaceChildren();
+      const tile = mk(root, 100);
+      t = ms;
+      tr.sample();
+      t = ms + 16;
+      if (ms > SETTLE_CAP_MS + 100 && !tr.shifted(tile)) open = true;
+    }
+    expect(open).toBe(true);
+  });
+});

@@ -82,16 +82,22 @@ type Track = { x: number; y: number; w: number; h: number; last: number; since: 
  * microphone's «Sesinizi duyamıyorum», a failed request's notice, any other) reflows them with no animation.
  * Every frame the tray's tiles are measured; a tile whose box moved or resized in the last SHIFT_WINDOW_MS
  * counts as moving, under the same SETTLE_CAP_MS cap (a tile that keeps shifting for longer is tappable). A
- * move the patient made by scrolling the tray is not a shift.
+ * move the patient made by scrolling the tray is not a shift. A tile that has just appeared counts as just moved.
  */
 export function createShiftTracker(root: () => Element | null, now: () => number = () => performance.now()) {
   const seen = new WeakMap<Element, Track>();
   let scrolledAt = -Infinity;
+  const appeared = { last: -Infinity, since: -Infinity };
   const measure = (el: Element, t: number) => {
     const r = layoutBox(el);
     const k = seen.get(el);
     if (!k) {
-      seen.set(el, { x: r.left, y: r.top, w: r.width, h: r.height, last: -Infinity, since: -Infinity });
+      // A tile that has just appeared (the grid replacing the hand-over layout's tiles, C-VIVA run 51950589746)
+      // may sit where another tile was a moment ago: it counts as just moved. Appearances share one run, so tiles
+      // that keep being replaced are still tappable after the same cap.
+      if (t - appeared.last > SHIFT_WINDOW_MS) appeared.since = t;
+      appeared.last = t;
+      seen.set(el, { x: r.left, y: r.top, w: r.width, h: r.height, last: t, since: appeared.since });
       return;
     }
     if (Math.abs(r.left - k.x) > 1 || Math.abs(r.top - k.y) > 1 || Math.abs(r.width - k.w) > 1 || Math.abs(r.height - k.h) > 1) {
