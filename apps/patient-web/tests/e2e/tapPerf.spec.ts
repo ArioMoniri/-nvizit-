@@ -69,7 +69,7 @@ for (let round = 1; round <= 3; round++) {
     });
     test(`frame cost while the host speaks a lip-synced line, tracker ${mode}, round ${round}`, async ({ browser }) => {
       test.setTimeout(150_000);
-      const page = await open(browser, { resumeAt: "question_1", clips: true, alignment: true, collected: true } as Scenario, off);
+      const page = await open(browser, { resumeAt: "question_1", clips: true, collected: true } as Scenario, off);
       await page.waitForTimeout(1500);
       log(`lipsync ${mode} r${round}`, { ...(await frames(page, 4000)), measures: await page.evaluate(() => (window as unknown as PW).__shiftMeasures) });
       await page.context().close();
