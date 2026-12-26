@@ -1511,7 +1511,21 @@ export default function StageScreen({
       const label = valueLabel(q, value, t, lang);
       tapAnswer(label, () => convo.pick(q, value, label));
     };
-    if (isOnset(q)) return { ...card(<OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />), alt: cancel };
+    // The onset strip, and under it the item's own «Bilmiyorum» as a quiet key like yes/no's (owner approval
+    // 2026-12-26, with 218 reading A): it posts onset = unknown. Label only, one full-width key, nothing else added.
+    if (isOnset(q))
+      return {
+        kind: "card",
+        alt: cancel,
+        node: (
+          <>
+            <div className="sg-card">
+              <OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />
+            </div>
+            {unknown ? quietRow(1, false) : null}
+          </>
+        ),
+      };
     if (isZeroToTen(q)) return { ...card(<ScaleRow label={s.field} onPick={answer} />), alt: cancel };
     if (isStepper(q)) return { ...card(<Stepper q={q} onDone={answer} />), alt: cancel };
     if (q.kind === "date") return { ...card(<DatePick onDone={answer} />), alt: cancel };
