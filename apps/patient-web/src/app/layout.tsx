@@ -32,6 +32,7 @@ import "./report.css";
 import "./tc.css";
 // v1.0.1: our tokens on the Glisse material (stage/material).
 import "@/stage/material/material.css";
+import "./material-paper.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
