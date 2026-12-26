@@ -70,7 +70,7 @@ html[data-motion="reduce"] .sg-fin:has(> .mt-layer) {
   transition: opacity 320ms ease;
 }
 .stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap > .mt-layer,
-.stg[data-feed][data-scene="settle"] .sg-paperwrap > .mt-layer {
+.stg[data-feed]:is([data-scene="cut"], [data-scene="settle"]) .sg-paperwrap > .mt-layer {
   opacity: 0;
 }
 @media (max-width: 30rem) {

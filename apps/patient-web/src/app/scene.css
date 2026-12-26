@@ -632,17 +632,88 @@
   }
 }
 
-/* ───────── v1.0.1: the feed out of a glass pill (the owner's reference; no drawn printer) ─────────
-   Scene `feed` (stage/scene.ts): the pill rises where the keys will be (gather) and waits, saying it is preparing
-   (print, held); once the story is there a fill sweeps across it to its done colour with a check, a perforated tear
-   line shows on its top edge and the sheet feeds up out of that edge in steps with a torn top (print); then the
-   sheet settles with a small tilt and a soft overshoot and the pill gives way to the keys (settle). Transforms,
-   opacity and a mask only; reduced motion never gets here (one fade, scene.ts). */
 @property --tooth {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
+@property --btooth {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* ───────── v1.0.1 redo: the receipt out of a glass pill (the owner's reference, measured frame by frame) ─────────
+   Scene `feed` (stage/scene.ts; timings in the notes, c-paper-ref-timing.md, each within 10% of the reference):
+   gather 200: the pill rises where the keys will be and waits, saying it is preparing (print, held).
+   print 2280: the fill sweeps across it (420, ease in-out), the check comes in (630-810), the perforation shows
+     on its top edge (560-700), and from 930 the receipt feeds up out of that edge in seven steps of 193 ms (a quick
+     110 ms ease-out move, an 83 ms rest), line by line, its top torn.
+   cut 540: still at the slot (250), the cutter snaps along it (a bright blade, 90), the receipt jolts (80) and
+     its bottom edge is torn.
+   settle 440: it lifts clear with a tilt (170), comes back half way and rests tilted above the pill (230); the
+     pill gives way to the keys.
+   Transforms, opacity and clip-path only while it moves (the torn edges are a mask that changes once, at the cut;
+   the shadow is its own blurred layer that only fades). Reduced motion never gets here (one fade, scene.ts). */
+.stg[data-feed] .sg-press > .sg-paperwrap {
+  /* a receipt is narrower than the slot it comes out of */
+  inline-size: 90%;
+  margin-inline: auto;
+}
+/* thermal paper: warm off-white with a faint grain, receipt type in the head, torn top and bottom edges */
+.stg[data-feed] .sg-paper {
+  --tooth: 0.5rem;
+  --btooth: 0.5rem;
+  border-radius: 0;
+  background:
+    radial-gradient(rgba(92, 78, 52, 0.05) 0.55px, transparent 0.75px) 0 0 / 3px 3px,
+    radial-gradient(rgba(92, 78, 52, 0.035) 0.6px, transparent 0.8px) 1px 2px / 5px 5px,
+    linear-gradient(180deg, #fcfaf5, #f8f5ee);
+  box-shadow: none;
+  padding-block: calc(1.4rem + var(--tooth)) calc(1.5rem + var(--btooth));
+  -webkit-mask:
+    linear-gradient(#000 0 0) 0 var(--tooth) / 100% calc(100% - var(--tooth) - var(--btooth)) no-repeat,
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 0.9rem var(--tooth) repeat-x,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 0.9rem var(--btooth) repeat-x;
+  mask:
+    linear-gradient(#000 0 0) 0 var(--tooth) / 100% calc(100% - var(--tooth) - var(--btooth)) no-repeat,
+    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 0.9rem var(--tooth) repeat-x,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 0.9rem var(--btooth) repeat-x;
+}
+.stg[data-feed] .sg-paper::before {
+  display: none;
+}
+.stg[data-feed] .sg-paper__doc {
+  border-bottom: 0;
+  background: repeating-linear-gradient(90deg, rgba(60, 52, 40, 0.45) 0 5px, transparent 5px 9px) 0 100% / 100% 1.5px no-repeat;
+}
+.stg[data-feed] :is(.sg-paper__brand, .sg-paper__title, .sg-paper__date, .sg-paper__dept) {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
+  letter-spacing: 0.04em;
+}
+.stg[data-feed] .sg-paper__brand {
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+/* its shadow: a blurred layer of its own under the receipt, which only fades in as it lifts free */
+.stg[data-feed] .sg-press > .sg-paperwrap::after {
+  content: "";
+  position: absolute;
+  inset: 1.2rem 0.8rem 0.2rem;
+  z-index: -1;
+  border-radius: 0.4rem;
+  background: rgba(40, 34, 24, 0.3);
+  filter: blur(14px);
+  transform: translateY(0.7rem);
+  pointer-events: none;
+}
+.stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="cut"]) .sg-press > .sg-paperwrap::after {
+  opacity: 0;
+}
+/* the slot: the receipt is cut at the pill's top edge until the cutter has let it go */
+.stg[data-feed][data-scene="cut"] .sg-paperwrap {
+  clip-path: inset(-3rem -3rem 0 -3rem);
+}
+/* the pill: Glisse's liquid glass (it may bend, it is small), a dark smoked tint carried in its tokens */
 .sg-slot {
   margin-top: -0.4rem;
   inset-inline: -0.35rem;
@@ -651,25 +722,25 @@
   position: relative;
   height: 3.6rem;
   margin: 0;
-  overflow: hidden;
   isolation: isolate;
   border-radius: 999px;
-  /* our frost (C-UI's flat rule: Glisse only lights the rim): a dark smoked glass */
-  background: rgb(30 32 38 / 0.86);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0.9rem 1.6rem -0.8rem rgba(29, 29, 31, 0.38);
+  background: transparent;
+  box-shadow: 0 0.9rem 1.6rem -0.8rem rgba(29, 29, 31, 0.38);
+}
+.sg-slot .sg-slot__pill > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: rgb(34 30 30 / 0.72);
+  --lg-blur: 14px;
+  --lg-saturate: 1.6;
 }
 /* the old printer's hum never moves the pill */
 .stg[data-feed][data-scene] .sg-slot .sg-slot__pill {
   animation: none;
 }
 .sg-slot__fill {
-  inset: 0;
+  inset: 2px;
   border-radius: inherit;
-  background: linear-gradient(180deg, #2c9a68, #1f7f53);
+  background: linear-gradient(180deg, rgb(46 168 110 / 0.92), rgb(25 128 80 / 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
@@ -697,18 +768,30 @@
 .sg-slot__label--done {
   opacity: 0;
 }
-/* the tear line on the pill's top edge, where the sheet will come out */
-.sg-slot__tear {
-  top: 0.32rem;
+/* the perforation on the pill's top edge, where the receipt comes out, and the cutter's blade along it */
+.sg-slot__tear,
+.sg-slot__blade {
+  top: 0.3rem;
   inset-inline: 1.6rem;
   height: 2px;
-  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.9) 0 6px, transparent 6px 11px);
-  opacity: 0;
-  transform: scaleX(0.7);
 }
-/* gather: the pill rises in where the keys will be */
+.sg-slot__tear {
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.85) 0 6px, transparent 6px 11px);
+  opacity: 0;
+}
+.sg-slot__blade {
+  background: linear-gradient(90deg, transparent, #fff 18%, #fff 82%, transparent);
+  box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.7);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.stg:lang(ar) .sg-slot__blade {
+  transform-origin: 100% 50%;
+}
+/* gather: the pill rises in */
 .stg[data-feed][data-scene="gather"] .sg-printer {
-  animation: sg-slot-in var(--sc-gather) var(--e-emph) both;
+  animation: sg-slot-in var(--sc-gather) cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 @keyframes sg-slot-in {
   from {
@@ -729,9 +812,9 @@
     opacity: 0.62;
   }
 }
-/* print: the sweep, the check, the tear line, then the feed */
+/* print: the sweep, the check, the perforation, then the stepped feed */
 .stg[data-feed][data-scene="print"]:not([data-hold]) .sg-slot__fill {
-  animation: sg-slot-fill 380ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation: sg-slot-fill 420ms cubic-bezier(0.45, 0, 0.4, 1) both;
 }
 @keyframes sg-slot-fill {
   to {
@@ -739,21 +822,20 @@
   }
 }
 .stg[data-feed][data-scene="print"]:not([data-hold]) .sg-slot__label--wait {
-  animation: sg-slot-out 180ms ease-in 120ms both;
+  animation: sg-slot-out 120ms ease-in both;
 }
 @keyframes sg-slot-out {
   to {
     opacity: 0;
-    transform: translateY(-0.35rem);
   }
 }
 .stg[data-feed][data-scene="print"]:not([data-hold]) .sg-slot__label--done {
-  animation: sg-slot-done 260ms var(--e-emph) 260ms both;
+  animation: sg-slot-done 180ms cubic-bezier(0.2, 0.8, 0.3, 1) 630ms both;
 }
 @keyframes sg-slot-done {
   from {
     opacity: 0;
-    transform: translateY(0.35rem) scale(0.96);
+    transform: translateY(0.3rem);
   }
   to {
     opacity: 1;
@@ -761,75 +843,198 @@
   }
 }
 .stg[data-feed][data-scene="print"]:not([data-hold]) .sg-slot__tear {
-  animation: sg-slot-tear 180ms ease-out 360ms both;
+  animation: sg-slot-tear 140ms ease-out 560ms both;
 }
 @keyframes sg-slot-tear {
   to {
     opacity: 1;
+  }
+}
+/* the receipt: hidden under the slot while held, its bottom not yet torn while it prints */
+.stg[data-feed]:is([data-scene="gather"], [data-scene="print"]) .sg-paper {
+  --btooth: 0px;
+}
+.stg[data-feed]:is([data-scene="gather"], [data-scene="print"][data-hold]) .sg-paper {
+  transform: translateY(102%);
+}
+.stg[data-feed][data-scene="print"]:not([data-hold]) .sg-paper {
+  animation: sg-receipt-feed 1351ms linear 930ms both;
+}
+@keyframes sg-receipt-feed {
+  0% {
+    transform: translateY(102%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  8.14%,
+  14.29% {
+    transform: translateY(87.43%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  22.43%,
+  28.57% {
+    transform: translateY(72.86%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  36.71%,
+  42.86% {
+    transform: translateY(58.29%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  51.00%,
+  57.14% {
+    transform: translateY(43.71%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  65.28%,
+  71.43% {
+    transform: translateY(29.14%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  79.57%,
+  85.71% {
+    transform: translateY(14.57%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  93.86%,
+  100% {
     transform: none;
   }
 }
-.stg[data-feed][data-scene="print"]:not([data-hold]) .sg-paper {
-  animation: sg-feed calc(var(--sc-print) - 500ms) var(--ease-feed) 500ms both;
+/* cut: the blade runs along the slot and flashes, the receipt jolts and its bottom is torn */
+.stg[data-feed][data-scene="cut"] .sg-slot__fill {
+  transform: none;
 }
-/* while it feeds and settles: a torn top edge, and the shadow drawn around that edge (a box shadow would be cut) */
-.stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="settle"]) .sg-paper {
-  --tooth: 0.45rem;
-  box-shadow: none;
-  -webkit-mask:
-    linear-gradient(#000 0 0) 0 var(--tooth) / 100% 100% no-repeat,
-    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 0.9rem var(--tooth) repeat-x;
-  mask:
-    linear-gradient(#000 0 0) 0 var(--tooth) / 100% 100% no-repeat,
-    conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) 0 0 / 0.9rem var(--tooth) repeat-x;
-}
-.stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="settle"]) .sg-paper::before {
+.stg[data-feed][data-scene="cut"] .sg-slot__label--wait {
   opacity: 0;
 }
-.stg[data-feed]:is([data-scene="print"], [data-scene="settle"]) .sg-paperwrap {
-  filter: drop-shadow(0 1px 1.5px rgba(29, 29, 31, 0.12)) drop-shadow(0 0.9rem 1.2rem rgba(29, 29, 31, 0.2));
+.stg[data-feed][data-scene="cut"] .sg-slot__label--done {
+  opacity: 1;
 }
-/* the done state holds through the settle */
+.stg[data-feed][data-scene="cut"] .sg-slot__tear {
+  animation: sg-slot-tear-off 540ms linear both;
+}
+@keyframes sg-slot-tear-off {
+  0%,
+  46% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    opacity: 0;
+  }
+}
+.stg[data-feed][data-scene="cut"] .sg-slot__blade {
+  animation: sg-slot-blade 540ms linear both;
+}
+@keyframes sg-slot-blade {
+  0%,
+  46% {
+    opacity: 0;
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  47% {
+    opacity: 1;
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  63% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+.stg[data-feed][data-scene="cut"] .sg-paper {
+  transform-origin: 50% 100%;
+  animation:
+    sg-receipt-jolt 540ms linear both,
+    sg-receipt-cut 540ms step-end both;
+}
+@keyframes sg-receipt-jolt {
+  0%,
+  60% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  67% {
+    transform: translateY(-0.2rem) rotate(0.5deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+  }
+  75%,
+  100% {
+    transform: none;
+  }
+}
+/* the torn bottom appears in one change, at the snap (no mask is animated frame by frame) */
+@keyframes sg-receipt-cut {
+  0% {
+    --btooth: 0px;
+  }
+  61%,
+  100% {
+    --btooth: 0.5rem;
+  }
+}
+/* settle: it lifts clear with a tilt, comes back half way and rests tilted above the pill */
+.stg[data-feed] .sg-press > .sg-paperwrap {
+  --tilt: 2.5deg;
+}
+/* the receipt and its frame move as one (the frame's glass comes in round it once it rests) */
+.stg[data-feed] .sg-press > .sg-paperwrap {
+  transform-origin: 50% 100%;
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.stg[data-feed][data-scene="settle"] .sg-press > .sg-paperwrap {
+  animation: sg-receipt-lift var(--sc-settle) linear both;
+}
+@keyframes sg-receipt-lift {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  39% {
+    transform: translateY(-0.6rem) rotate(3.4deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1);
+  }
+  92%,
+  100% {
+    transform: translateY(-0.3rem) rotate(var(--tilt));
+  }
+}
+.stg[data-feed][data-scene="settle"] .sg-press > .sg-paperwrap::after {
+  animation: sg-receipt-shadow var(--sc-settle) cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes sg-receipt-shadow {
+  from {
+    opacity: 0;
+    transform: translateY(0.2rem);
+  }
+}
+/* at rest it stays tilted, as the reference ends; the stamp or the flight straightens it first */
+.stg[data-feed]:not([data-scene]) .sg-press > .sg-paperwrap {
+  transform: translateY(-0.3rem) rotate(var(--tilt));
+}
+/* the pill keeps its check through the settle, then gives way to the keys */
 .stg[data-feed][data-scene="settle"] .sg-slot__fill {
   transform: none;
 }
 .stg[data-feed][data-scene="settle"] .sg-slot__label--wait {
   opacity: 0;
 }
-.stg[data-feed][data-scene="settle"] .sg-slot__label--done,
-.stg[data-feed][data-scene="settle"] .sg-slot__tear {
+.stg[data-feed][data-scene="settle"] .sg-slot__label--done {
   opacity: 1;
-  transform: none;
-}
-/* settle: the sheet lifts clear of the slot with a small tilt, overshoots softly and comes to rest; its torn
-   top closes into the printed edge as it lands */
-.stg[data-feed][data-scene="settle"] .sg-paper {
-  transform-origin: 50% 100%;
-  animation: sg-feed-settle var(--sc-settle) cubic-bezier(0.3, 0.7, 0.4, 1) both;
-}
-@keyframes sg-feed-settle {
-  0% {
-    transform: none;
-    --tooth: 0.45rem;
-  }
-  38% {
-    transform: translateY(-0.55rem) rotate(-2.4deg);
-  }
-  70% {
-    transform: translateY(0.12rem) rotate(0.7deg);
-    --tooth: 0.45rem;
-  }
-  100% {
-    transform: none;
-    --tooth: 0px;
-  }
 }
 .stg[data-feed][data-scene="settle"] .sg-printer {
-  animation: sg-slot-away var(--sc-settle) var(--e-in) both;
+  animation: sg-slot-away var(--sc-settle) cubic-bezier(0.4, 0, 1, 1) both;
 }
 @keyframes sg-slot-away {
   0%,
-  40% {
+  45% {
     opacity: 1;
     transform: none;
   }
@@ -837,6 +1042,18 @@
     opacity: 0;
     transform: translateY(0.6rem) scale(0.97);
   }
+}
+/* the keys stay away through the cut too */
+.stg[data-feed][data-scene="cut"] :is(.sg-dock, .sg-alt) {
+  opacity: 0;
+  visibility: hidden;
+}
+/* the owner (via the orchestrator): Viva does not peek from under the pill while the receipt prints */
+.stg[data-feed] .sg-viva {
+  transition: opacity 200ms ease;
+}
+.stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="cut"], [data-scene="settle"]) .sg-viva {
+  opacity: 0;
 }
 
 /* ───────── the paper plane (approved, no research) ───────── */
