@@ -453,6 +453,7 @@ export function buildStandIn(): StandIn {
     aim: () => undefined,
     canPoint: false,
     parts: {},
+    textures: "",
     dispose: () =>
       root.traverse((o) => {
         const m = o as THREE.Mesh;

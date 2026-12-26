@@ -36,6 +36,8 @@ export interface Rig {
   aim(side: Side, target: THREE.Vector3, w: number): void;
   /** Whether the figure has arms to point with. */
   canPoint: boolean;
+  /** Her colour textures that loaded (for the demo's checks: a figure drawn without them is white). */
+  textures: string;
   /** Where her body parts are at rest, in her own frame (for pointing at them): head, chest, belly, hip, knee. */
   parts: Partial<Record<"head" | "chest" | "belly" | "hip" | "knee", THREE.Vector3>>;
   dispose(): void;
@@ -205,6 +207,15 @@ export async function loadGlb(url: string, renderer: THREE.WebGLRenderer): Promi
     },
     canPoint,
     parts,
+    textures: (() => {
+      const maps: string[] = [];
+      root.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        const img = m?.map?.image as { width?: number; height?: number } | undefined;
+        if (m?.map) maps.push(`${m.name}:${img?.width ?? 0}x${img?.height ?? 0}`);
+      });
+      return [...new Set(maps)].join(",");
+    })(),
     dispose: () => {
       mixer.stopAllAction();
       root.traverse((o) => {

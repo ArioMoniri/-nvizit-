@@ -49,6 +49,7 @@ export interface AvatarStats {
   asset: "standin" | "glb";
   /** Why the figure's file was not used (then she is the stand-in), or "". */
   assetError: string;
+  textures: string;
   emotion: Emotion;
   /** The gesture under way, or "". */
   gesture: string;
@@ -482,6 +483,7 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
       pixelRatio,
       asset,
       assetError,
+      textures: rig.textures,
       emotion,
       gesture: doing?.g ?? "",
       clips: rig.clips,

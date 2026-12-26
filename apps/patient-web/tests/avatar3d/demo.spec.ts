@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 const OUT = "test-results/avatar3d";
 mkdirSync(OUT, { recursive: true });
 
-type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; assetError: string; state: string; emotion: string; gesture: string; clips: string[] };
+type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; assetError: string; textures: string; state: string; emotion: string; gesture: string; clips: string[] };
 const stats = (page: Page) => page.evaluate(() => window.__avatar3d?.() ?? null) as Promise<Stats | null>;
 const shot = (page: Page, project: string, name: string) => page.screenshot({ path: `${OUT}/${project}-${name}.png` });
 
@@ -24,6 +24,9 @@ async function fpsOver(page: Page, ms: number): Promise<number> {
 
 test("idle, listening, speaking a Turkish line with lip sync, then gestures and emotions", async ({ page }, info) => {
   const project = info.project.name;
+  const consoleLines: string[] = [];
+  page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && consoleLines.length < 20 && consoleLines.push(`${m.type()}: ${m.text().slice(0, 240)}`));
+  page.on("pageerror", (e) => consoleLines.length < 20 && consoleLines.push(`pageerror: ${e.message.slice(0, 240)}`));
   await page.goto("/demo/avatar3d?force=1");
   const main = page.locator("main[data-demo=avatar3d]");
   await expect(main).not.toHaveAttribute("data-status", "loading", { timeout: 60_000 });
@@ -86,6 +89,8 @@ test("idle, listening, speaking a Turkish line with lip sync, then gestures and 
     software: s.software,
     asset: s.asset,
     assetError: s.assetError,
+    textures: s.textures,
+    console: consoleLines,
     triangles: s.triangles,
     drawCalls: s.drawCalls,
     pixelRatio: s.pixelRatio,
