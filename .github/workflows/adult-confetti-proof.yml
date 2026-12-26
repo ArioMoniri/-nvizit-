@@ -1,0 +1,49 @@
+# PROOF ONLY (C-MOTION, v1.0.1, owner decision 2026-12-26: adult confetti at the finish): runs on claude/adult-confetti-v101-proof only. Never merged.
+name: adult-confetti-proof
+on:
+  push:
+    branches: [claude/adult-confetti-v101-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck, lint and unit tests (patient-web)
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx tsc --noEmit -p .; t=$?
+          npx eslint src/stage tests/unit/stageCelebrate.test.ts tests/unit/motion.test.tsx tests/unit/stage.test.tsx tests/e2e/finishConfetti.spec.ts tests/e2e/stage.spec.ts; l=$?
+          npx vitest run; a=$?
+          echo "RESULT tsc=$t lint=$l unit-all=$a"
+          exit $(( t | l | a ))
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - name: The finish at kiosk size, Chromium then WebKit; the stage's finish test
+        working-directory: apps/patient-web
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          mkdir -p test-results/proof
+          npx playwright test tests/e2e/finishConfetti.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
+          npx playwright test tests/e2e/finishConfetti.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          cp -r test-results/proof/. ../../proof/ 2>/dev/null
+          npx playwright test tests/e2e/stage.spec.ts -g "the finish" --project=booth --workers=1 --retries=0 --reporter=list --trace off; c=$?
+          echo "RESULT chromium=$a webkit=$b stage-finish=$c"
+          exit $(( a | b | c ))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adult-confetti-proof
+          path: proof
+          if-no-files-found: ignore
+          retention-days: 14
