@@ -1,0 +1,54 @@
+# PROOF ONLY (C-UI): HF2-grid, typing on a landscape screen: the whole question above the keyboard sheet. Never merged.
+name: kbq-proof
+on:
+  push:
+    branches: [claude/hf2-kbq-proof]
+permissions:
+  contents: read
+jobs:
+  head:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: kbQuestionVisible
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq=$?"
+      - name: mapReplayKey
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/mapReplayKey.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT replay=$?"
+      - name: mascotClear landscape
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/mascotClear.spec.ts -g "kiosk-landscape" --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT rb49=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: kbq-shots-head, path: apps/patient-web/kbq-shots, retention-days: 7 }
+  base:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: the base's app with the new test
+        run: |
+          cp apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts /tmp/kbq.spec.ts
+          git checkout -q 3feef2df5 -- apps/patient-web/src
+          cp /tmp/kbq.spec.ts apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: kbQuestionVisible on base
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq-base=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: kbq-shots-base, path: apps/patient-web/kbq-shots, retention-days: 7 }
