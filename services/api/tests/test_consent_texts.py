@@ -91,7 +91,22 @@ def test_an_unreadable_file_refuses_every_scope(tmp_path: Path) -> None:
     (tmp_path / "packs").mkdir()
     scopes = [HEALTH_DATA]
     real = consent_texts.shown(settings(), "tr")["text_sha256"]
-    assert consent_texts.unknown(settings(packs=tmp_path / "packs"), "tr", real, scopes) == scopes
+    # Refused, and said as such: the booth sends the patient to staff, not back to the consent screen.
+    with pytest.raises(consent_texts.ConsentTextsUnavailable):
+        consent_texts.unknown(settings(packs=tmp_path / "packs"), "tr", real, scopes)
+
+
+def test_a_production_api_without_the_texts_does_not_start(tmp_path: Path, caplog) -> None:
+    """The orchestrator's v1.0.1 condition: a pod without its consent texts never meets a patient."""
+    (tmp_path / "packs").mkdir()
+    missing = SimpleNamespace(deployment="onprem", packs_dir=str(tmp_path / "packs"), env="production")
+    with pytest.raises(consent_texts.ConsentTextsMissing, match="consent texts unreadable"):
+        consent_texts.check_startup(missing)
+    consent_texts.check_startup(SimpleNamespace(**{**vars(missing), "env": "test"}))  # logged only
+    assert "consent_texts_unreadable" in caplog.text
+    consent_texts.check_startup(
+        SimpleNamespace(**{**vars(settings()), "env": "production"})
+    )  # shipped: starts
 
 
 async def _start(pod: Any, tc: str) -> str:
@@ -132,6 +147,35 @@ async def test_a_placeholder_hash_is_refused_and_the_shown_texts_are_taken(pod_f
     )
     assert r.status_code == 200, r.text
     assert r.json()["screen"] == "narrative"
+
+
+@pytest.mark.integration
+@pytest.mark.consent_texts_on
+async def test_unreadable_texts_send_the_patient_to_staff_never_back_to_consent(
+    pod_factory, monkeypatch, tmp_path
+) -> None:
+    """The orchestrator's v1.0.1 condition: should the texts become unreadable on a running pod, the consent
+    is refused with the staff message, not retryable (the booth offers no "Tekrar dene"), and nothing is
+    recorded; never the consent screen again and again."""
+    c = case(IdentityGenerator(seed=2413), "kardiyoloji")
+    pod = pod_factory(c)
+    sid = await _start(pod, c.person.tc)
+    scopes = [HEALTH_DATA, AI_CROSS_BORDER]
+    hashes = consent_texts.shown(settings(), "tr")["text_sha256"]
+    monkeypatch.setattr(consent_texts, "path", lambda _settings: tmp_path / "gone" / "text_sha256.json")
+    events = "SELECT count(*) AS n FROM events WHERE session_id = $1"
+    before = (await pod.fetch(events, uuid.UUID(sid)))[0]["n"]
+    body = {
+        "terms_version": "kvkk-aydinlatma-v2",
+        "scopes": scopes,
+        "text_sha256": {s: hashes[s] for s in scopes},
+    }
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/consent", json=body)
+    assert r.status_code == 503, r.text
+    error = r.json()["error"]
+    assert error["code"] == "consent_texts_unavailable" and error["retryable"] is False
+    assert error["message_tr"] == "Lütfen görevliye başvurun."
+    assert (await pod.fetch(events, uuid.UUID(sid)))[0]["n"] == before
 
 
 @pytest.mark.integration

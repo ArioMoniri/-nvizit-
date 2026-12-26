@@ -77,6 +77,41 @@ def _content_self_check(pod: Pod) -> None:
         assert done.returncode == 0 and json.loads(done.stdout)["ok"] is True, done.stdout + done.stderr
 
 
+#: Run by the release's own interpreter: the consent texts as the installed api resolves them (its packs
+#: folder from the bootstrap file, exactly as onvizitctl renders the api's environment).
+_CONSENT_PROBE = """
+import json, sys
+from types import SimpleNamespace
+from onvizit_api import consent_texts
+from onvizit_ctl import config
+cfg = config.load(sys.argv[1])
+env = config.render_env(cfg, "api", {})
+s = SimpleNamespace(deployment="onprem", packs_dir=env["ONVIZIT_PACKS_DIR"], env="production")
+consent_texts.check_startup(s)
+shown = {lang: consent_texts.shown(s, lang) for lang in ("tr", "en", "ar", "ru")}
+print(json.dumps({"file": str(consent_texts.path(s).resolve()), "shown": shown}))
+"""
+
+
+def _consent_texts_resolve(pod: Pod) -> None:
+    """The v1.0.1 condition (12-24 review A2): the consent texts ship in the kit and resolve under the install
+    prefix, read by the installed code from the installed layout, never from the repository tree."""
+    python = pod.prefix / "current" / "venv" / "bin" / "python"
+    done = subprocess.run(  # noqa: S603
+        [str(python), "-I", "-c", _CONSENT_PROBE, str(pod.prefix / "etc" / "onvizit.toml")],
+        capture_output=True, text=True, timeout=120, check=False, cwd="/",
+        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+    )  # fmt: skip
+    assert done.returncode == 0, done.stdout + done.stderr
+    found = json.loads(done.stdout)
+    assert found["file"].startswith(str(pod.prefix.resolve())), found["file"]
+    assert found["file"].endswith("/content/consent/text_sha256.json")
+    for lang, texts in found["shown"].items():
+        assert texts["terms_version"].startswith("kvkk-aydinlatma-"), lang
+        assert all(re.fullmatch(r"[0-9a-f]{64}", h) for h in texts["text_sha256"].values()), lang
+        assert {"health_data_processing", "ai_processing_cross_border"} <= set(texts["text_sha256"]), lang
+
+
 def _health(pod: Pod) -> dict:
     done = pod.ctl("health", "--json")
     return json.loads(done.stdout)
@@ -117,6 +152,7 @@ def test_fresh_rerun_upgrade_rollback_uninstall(
     # the release's interpreter still finds them beside itself, never relative to the working directory.
     assert checks["content"]["status"] == "ok", checks["content"]
     _content_self_check(pod)
+    _consent_texts_resolve(pod)
     booth = int(re.search(r"Hasta kabini   : https://127\.0\.0\.1:(\d+)", out)[1])
 
     # The same bundle again: nothing changes and nothing restarts.

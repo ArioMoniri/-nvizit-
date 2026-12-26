@@ -249,6 +249,9 @@ def create_app(
         logging.getLogger("onvizit.api.content").error(
             "content_unreadable service=api file=%s error=%s", problem.file, problem.error
         )
+    from onvizit_api import consent_texts
+
+    consent_texts.check_startup(settings)  # production: no consent texts, no start (12-24 review A2)
     endpoint_telemetry = EndpointTelemetry()
     # Endpoint addresses by host name: only names on the pod network, checked again on every connection
     # (onvizit_obs.onnet); an outside endpoint whose certificate has expired is used only with the key the

@@ -3009,9 +3009,18 @@ class BoothService:
             )
         if any(not _HEX64.match(text_sha256.get(s, "")) for s in wanted):
             raise invalid("consent_text_hash_required")
-        if consent_texts.unknown(
-            self.s.settings, self.language_of(loaded), text_sha256, wanted, terms_version
-        ):
+        try:
+            refused = consent_texts.unknown(
+                self.s.settings, self.language_of(loaded), text_sha256, wanted, terms_version
+            )
+        except consent_texts.ConsentTextsUnavailable:
+            # The texts cannot be read (a production api does not start without them): never a retry loop
+            # at the consent screen, the patient is sent to staff at once.
+            logger.error("consent_texts_unavailable session_id=%s", session_id)
+            raise SafeError(
+                "consent_texts_unavailable", "Lütfen görevliye başvurun.", status_code=503
+            ) from None
+        if refused:
             # 12-24 review: a consent is recorded only against a text the booth shows (its sha256), never
             # a placeholder's.
             raise invalid("consent_text_unknown", "Onay metni tanınmadı. Lütfen onay ekranını yeniden açın.")

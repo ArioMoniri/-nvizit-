@@ -406,7 +406,10 @@ after signing, where the research consent is asked with its own text (`POST /res
 → `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`), and it must be the
 sha256 of the text the booth shows for that scope in the session language and this deployment
 (`content/consent/text_sha256.json`, also served at `GET /booth/consent-texts?lang=`); any other hash is
-`422 consent_text_unknown` (12-24 review: a consent is never recorded against a placeholder text).
+`422 consent_text_unknown` (12-24 review: a consent is never recorded against a placeholder text). Should the file
+be unreadable, nothing is recorded and the answer is `503 consent_texts_unavailable`, not retryable, with the staff
+message ("Lütfen görevliye başvurun."): the patient is sent to staff, never back to the consent screen. A production
+api that cannot read the file at start does not start.
 A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
 language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.
 The text shown, and so its hash, is the deployment's variant (`legal.cloud` or `legal.onprem` in the booth's
