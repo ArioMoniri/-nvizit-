@@ -9,6 +9,11 @@ import { FixtureApi } from "./fixtureApi";
  * a film for the owner to watch.
  */
 const KIOSK = { width: 1080, height: 1920 };
+// The reader's microphone: Chromium's fake device (WebKit's own mock capture device needs nothing).
+test.use({
+  launchOptions: async ({ browserName }, use) =>
+    use(browserName === "chromium" ? { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } : {}),
+});
 const OUT = "test-results/proof";
 
 test("the research reading screen, a reader advancing (video)", async ({ browser, browserName }) => {
@@ -34,11 +39,13 @@ test("the research reading screen, a reader advancing (video)", async ({ browser
   await expect(page.locator(".stg")).toHaveAttribute("data-table", "", { timeout: 15_000 });
   await expect(page.locator(".stg")).not.toHaveAttribute("data-scene", /.*/, { timeout: 15_000 });
   await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${OUT}/${browserName}-reading-table.png` });
+  console.log("READ-DOCK " + JSON.stringify(await page.locator(".sg-dock button").allTextContents()));
   const lit: number[] = [];
   for (let i = 0; i < 8; i++) {
-    const label = ((await pri.textContent()) ?? "").trim();
-    if (!/Okumaya başla/.test(label)) break;
-    await pri.click();
+    const startKey = page.locator(".sg-dock button", { hasText: "Okumaya başla" });
+    if (!(await startKey.count())) break;
+    await startKey.first().click();
     // the guide lights the sentence's words over the time it takes to read it
     for (let t = 0; t < 30; t++) {
       await page.waitForTimeout(500);
@@ -48,7 +55,8 @@ test("the research reading screen, a reader advancing (video)", async ({ browser
     }
     lit.push(await page.locator(".sg-story li[data-on] .sg-rw.is-read, .sg-story li[data-on] .sg-rw.is-now").count());
     await page.waitForTimeout(700);
-    if (/Okumayı bitirdim/.test(((await pri.textContent()) ?? "").trim())) await pri.click();
+    const stopKey = page.locator(".sg-dock button", { hasText: "Okumayı bitirdim" });
+    if (await stopKey.count()) await stopKey.first().click();
     await page.waitForTimeout(900);
   }
   await page.waitForTimeout(1500);

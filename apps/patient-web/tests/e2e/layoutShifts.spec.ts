@@ -90,7 +90,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     // A. Viva hands over to Vida and back (his prepared question, his clip)
     {
       const { page } = await open(browser, viewport, { resumeAt: "question_1", vidaAt: "question_1" });
-      await expect(page.locator(".sg-dock")).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator(".stg")).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(1500);
       const t0 = await now(page);
       const before = await say(page);
       await page.waitForTimeout(9000);
