@@ -13,12 +13,16 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
+/* -webkit- spelled out: Safari before 18 ignores the bare property, so a long press or a double tap on the
+   consent page selected the whole page (owner, demo bundle 12). */
 body {
+  -webkit-user-select: none;
   user-select: none;
 }
 input,
 textarea,
 .pw-readback-text {
+  -webkit-user-select: text;
   user-select: text;
 }
 *,
@@ -29,6 +33,15 @@ textarea,
 :focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 3px;
+}
+/* v1.0.1 (owner, demo bundle 12): the page itself is never ringed. <main tabIndex=-1> (the skip target) can
+   take focus from a tap on its empty space and Safari then rings the whole page; a heading takes focus only to
+   be read out. Neither is a control. Every real control keeps its own :focus-visible ring above. */
+:root .pw-main:is(:focus, :focus-visible),
+:root .pw-title[tabindex="-1"]:is(:focus, :focus-visible),
+:root .pw-panel:is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 /*
  * Round controls (RB-31, "the square around the circle"): the focus ring is a box-shadow, which follows
@@ -1945,3 +1958,49 @@ textarea,
 .pw-toast .ov-inline-error__title {
   font-size: 20px;
 }
+
+/* physical-corner:start — the one block allowed physical sides (tests/unit/chat.test.tsx): the corner is upper-right
+   in every language, Arabic included, by the owner's decision. */
+/* Owner decision 2026-12-26: the Vivax name and logo at the upper-right corner of the whole page, only there, the
+   same spot on every screen and size (smaller on a phone). One fixed mark in the root layout, over everything,
+   never a control; the top rows and the controls under that corner leave it its room (--vx-w, --vx-b). */
+:root {
+  --vx-fs: clamp(0.8125rem, 1.6vmin, 1.375rem);
+  --vx-top: 0.75rem;
+  --vx-end: 0.9rem;
+  --vx-w: calc(var(--vx-fs) * 4.9 + var(--vx-end) + 0.5rem);
+  --vx-b: calc(var(--vx-top) + 3.25rem);
+}
+@media (min-aspect-ratio: 1/1) {
+  :root {
+    --vx-top: 1rem;
+    --vx-end: 1.25rem;
+  }
+}
+.vx-corner {
+  position: fixed;
+  top: var(--vx-top);
+  right: var(--vx-end);
+  z-index: 2147483000;
+  height: 3.25rem;
+  width: calc(var(--vx-fs) * 4.9);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35em;
+  font: 500 var(--vx-fs) / 1 var(--font-sans, system-ui);
+  color: rgba(29, 29, 31, 0.8);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.vx-corner img {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+}
+/* the page header's controls end where the corner begins */
+.pw-top {
+  padding-right: calc(clamp(var(--s-3), 4vw, var(--s-6)) + var(--vx-w));
+}
+/* physical-corner:end */

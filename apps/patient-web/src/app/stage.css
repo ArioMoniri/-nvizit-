@@ -232,8 +232,10 @@ vsc-controller,
     --as: 92vh;
     --ax: 20vw;
     --ay: 12vh;
-    --sl: 41.5vw;
-    --sw: 55vw;
+    /* her words stand over the keyboard sheet as one justified column (owner standing rule): the sheet's own
+       measured width (--dkw) from its inline start to the same 1.25rem end margin; before it is measured, 55vw */
+    --sw: max(55vw, var(--dkw, 0px));
+    --sl: calc(100vw - var(--sw) - 1.25rem);
     /* under the top band (1rem + a 3.25rem control), even when a long section name pushes the round
        controls over this column (RB-62 round 3: the capsule names the section asked now) */
     --st: max(9vh, 4.6rem);
@@ -370,6 +372,42 @@ vsc-controller,
     top var(--d-morph) var(--e-emph),
     width var(--d-morph) var(--e-emph),
     height var(--d-morph) var(--e-emph),
+    opacity var(--d-move) linear;
+}
+/* Her corner place in the video hand-over, measured by the view and never shown */
+.sg-actor.sg-rest.sg-rest--mini {
+  --s: var(--ms, var(--as));
+  --x: var(--mx, var(--ax));
+  --y: var(--my, var(--ay));
+}
+/* No layout shift as she moves (owner, demo bundle 12, item 4): where the view places her (data-glide), her layout
+   box stays still at the largest place she takes in this layout (--abx / --aby / --abs) and she glides by a translate
+   and a scale of at most 1 from it (--vt* for her, --ct* for him; useStageLayout.ts), with the same timings and
+   curves as the glide it replaces. The words-first fade, her notepad and the hand-over's own rules keep theirs. */
+.stg[data-glide]:not([data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  inset-inline-start: var(--abx);
+  top: var(--aby);
+  width: var(--abs);
+  height: var(--abs);
+}
+.stg[data-glide]:not([data-stage="pip"]) > .sg-viva:not(.sg-rest) {
+  translate: var(--vtx, 0px) var(--vty, 0px);
+  scale: var(--vtk, 1);
+}
+.stg[data-glide]:not([data-stage="pip"]) > .sg-col {
+  translate: var(--ctx, 0px) var(--cty, 0px);
+  scale: var(--ctk, 1);
+}
+.stg[data-glide]:not([data-peek="gone"], [data-notepad], [data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  transition:
+    translate var(--d-stage) var(--sp-smooth),
+    scale var(--d-stage) var(--sp-smooth),
+    opacity var(--d-move) linear;
+}
+.stg[data-glide]:is([data-stage="call"], [data-stage="hv"]):not([data-peek="gone"], [data-notepad], [data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  transition:
+    translate var(--d-morph) var(--e-emph),
+    scale var(--d-morph) var(--e-emph),
     opacity var(--d-move) linear;
 }
 /* The words come first (stage/place.ts wordsFirst): on a screen too short for both, she fades out where she
@@ -3703,4 +3741,185 @@ vsc-controller,
   line-height: 1;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* ───────── v1.0.1 (owner, demo bundle 12): «Anlattıklarınız» readable at arm's length ─────────
+   "So bad and small and not understandable": the story sheet's headings become real headings, every line is
+   in full ink and larger, «Düzelt» is an obvious button (pencil, blue outline, 56 px), and the fix box is big
+   and grows with its text. The research reading table (data-table) keeps its own look (scene.css). Owned by
+   C-PAPER from here (C-UI's first pass 793c5464): each line is a row of number | words | «Düzelt», the head is
+   one quiet line (scene.css) and her words above step down a size so the sheet gets the height. (0,3,0+ over
+   scene.css's 0,2,0.) */
+.stg[data-m="story"]:not([data-table]) .sg-say__turn:has(.sg-paper) .sg-line {
+  font-size: calc(var(--t-d) * 0.74);
+}
+.stg[data-m="story"]:not([data-table]) .sg-say__turn:has(.sg-paper) .sg-content {
+  margin-top: 0.9rem;
+}
+.stg .sg-paper .sg-paper__section {
+  margin: 0.25rem 0 0.75rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1.5px solid rgba(29, 29, 31, 0.16);
+  font: 750 calc(1.3rem * var(--tz)) / 1.25 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+.stg:not([data-table]) .sg-paper .sg-story {
+  gap: 0;
+}
+.stg:not([data-table]) .sg-paper .sg-story > li {
+  display: grid;
+  grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem 0.8rem;
+  padding: 0.75rem 0.6rem;
+  margin-inline: -0.6rem;
+  border-radius: 0.75rem;
+  border-bottom: 1px solid rgba(29, 29, 31, 0.1);
+  color: var(--ink);
+  font-size: calc(1.3rem * var(--tz));
+  line-height: 1.45;
+}
+/* the fix box takes the whole row under its line */
+.stg:not([data-table]) .sg-paper .sg-story > li > .sg-fix {
+  grid-column-start: 1;
+  grid-column-end: -1;
+}
+/* the kiosk's tall screen: read from a step back */
+@media (min-width: 60rem) and (min-height: 100rem) {
+  .stg:not([data-table]) .sg-paper .sg-story > li {
+    font-size: calc(1.5rem * var(--tz));
+  }
+}
+/* a narrow sheet: «Düzelt» goes under its words, at the end of the same row */
+@media (max-width: 30rem) {
+  .stg:not([data-table]) .sg-paper .sg-story > li {
+    grid-template-columns: 1.6em minmax(0, 1fr);
+    gap: 0.5rem 0.6rem;
+    font-size: calc(1.15rem * var(--tz));
+  }
+  .stg:not([data-table]) .sg-paper .sg-story > li > .sg-storyfix--line {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+.stg:not([data-table]) .sg-paper .sg-story > li:last-child {
+  border-bottom: 0;
+}
+/* the line she is reading: a soft blue band (the words stay in ink, so contrast never drops) */
+.stg:not([data-table]) .sg-paper .sg-story > li[data-on] {
+  background: rgb(26 102 224 / 0.08);
+}
+.stg:not([data-table]) .sg-paper .sg-story > li::before {
+  align-self: start;
+  min-width: 0;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.stg:not([data-table]) .sg-paper .sg-story > li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* «Düzelt»: an obvious button beside its line */
+.stg .sg-paper .sg-storyfix--line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 56px;
+  min-width: 56px;
+  padding: 0 1.15rem 0 0.95rem;
+  border: 2px solid #0f4596;
+  border-radius: 999px;
+  background: #e8f0fd;
+  color: #0f4596;
+  font-size: calc(1.1rem * var(--tz));
+  font-weight: 700;
+  white-space: nowrap;
+}
+.stg .sg-paper .sg-storyfix--line .sg-ico {
+  width: 1.3rem;
+  height: 1.3rem;
+  flex: none;
+}
+.stg .sg-paper .sg-storyfix--line:active:not(:disabled) {
+  background: #d4e3fb;
+}
+.stg .sg-paper .sg-storyfix--line:focus-visible,
+.stg .sg-paper .sg-paper__head .sg-storyfix:focus-visible {
+  outline: 3px solid #1554b8;
+  outline-offset: 2px;
+}
+/* «Yeniden dinle» in the head: a clear secondary key */
+.stg .sg-paper .sg-paper__head .sg-storyfix {
+  min-height: 52px;
+  padding: 0 1.1rem;
+  border: 1.5px solid rgba(29, 29, 31, 0.28);
+  background: #fff;
+  color: var(--ink);
+  font-size: calc(1.05rem * var(--tz));
+  font-weight: 650;
+}
+/* the fix box: big, and it grows with its text (owner item 5) up to a cap, then scrolls */
+.stg .sg-paper .sg-fix {
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+  font-size: calc(1.1rem * var(--tz));
+}
+.stg .sg-paper .sg-fix > span {
+  font-weight: 700;
+  color: var(--ink);
+}
+.stg .sg-paper .sg-fix textarea {
+  field-sizing: content;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 5.5rem;
+  max-block-size: 40vh;
+  overflow-y: auto;
+  padding: 0.8rem 1rem;
+  border: 2px solid rgba(29, 29, 31, 0.3);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-size: calc(1.25rem * var(--tz));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.stg .sg-paper .sg-fix textarea:focus-visible {
+  outline: 3px solid #1554b8;
+  outline-offset: 2px;
+  border-color: #1554b8;
+}
+
+/* Item 4 (no jump when a fix box opens): while the sheet can be fixed, the «Düzelt» column keeps its width even
+   when the buttons step away for an open box, so no line re-wraps under her eyes. */
+.stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
+  grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr) 9.5rem;
+}
+.stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li > .sg-storyfix--line {
+  justify-self: end;
+}
+@media (max-width: 30rem) {
+  .stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
+    grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr);
+  }
+}
+/* her questions to the doctor read at the same size as her story */
+.stg .sg-paper .sg-paper__asks li {
+  color: var(--ink);
+  font-size: calc(1.25rem * var(--tz));
+  line-height: 1.5;
+}
+
+
+/* Owner decision 2026-12-26: the Vivax mark holds the upper-right corner of the page (.vx-corner, booth.css): the
+   top row of the stage ends before it (on the left in a right-to-left language, it starts after it) */
+.sg-top {
+  max-width: calc(100vw - 1.5rem - var(--vx-w));
+  --bar-max: calc(100vw - 1.5rem - var(--t-hist) - var(--t-rp, 0px) - var(--vx-w));
+}
+.sg-top:dir(rtl) {
+  margin-right: var(--vx-w);
 }

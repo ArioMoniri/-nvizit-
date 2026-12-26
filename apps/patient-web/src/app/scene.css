@@ -98,12 +98,11 @@
    the room on the end is where the stamp lands, so the seal never sits on a line of the report */
 .sg-paper__doc {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 3.6rem;
-  margin-bottom: 1rem;
-  padding-bottom: 0.7rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.55rem;
   padding-inline-end: var(--seal-room, 0);
   border-bottom: 1.5px solid rgba(29, 29, 31, 0.78);
 }
@@ -131,6 +130,22 @@
   overflow-wrap: anywhere;
 }
 .sg-paper__dept > span {
+  color: var(--ink-3);
+}
+/* owner (demo 12, item 6): the head is one quiet line (title · day · department) so the story gets the room */
+.sg-paper__doc > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+  min-width: 0;
+}
+.sg-paper__doc > div:first-child > p {
+  margin: 0;
+}
+.sg-paper__doc > div:first-child > p + p::before {
+  content: "·";
+  margin-inline-end: 0.6rem;
   color: var(--ink-3);
 }
 /* the document's sections: a small ruled heading, as on a printed report */
@@ -1177,7 +1192,8 @@
 .sg-note-x {
   position: absolute;
   z-index: 9;
-  top: max(40px, env(safe-area-inset-top));
+  /* under the Vivax corner (owner decision 2026-12-26), never beneath it */
+  top: max(40px, env(safe-area-inset-top), calc(var(--vx-b, 4rem) + 0.75rem));
   inset-inline-end: max(40px, env(safe-area-inset-right));
   width: 64px;
   height: 64px;
