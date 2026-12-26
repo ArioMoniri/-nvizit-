@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [6c55d8e77f7eec855b0fde4e85c401fe7659aab8, 1f30258e27e45e040cff5668591c8b9b2abc9bbc]
+        sha: [59f091ae5674a36707d10f7cd9cc989903084db3]
     steps:
       - uses: actions/checkout@v5
         with: { path: probe }
