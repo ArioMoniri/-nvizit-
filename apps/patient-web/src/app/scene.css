@@ -1048,12 +1048,24 @@
   opacity: 0;
   visibility: hidden;
 }
-/* the owner (via the orchestrator): Viva does not peek from under the pill while the receipt prints */
-.stg[data-feed] .sg-viva {
-  transition: opacity 200ms ease;
+/* the owner (via the orchestrator): on a portrait screen, where she would peek from under the pill while the
+   receipt prints (the keys are not there yet), Viva is not shown for those 3.5 s; her read-back voice goes on and
+   she is back, speaking, as the keys come in (C-VIVA: a scoped rule, place.ts unchanged) */
+@media (orientation: portrait) {
+  .stg[data-feed] .sg-viva {
+    transition: opacity 200ms ease;
+  }
+  .stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="cut"], [data-scene="settle"]) .sg-viva {
+    opacity: 0;
+  }
 }
-.stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="cut"], [data-scene="settle"]) .sg-viva {
-  opacity: 0;
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-feed] .sg-viva {
+    transition: none;
+  }
+}
+html[data-motion="reduce"] .stg[data-feed] .sg-viva {
+  transition: none;
 }
 
 /* ───────── the paper plane (approved, no research) ───────── */
