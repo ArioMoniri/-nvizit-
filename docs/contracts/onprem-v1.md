@@ -1628,7 +1628,9 @@ question has the same size and shape (picture above, name below, inside the card
 taller cards, and fewer per row on a landscape screen, never one per row on a portrait one.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
 journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
-light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
+light motes during the visit; at the finish adults get real colourful confetti once, a lighter burst at
+`subtle`, while children keep their stars (owner, 2026-12-26, revising decisions 78/79)): `off`, `subtle`
+(default) or `full`. Whatever the
 level, nothing celebrates once a red-flag fact was told, in the RED core or after RED, or on a skipped or
 "I do not know" answer; with reduced motion only a static tick shows.
 A line changed in

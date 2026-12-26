@@ -42,12 +42,17 @@ describe("booth motion layer (patient-web CSS)", () => {
     for (const [f, css] of boothCss) expect(css.match(/var\(--ease-spring\)/g) ?? [], f).toEqual([]);
   });
 
-  it("staggers 40 ms at most 6 items; no 60 ms cascades; no dashed borders; no confetti", () => {
+  it("staggers 40 ms at most 6 items; no 60 ms cascades; no dashed borders; confetti only at the adult finish", () => {
     for (const [f, css] of boothCss) {
       expect(css, f).not.toMatch(/\* 60ms/);
       expect(css, f).not.toMatch(/\bdashed\b/);
-      expect(css, f).not.toMatch(/confetti/i);
+      // Owner, 2026-12-26 (revising decisions 78/79): the one confetti burst is the stage's adult finish
+      // (stage/celebrate.ts gates it); nowhere else, and only on its own layer.
+      const lines = css.split("\n").filter((l) => /confetti/i.test(l));
+      if (f !== "stage.css") expect(lines, f).toEqual([]);
+      for (const l of lines) expect(l, f).toMatch(/\.sg-cele\[data-effect="confetti"\]|@keyframes sg-confetti|animation: sg-confetti |^\s*(\/\*|\*)/);
     }
+    expect(boothCss.find(([f]) => f === "stage.css")![1]).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.sg-cele\[data-effect="confetti"\] \{\s*display: none;/);
     const chips = read("src/app/chat-enhance.css");
     expect(chips).toContain("calc(var(--dur-1) + min(var(--i, 0), 5) * var(--stagger))");
   });

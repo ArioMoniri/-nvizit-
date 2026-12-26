@@ -2400,6 +2400,56 @@ vsc-controller,
     transform: translate(calc(var(--dx) * 1.4), calc(var(--dy) * 1.3)) scale(1);
   }
 }
+/* the adult finish (owner, 2026-12-26, revising decisions 78/79): real colourful confetti, once, thrown up from
+   the tick and turning as it falls, then fading; gone within its time (stage/celebrate.ts). Transform and opacity only, takes no
+   touch; under her and the text. Children keep their stars and the light motes. */
+.sg-cele[data-effect="confetti"] i {
+  width: var(--w);
+  height: var(--h);
+  border-radius: 1px;
+  background: #0b7a5c;
+  box-shadow: none;
+  animation: sg-confetti var(--time) cubic-bezier(0.22, 0.61, 0.36, 1) var(--delay) both;
+}
+.sg-cele[data-effect="confetti"] i[data-tone="1"] {
+  background: #2563eb;
+}
+.sg-cele[data-effect="confetti"] i[data-tone="2"] {
+  background: #f5b43c;
+}
+.sg-cele[data-effect="confetti"] i[data-tone="3"] {
+  background: #f0616d;
+}
+.sg-cele[data-effect="confetti"] i[data-tone="4"] {
+  background: #8b5cf6;
+}
+.sg-cele[data-effect="confetti"] i[data-tone="5"] {
+  background: #14b8a6;
+}
+@keyframes sg-confetti {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg) scale(0.5);
+  }
+  8% {
+    opacity: 1;
+  }
+  35% {
+    transform: translate(calc(var(--dx) * 0.6), var(--up)) rotate(calc(var(--rot) * 0.35)) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--fall)) rotate(var(--rot)) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-cele[data-effect="confetti"] {
+    display: none;
+  }
+}
 @keyframes sg-mote {
   0% {
     opacity: 0;

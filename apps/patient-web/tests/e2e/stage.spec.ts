@@ -249,18 +249,19 @@ test("colleague on video: he is shown, she waits in a corner, and the logo never
   }
 });
 
-test("the finish: ring, title, what happens next; motes only at full, under everything; none after a red-flag fact", async ({ page }) => {
+test("the finish: ring, title, what happens next; real confetti once for adults, under everything; none after a red-flag fact", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "done", presentation: { celebrations: { level: "full" } } });
   await open(page, api);
   await expect(page.getByRole("heading", { name: "Tamamlandı" })).toBeVisible();
   await expect(page.getByText("Anlattıklarınız doktorunuza iletildi.")).toBeVisible();
   await expect(page.getByText("Doktorunuz sizi çağırana kadar bekleme salonunda bekleyebilirsiniz.")).toBeVisible();
   await expect(page.getByText(/araştırmaya katkıda/)).toHaveCount(0);
-  const motes = page.locator('.sg-cele[data-effect="motes"]');
+  // Owner, 2026-12-26 (revising decisions 78/79): adults get real colourful confetti at the finish, once.
+  const motes = page.locator('.sg-cele[data-effect="confetti"]');
   await expect(motes).toHaveCount(1);
   // Decorative, takes no touch, takes no room (no layout shift), and is gone within its time.
   await expect(motes).toHaveAttribute("aria-hidden", "true");
-  expect(await motes.evaluate((el) => [getComputedStyle(el).pointerEvents, getComputedStyle(el).position, el.getBoundingClientRect().width, el.children.length])).toEqual(["none", "absolute", 0, 12]);
+  expect(await motes.evaluate((el) => [getComputedStyle(el).pointerEvents, getComputedStyle(el).position, el.getBoundingClientRect().width, el.children.length])).toEqual(["none", "absolute", 0, 40]);
   await expect(page.getByRole("button", { name: "Bitir" })).toBeEnabled();
   await expect(motes).toHaveCount(0, { timeout: 2500 });
   await page.waitForTimeout(1500);
@@ -268,7 +269,7 @@ test("the finish: ring, title, what happens next; motes only at full, under ever
   await expectNoAxeViolations(page, "stage done");
   expect(await page.getByRole("heading", { name: "Tamamlandı" }).boundingBox()).toEqual(before);
 
-  // The same screen in a visit where a red-flag fact was told: the same words in ink, no motes, nothing green.
+  // The same screen in a visit where a red-flag fact was told: the same words in ink, no confetti, nothing green.
   const session = JSON.parse(await page.evaluate(() => fetch("/bff/context").then((r) => r.text()))) as { session_id: string };
   await page.evaluate((id) => window.sessionStorage.setItem(`onvizit.stage.quiet.${id}`, "1"), session.session_id);
   await page.reload();

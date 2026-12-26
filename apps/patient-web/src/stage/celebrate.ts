@@ -8,7 +8,12 @@
  * patient why); nothing celebrates a skip or an "I do not know"; the reward never depends on WHAT was
  * answered; no points, streaks or scores; no sound; nothing blocks input; in-flow moments last at most
  * 1.6 s and the finish 3 s; reduced motion and low power leave state changes only; one particle effect
- * per section and none within 20 s of the last. Adults get no stars or confetti: light motes at `full`, and at the finish also a lighter burst at `subtle`.
+ * per section and none within 20 s of the last. Adults get no stars: light motes at `full` during the visit, and at
+ * the finish, once, real colourful confetti (a lighter burst at `subtle`). Children keep their stars and get no
+ * confetti (their finish keeps the light motes).
+ *
+ * Owner decision 2026-12-26, revising decisions 78/79: adults get real colourful confetti at the finish (the
+ * done screen), shown once and within `FINISH_MAX_MS`; every other rule above still holds.
  */
 export type Level = "off" | "subtle" | "full";
 export type AnswerKind = "given" | "unknown" | "skipped";
@@ -32,6 +37,8 @@ export interface Gate {
   completedBy?: AnswerKind;
   /** Milliseconds since the last particle effect, or null when there was none. */
   sinceParticles?: number | null;
+  /** Child mode (playful or teen): children keep their stars and get no confetti. */
+  child?: boolean;
 }
 
 export interface Reward {
@@ -48,6 +55,8 @@ export interface Reward {
   stamp: boolean;
   /** Light motes (adults, `full` only): how many. */
   motes: number;
+  /** Confetti pieces (adults, the finish only, once): how many. */
+  confetti: number;
   /** From the first to the last moving frame, ms. */
   ms: number;
 }
@@ -60,8 +69,15 @@ export const PARTICLE_GAP_MS = 20_000;
 export const MOTES = 12;
 /** The finish at `subtle`: a lighter burst than `full`. */
 export const FINISH_SUBTLE_MOTES = 10;
+/** The adult finish: real colourful confetti, once; fewer pieces at `subtle`. */
+export const CONFETTI = 40;
+export const FINISH_SUBTLE_CONFETTI = 26;
+/** The finish sequence: the confetti starts once the tick has drawn and is gone within this long, so the whole
+ * finish stays within `FINISH_MAX_MS`. */
+export const FINISH_PARTICLES_AT = 1400;
+export const CONFETTI_MS = 1550;
 
-const NOTHING: Reward = { card: "none", skipChip: false, bump: false, disc: "none", ripple: false, stamp: false, motes: 0, ms: 0 };
+const NOTHING: Reward = { card: "none", skipChip: false, bump: false, disc: "none", ripple: false, stamp: false, motes: 0, confetti: 0, ms: 0 };
 
 export function reward(event: VisitEvent, g: Gate): Reward {
   // After a red flag the level is off for the rest of the visit, whatever the setting says.
@@ -88,6 +104,12 @@ export function reward(event: VisitEvent, g: Gate): Reward {
         // v1.0.0 (owner, 2026-12-24: "the celebrations do not play"): the finish plays its light motes once at
         // `subtle` too (fewer than at `full`); never after a red flag, never under reduced motion or low power.
         const fin = level === "full" ? motes : moving && level === "subtle" && (g.sinceParticles == null || g.sinceParticles >= PARTICLE_GAP_MS) ? FINISH_SUBTLE_MOTES : 0;
+        // v1.0.1 (owner, 2026-12-26, revising decisions 78/79): adults get real confetti there instead, under the
+        // same gate (never after a red flag, never at `off`, never still, never within the particle gap).
+        if (fin && !g.child) {
+          const confetti = level === "full" ? CONFETTI : FINISH_SUBTLE_CONFETTI;
+          return { ...NOTHING, disc: "green", stamp: true, confetti, ms: FINISH_PARTICLES_AT + CONFETTI_MS };
+        }
         return { ...NOTHING, disc: "green", stamp: moving, motes: fin, ms: moving ? (fin ? 2700 : 1840) : 160 };
       }
   }
@@ -146,6 +168,44 @@ export function motes(count: number): Mote[] {
       time: Math.round((0.9 + ((i * 11) % 5) * 0.1) * 100) / 100,
       size: Math.round((0.3 + ((i * 13) % 6) * 0.05) * 100) / 100,
       tone: i % 3,
+    };
+  });
+}
+
+export interface Piece {
+  /** Where it ends, relative to its origin (rem): out to the side and down past where it started. */
+  dx: number;
+  /** The top of its throw (rem, negative is up) and where it lands (rem, positive is down). */
+  up: number;
+  fall: number;
+  /** Degrees it turns on the way. */
+  rot: number;
+  /** Seconds before it starts (0 to 0.2). */
+  delay: number;
+  /** Seconds it flies (1.1 to 1.35), so every piece is gone within `CONFETTI_MS`. */
+  time: number;
+  /** rem: a paper strip or a small square. */
+  w: number;
+  h: number;
+  /** One of six colours: the booth's green and blue, amber, coral, violet, teal. */
+  tone: number;
+}
+
+/** The confetti of the adult finish, the same every time (no randomness): coloured paper thrown up from the tick, turning as it falls and fading. */
+export function confetti(count: number): Piece[] {
+  return Array.from({ length: count }, (_, i) => {
+    const spread = ((i * 7) % count) / Math.max(1, count - 1) - 0.5;
+    const square = i % 4 === 3;
+    return {
+      dx: Math.round(spread * 36 * 100) / 100,
+      up: -Math.round((5 + ((i * 5) % 6)) * 100) / 100,
+      fall: Math.round((8 + ((i * 3) % 8)) * 100) / 100,
+      rot: (i % 2 ? -1 : 1) * (300 + ((i * 47) % 420)),
+      delay: Math.round(((i * 3) % 11) * 0.02 * 100) / 100,
+      time: Math.round((1.1 + ((i * 7) % 6) * 0.05) * 100) / 100,
+      w: square ? 0.5 : Math.round((0.55 + ((i * 11) % 4) * 0.08) * 100) / 100,
+      h: square ? 0.5 : Math.round((0.24 + ((i * 13) % 3) * 0.05) * 100) / 100,
+      tone: i % 6,
     };
   });
 }

@@ -96,7 +96,9 @@ Tokens (tokens.css): `--ease-emph` `cubic-bezier(.22,1,.36,1)`, `--ease-exit` `c
   detected. Without it: the bubble enters from 8 px. Reduced motion: cut.
 - **Discrete exits** use `@starting-style` + `transition-behavior: allow-discrete` (dialogs, sheets), with a keyframe fallback
   where `@starting-style` is unsupported.
-- **Celebration**: only SuccessMark's soft burst plus one 600 ms green ring on the sign button. No confetti, anywhere.
+- **Celebration**: only SuccessMark's soft burst plus one 600 ms green ring on the sign button. No confetti, except the one
+  burst at the adult finish on the stage (owner, 2026-12-26, revising decisions 78/79): once, within 3 s, never after a
+  red-flag fact or the RED core, never under reduced motion or low power; children keep their stars.
 - **Reduced motion**: `--dur-*`, `--blur-in`, `--rise` and `--seq-gap` collapse to 0. Only opacity crossfades of at most
   `--dur-fade` (120 ms) remain. `data-perf="lite"` removes blur only.
 - **Announce state, not motion**: every sequence ends in one polite `role="status"` message. The motion never carries meaning alone.

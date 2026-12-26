@@ -18,6 +18,7 @@ import StageDone from "@/stage/StageDone";
 import { glyphFor } from "@/stage/icons";
 import { frame, initialMascot } from "@/stage/mascot";
 import { markQuiet } from "@/stage/session";
+import { CONFETTI, FINISH_PARTICLES_AT, FINISH_SUBTLE_CONFETTI } from "@/stage/celebrate";
 import { historyOf, itemValue, journeyOf, litWords, minutesLeft, newlyComplete, padSheetOf, readingMs } from "@/stage/view";
 import ctx from "../fixtures/context_session.json";
 
@@ -834,13 +835,13 @@ describe("the first screens: T.C. number and the appointment", () => {
 describe("nothing celebrates when a red-flag fact was told", () => {
   const props = { sessionId: sid, booth, act: async () => true, refresh: async () => undefined, busy: false, mode: "typed" as const, voiceAllowed: false, phrases: null };
 
-  it("the finish: the ring and the check, the owner's lines; motes only at full; after a red-flag fact the same words in ink, nothing green, nothing moving", async () => {
+  it("the finish: the ring and the check, the owner's lines; adults get real confetti once (owner, 2026-12-26); after a red-flag fact the same words in ink, nothing green, nothing moving", async () => {
     mockApi({}, null, { "/done": () => json({ visit_time: null, location_tr: null }) });
     const state = (await stateFixture("done")) as never;
-    const show = (presentation = DEFAULT_PRESENTATION, consents: string[] = []) =>
+    const show = (presentation = DEFAULT_PRESENTATION, consents: string[] = [], st: never = state) =>
       render(
         <I18nProvider lang="tr">
-          <StageDone {...props} consents={consents as never} state={state} presentation={presentation} />
+          <StageDone {...props} consents={consents as never} state={st} presentation={presentation} />
         </I18nProvider>,
       );
     let view = show();
@@ -851,27 +852,47 @@ describe("nothing celebrates when a red-flag fact was told", () => {
     // No research thanks unless a recording was really made; no time or place the server did not send.
     expect(screen.queryByText(tr.stage.done.research)).toBeNull();
     expect(screen.queryByText(new RegExp(tr.done.visitTime))).toBeNull();
-    // Subtle (the default): no particles at all.
+    // Nothing moves before the tick has drawn (1.4 s in), so the whole finish stays within 3 s.
     expect(document.querySelector(".sg-cele")).toBeNull();
+    const burst = () =>
+      waitFor(
+        () => {
+          const el = document.querySelector(".sg-cele");
+          if (!el) throw new Error("no confetti yet");
+          return el;
+        },
+        { timeout: 2500 },
+      );
+    // Subtle (the default): the lighter confetti burst, once.
+    let layer = await burst();
+    expect(layer).toHaveAttribute("data-effect", "confetti");
+    expect(layer.querySelectorAll("i")).toHaveLength(FINISH_SUBTLE_CONFETTI);
     view.unmount();
 
     view = show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } });
-    // The motes rise once the tick has drawn (1.4 s in), so the whole finish stays within 3 s.
     expect(document.querySelector(".sg-cele")).toBeNull();
-    const layer = await waitFor(
-      () => {
-        const el = document.querySelector(".sg-cele");
-        if (!el) throw new Error("no motes yet");
-        return el;
-      },
-      { timeout: 2500 },
-    );
-    expect(layer).toHaveAttribute("data-effect", "motes");
+    layer = await burst();
+    expect(layer).toHaveAttribute("data-effect", "confetti");
     expect(layer).toHaveAttribute("aria-hidden", "true");
-    expect(layer.querySelectorAll("i")).toHaveLength(12);
+    expect(layer.querySelectorAll("i")).toHaveLength(CONFETTI);
     // Under her and under the text: it comes before both in the page.
     expect(layer.compareDocumentPosition(document.querySelector(".sg-viva")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(layer.compareDocumentPosition(document.querySelector(".sg-say")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Shown once: gone within its time, and it does not come back.
+    await waitFor(() => expect(document.querySelector(".sg-cele")).toBeNull(), { timeout: 2500 });
+    view.unmount();
+
+    // A child's finish (child mode): no confetti; they keep the light motes.
+    view = show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } }, [], { ...(state as object), presentation: { ...((state as { presentation?: object }).presentation ?? {}), child_mode: "playful" } } as never);
+    layer = await burst();
+    expect(layer).toHaveAttribute("data-effect", "motes");
+    view.unmount();
+
+    // A visit that reached the RED core: none, though no red-flag fact was stored on this device.
+    view = show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } }, [], { ...(state as object), red: { title_tr: "x" } } as never);
+    await new Promise((r) => setTimeout(r, FINISH_PARTICLES_AT + 400));
+    expect(document.querySelector(".sg-cele")).toBeNull();
+    expect(document.querySelector(".sg-fin")).toHaveAttribute("data-quiet");
     view.unmount();
 
     window.sessionStorage.setItem(`onvizit.stage.recorded.${sid}`, "1");
@@ -887,10 +908,12 @@ describe("nothing celebrates when a red-flag fact was told", () => {
     show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } });
     expect(screen.getByRole("heading", { name: tr.stage.done.title })).toBeInTheDocument();
     expect(screen.getByText(tr.stage.done.sent)).toBeInTheDocument();
+    // After a red-flag fact: no confetti, ever (waited past the moment it would start).
+    await new Promise((r) => setTimeout(r, FINISH_PARTICLES_AT + 400));
     expect(document.querySelector(".sg-cele")).toBeNull();
     expect(document.querySelector(".sg-fin")).toHaveAttribute("data-quiet");
     expect(document.querySelector(".stg")).toHaveAttribute("data-quiet");
-  });
+  }, 30_000);
 
   it("the RED core on the stage: the visit turns quiet, and no word, colour or icon tells the patient why", async () => {
     started();

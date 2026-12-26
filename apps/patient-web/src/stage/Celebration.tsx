@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
-import { motes } from "./celebrate";
+import { confetti, motes } from "./celebrate";
 
 /**
  * The celebration layer: where the few moving rewards are drawn. Today it holds the light motes of the
- * `full` level (soft discs that rise from the tick and fade); a further tier (the child mode's own
+ * `full` level (soft discs that rise from the tick and fade) and the adult finish's confetti (coloured paper
+ * thrown up from the tick, turning as it falls; owner, 2026-12-26); a further tier (the child mode's own
  * effects) plugs in here as another `kind`, behind the same gate. The layer comes before the host and
  * the text in the page, so it is never over her face, the question or a control; it takes no input,
  * makes no sound, and leaves at once when the patient starts to speak, type or touch. Decorative.
@@ -18,7 +19,7 @@ export function CelebrationLayer({
   origin,
   delay = 0,
 }: {
-  kind?: "motes";
+  kind?: "motes" | "confetti";
   count: number;
   /** How long it may stay once it starts, ms. */
   ms: number;
@@ -46,9 +47,17 @@ export function CelebrationLayer({
   if (count === 0 || started !== id || done === id || cancelled === id) return null;
   return (
     <div className="sg-cele" aria-hidden="true" data-effect={kind} data-origin={origin} key={id}>
-      {motes(count).map((m, i) => (
-        <i key={i} data-tone={m.tone} style={{ "--dx": `${m.dx}rem`, "--dy": `${m.dy}rem`, "--delay": `${m.delay}s`, "--time": `${m.time}s`, "--size": `${m.size}rem` } as CSSProperties} />
-      ))}
+      {kind === "confetti"
+        ? confetti(count).map((p, i) => (
+            <i
+              key={i}
+              data-tone={p.tone}
+              style={{ "--dx": `${p.dx}rem`, "--up": `${p.up}rem`, "--fall": `${p.fall}rem`, "--rot": `${p.rot}deg`, "--delay": `${p.delay}s`, "--time": `${p.time}s`, "--w": `${p.w}rem`, "--h": `${p.h}rem` } as CSSProperties}
+            />
+          ))
+        : motes(count).map((m, i) => (
+            <i key={i} data-tone={m.tone} style={{ "--dx": `${m.dx}rem`, "--dy": `${m.dy}rem`, "--delay": `${m.delay}s`, "--time": `${m.time}s`, "--size": `${m.size}rem` } as CSSProperties} />
+          ))}
     </div>
   );
 }

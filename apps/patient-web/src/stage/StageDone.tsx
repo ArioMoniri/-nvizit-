@@ -9,11 +9,9 @@ import { useLoad } from "@/hooks/useLoad";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import { DONE_LEAD_MS, DONE_RESET_S, doneAnnouncement } from "@/screens/DoneScreen";
+import { childModeOf } from "@/child/childMode";
 import { CelebrationLayer } from "./Celebration";
-import { reward } from "./celebrate";
-
-/** The finish sequence (MOTIVATION P12): the light motes rise from the tick as it finishes drawing; with their 1.5 s the whole finish stays within 3 s. */
-const FINISH_MOTES_AT = 1400;
+import { CONFETTI_MS, FINISH_PARTICLES_AT, reward } from "./celebrate";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
@@ -26,22 +24,26 @@ import { useStageLayout } from "./useStageLayout";
  * The end of the visit on the stage, three seconds and then stillness: the ring closes and the check
  * draws itself, "Tamamlandı" rises, then what happens next (the owner's own lines: what was told went to
  * the doctor, where to wait, and thanks for the research recording only when one was really made), and
- * one key. At the `full` level a few light motes rise from the tick. `GET /done` closes the session
+ * one key. Once the tick has drawn, real colourful confetti is thrown up from it, once (owner, 2026-12-26; a
+ * lighter burst at `subtle`, none at `off`); a child's finish keeps the light motes. `GET /done` closes the session
  * exactly as the chat view's last screen does; the booth returns to its start after the same 45 seconds.
- * After a red-flag fact the same words stand in ink, by a fade: no green, no motes, and no word, colour
+ * After a red-flag fact or the RED core the same words stand in ink, by a fade: no green, no confetti, and no word, colour
  * or icon that tells the patient why.
  */
-export default function StageDone({ sessionId, presentation, consents }: ScreenProps & { presentation: Presentation }) {
+export default function StageDone({ sessionId, state, presentation, consents }: ScreenProps & { presentation: Presentation }) {
   const { t, lang } = useI18n();
   const s = t.stage.done;
   const load = useCallback(() => api.done(sessionId).catch(() => null), [sessionId]);
   const { data } = useLoad(load);
   // RB-67: the countdown back to the start is `booth.done_reset_s` (45 s, as the chat view's).
   const [left, setLeft] = useState(presentation.booth.done_reset_s ?? DONE_RESET_S);
-  const [quiet] = useState(() => toldQuiet(sessionId));
+  // A red-flag fact told in this visit, or a visit that reached the RED core: nothing celebrates.
+  const [quiet] = useState(() => toldQuiet(sessionId) || !!state.red || state.screen === "red_core");
   const [recorded] = useState(() => wasRecorded(sessionId));
   const reduced = usePrefersReducedMotion();
-  const end = reward("visitDone", { level: presentation.celebrations.level, quiet, still: reduced });
+  // Child mode (playful or teen, the server's call): they keep their stars and get no confetti.
+  const child = childModeOf(state) !== "off";
+  const end = reward("visitDone", { level: presentation.celebrations.level, quiet, still: reduced, child });
   const [size, setSize] = useState({ h: 0, w: 0 });
   const [failed, setFailed] = useState<string[]>([]);
   // She closes her notepad once, then rests in her idle loop: a cross-fade (the clip before stays whole
@@ -77,7 +79,11 @@ export default function StageDone({ sessionId, presentation, consents }: ScreenP
     <StageRoot rootRef={rootRef} stage="done" m="done" label={s.title} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }} flags={{ quiet: quiet ? "" : undefined, level: presentation.celebrations.level }}>
       {({ lens, still }) => (
         <>
-          {still ? null : <CelebrationLayer count={end.motes} ms={1500} delay={FINISH_MOTES_AT} id="finish" origin="page" />}
+          {still ? null : end.confetti > 0 ? (
+            <CelebrationLayer kind="confetti" count={end.confetti} ms={CONFETTI_MS} delay={FINISH_PARTICLES_AT} id="finish" origin="page" />
+          ) : (
+            <CelebrationLayer count={end.motes} ms={1500} delay={FINISH_PARTICLES_AT} id="finish" origin="page" />
+          )}
           {presentation.mascot.enabled ? (
             <Mascot
               className="sg-viva"
