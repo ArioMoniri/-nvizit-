@@ -45,8 +45,8 @@ async function open(browser: Browser, size: { width: number; height: number }, s
   } as unknown as Scenario);
   await api.install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
-  await page.goto("/");
   if (!settle) await page.addInitScript(motionRecorder);
+  await page.goto("/");
   await expect(page.locator(".sg-dock .chatx-onset__cell").first()).toBeVisible({ timeout: 60_000 });
   if (!settle) return { page, api };
   await page.waitForTimeout(1500); // the dock eases its height for about a second after a question comes
@@ -174,7 +174,7 @@ for (const size of SIZES) {
       expect(first!.reached, "the guard stopped that click").toBe(false);
       expect(posts(api).length, "a moving tap posts nothing").toBe(0);
       // the re-tap, inside 2.2 s of the first: the strip has stood still by then (the guard is bounded)
-      await page.waitForTimeout(Math.max(0, 1800 - (Date.now() - t0)));
+      await page.waitForTimeout(Math.max(0, 2050 - (Date.now() - t0)));
       await tap(page, loc);
       expect(Date.now() - t0, "re-tap within 2.2 s").toBeLessThanOrEqual(2200);
       await expect.poll(() => posts(api).length, { timeout: 8_000, message: "the re-tap posted" }).toBeGreaterThanOrEqual(1);
