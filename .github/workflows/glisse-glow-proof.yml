@@ -1,0 +1,61 @@
+# PROOF ONLY (C-UI, v1.0.1, owner pick b: the warm colour behind the answer cards): runs on claude/v101-glisse-glow-proof only. Never merged.
+name: glisse-glow-proof
+on:
+  push:
+    branches: [claude/v101-glisse-glow-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Before = the final adapter (a6aea871a) with the tiles, no wash (same specs; the glow checks fail there, its screenshots are the baseline)
+        if: matrix.side == 'before'
+        run: |
+          keep=$(git rev-parse HEAD)
+          git checkout -q d9e1e4fb1f90eada7e2570a58ef0bd4ba9bfe4e3
+          git checkout -q "$keep" -- apps/patient-web/tests/e2e/glisseGlow.spec.ts apps/patient-web/playwright.config.ts
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck and unit tests (patient-web)
+        if: matrix.side == 'after'
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx tsc --noEmit -p .; t=$?
+          npx vitest run; a=$?
+          echo "RESULT tsc=$t unit-all=$a"
+          exit $(( t | a ))
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - name: Proof and regressions, Chromium then WebKit
+        working-directory: apps/patient-web
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/glisseGlow.spec.ts tests/e2e/glisseTiles.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
+          npx playwright test tests/e2e/glisseGlow.spec.ts tests/e2e/glisseTiles.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          cp -r test-results/proof/. ../../proof/ 2>/dev/null
+          npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/glisseProof.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
+          echo "RESULT side=${{ matrix.side }} proof-chromium=$a proof-webkit=$b regress-chromium=$c regress-webkit=$d"
+          [ "${{ matrix.side }}" = before ] && exit 0
+          exit $(( a | b ))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glow-proof-${{ matrix.side }}
+          path: proof
+          if-no-files-found: ignore
+          retention-days: 14
