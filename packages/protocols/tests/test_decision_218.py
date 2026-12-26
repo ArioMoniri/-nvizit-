@@ -222,3 +222,56 @@ def test_cmed_p3_a_hedged_no_to_a_follow_up_is_bilmiyorum(
     if "galiba" in text:
         assert "no" not in got and read_yes_no_edit(terms, text, previous="no").value == "unknown"
     assert read_yes_no_edit(terms, "hayır", previous="yes").value == "no"  # a clear «Hayır» is a correction
+
+
+# ----------------------------------- C-MED on reading A: a hedged «hayır» and a skipped follow-up, 2026-12-26
+
+
+@pytest.mark.parametrize("hedged", ["lt2", "ongoing"])
+def test_reading_a_a_hedged_hayir_galiba_reads_bilmiyorum_and_is_red(
+    engine: SessionEngine, hedged: str
+) -> None:
+    """P3: «hayır galiba» to Q1 or Q2 reads «Bilmiyorum», so with the other «Evet» it is RED by reading A."""
+    from onvizit_protocols.answer_support import item_terms
+    from onvizit_protocols.understand import understand
+
+    item = LT2 if hedged == "lt2" else ONGOING
+    got = [
+        c.value
+        for c in understand(item_terms(engine.registry.pack("kardiyoloji"), item), "hayır galiba").candidates
+    ]
+    assert got == ["unknown"], got
+    answers = {LT2: "yes", ONGOING: "yes", item: got[0]}
+    state, _ = _visit(engine, cp_trigger="exertion", onset="weeks", **answers)
+    assert RECENT in state.triage["rules_fired"] and state.triage["level"] == "RED"
+
+
+@pytest.mark.parametrize("item", [LT2, ONGOING])
+def test_reading_a_a_follow_up_cannot_be_skipped(engine: SessionEngine, item: str) -> None:
+    """Both are T0 without a skip: a skip is refused and the question is asked again."""
+    from test_exertion_20min import _skip_refused
+
+    _skip_refused(
+        engine, item, {"chest_pain_present": "yes", "cp_trigger": "exertion", "onset": "weeks", LT2: "yes"}
+    )
+
+
+def test_reading_a_an_unanswered_follow_up_is_empty_not_red_by_218(engine: SessionEngine) -> None:
+    """Decision 221: a follow-up left unanswered when the visit ends is empty, not RED by 218."""
+    log = _log()
+    state = engine.replay(log.events)
+    given = {"chest_pain_present": "yes", "cp_trigger": "exertion", "onset": "weeks", LT2: "yes"}
+    for _ in range(40):
+        q = state.question
+        assert q is not None
+        if q["item_id"] == ONGOING:
+            break
+        log.answer(q["item_id"], given[q["item_id"]] if q["item_id"] in given else _first(engine, q))
+        state = engine.replay(log.events)
+    assert ONGOING not in state.answers and RECENT not in state.triage["rules_fired"]
+
+
+def _first(engine: SessionEngine, q: dict[str, Any]) -> Any:
+    from test_exertion_20min import _value
+
+    return _value(engine, q, {})
