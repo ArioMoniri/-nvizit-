@@ -21,8 +21,8 @@ STATUSES = ("complete", "ended_early", "abandoned")
 #: RB-63's stop reasons, as the status they mean.
 _REASONS = {"finish_early": "ended_early", "abandoned": "abandoned", "timeout": "abandoned"}
 
-#: The staff card's and the query answer's words. Drafted by C-RESUME for decision 221; NOT SIGNED until
-#: the owner signs them (they replace the signed "Tamamlanmadı" of decision 126).
+#: The staff card's, the query answer's and the records panel's words: signed by the owner, 2026-12-26
+#: (decision 221; they replace the "Tamamlanmadı" of decision 126).
 LABEL_TR = "Tamamlanma durumu"
 LABEL_EN = "Completion"
 STATUS_TR = {"complete": "Tamamlandı", "ended_early": "Erken bitirildi", "abandoned": "Yarıda kaldı"}

@@ -3451,7 +3451,7 @@ card (section 10.4).
 | `important` | The must-know chips: `{type, label, value}`. |
 | `patientQuestions` | The patient's questions for the doctor, one per line: `{text, source}`, `source` `görüşme sırasında` or `sonda`. |
 | `followUps` | `{question, answer}`. |
-| `unanswered` | Owner decision 221: only the red flags the patient answered «Bilmiyorum», `{label, reason: "bilmiyor"}`. Unasked or unreached items are never listed: their fields are empty and `completionStatus` carries the incompleteness. |
+| `unanswered` | Owner decision 221: only the red flags the patient answered «Bilmiyorum», `{label, reason: "bilmiyor"}`. Unasked or unreached items are never listed: their fields are empty and `completionStatus` carries the incompleteness. Known limitation (v1.0.1): an option field whose form has no "unknown" option cannot hold «Bilmiyorum», so its empty cell can mean «Bilmiyorum» as well as unasked; the answer is then in this list (for a red flag) and in the Öykü («bilmediğini söylüyor»). A text field writes «Bilmiyor». |
 | `unconfirmed` | What the patient told and did not confirm: `{label, value}`. |
 | `missingFields` | The form's own labels of the required fields left empty. |
 | `history` | Only from form map `muayene-2` (pending sign-off): `allergies`, `medicines`, `surgeries`, `smoking`, `alcohol`, each the story's sentences of that topic, for the owner's service to place (the general form has no field for them). |
