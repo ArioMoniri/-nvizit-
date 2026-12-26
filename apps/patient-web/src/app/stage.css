@@ -3875,3 +3875,24 @@ vsc-controller,
   font-size: calc(1.25rem * var(--tz));
   line-height: 1.5;
 }
+
+/* Owner rule (v1.0.1): the Vivax name and logo stay on the page in every state. Where it used to step away (an
+   open sheet or the keyboard in landscape, the notepad), it moves to the top inline end, over nothing. */
+@media (min-aspect-ratio: 1/1) {
+  .stg:is([data-sheet], [data-kb]) .sg-foot {
+    opacity: 1;
+    bottom: auto;
+    top: 0.75rem;
+    height: 3.25rem;
+  }
+}
+.stg[data-kb] .sg-foot {
+  opacity: 1;
+}
+.stg[data-notepad] .sg-foot {
+  opacity: 1;
+  visibility: visible;
+  top: 0.75rem;
+  bottom: auto;
+  height: 3.25rem;
+}
