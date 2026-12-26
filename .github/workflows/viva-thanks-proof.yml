@@ -1,0 +1,49 @@
+# PROOF ONLY (C-VIVA, v1.0.1, owner decision 219): the static barge-in e2e on its own, with its videos,
+# because ci.yml skips the static step whenever the full booth e2e fails first. Never merged.
+name: viva-thanks-proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/viva-thanks-proof]
+permissions:
+  contents: read
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+jobs:
+  static:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Base = the hotfix head 450dc4af (before decision 219), for comparison
+        if: matrix.side == 'base'
+        run: |
+          git fetch -q origin 450dc4af0c7c5a3b762badc1b7c8168be5625447
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
+      - run: pnpm -r build
+      - name: static export, barge-in e2e with videos
+        run: |
+          scripts/bundle/build_static.sh
+          BARGE_VIDEO=1 pnpm --filter @onvizit/patient-web e2e:static
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bargein-videos-${{ matrix.side }}
+          path: apps/patient-web/test-results/bargeIn-*/video.webm
+          retention-days: 14
