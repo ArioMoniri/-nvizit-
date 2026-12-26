@@ -92,6 +92,17 @@ def test_classes(endpoint, status, code, wanted):
     assert kiosk_errors.classify(endpoint, status, code) == wanted
 
 
+def test_the_voice_stall_codes_fit_the_booth_report_and_the_socket_path_is_their_endpoint():
+    import re as _re
+
+    from onvizit_api.routes_kiosk_errors import BoothErrorReport
+
+    for code in kiosk_errors.VOICE_STALLS:
+        assert _re.fullmatch(r"[a-z0-9_]{1,64}", code)
+        BoothErrorReport(error_class="client", endpoint="/api/v1/sessions/x/stt", code=code)
+    assert kiosk_errors.template(f"/api/v1/sessions/{uuid.uuid4()}/stt") == kiosk_errors.VOICE_ENDPOINT
+
+
 def test_a_marked_error_keeps_its_class():
     from onvizit_obs import SafeError
 
@@ -274,6 +285,30 @@ async def test_the_booth_reports_a_network_error_and_gets_its_code(pod, raw_dsn)
     ]
     assert rows[0]["reference"] == reference and rows[1]["code"] == "invalid_response"
     _no_patient_data(rows, tc, str(sid))
+
+
+@pytest.mark.integration
+async def test_a_voice_stall_is_listed_counted_and_carries_no_session(pod, raw_dsn):
+    """12-24 review D: a voice visit whose mic or speech socket failed, or that got no narrative, left no
+    trace on the pod. The booth reports it as a client error with a voice code."""
+    from onvizit_api.metrics import BOOTH_VOICE_STALLS
+
+    p = pod()
+    sid = uuid.uuid4()
+    before = {c: BOOTH_VOICE_STALLS.labels(code=c)._value.get() for c in kiosk_errors.VOICE_STALLS}  # noqa: SLF001
+    for code in kiosk_errors.VOICE_STALLS:
+        body = {"error_class": "client", "endpoint": f"/api/v1/sessions/{sid}/stt", "code": code}
+        r = await p.booth.post("/api/v1/booth/errors", json=body, headers=ONE)
+        assert r.status_code == 201, r.text
+    other = {"error_class": "client", "endpoint": "/api/v1/booth/lookup", "code": "invalid_response"}
+    assert (await p.booth.post("/api/v1/booth/errors", json=other, headers=ONE)).status_code == 201
+    rows = await _errors(raw_dsn)
+    assert [(e["code"], e["endpoint"]) for e in rows[:3]] == [
+        (code, kiosk_errors.VOICE_ENDPOINT) for code in kiosk_errors.VOICE_STALLS
+    ]
+    after = {c: BOOTH_VOICE_STALLS.labels(code=c)._value.get() for c in kiosk_errors.VOICE_STALLS}  # noqa: SLF001
+    assert {c: after[c] - before[c] for c in after} == dict.fromkeys(kiosk_errors.VOICE_STALLS, 1)
+    _no_patient_data(rows, str(sid))
 
 
 @pytest.mark.integration

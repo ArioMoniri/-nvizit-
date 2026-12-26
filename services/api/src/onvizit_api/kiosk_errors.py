@@ -48,6 +48,7 @@ logger = logging.getLogger("onvizit.kiosk_errors")
 
 __all__ = [
     "CLASSES",
+    "VOICE_STALLS",
     "classify",
     "install",
     "mark",
@@ -63,6 +64,14 @@ REFERENCE = re.compile(r"^B-[0-9A-HJKMNP-TV-Z]{4}$")
 CLASSES = ("rate_limited", "lookup_failed", "start_failed", "network", "server", "client")
 #: What the booth may report itself; every other class is the server's to decide.
 BOOTH_CLASSES = ("network", "client")
+#: 12-24 review D: a voice visit that stalled on the booth, reported as class ``client`` with one of these
+#: codes and the speech socket's path as the endpoint. The booth reports each once per visit:
+#: ``voice_mic_unavailable``: the microphone could not be opened (denied, missing, taken);
+#: ``voice_socket_failed``: the speech socket did not open, or closed before the patient finished;
+#: ``voice_no_narrative``: the narrative screen in voice mode got no transcript within the booth's wait.
+#: Counted in ``onvizit_api_booth_voice_stalls_total`` as well as listed in Kiosk hataları.
+VOICE_STALLS = ("voice_mic_unavailable", "voice_socket_failed", "voice_no_narrative")
+VOICE_ENDPOINT = "/api/v1/sessions/{id}/stt"
 #: Türkiye keeps one offset all year; the "day" a reference is unique in is the Istanbul day.
 ISTANBUL = dt.timezone(dt.timedelta(hours=3))
 #: Normal outcomes: the booth's own flow answers them, they are not errors.

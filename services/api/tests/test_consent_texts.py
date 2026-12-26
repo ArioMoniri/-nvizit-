@@ -85,6 +85,7 @@ async def _start(pod: Any, tc: str) -> str:
     return str(r.json()["session_id"])
 
 
+@pytest.mark.integration
 @pytest.mark.consent_texts_on
 async def test_a_placeholder_hash_is_refused_and_the_shown_texts_are_taken(pod_factory) -> None:
     c = case(IdentityGenerator(seed=2412), "kardiyoloji")
@@ -109,6 +110,7 @@ async def test_a_placeholder_hash_is_refused_and_the_shown_texts_are_taken(pod_f
     assert r.json()["screen"] == "narrative"
 
 
+@pytest.mark.integration
 async def test_consent_texts_refuses_a_language_not_offered(pod_factory) -> None:
     pod = pod_factory()
     r = await pod.client.get("/api/v1/booth/consent-texts?lang=xx")

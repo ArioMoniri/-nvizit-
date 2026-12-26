@@ -200,6 +200,13 @@ PREVISIT_RED = Counter(
     "Red values latched on a pre-visit row, or refused for a row taken over",
     ["outcome"],
 )
+#: 12-24 review D: a voice visit that stalled on the booth (the booth's own report, a closed set of codes:
+#: kiosk_errors.VOICE_STALLS). Never a kiosk, a session or any patient text.
+BOOTH_VOICE_STALLS = Counter(
+    "onvizit_api_booth_voice_stalls",
+    "Voice visits that stalled on the booth (mic, speech socket, no narrative), by code",
+    ["code"],
+)
 PREVISIT_BACKFILL = Counter(
     "onvizit_api_previsit_backfill",
     "Visits completed without the model whose note and story the model wrote later, by outcome",

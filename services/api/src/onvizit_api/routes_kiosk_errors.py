@@ -1,7 +1,8 @@
 """Booth errors: the booth's own report, and the admin panel's "Kiosk hataları" page (kiosk_errors).
 
 * ``POST /api/v1/booth/errors``: the booth reports an error no server answer carried (``network``,
-  ``client``) and gets its reference code. Ids and codes only; a path is stored as a template.
+  ``client``) and gets its reference code. Ids and codes only; a path is stored as a template. A voice
+  stall (``client`` with a code in ``kiosk_errors.VOICE_STALLS``) is counted and logged as well.
 * ``GET /admin/v1/kiosk-errors``: the list, newest first; search by reference code, filters by class and
   kiosk, a time window. With the counts per class and the rate-limit hits per kiosk. Every signed-in admin.
 * ``GET /admin/v1/kiosk-errors/summary``: today's count (the menu badge) and the figures for Genel bakış.
@@ -12,6 +13,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 from typing import Annotated, Any, Literal
 
@@ -24,8 +26,10 @@ from onvizit_api import audit, kiosk_errors
 from onvizit_api.booth_lookup import LookupLimits, RateLimiter, lookup_limits
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import admin_principal, kiosk_id, services, tx
+from onvizit_api.metrics import BOOTH_VOICE_STALLS
 from onvizit_api.models import KioskError
 
+logger = logging.getLogger("onvizit.kiosk_errors")
 booth_router = APIRouter(prefix="/api/v1/booth", tags=["booth"])
 router = APIRouter(prefix="/admin/v1/kiosk-errors", tags=["admin"])
 
@@ -69,6 +73,9 @@ async def report_booth_error(body: BoothErrorReport, request: Request) -> dict[s
         correlation=kiosk_errors.correlation_id(request),
         source="booth",
     )
+    if body.error_class == "client" and body.code in kiosk_errors.VOICE_STALLS:
+        BOOTH_VOICE_STALLS.labels(code=body.code).inc()
+        logger.warning("booth_voice_stall code=%s reference=%s", body.code, reference)
     return {"reference": reference}
 
 

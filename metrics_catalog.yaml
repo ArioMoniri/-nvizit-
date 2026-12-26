@@ -222,6 +222,11 @@ metrics:
     help: Red values latched on a pre-visit row (latched), or refused for a row taken over (refused).
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_booth_voice_stalls_total
+    type: counter
+    help: Voice visits that stalled on the booth, by code (voice_mic_unavailable, voice_socket_failed, voice_no_narrative).
+    labels: [code]
+    emitted_by: [api]
   - name: onvizit_api_previsit_backfill_total
     type: counter
     help: Visits completed without the model whose note and story the model wrote later (written, model_unavailable, error).
