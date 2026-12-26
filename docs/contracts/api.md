@@ -819,8 +819,10 @@ leaf's box) are fractions of the face's drawing. `{code, skipped: true}`: the st
 chose «Bilmiyorum / Atla». A card with no entry had no spot step. An entry that does not fit (a card not
 picked or named twice, a leaf that does not roll up to it, a bad face or dot; any spot on another item) is
 dropped, never the answer: the answer is recorded with its cards, `answer_recorded.spot_dropped` lists
-`{code, reason}` (`spot_mismatch` / `spot_not_allowed`), an `admin_audit.v1` `booth.spot_dropped` record is
-written (no dot), and the card reads as if no step was offered. An answer without `spot` is recorded as
+`{code, reason}` (`spot_mismatch` / `spot_not_allowed`; `code` only when it is a picked card's, else empty),
+an `admin_audit.v1` `booth.spot_dropped` record is written best effort (no dot; its failure never costs the
+answer), and the card reads as if no step was offered. Malformed entries (not an object, missing or mistyped
+fields) are dropped the same way; a `spot` that is not a list is no spot. An answer without `spot` is recorded as
 before. The entries are kept
 in `answer_recorded.spot`, with the raw dot for audit only. Staff and the record read only the signed words
 (`onvizit_protocols.body_spot`): the staff summary item's `value_tr` ends with "; <card> · işaretlenen yer

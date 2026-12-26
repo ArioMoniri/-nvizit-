@@ -211,12 +211,42 @@ def test_sift_drops_only_the_entries_that_do_not_fit() -> None:
     assert dropped == [
         {"code": "karin", "reason": "spot_mismatch"},
         {"code": "alt_karin", "reason": "spot_mismatch"},  # named twice
-        {"code": "x", "reason": "spot_mismatch"},  # not picked
+        {"code": "", "reason": "spot_mismatch"},  # not picked: no free text in the audit
     ]
     assert bs.sift("chief_complaint", "x", [good]) == (
         [],
-        [{"code": "alt_karin", "reason": "spot_not_allowed"}],
+        [{"code": "", "reason": "spot_not_allowed"}],
     )
+
+
+@pytest.mark.parametrize(
+    "junk",
+    [
+        None,
+        "karin",
+        42,
+        [],
+        {},
+        {"code": None},
+        {"code": ["alt_karin"]},
+        {"code": "alt_karin"},  # a tap with no leaf, face or dot
+        {"code": "alt_karin", "leaf": None, "face": None, "x": None, "y": None, "box": None},
+        {"code": "alt_karin", "leaf": "karin_alt_sag", "face": "front", "x": "0.5", "y": 0.5, "box": BOX},
+        {"code": "alt_karin", "leaf": "karin_alt_sag", "face": "front", "x": 0.5, "y": 0.5, "box": "x"},
+        {"code": "alt_karin", "leaf": "karin_alt_sag", "face": "front", "x": 0.5, "y": 0.5, "box": [1, 2]},
+        {"code": "alt_karin", "leaf": "karin_alt_sag", "face": "front", "x": 2, "y": -1, "box": BOX},
+        {"code": "alt_karin", "leaf": {"a": 1}, "face": ["front"], "x": True, "y": 0.5, "box": BOX},
+        {"code": "alt_karin", "skipped": "no"},  # only a real true skips
+        {"code": "Ahmet Yılmaz 12345678901 çok ağrıyor"},
+    ],
+)
+def test_sift_never_raises_on_junk_it_drops_it(junk: Any) -> None:
+    kept, dropped = bs.sift("pain_sites", ["alt_karin"], [junk])
+    assert kept == [] and len(dropped) == 1
+    assert dropped[0]["reason"] == "spot_mismatch"
+    assert dropped[0]["code"] in ("", "alt_karin")  # a picked card's code or nothing, never free text
+    for junk_value in (None, "x", 3, {"a": 1}):  # a junk value or no picked cards either
+        bs.sift("pain_sites", junk_value, [junk])
 
 
 def test_the_genital_area_never_has_a_spot() -> None:

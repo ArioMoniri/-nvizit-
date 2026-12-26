@@ -336,7 +336,7 @@ async def _answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> 
             [e.model_dump() for e in body.entries] if body.entries is not None else None,
             body.earlier_text,
             body.premise,
-            [e.model_dump(exclude_none=True) for e in body.spot] if body.spot is not None else None,
+            body.spot,
         )
 
 

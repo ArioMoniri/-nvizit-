@@ -177,8 +177,10 @@ def sift(
     its cards. A dropped card reads as if its step was not offered (no line)."""
     kept: list[dict[str, Any]] = []
     dropped: list[dict[str, str]] = []
+    picked = {str(v) for v in value} if isinstance(value, list) else {str(value)} if value else set()
     for s in spots:
-        code = str(s.get("code") or "") if isinstance(s, Mapping) else ""
+        raw = s.get("code") if isinstance(s, Mapping) else None
+        code = raw if isinstance(raw, str) and raw in picked else ""  # a picked card's code, never free text
         try:
             if not isinstance(s, Mapping) or any(k["code"] == code for k in kept):
                 raise SpotError("spot_mismatch", "spot card named twice")
@@ -204,7 +206,7 @@ def check(item_id: str, value: Any, spots: Iterable[Mapping[str, Any]]) -> list[
         if code not in picked or code in seen:
             raise SpotError("spot_mismatch", "spot card not picked, or named twice")
         seen.add(code)
-        if s.get("skipped"):
+        if s.get("skipped") is True:
             out.append({"code": code, "skipped": True})
             continue
         leaf, face, box = str(s.get("leaf") or ""), str(s.get("face") or ""), s.get("box")

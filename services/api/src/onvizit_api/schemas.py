@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, model_validator
 
 
 def _has_nul(v: Any) -> bool:
@@ -837,19 +837,13 @@ class ConfirmationsBody(Strict):
     decisions: list[Decision] = Field(max_length=100)
 
 
-class SpotEntry(Strict):
-    """v1.0.1 body-map spot: one picked card's tapped spot (``leaf``, ``face``, the dot ``x``, ``y`` and the
-    leaf's ``box`` ``[x0, y0, x1, y1]``, fractions of the face's drawing) or ``skipped`` (the patient chose
-    «Bilmiyorum / Atla»). The dot is kept for audit only; the doctor reads the signed words
-    (onvizit_protocols.body_spot)."""
-
-    code: str = Field(min_length=1, max_length=40)
-    skipped: bool = False
-    leaf: str | None = Field(default=None, max_length=40)
-    face: str | None = Field(default=None, max_length=8)
-    x: float | None = Field(default=None, ge=0, le=1)
-    y: float | None = Field(default=None, ge=0, le=1)
-    box: list[float] | None = Field(default=None, min_length=4, max_length=4)
+def _spot_list(v: Any) -> list[Any] | None:
+    """v1.0.1 body-map spot, read leniently (C-MED gate): anything but a list is no spot, and past 40 entries
+    the rest is cut. Each entry is checked by the booth service (``onvizit_protocols.body_spot.sift``),
+    which drops what does not fit; a spot never costs the answer its cards."""
+    if not isinstance(v, list):
+        return None
+    return v[:40]
 
 
 class AnswerBody(Strict):
@@ -877,8 +871,10 @@ class AnswerBody(Strict):
     premise: bool = False
     # v1.0.1: the body-map spot step of a body-place question (``pain_sites``, ``skin_sites``): at most one
     # entry per picked card; a card with no entry had no spot step. Omitted by older booths: nothing changes.
-    # 422 ``spot_mismatch`` for a card not picked or a leaf outside it; record only, never read by a rule.
-    spot: list[SpotEntry] | None = Field(default=None, max_length=40)
+    # Each entry is ``{code, leaf, face, x, y, box}`` (the dot and the leaf's box as fractions of the face's
+    # drawing) or ``{code, skipped: true}``. An entry that does not fit is dropped and audited, never a 422.
+    # Record only, never read by a rule.
+    spot: Annotated[list[Any] | None, BeforeValidator(_spot_list)] = None
 
 
 class CorrectAnswerBody(Strict):

@@ -95,3 +95,40 @@ async def test_an_answer_without_a_spot_is_as_before(make_app, staff_headers, in
         items = {i["item_id"]: i for s in r.json()["sections"] for i in s["items"]}
         assert "işaretlenen yer" not in items["pain_sites"]["value_tr"]
         assert "belirtilmedi" not in items["pain_sites"]["value_tr"]
+
+
+async def test_junk_spots_and_a_failed_audit_never_cost_the_answer(
+    make_app, staff_headers, inference, raw_dsn, monkeypatch
+) -> None:
+    """C-MED gate: malformed entries are dropped, not refused; the audit is best effort."""
+    from onvizit_api import audit
+
+    async def broken(*_: Any, **__: Any) -> None:
+        raise RuntimeError("audit store down")
+
+    junk = [
+        None,
+        "x",
+        3,
+        {"code": None},
+        {"code": "karin", "x": "a", "box": "b"},
+        {"code": "karin", "skipped": 1},
+    ]
+    async with client_for(make_app()) as client:
+        sid, _ = await _at_sites(client, staff_headers, inference)
+        monkeypatch.setattr(audit, "write", broken)  # only for the answer with the junk spots
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=_body(["karin"], junk))
+        monkeypatch.undo()
+        assert r.status_code == 200, r.text
+    rows = await _rows(raw_dsn, "SELECT payload::text AS p FROM events WHERE type = 'answer_recorded'")
+    stored = [json.loads(x["p"]) for x in rows if "spot_dropped" in x["p"]]
+    assert len(stored) == 1 and stored[0]["value"] == ["karin"] and "spot" not in stored[0]
+    assert len(stored[0]["spot_dropped"]) == len(junk)
+    assert {d["code"] for d in stored[0]["spot_dropped"]} <= {"", "karin"}
+
+
+async def test_a_spot_that_is_not_a_list_is_no_spot(make_app, staff_headers, inference) -> None:
+    async with client_for(make_app()) as client:
+        sid, _ = await _at_sites(client, staff_headers, inference)
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=_body(["karin"], "not a list"))
+        assert r.status_code == 200, r.text

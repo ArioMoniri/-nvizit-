@@ -6341,7 +6341,13 @@ class BoothService:
                     item_id,
                     ",".join(sorted({d["reason"] for d in dropped_spot})),
                 )
-                await audit.write(
+                # Best effort (C-MED): in its own savepoint, so a failed audit write never costs the answer.
+                await self.optional(
+                    db,
+                    loaded,
+                    "spot_audit",
+                    None,
+                    audit.write,
                     db,
                     audit.ADMIN,
                     actor_sub="booth",
