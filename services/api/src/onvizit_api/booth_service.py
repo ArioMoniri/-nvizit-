@@ -41,7 +41,12 @@ from onvizit_protocols.decision_model import (
     settled,
     table_terms,
 )
-from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
+from onvizit_protocols.edit_reading import (
+    EDIT_PROTECTED_RED_INPUTS,
+    edit_residue,
+    read_choice_edit,
+    read_yes_no_edit,
+)
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
 from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
@@ -6321,7 +6326,8 @@ class BoothService:
             # stays a yes (never weakened). The words are kept as the note.
             yes = kind == "yes_no" and read_yes_no_edit(terms, text).value == "yes"
             # A red flag told "yes" is never weakened to "unknown" here: the words are read as before.
-            kept_yes = bool(spec.get("red_flag")) and previous == "yes"
+            # C-MED ruling (b) on decision 218: the exertional chest pain follow-ups are protected alike.
+            kept_yes = careful_spec(spec) and previous == "yes"
             if not yes and not kept_yes and value_fits(spec, "unknown"):
                 return EditReading("unknown", (), yes_no_reply(text) != "unknown")
         if kind == "yes_no":
@@ -6859,7 +6865,7 @@ class BoothService:
             return True
         if item_id == "current_medicines" and stored in ("yes", "no") and yes_no_reply(text) is None:
             return True
-        if kind in ("yes_no", "scale", "number") and not (spec.get("red_flag") and stored == "yes"):
+        if kind in ("yes_no", "scale", "number") and not (careful_spec(spec) and stored == "yes"):
             terms = self.reader_terms(loaded, spec, dict(question))
             read = understand(terms, text, lexicon=self.lexicons).candidates
             if any(c.value == stored and c.confidence == "needs_check" for c in read):
@@ -6869,7 +6875,7 @@ class BoothService:
             read = understand(terms, text, lexicon=self.lexicons).candidates
             exact = {str(c.value) for c in read} == {str(v) for v in stored}
             return not (exact and all(c.confidence == "confident" for c in read))
-        if kind == "yes_no" and stored in ("yes", "no") and not (spec.get("red_flag") and stored == "yes"):
+        if kind == "yes_no" and stored in ("yes", "no") and not (careful_spec(spec) and stored == "yes"):
             # Sim review r14 (M2, M8): a hedged yes/no ("öksürünce artıyo galiba", "yok galiba") or a yes
             # read past a premise correction ("haftalardır değil. bu 5 günde biraz arttı gibi").
             terms = self.reader_terms(loaded, spec, dict(question))
@@ -6886,7 +6892,7 @@ class BoothService:
                 return False
             read = understand(terms, text, lexicon=self.lexicons).candidates
             return len({c.value for c in read}) > 1
-        if spec.get("red_flag") and kind == "yes_no" and stored == "no":
+        if careful_spec(spec) and kind == "yes_no" and stored == "no":
             if yes_no_reply(text) == "no":
                 return False
             # Only a "no" the words themselves gave with a check: words that read no answer to this
@@ -7426,7 +7432,7 @@ class BoothService:
             # Review of pack revision 22 (SC8): the check of a told "no" was not shown (the plain question
             # after "Hayır", or an older booth): the reply answers the question itself, never the told "no".
             question = {k: v for k, v in question.items() if k != "confirm_tr"}
-        red_flag = bool(spec.get("red_flag"))
+        red_flag = careful_spec(spec)
         terms = self.reader_terms(loaded, spec, question)
         terms = await self.optional(None, loaded, "story_terms", terms, self.story_terms, db, loaded, terms)
         # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
@@ -9953,10 +9959,18 @@ def rendered_clips(manifest: str) -> frozenset[str] | None:
         return frozenset()
 
 
+def careful_spec(spec: dict[str, Any]) -> bool:
+    """A red flag, or a RED input read and checked as carefully as one (C-MED P3 on decision 218: the
+    exertional chest pain follow-ups, ``EDIT_PROTECTED_RED_INPUTS``). Never shown as a red flag."""
+    return bool(spec.get("red_flag")) or spec.get("item_id") in EDIT_PROTECTED_RED_INPUTS
+
+
 def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) -> ItemTerms:
     """Catalogue spec (labels and options in every language) → answer-support terms; the range
     (``min``/``max``) comes from the question as asked."""
     question = question or {}
+    # C-MED P3 on decision 218: the exertional chest pain follow-ups are read as carefully as a red flag.
+    careful = careful_spec(spec)
     return ItemTerms(
         item_id=str(spec["item_id"]),
         kind=str(spec.get("kind") or "free_text"),
@@ -9969,13 +9983,13 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
             if o.get("code")
         },
         unit=(spec.get("unit") or {}).get("code"),
-        red_flag=bool(spec.get("red_flag")),
+        red_flag=careful,
         min=_number_or_none(question.get("min")),
         max=_number_or_none(question.get("max")),
         # "Şu anda ne kadar şiddetli?": the number said for now is offered first (sim review r2 M3)
         question=str(question.get("text_tr") or ""),
         # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
-        past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
+        past_event=bool(question) and asks_past_event(question.get("text_tr"), careful),
         # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
         told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
         # Sim review r23 M4: the told value the question checks ("…: 56 kez. Doğru mu?"): a yes is that value.

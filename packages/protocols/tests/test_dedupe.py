@@ -186,7 +186,8 @@ def test_kardiyoloji_pain_module_does_not_repeat_the_chest_pain_items(engine, ta
         "cp_character": ["pressure"],
     }
     log = _story("kardiyoloji", told)
-    answers = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0}
+    # Decision 218: an exertional chest pain begun in the last days is RED; this story's pain is an old one.
+    answers = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0, "onset": "months"}
     state = engine.replay(log.events)
     asked_before_check: list[str] = []
     state = _booth(engine, table, log, P1_STORY)

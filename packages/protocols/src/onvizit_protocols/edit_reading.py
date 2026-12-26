@@ -42,6 +42,7 @@ from .understand import (
 )
 
 __all__ = [
+    "EDIT_PROTECTED_RED_INPUTS",
     "ChoiceEdit",
     "YesNoEdit",
     "edit_residue",
@@ -49,6 +50,11 @@ __all__ = [
     "read_choice_edit",
     "read_yes_no_edit",
 ]
+
+#: C-MED ruling (b) on decision 218: RED-rule inputs that are no red flag but whose review edits get the
+#: red flags' protection (an edit the reader abstains on never leaves their "no" standing; a "bilmiyorum"
+#: never weakens their "yes"): the exertional chest pain follow-ups (``answer_support.CAREFUL_RED_INPUTS``).
+EDIT_PROTECTED_RED_INPUTS: frozenset[str] = _support.CAREFUL_RED_INPUTS
 
 _NONE_CODES = frozenset({"none", "hicbiri"})
 # Folded word starts that take the clause's options out of the list.
@@ -329,7 +335,8 @@ def read_yes_no_edit(item: ItemTerms, text: str, previous: object = None) -> Yes
     Sim review r23 C3: on a red flag recorded "no" (``previous``), an edit the reader abstains on never
     leaves that "no" standing: "unknown", the words kept as the note (the signed unknown rule then
     applies and the fact is no longer a denial). Words with no reading at all stay unreadable."""
-    lifted = YesNoEdit("unknown", noted=True) if item.red_flag and previous == "no" else YesNoEdit(None)
+    protected = item.red_flag or item.item_id in EDIT_PROTECTED_RED_INPUTS
+    lifted = YesNoEdit("unknown", noted=True) if protected and previous == "no" else YesNoEdit(None)
     if premise_denied(item, text):
         return lifted
     lead = _explicit_no_lead(item, text)

@@ -84,10 +84,14 @@ _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
 _SETTLED = frozenset({"superseded", "merged", "retracted"})
-#: Pack revision 47 (C-MED ruling (b) on finding 13): asked directly only, never filled from the story, a
-#: reply or a rule: no signed told check of these items states only what was said (the finding-13 rule: never
-#: claim an untold part, here the 20 minutes "despite rest").
-ASKED_ONLY_ITEMS: frozenset[str] = frozenset({"cp_exertion_20min"})
+#: Pack revision 47 (C-MED ruling (b) on finding 13): items asked directly only, never filled from the story,
+#: a reply or a rule, while no signed told check of theirs states only what was said (the finding-13 rule:
+#: never claim an untold part). Empty since revision 49 (decision 224): ``cp_exertion_20min`` has its signed
+#: told check («Anlattığınıza göre … 20 dakikadan uzun sürdü. Doğru mu?»).
+ASKED_ONLY_ITEMS: frozenset[str] = frozenset()
+#: Decision 218: urgent only as RED-rule inputs whose told value can still complete the rule (``onset``: the
+#: new exertional chest pain rules); every other urgent item keeps the base behaviour.
+VALUE_GATED_URGENT: frozenset[str] = frozenset({"onset"})
 #: Sim review r16 M4: a yes/no item that opens a told or answered list, and that list
 #: (``medicines.LIST_OPENERS``). Once the parent is no longer "yes" (its told "yes" rejected, or answered
 #: "no" after a "yes"), the list's answer and pending facts are dropped: the summary never shows
@@ -2031,6 +2035,16 @@ class SessionEngine:
             # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
             # are asked and r_anticoag_head_strike fires with the told Coumadin.
             return False
+        if fact.item_id in VALUE_GATED_URGENT and fact.item_id in self.urgent_items(pack):
+            # Decision 218 (owner story «birkaç aydır»): a told onset is asked first only while its told
+            # value, with the other told values and the answers, can still complete a RED rule reading it (a
+            # few days ago with a told exertional pain); a told onset of months waits for the end check.
+            told = {**self._told_values(acc), **answers, fact.item_id: fact.value}
+            return any(
+                fact.item_id in (reads := set(_predicate_items(rule.when)))
+                and _may_hold(rule.when, told, reads - set(told)) is not False
+                for rule in pack.red_rules
+            )
         return fact.item_id in self.urgent_items(pack)
 
     def _red_partner_known(
@@ -2049,10 +2063,20 @@ class SessionEngine:
             for i, item in pack.items.items()
             if i != item_id and any(src in known for src in derived_sources(item))
         }
+        denied = self._told_denied(acc) if TOLD_DENIED_RED else {}
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
-            if item_id in reads and (reads - {item_id}) & known:
+            if item_id not in reads or not (reads - {item_id}) & known:
+                continue
+            # Decision 218: never a rule the confirmed answers already rule out (a "no" to the chest pain
+            # leaves r_cp_exertion_new nothing the told cp_trigger could complete). A TOLD_DENIED_RED rule
+            # is judged over the told values too: it reads the told «evet» in place of the «hayır».
+            if _may_hold(rule.when, answers, reads - set(answers)) is not False:
                 return True
+            if rule.id in TOLD_DENIED_RED_RULES:
+                told_view = {**answers, **{k: v for k, v in denied.items() if k in reads}}
+                if _may_hold(rule.when, told_view, reads - set(told_view)) is not False:
+                    return True
         return bool(_red_completing(pack, {**told, **answers}, [item_id]))
 
     def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
