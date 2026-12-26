@@ -130,6 +130,8 @@ export const tr = {
     skip: "Bu soruyu geçeyim",
     done: "Tamam",
     more: "Diğer seçenekler",
+    // Hotfix H2 (owner decision 2026-12-26): the bar names how many options it hides. Draft for C-MED's sign-off.
+    moreCount: (n: number) => `Diğer seçenekler (+${n})`,
     chooseAll: "Birden fazlasını seçebilirsiniz. Bitince “Tamam”a dokunun.",
     numberHint: "Sayıyı yazabilir ya da söyleyebilirsiniz.",
     dontRemember: "Hatırlamıyorum",

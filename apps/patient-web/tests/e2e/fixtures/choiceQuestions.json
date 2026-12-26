@@ -1,0 +1,1585 @@
+{
+ "_note": "Generated from content/packs at hotfix H2 (every single/multi choice item with >=2 options); test data only.",
+ "items": [
+  {
+   "pack": "common",
+   "item_id": "onset",
+   "kind": "single_choice",
+   "label_tr": "Başlangıç zamanı",
+   "options": [
+    {
+     "code": "today",
+     "text_tr": "Bugün"
+    },
+    {
+     "code": "yesterday",
+     "text_tr": "Dün"
+    },
+    {
+     "code": "few_days",
+     "text_tr": "Birkaç gün önce"
+    },
+    {
+     "code": "weeks",
+     "text_tr": "Birkaç hafta önce"
+    },
+    {
+     "code": "months",
+     "text_tr": "Birkaç ay önce ya da daha da önce"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "severity_verbal",
+   "kind": "single_choice",
+   "label_tr": "Şikâyetin şiddeti (sözle)",
+   "options": [
+    {
+     "code": "az",
+     "text_tr": "Az"
+    },
+    {
+     "code": "orta",
+     "text_tr": "Orta"
+    },
+    {
+     "code": "cok",
+     "text_tr": "Çok"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "sex",
+   "kind": "single_choice",
+   "label_tr": "Cinsiyet",
+   "options": [
+    {
+     "code": "kadin",
+     "text_tr": "Kadın"
+    },
+    {
+     "code": "erkek",
+     "text_tr": "Erkek"
+    },
+    {
+     "code": "belirtmek_istemiyorum",
+     "text_tr": "Belirtmek istemiyorum"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "onset_unit",
+   "kind": "single_choice",
+   "label_tr": "Başlangıç süresinin birimi",
+   "options": [
+    {
+     "code": "gun",
+     "text_tr": "Gün"
+    },
+    {
+     "code": "hafta",
+     "text_tr": "Hafta"
+    },
+    {
+     "code": "ay",
+     "text_tr": "Ay"
+    },
+    {
+     "code": "yil",
+     "text_tr": "Yıl"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "pain_frequency",
+   "kind": "single_choice",
+   "label_tr": "Ağrının sıklığı",
+   "options": [
+    {
+     "code": "aralikli",
+     "text_tr": "Gelip gidiyor"
+    },
+    {
+     "code": "surekli",
+     "text_tr": "Sürekli"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "pain_sites",
+   "kind": "multi_choice",
+   "label_tr": "Ağrının yeri",
+   "options": [
+    {
+     "code": "bas",
+     "text_tr": "Baş"
+    },
+    {
+     "code": "boyun",
+     "text_tr": "Boyun"
+    },
+    {
+     "code": "bogaz",
+     "text_tr": "Boğaz"
+    },
+    {
+     "code": "sirt",
+     "text_tr": "Sırt"
+    },
+    {
+     "code": "gogus",
+     "text_tr": "Göğüs"
+    },
+    {
+     "code": "bel",
+     "text_tr": "Bel"
+    },
+    {
+     "code": "sag_yan",
+     "text_tr": "Sağ yan (böğür)"
+    },
+    {
+     "code": "sol_yan",
+     "text_tr": "Sol yan (böğür)"
+    },
+    {
+     "code": "karin",
+     "text_tr": "Karın"
+    },
+    {
+     "code": "alt_karin",
+     "text_tr": "Alt karın"
+    },
+    {
+     "code": "kasik_sag",
+     "text_tr": "Sağ kasık"
+    },
+    {
+     "code": "kasik_sol",
+     "text_tr": "Sol kasık"
+    },
+    {
+     "code": "sag_omuz",
+     "text_tr": "Sağ omuz"
+    },
+    {
+     "code": "sol_omuz",
+     "text_tr": "Sol omuz"
+    },
+    {
+     "code": "sag_kol",
+     "text_tr": "Sağ kol"
+    },
+    {
+     "code": "sol_kol",
+     "text_tr": "Sol kol"
+    },
+    {
+     "code": "sag_el",
+     "text_tr": "Sağ el ya da el bileği"
+    },
+    {
+     "code": "sol_el",
+     "text_tr": "Sol el ya da el bileği"
+    },
+    {
+     "code": "sag_kalca",
+     "text_tr": "Sağ kalça"
+    },
+    {
+     "code": "sol_kalca",
+     "text_tr": "Sol kalça"
+    },
+    {
+     "code": "sag_diz",
+     "text_tr": "Sağ diz"
+    },
+    {
+     "code": "sol_diz",
+     "text_tr": "Sol diz"
+    },
+    {
+     "code": "sag_bacak",
+     "text_tr": "Sağ bacak"
+    },
+    {
+     "code": "sol_bacak",
+     "text_tr": "Sol bacak"
+    },
+    {
+     "code": "sag_ayak",
+     "text_tr": "Sağ ayak"
+    },
+    {
+     "code": "sol_ayak",
+     "text_tr": "Sol ayak"
+    },
+    {
+     "code": "tum_vucut",
+     "text_tr": "Tüm vücut"
+    },
+    {
+     "code": "ameliyat_yeri",
+     "text_tr": "Ameliyat yeri"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Diğer"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "pain_qualities",
+   "kind": "multi_choice",
+   "label_tr": "Ağrının niteliği",
+   "options": [
+    {
+     "code": "kunt",
+     "text_tr": "Künt"
+    },
+    {
+     "code": "yanici",
+     "text_tr": "Yanıcı"
+    },
+    {
+     "code": "batici",
+     "text_tr": "Batıcı"
+    },
+    {
+     "code": "derin",
+     "text_tr": "Derin"
+    },
+    {
+     "code": "keskin",
+     "text_tr": "Keskin"
+    },
+    {
+     "code": "yayilan",
+     "text_tr": "Yayılan"
+    },
+    {
+     "code": "hassasiyet",
+     "text_tr": "Hassasiyet"
+    },
+    {
+     "code": "dolgunluk",
+     "text_tr": "Dolgunluk"
+    },
+    {
+     "code": "zonklayici",
+     "text_tr": "Zonklayıcı"
+    },
+    {
+     "code": "saplanici",
+     "text_tr": "Saplanıcı"
+    },
+    {
+     "code": "sikistirici",
+     "text_tr": "Sıkıştırıcı"
+    },
+    {
+     "code": "sizlayici",
+     "text_tr": "Sızlayıcı"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Diğer"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "family_history",
+   "kind": "multi_choice",
+   "label_tr": "Ailede hastalık",
+   "options": [
+    {
+     "code": "diabetes",
+     "text_tr": "Şeker hastalığı"
+    },
+    {
+     "code": "hypertension",
+     "text_tr": "Yüksek tansiyon"
+    },
+    {
+     "code": "early_heart",
+     "text_tr": "Anne, baba, kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından önce)"
+    },
+    {
+     "code": "stroke",
+     "text_tr": "İnme (felç)"
+    },
+    {
+     "code": "cancer",
+     "text_tr": "Kanser"
+    },
+    {
+     "code": "other",
+     "text_tr": "Başka bir hastalık"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "fall_risk",
+   "kind": "multi_choice",
+   "label_tr": "Düşme riski",
+   "options": [
+    {
+     "code": "yurume_guclugu",
+     "text_tr": "Yürürken zorlanıyorum"
+    },
+    {
+     "code": "gorme_guclugu",
+     "text_tr": "Görmekte zorlanıyorum"
+    },
+    {
+     "code": "yardimci_cihaz",
+     "text_tr": "Baston, yürüteç ya da tekerlekli sandalye kullanıyorum"
+    },
+    {
+     "code": "dusme_oykusu",
+     "text_tr": "Son bir yıl içinde düştüm"
+    },
+    {
+     "code": "hicbiri",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "blood_group",
+   "kind": "single_choice",
+   "label_tr": "Kan grubu",
+   "options": [
+    {
+     "code": "a_rh_pozitif",
+     "text_tr": "A Rh pozitif"
+    },
+    {
+     "code": "a_rh_negatif",
+     "text_tr": "A Rh negatif"
+    },
+    {
+     "code": "b_rh_pozitif",
+     "text_tr": "B Rh pozitif"
+    },
+    {
+     "code": "b_rh_negatif",
+     "text_tr": "B Rh negatif"
+    },
+    {
+     "code": "ab_rh_pozitif",
+     "text_tr": "AB Rh pozitif"
+    },
+    {
+     "code": "ab_rh_negatif",
+     "text_tr": "AB Rh negatif"
+    },
+    {
+     "code": "sifir_rh_pozitif",
+     "text_tr": "Sıfır Rh pozitif"
+    },
+    {
+     "code": "sifir_rh_negatif",
+     "text_tr": "Sıfır Rh negatif"
+    },
+    {
+     "code": "bilmiyorum",
+     "text_tr": "Bilmiyorum"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "father_blood_group",
+   "kind": "single_choice",
+   "label_tr": "Bebeğin babasının kan grubu",
+   "options": [
+    {
+     "code": "a_rh_pozitif",
+     "text_tr": "A Rh pozitif"
+    },
+    {
+     "code": "a_rh_negatif",
+     "text_tr": "A Rh negatif"
+    },
+    {
+     "code": "b_rh_pozitif",
+     "text_tr": "B Rh pozitif"
+    },
+    {
+     "code": "b_rh_negatif",
+     "text_tr": "B Rh negatif"
+    },
+    {
+     "code": "ab_rh_pozitif",
+     "text_tr": "AB Rh pozitif"
+    },
+    {
+     "code": "ab_rh_negatif",
+     "text_tr": "AB Rh negatif"
+    },
+    {
+     "code": "sifir_rh_pozitif",
+     "text_tr": "Sıfır Rh pozitif"
+    },
+    {
+     "code": "sifir_rh_negatif",
+     "text_tr": "Sıfır Rh negatif"
+    },
+    {
+     "code": "bilmiyorum",
+     "text_tr": "Bilmiyorum"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "smoking",
+   "kind": "single_choice",
+   "label_tr": "Sigara",
+   "options": [
+    {
+     "code": "current",
+     "text_tr": "Evet, içiyorum"
+    },
+    {
+     "code": "former",
+     "text_tr": "Eskiden içerdim"
+    },
+    {
+     "code": "never",
+     "text_tr": "Hiç içmedim"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "periods_regular",
+   "kind": "single_choice",
+   "label_tr": "Adet düzeni",
+   "options": [
+    {
+     "code": "duzenli",
+     "text_tr": "Düzenli"
+    },
+    {
+     "code": "duzensiz",
+     "text_tr": "Düzensiz"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "diabetes_treatment",
+   "kind": "multi_choice",
+   "label_tr": "Şeker hastalığı için kullanılan",
+   "options": [
+    {
+     "code": "diyet",
+     "text_tr": "Yalnızca diyet"
+    },
+    {
+     "code": "hap",
+     "text_tr": "Hap"
+    },
+    {
+     "code": "insulin",
+     "text_tr": "İnsülin"
+    },
+    {
+     "code": "diger_igne",
+     "text_tr": "İnsülin dışında bir iğne"
+    }
+   ]
+  },
+  {
+   "pack": "common",
+   "item_id": "alcohol_use",
+   "kind": "single_choice",
+   "label_tr": "Alkol kullanımı",
+   "options": [
+    {
+     "code": "hic",
+     "text_tr": "Hiç kullanmıyorum"
+    },
+    {
+     "code": "ara_sira",
+     "text_tr": "Ara sıra"
+    },
+    {
+     "code": "haftada_birkac",
+     "text_tr": "Haftada birkaç kez"
+    },
+    {
+     "code": "her_gun",
+     "text_tr": "Her gün ya da hemen her gün"
+    }
+   ]
+  },
+  {
+   "pack": "common_genel",
+   "item_id": "general_symptoms",
+   "kind": "multi_choice",
+   "label_tr": "Genel şikâyetler",
+   "options": [
+    {
+     "code": "fatigue",
+     "text_tr": "Halsizlik"
+    },
+    {
+     "code": "weight_change",
+     "text_tr": "İstemeden kilo değişikliği"
+    },
+    {
+     "code": "sleep",
+     "text_tr": "Uyku sorunu"
+    },
+    {
+     "code": "appetite",
+     "text_tr": "İştah değişikliği"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "dahiliye",
+   "item_id": "digestive_symptoms",
+   "kind": "multi_choice",
+   "label_tr": "Mide ve bağırsak şikâyetleri",
+   "options": [
+    {
+     "code": "nausea",
+     "text_tr": "Bulantı"
+    },
+    {
+     "code": "vomiting",
+     "text_tr": "Kusma"
+    },
+    {
+     "code": "diarrhoea",
+     "text_tr": "İshal"
+    },
+    {
+     "code": "constipation",
+     "text_tr": "Kabızlık"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "dahiliye",
+   "item_id": "hyperglycaemia_symptoms",
+   "kind": "multi_choice",
+   "label_tr": "Şekerle ilgili belirtiler",
+   "options": [
+    {
+     "code": "bulanik_gorme",
+     "text_tr": "Bulanık görme"
+    },
+    {
+     "code": "karincalanma",
+     "text_tr": "Ellerde ya da ayaklarda karıncalanma"
+    },
+    {
+     "code": "sik_enfeksiyon",
+     "text_tr": "Sık sık enfeksiyon geçirme"
+    },
+    {
+     "code": "agiz_kurulugu",
+     "text_tr": "Ağız kuruluğu"
+    },
+    {
+     "code": "hicbiri",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "dahiliye",
+   "item_id": "chronic_conditions",
+   "kind": "multi_choice",
+   "label_tr": "Önceki sağlık durumları",
+   "options": [
+    {
+     "code": "diabetes",
+     "text_tr": "Şeker hastalığı"
+    },
+    {
+     "code": "hypertension",
+     "text_tr": "Yüksek tansiyon"
+    },
+    {
+     "code": "kidney",
+     "text_tr": "Böbrek hastalığı"
+    },
+    {
+     "code": "liver",
+     "text_tr": "Karaciğer hastalığı"
+    },
+    {
+     "code": "other_chronic",
+     "text_tr": "Başka uzun süreli bir hastalık"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_abdominal_pain",
+   "item_id": "abd_location",
+   "kind": "multi_choice",
+   "label_tr": "Karın ağrısının yeri",
+   "options": [
+    {
+     "code": "sag_ust",
+     "text_tr": "Sağ üst, kaburgaların altı"
+    },
+    {
+     "code": "mide_ustu",
+     "text_tr": "Göbeğin üstü, mide çukuru"
+    },
+    {
+     "code": "sol_ust",
+     "text_tr": "Sol üst, kaburgaların altı"
+    },
+    {
+     "code": "gobek_cevresi",
+     "text_tr": "Göbeğin çevresi"
+    },
+    {
+     "code": "sag_alt",
+     "text_tr": "Sağ alt"
+    },
+    {
+     "code": "sol_alt",
+     "text_tr": "Sol alt"
+    },
+    {
+     "code": "kasik_ortasi",
+     "text_tr": "Göbeğin altı, kasığın ortası"
+    },
+    {
+     "code": "yan_bel",
+     "text_tr": "Yan taraf, bele doğru"
+    },
+    {
+     "code": "tum_karin",
+     "text_tr": "Bütün karın"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_abdominal_pain",
+   "item_id": "abd_radiation",
+   "kind": "single_choice",
+   "label_tr": "Karın ağrısının yayılması",
+   "options": [
+    {
+     "code": "sirta",
+     "text_tr": "Sırta"
+    },
+    {
+     "code": "kasiga",
+     "text_tr": "Yandan kasığa doğru"
+    },
+    {
+     "code": "sag_omuza",
+     "text_tr": "Sağ omza ya da sağ kürek kemiğine"
+    },
+    {
+     "code": "yayilmiyor",
+     "text_tr": "Yayılmıyor"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_chest_pain",
+   "item_id": "cp_onset_speed",
+   "kind": "single_choice",
+   "label_tr": "Göğüs ağrısının başlama şekli",
+   "options": [
+    {
+     "code": "birden_en_siddetli",
+     "text_tr": "Birden, saniyeler içinde en şiddetli hâline ulaştı"
+    },
+    {
+     "code": "dakikalar_icinde",
+     "text_tr": "Birkaç dakika içinde arttı"
+    },
+    {
+     "code": "yavas_yavas",
+     "text_tr": "Yavaş yavaş, saatler ya da günler içinde"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_headache",
+   "item_id": "ha_positional",
+   "kind": "single_choice",
+   "label_tr": "Duruşla değişen baş ağrısı",
+   "options": [
+    {
+     "code": "ayakta_artar",
+     "text_tr": "Ayağa kalkınca artıyor, uzanınca azalıyor"
+    },
+    {
+     "code": "yatinca_artar",
+     "text_tr": "Uzanınca artıyor"
+    },
+    {
+     "code": "degismiyor",
+     "text_tr": "Duruşla değişmiyor"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_headache",
+   "item_id": "ha_duration",
+   "kind": "single_choice",
+   "label_tr": "Bir baş ağrısı atağının süresi",
+   "options": [
+    {
+     "code": "dakikalar",
+     "text_tr": "On beş dakikadan üç saate kadar"
+    },
+    {
+     "code": "saatler_gunler",
+     "text_tr": "Dört saatten üç güne kadar"
+    },
+    {
+     "code": "surekli",
+     "text_tr": "Neredeyse hiç geçmiyor"
+    },
+    {
+     "code": "degisken",
+     "text_tr": "Her seferinde farklı"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_obgyn",
+   "item_id": "gyn_visit_reason",
+   "kind": "multi_choice",
+   "label_tr": "Kadın doğum başvuru nedeni",
+   "options": [
+    {
+     "code": "kanama",
+     "text_tr": "Adet düzensizliği ya da beklenmeyen kanama"
+    },
+    {
+     "code": "agri",
+     "text_tr": "Kasık ya da karın altında ağrı"
+    },
+    {
+     "code": "akinti",
+     "text_tr": "Akıntı, kaşıntı ya da koku"
+    },
+    {
+     "code": "gebelik_istegi",
+     "text_tr": "Gebelik isteği ya da gebe kalamama"
+    },
+    {
+     "code": "korunma",
+     "text_tr": "Doğum kontrolü"
+    },
+    {
+     "code": "kontrol",
+     "text_tr": "Kontrol ya da tarama"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Başka bir konu"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_obgyn",
+   "item_id": "gyn_bleeding_pattern",
+   "kind": "multi_choice",
+   "label_tr": "Kanamanın özelliği",
+   "options": [
+    {
+     "code": "cok_fazla",
+     "text_tr": "Adetlerim çok fazla ya da pıhtılı"
+    },
+    {
+     "code": "uzun",
+     "text_tr": "Adetlerim yedi günden uzun sürüyor"
+    },
+    {
+     "code": "arada",
+     "text_tr": "İki adet arasında kanama oluyor"
+    },
+    {
+     "code": "iliski_sonrasi",
+     "text_tr": "Cinsel ilişkiden sonra kanama oluyor"
+    },
+    {
+     "code": "menopoz_sonrasi",
+     "text_tr": "Adetlerim kesildikten sonra kanama oldu"
+    }
+   ]
+  },
+  {
+   "pack": "ddx_obgyn",
+   "item_id": "gyn_contraception",
+   "kind": "single_choice",
+   "label_tr": "Doğum kontrol yöntemi",
+   "options": [
+    {
+     "code": "yok",
+     "text_tr": "Kullanmıyorum"
+    },
+    {
+     "code": "hap",
+     "text_tr": "Hap"
+    },
+    {
+     "code": "spiral",
+     "text_tr": "Spiral"
+    },
+    {
+     "code": "kondom",
+     "text_tr": "Prezervatif"
+    },
+    {
+     "code": "igne_cubuk",
+     "text_tr": "İğne ya da kola takılan çubuk"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Başka bir yöntem"
+    }
+   ]
+  },
+  {
+   "pack": "dermatoloji",
+   "item_id": "skin_sites",
+   "kind": "multi_choice",
+   "label_tr": "Deri sorununun yeri",
+   "options": [
+    {
+     "code": "yuz",
+     "text_tr": "Yüz"
+    },
+    {
+     "code": "sacli_deri",
+     "text_tr": "Saçlı deri"
+    },
+    {
+     "code": "boyun",
+     "text_tr": "Boyun"
+    },
+    {
+     "code": "govde",
+     "text_tr": "Göğüs, karın ya da sırt"
+    },
+    {
+     "code": "sag_kol",
+     "text_tr": "Sağ kol"
+    },
+    {
+     "code": "sol_kol",
+     "text_tr": "Sol kol"
+    },
+    {
+     "code": "sag_el",
+     "text_tr": "Sağ el"
+    },
+    {
+     "code": "sol_el",
+     "text_tr": "Sol el"
+    },
+    {
+     "code": "parmak_arasi",
+     "text_tr": "El parmak araları"
+    },
+    {
+     "code": "sag_bacak",
+     "text_tr": "Sağ bacak"
+    },
+    {
+     "code": "sol_bacak",
+     "text_tr": "Sol bacak"
+    },
+    {
+     "code": "sag_ayak",
+     "text_tr": "Sağ ayak"
+    },
+    {
+     "code": "sol_ayak",
+     "text_tr": "Sol ayak"
+    },
+    {
+     "code": "cinsel_bolge",
+     "text_tr": "Cinsel bölge"
+    },
+    {
+     "code": "tum_vucut",
+     "text_tr": "Tüm vücut"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Diğer"
+    }
+   ]
+  },
+  {
+   "pack": "dermatoloji",
+   "item_id": "skin_appearance",
+   "kind": "multi_choice",
+   "label_tr": "Deri değişikliğinin görünümü",
+   "options": [
+    {
+     "code": "kuru_catlak",
+     "text_tr": "Kuru ya da çatlak"
+    },
+    {
+     "code": "su_toplamis",
+     "text_tr": "Su toplamış ya da sulanıyor"
+    },
+    {
+     "code": "pullu",
+     "text_tr": "Pul pul dökülüyor"
+    },
+    {
+     "code": "kirmizi",
+     "text_tr": "Kırmızı"
+    },
+    {
+     "code": "kabarik",
+     "text_tr": "Kabarık"
+    },
+    {
+     "code": "duz_leke",
+     "text_tr": "Düz bir leke"
+    },
+    {
+     "code": "yara_kabuk",
+     "text_tr": "Yara ya da kabuk"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Başka türlü"
+    }
+   ]
+  },
+  {
+   "pack": "dermatoloji",
+   "item_id": "skin_itch",
+   "kind": "single_choice",
+   "label_tr": "Kaşıntı",
+   "options": [
+    {
+     "code": "yok",
+     "text_tr": "Kaşıntı yok"
+    },
+    {
+     "code": "var",
+     "text_tr": "Kaşıntı var"
+    },
+    {
+     "code": "gece_artar",
+     "text_tr": "Kaşıntı var, geceleri artıyor"
+    }
+   ]
+  },
+  {
+   "pack": "dermatoloji",
+   "item_id": "skin_new_contact",
+   "kind": "multi_choice",
+   "label_tr": "Başlamadan önce yeni temas",
+   "options": [
+    {
+     "code": "deterjan",
+     "text_tr": "Deterjan ya da temizlik ürünü"
+    },
+    {
+     "code": "krem_kozmetik",
+     "text_tr": "Krem, losyon ya da makyaj malzemesi"
+    },
+    {
+     "code": "metal_taki",
+     "text_tr": "Metal eşya ya da takı"
+    },
+    {
+     "code": "eldiven",
+     "text_tr": "Eldiven"
+    },
+    {
+     "code": "bitki",
+     "text_tr": "Bitki"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Başka bir şey"
+    },
+    {
+     "code": "hicbiri",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "gogus_hastaliklari",
+   "item_id": "sputum",
+   "kind": "single_choice",
+   "label_tr": "Balgam",
+   "options": [
+    {
+     "code": "none",
+     "text_tr": "Balgam çıkmıyor"
+    },
+    {
+     "code": "clear",
+     "text_tr": "Beyaz ya da renksiz"
+    },
+    {
+     "code": "coloured",
+     "text_tr": "Sarı ya da yeşil"
+    }
+   ]
+  },
+  {
+   "pack": "gogus_hastaliklari",
+   "item_id": "exposure",
+   "kind": "multi_choice",
+   "label_tr": "Ortamdaki toz ve maddeler",
+   "options": [
+    {
+     "code": "dust",
+     "text_tr": "Toz"
+    },
+    {
+     "code": "chemicals",
+     "text_tr": "Kimyasal maddeler"
+    },
+    {
+     "code": "animals",
+     "text_tr": "Kedi, köpek, kuş ya da başka hayvan"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "kardiyoloji",
+   "item_id": "cp_trigger",
+   "kind": "single_choice",
+   "label_tr": "Ağrının başladığı durum",
+   "options": [
+    {
+     "code": "exertion",
+     "text_tr": "Yürürken ya da merdiven çıkarken"
+    },
+    {
+     "code": "rest",
+     "text_tr": "Dinlenirken"
+    },
+    {
+     "code": "both",
+     "text_tr": "Her ikisinde de"
+    },
+    {
+     "code": "other",
+     "text_tr": "Başka bir durumda"
+    }
+   ]
+  },
+  {
+   "pack": "kardiyoloji",
+   "item_id": "palpitation_pattern",
+   "kind": "single_choice",
+   "label_tr": "Çarpıntının şekli",
+   "options": [
+    {
+     "code": "nobet_duzenli",
+     "text_tr": "Ara ara geliyor, kalbim düzenli atıyor"
+    },
+    {
+     "code": "nobet_duzensiz",
+     "text_tr": "Ara ara geliyor, kalbim düzensiz atıyor"
+    },
+    {
+     "code": "surekli_duzenli",
+     "text_tr": "Hep var, kalbim düzenli atıyor"
+    },
+    {
+     "code": "surekli_duzensiz",
+     "text_tr": "Hep var, kalbim düzensiz atıyor"
+    }
+   ]
+  },
+  {
+   "pack": "kardiyoloji",
+   "item_id": "cp_character",
+   "kind": "multi_choice",
+   "label_tr": "Ağrının özellikleri",
+   "options": [
+    {
+     "code": "pressure",
+     "text_tr": "Baskı veya sıkışma"
+    },
+    {
+     "code": "stabbing",
+     "text_tr": "Batma"
+    },
+    {
+     "code": "burning",
+     "text_tr": "Yanma"
+    },
+    {
+     "code": "other",
+     "text_tr": "Başka bir his"
+    }
+   ]
+  },
+  {
+   "pack": "kardiyoloji",
+   "item_id": "cp_radiation",
+   "kind": "single_choice",
+   "label_tr": "Ağrının yayılması",
+   "options": [
+    {
+     "code": "left_arm",
+     "text_tr": "Sol kola"
+    },
+    {
+     "code": "right_arm",
+     "text_tr": "Sağ kola"
+    },
+    {
+     "code": "both_arms",
+     "text_tr": "İki kola da"
+    },
+    {
+     "code": "jaw",
+     "text_tr": "Çeneye veya boyna"
+    },
+    {
+     "code": "back",
+     "text_tr": "Sırta"
+    },
+    {
+     "code": "none",
+     "text_tr": "Yayılmıyor"
+    }
+   ]
+  },
+  {
+   "pack": "kardiyoloji",
+   "item_id": "weight_gain_period",
+   "kind": "single_choice",
+   "label_tr": "Kilonun alındığı süre",
+   "options": [
+    {
+     "code": "days_1_3",
+     "text_tr": "Üç gün içinde"
+    },
+    {
+     "code": "week_1",
+     "text_tr": "Bir hafta içinde"
+    },
+    {
+     "code": "weeks_2_plus",
+     "text_tr": "İki hafta ya da daha uzun sürede"
+    }
+   ]
+  },
+  {
+   "pack": "kardiyoloji",
+   "item_id": "heart_history",
+   "kind": "multi_choice",
+   "label_tr": "Önceki sağlık durumları",
+   "options": [
+    {
+     "code": "hypertension",
+     "text_tr": "Yüksek tansiyon"
+    },
+    {
+     "code": "diabetes",
+     "text_tr": "Şeker hastalığı"
+    },
+    {
+     "code": "heart_attack",
+     "text_tr": "Kalp krizi"
+    },
+    {
+     "code": "rhythm",
+     "text_tr": "Kalp ritmi sorunu"
+    },
+    {
+     "code": "heart_failure",
+     "text_tr": "Kalp yetmezliği"
+    },
+    {
+     "code": "other_chronic",
+     "text_tr": "Başka uzun süreli bir hastalık"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "kulak_burun_bogaz",
+   "item_id": "antibiotic_course",
+   "kind": "single_choice",
+   "label_tr": "Bu şikâyet için antibiyotik",
+   "options": [
+    {
+     "code": "no",
+     "text_tr": "Hayır, kullanmadım"
+    },
+    {
+     "code": "better",
+     "text_tr": "Kullandım, iyileşiyorum"
+    },
+    {
+     "code": "not_better",
+     "text_tr": "Kullandım ama geçmedi"
+    }
+   ]
+  },
+  {
+   "pack": "noroloji",
+   "item_id": "headache_frequency",
+   "kind": "single_choice",
+   "label_tr": "Baş ağrısının sıklığı",
+   "options": [
+    {
+     "code": "first_time",
+     "text_tr": "İlk kez oluyor"
+    },
+    {
+     "code": "monthly",
+     "text_tr": "Ayda birkaç kez"
+    },
+    {
+     "code": "weekly",
+     "text_tr": "Haftada birkaç kez"
+    },
+    {
+     "code": "daily",
+     "text_tr": "Her gün"
+    }
+   ]
+  },
+  {
+   "pack": "noroloji",
+   "item_id": "aura_type",
+   "kind": "multi_choice",
+   "label_tr": "Belirtinin türü",
+   "options": [
+    {
+     "code": "gorme",
+     "text_tr": "Gözümde ışıklar ya da zikzak çizgiler"
+    },
+    {
+     "code": "his",
+     "text_tr": "Bir yerimde uyuşma ya da karıncalanma"
+    },
+    {
+     "code": "konusma",
+     "text_tr": "Konuşmakta zorlanma"
+    },
+    {
+     "code": "diger",
+     "text_tr": "Başka bir şey"
+    }
+   ]
+  },
+  {
+   "pack": "noroloji",
+   "item_id": "headache_features",
+   "kind": "multi_choice",
+   "label_tr": "Baş ağrısının özellikleri",
+   "options": [
+    {
+     "code": "throbbing",
+     "text_tr": "Zonklayarak ağrıyor"
+    },
+    {
+     "code": "light",
+     "text_tr": "Işık beni rahatsız ediyor"
+    },
+    {
+     "code": "nausea",
+     "text_tr": "Midem bulanıyor"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "ortopedi",
+   "item_id": "aggravating_activity",
+   "kind": "multi_choice",
+   "label_tr": "Ağrıyı artıran hareketler",
+   "options": [
+    {
+     "code": "yurume",
+     "text_tr": "Yürürken"
+    },
+    {
+     "code": "merdiven",
+     "text_tr": "Merdiven çıkarken ya da inerken"
+    },
+    {
+     "code": "kalkma",
+     "text_tr": "Oturduğum yerden kalkarken"
+    },
+    {
+     "code": "kaldirma",
+     "text_tr": "Bir şey kaldırırken"
+    },
+    {
+     "code": "dinlenme",
+     "text_tr": "Dinlenirken de artıyor"
+    },
+    {
+     "code": "hicbiri",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "ortopedi",
+   "item_id": "aggravating_activity_arm",
+   "kind": "multi_choice",
+   "label_tr": "Ağrıyı artıran hareketler (kol ya da el)",
+   "options": [
+    {
+     "code": "el_kol_hareket",
+     "text_tr": "Elimi ya da kolumu oynatırken"
+    },
+    {
+     "code": "tutma",
+     "text_tr": "Bir şey tutarken ya da kavrarken"
+    },
+    {
+     "code": "kaldirma",
+     "text_tr": "Bir şey kaldırırken"
+    },
+    {
+     "code": "dinlenme",
+     "text_tr": "Dinlenirken de artıyor"
+    },
+    {
+     "code": "hicbiri",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "ortopedi",
+   "item_id": "pain_location",
+   "kind": "single_choice",
+   "label_tr": "Ağrının yeri",
+   "options": [
+    {
+     "code": "back",
+     "text_tr": "Bel"
+    },
+    {
+     "code": "neck",
+     "text_tr": "Boyun"
+    },
+    {
+     "code": "shoulder",
+     "text_tr": "Omuz"
+    },
+    {
+     "code": "knee",
+     "text_tr": "Diz"
+    },
+    {
+     "code": "hip",
+     "text_tr": "Kalça"
+    },
+    {
+     "code": "hand_wrist",
+     "text_tr": "El veya el bileği"
+    },
+    {
+     "code": "foot_ankle",
+     "text_tr": "Ayak veya ayak bileği"
+    },
+    {
+     "code": "other",
+     "text_tr": "Başka bir yer"
+    }
+   ]
+  },
+  {
+   "pack": "ortopedi",
+   "item_id": "cannot_bear_weight",
+   "kind": "single_choice",
+   "label_tr": "Yaralı bölgeyi kullanabilme",
+   "options": [
+    {
+     "code": "normal",
+     "text_tr": "Normal basabiliyorum ya da kullanabiliyorum"
+    },
+    {
+     "code": "zor",
+     "text_tr": "Zor ama basabiliyorum ya da kullanabiliyorum"
+    },
+    {
+     "code": "hic",
+     "text_tr": "Hiç basamıyorum ya da kullanamıyorum"
+    }
+   ]
+  },
+  {
+   "pack": "ortopedi",
+   "item_id": "back_pain_aggravating",
+   "kind": "multi_choice",
+   "label_tr": "Bel ağrısını artıran durumlar",
+   "options": [
+    {
+     "code": "sitting",
+     "text_tr": "Otururken"
+    },
+    {
+     "code": "standing",
+     "text_tr": "Ayakta dururken"
+    },
+    {
+     "code": "walking",
+     "text_tr": "Yürürken"
+    },
+    {
+     "code": "bending",
+     "text_tr": "Öne eğilirken"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "ortopedi",
+   "item_id": "daily_limits",
+   "kind": "multi_choice",
+   "label_tr": "Günlük işlerde zorluk",
+   "options": [
+    {
+     "code": "walking",
+     "text_tr": "Yürümek"
+    },
+    {
+     "code": "stairs",
+     "text_tr": "Merdiven çıkmak"
+    },
+    {
+     "code": "dressing",
+     "text_tr": "Giyinmek"
+    },
+    {
+     "code": "lifting",
+     "text_tr": "Bir şey kaldırmak"
+    },
+    {
+     "code": "sitting_driving",
+     "text_tr": "Oturmak ya da araç kullanmak"
+    },
+    {
+     "code": "other",
+     "text_tr": "Diğer"
+    },
+    {
+     "code": "none",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "pediatri",
+   "item_id": "ear_side",
+   "kind": "single_choice",
+   "label_tr": "Hangi kulak",
+   "options": [
+    {
+     "code": "sag",
+     "text_tr": "Sağ kulağı"
+    },
+    {
+     "code": "sol",
+     "text_tr": "Sol kulağı"
+    },
+    {
+     "code": "iki",
+     "text_tr": "İki kulağı da"
+    }
+   ]
+  },
+  {
+   "pack": "pediatri",
+   "item_id": "vomiting_diarrhoea",
+   "kind": "multi_choice",
+   "label_tr": "Kusma ve ishal",
+   "options": [
+    {
+     "code": "kusma",
+     "text_tr": "Kusma"
+    },
+    {
+     "code": "ishal",
+     "text_tr": "İshal"
+    },
+    {
+     "code": "hicbiri",
+     "text_tr": "Hiçbiri"
+    }
+   ]
+  },
+  {
+   "pack": "pediatri",
+   "item_id": "child_vaccines",
+   "kind": "single_choice",
+   "label_tr": "Aşı durumu",
+   "options": [
+    {
+     "code": "tam",
+     "text_tr": "Evet, tam"
+    },
+    {
+     "code": "eksik",
+     "text_tr": "Eksik aşısı var"
+    },
+    {
+     "code": "bilmiyorum",
+     "text_tr": "Bilmiyorum"
+    }
+   ]
+  }
+ ]
+}
