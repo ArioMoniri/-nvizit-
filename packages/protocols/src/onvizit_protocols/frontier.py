@@ -517,6 +517,25 @@ def module_shut(
     )
 
 
+#: The items that say where a pain is (C-MED R14).
+SITE_ITEMS: frozenset[str] = frozenset({"pain_location", "pain_sites"})
+_SITE_GATED: dict[str, frozenset[str]] = {}
+
+
+def site_gated_modules(pack: CompiledPack) -> frozenset[str]:
+    """C-MED R14: the modules every opening trigger of which reads only where the pain is
+    (:data:`SITE_ITEMS`): ortopedi's back pain. The planner never opens them. Cached per pack."""
+    cached = _SITE_GATED.get(pack.hash)
+    if cached is None:
+        opened: dict[str, list[set[str]]] = {}
+        for t in pack.triggers:
+            for m in t.activate_modules:
+                opened.setdefault(m, []).append(set(predicate_items(t.when)))
+        cached = frozenset(m for m, reads in opened.items() if all(r and r <= SITE_ITEMS for r in reads))
+        _SITE_GATED[pack.hash] = cached
+    return cached
+
+
 _RED_RELEVANT: dict[str, frozenset[str]] = {}
 
 
@@ -583,7 +602,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             pack.items[i].module is None
             or pack.items[i].module in modules
             or i in trigger_items
-            or i in planned
+            # C-MED R14 (demo 12-24, session 841: a shoulder asked the cauda equina flags first): the
+            # planner never opens a module that only a body site opens (back pain: «bel» or the back as
+            # the pain site); the site answer or the told site does. Other planner additions stay (the
+            # stroke flags of a stroke story).
+            or (i in planned and pack.items[i].module not in site_gated_modules(pack))
             # C-MED ruling 8020546853: a red-flag question a told, then denied, fact opens stays asked.
             or i in kept
             # Pack revision 11 ("follow the complaint"): a told item that opens red-flag questions is
