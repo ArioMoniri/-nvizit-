@@ -108,12 +108,16 @@ interface FrameVerdict {
   diff: number;
 }
 
-/** Decodes the frames in a scratch page (canvas) and measures each against the final screen. */
+/**
+ * Decodes the frames in a scratch page (canvas) and measures each against the final screen. One frame per
+ * call: all of a 1280x800 capture at once is some 70 MB of base64 in one message, and a scratch renderer that
+ * follows other tests in the worker was killed under it ("Target page, context or browser has been closed").
+ */
 async function measure(page: Page, cap: BootCapture, splash: string): Promise<FrameVerdict[]> {
   const scratch = await page.context().newPage();
   try {
-    return await scratch.evaluate(
-      async ({ frames, final, splash }) => {
+    const bandSize = await scratch.evaluate(
+      async ({ final, splash }) => {
         const pixels = async (b64: string) => {
           const img = new Image();
           img.src = `data:image/png;base64,${b64}`;
@@ -136,13 +140,9 @@ async function measure(page: Page, cap: BootCapture, splash: string): Promise<Fr
           const i = (y * F.w + x) * 4;
           if (near(F.d, i, sr!, sg!, sb!)) band.push(i);
         }
-        const out = [];
-        for (let k = 0; k < frames.length; k++) {
-          const P = await pixels(frames[k]!);
-          if (P.w !== F.w || P.h !== F.h) {
-            out.push({ index: k, flat: 0, offBand: band.length, diff: 1 });
-            continue;
-          }
+        const one = async (b64: string) => {
+          const P = await pixels(b64);
+          if (P.w !== F.w || P.h !== F.h) return { flat: 0, offBand: band.length, diff: 1 };
           let flat = 0;
           let diff = 0;
           for (let i = 0; i < P.d.length; i += 4) {
@@ -151,13 +151,20 @@ async function measure(page: Page, cap: BootCapture, splash: string): Promise<Fr
           }
           const offBand = band.filter((i) => !near(P.d, i, F.d[i]!, F.d[i + 1]!, F.d[i + 2]!)).length;
           const n = P.d.length / 4;
-          out.push({ index: k, flat: flat / n, offBand, diff: diff / n });
-        }
-        if (band.length < 20) throw new Error(`the final screen has too little bare page along its top edge (${band.length} points)`);
-        return out;
+          return { flat: flat / n, offBand, diff: diff / n };
+        };
+        (window as unknown as { __measure: typeof one }).__measure = one;
+        return band.length;
       },
-      { frames: cap.frames, final: cap.final, splash },
+      { final: cap.final, splash },
     );
+    if (bandSize < 20) throw new Error(`the final screen has too little bare page along its top edge (${bandSize} points)`);
+    const out: FrameVerdict[] = [];
+    for (let k = 0; k < cap.frames.length; k++) {
+      const v = await scratch.evaluate((b64) => (window as unknown as { __measure: (b: string) => Promise<Omit<FrameVerdict, "index">> }).__measure(b64), cap.frames[k]!);
+      out.push({ index: k, ...v });
+    }
+    return out;
   } finally {
     await scratch.close();
   }
