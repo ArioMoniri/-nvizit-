@@ -182,7 +182,7 @@ def test_a_stated_condition_and_a_stated_modifier_may_be_named() -> None:
     [
         ("fever_present", "negative"),
         ("vomiting", "unknown"),
-        ("onset", "number"),
+        ("onset", "onset"),  # 12-24 demo review: the onset is read with its signed verb
         ("medicine_list", "medicine_dose"),
         ("allergy_list", "allergy"),
         ("worst_headache", "red_flag"),
@@ -507,9 +507,10 @@ def test_a_sentence_that_is_only_too_long_does_not_void_the_others():
     from onvizit_inference.lanes.grounding import ModelSentence, assemble
 
     model = [
-        ModelSentence(text="Başım zonkluyor.", fact_ids=["chief_complaint"]),
-        ModelSentence(text="Başım dönüyor ve bulantım var.", fact_ids=["dizziness", "nausea"]),
-        ModelSentence(text="Başım zonkluyor " * 20 + ".", fact_ids=["chief_complaint"]),
+        # Spoken to the patient as the templates are (12-24 demo review: one voice in the story).
+        ModelSentence(text="Başınız zonkluyor.", fact_ids=["chief_complaint"]),
+        ModelSentence(text="Başınız dönüyor ve bulantınız var.", fact_ids=["dizziness", "nausea"]),
+        ModelSentence(text="Başınız zonkluyor " * 20 + ".", fact_ids=["chief_complaint"]),
     ]
     built = assemble(
         model, facts(), [TemplateLine(**t) for t in TEMPLATES], "patient", identifiers=IDENTIFIERS

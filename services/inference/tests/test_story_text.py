@@ -52,6 +52,14 @@ GOOD = {
         {"text": "Ağrım sürekli.", "fact_ids": ["pain_frequency"]},
     ]
 }
+#: 12-24 demo review (C-FORM v1.0.1): the same story spoken to the patient, as the signed templates are.
+GOOD_YOU = {
+    "sentences": [
+        {"text": "Başınız zonkluyor.", "fact_ids": ["chief_complaint"]},
+        {"text": "Başınız dönüyor ve bulantınız var.", "fact_ids": ["dizziness", "nausea"]},
+        {"text": "Ağrınız sürekli.", "fact_ids": ["pain_frequency"]},
+    ]
+}
 
 
 def body(**kw):
@@ -67,8 +75,17 @@ def body(**kw):
     return b
 
 
-def test_story_sentences_are_numbered_chunks_with_hash_origin_and_facts(client, router):
+def test_a_first_person_story_beside_the_templates_is_the_template_text(client, router):
+    """12-24 demo review (C-FORM v1.0.1): the model's first person beside the signed templates' second
+    person ("Başım zonkluyor. … Ateş olmadığını belirttiniz.") mixed the voices: one voice, the templates."""
     router.post(URL).mock(return_value=chat_response(json.dumps(GOOD, ensure_ascii=False)))
+    out = client.post("/internal/story", json=body(), headers=AUTH).json()
+    assert out["mode"] == "template"
+    assert {s["origin"] for s in out["sentences"]} == {"template"}
+
+
+def test_story_sentences_are_numbered_chunks_with_hash_origin_and_facts(client, router):
+    router.post(URL).mock(return_value=chat_response(json.dumps(GOOD_YOU, ensure_ascii=False)))
     resp = client.post("/internal/story", json=body(), headers=AUTH)
     assert resp.status_code == 200
     out = resp.json()
@@ -81,9 +98,9 @@ def test_story_sentences_are_numbered_chunks_with_hash_origin_and_facts(client, 
     assert out["text"] == " ".join(s["text"] for s in out["sentences"])
     assert out["story_sha256"] == hashlib.sha256(out["text"].encode()).hexdigest()
     by_text = {s["text"]: s for s in out["sentences"]}
-    assert by_text["Başım dönüyor ve bulantım var."]["origin"] == "model"
+    assert by_text["Başınız dönüyor ve bulantınız var."]["origin"] == "model"
     assert by_text["Ateş olmadığını belirttiniz."]["origin"] == "template"
-    assert out["sentences"][0]["text"] == "Başım zonkluyor."
+    assert out["sentences"][0]["text"] == "Başınız zonkluyor."
     assert sorted(i for s in out["sentences"] for i in s["fact_ids"]) == sorted(f["id"] for f in FACTS)
 
 

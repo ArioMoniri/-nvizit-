@@ -54,11 +54,13 @@ ONSITE = {
     "model.timeout_ms.planner": 20000,
     "model.json_mode": "json_schema",
 }
-LONG = "Başım zonkluyor " * 20  # over the 240 characters of a sentence
+# Spoken to the patient, as the signed templates are (12-24 demo review, C-FORM v1.0.1: a first-person
+# story beside the templates is the template text, in one voice).
+LONG = "Başınız zonkluyor " * 20  # over the 240 characters of a sentence
 STORY_ANSWER = {
     "sentences": [
-        {"text": "Başım zonkluyor.", "fact_ids": ["chief_complaint"]},
-        {"text": "Başım dönüyor ve bulantım var.", "fact_ids": ["dizziness", "nausea"]},
+        {"text": "Başınız zonkluyor.", "fact_ids": ["chief_complaint"]},
+        {"text": "Başınız dönüyor ve bulantınız var.", "fact_ids": ["dizziness", "nausea"]},
         {"text": LONG.strip() + ".", "fact_ids": ["chief_complaint"]},
     ]
 }

@@ -217,6 +217,15 @@ _BROUGHT = re.compile(r"^getir(?:di|dim|diler|en)\w*$")
 _LANGUAGE = frozenset({"turkce", "turkcem", "turkcemiz"})
 #: A turn that only closes the story ("bu kadar", "başka yok") adds nothing to the complaint.
 _CLOSING = frozenset({"bu kadar", "o kadar", "baska yok", "yok baska", "hepsi bu", "bu kadar yani"})
+#: 12-24 demo review (C-FORM v1.0.1): a clause that only says there is nothing more ("…, Başka bir şey
+#: yok", "başka şikâyetim yok", "hepsi bu kadar") is never part of the complaint, at a turn's end or alone.
+_CLOSING_PIECE = re.compile(
+    r"^(?:(?:hayir|yok|evet|tamam)\s+)?"
+    r"(?:baska\s+(?:bir\s+)?(?:(?:sey|seyim|sikayet\w*|derd\w*|sorun\w*|problem\w*)\s+)?(?:de\s+)?yok"
+    r"|yok\s+baska(?:\s+bir\s+sey)?"
+    r"|(?:simdilik\s+|hepsi\s+)?(?:bu|o)\s+kadar(?:\s+yani)?"
+    r"|hepsi\s+bu(?:\s+kadar)?)$"
+)
 # Clause breaks for the complaint trim: sentence ends, commas and line breaks.
 _PIECE = re.compile(r"[^.,;!?\n]+[.,;!?\n]*")
 
@@ -396,7 +405,7 @@ def _small_talk(words: list[str]) -> bool:
         w in _PARTICLES for w in words
     ):
         return True
-    if " ".join(words) in _CLOSING_PHRASES:
+    if " ".join(words) in _CLOSING_PHRASES or _CLOSING_PIECE.match(" ".join(words)):
         return True
     if words[0] in _IDENTITY_HEAD and len(words) <= 3:
         return True  # "ben Suriye", "adım Ayşe", "ben 68 yaşındayım"

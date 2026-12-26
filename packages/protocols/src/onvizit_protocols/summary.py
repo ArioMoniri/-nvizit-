@@ -90,6 +90,11 @@ def render_value(item: Item, value: Any, localized: LocalizedPack | None = None)
         )
         # The unit agrees with the number ("2 дня", "3 أيام", "1 day"): the signed word's own forms.
         return f"{_number(value, lang)} {unit_word(unit, value, lang)}" if unit else _number(value, lang)
+    if isinstance(value, str) and "," in value:
+        # 12-24 demo review (C-FORM v1.0.1): a list answered "Bilmiyorum" and then added to ("Başka
+        # alerjiniz var mı?" → "Gluten") was stored as "unknown, Gluten"; the code is never shown.
+        parts = [p for p in value.split(",") if p.strip().casefold() != "unknown"]
+        return ",".join(parts).strip() or words["unknown"]
     return str(value)
 
 

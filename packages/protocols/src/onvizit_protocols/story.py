@@ -190,7 +190,14 @@ _YES_NO_OWN = {
     "recent_chemotherapy": ("chemo_yes", "chemo_no"),
 }
 #: Scales with their own sentence ("10 üzerinden 6").
-_SCALES = {"severity": "severity", "severity_peak": "severity_peak", "pain_score": "pain_score"}
+#: 12-24 demo review (C-FORM v1.0.1): the asked worst severity ("severity_worst", label "… (sorulan)") is read
+#: with the signed peak sentence, never as "<internal label>: 8 / 10".
+_SCALES = {
+    "severity": "severity",
+    "severity_peak": "severity_peak",
+    "severity_worst": "severity_peak",
+    "pain_score": "pain_score",
+}
 #: Numbers read in their own sentence: ``{item_id: template key}``.
 _NUMBERS = {
     "fever_max": "fever_max",
@@ -1450,6 +1457,12 @@ def template_sentences(
     # As in the brief: a "no" to the medicines question is not read once a medicine list is answered.
     if by_id.get("medicine_list", {}).get("status") == "answered" and value_of("current_medicines") == "no":
         polarity.pop("current_medicines", None)
+    # 12-24 demo review (C-FORM v1.0.1): as in the brief, an onset count left "Bilmiyorum" is not read once
+    # the onset is known; read alone it said "2 gün önce başlamış" and "bilmediğini: başlayalı geçen hafta".
+    _, onset_skip = _onset_of(by_id, answers, language if language in TEMPLATES[voice] else "tr")
+    for item_id in onset_skip:
+        if polarity.get(item_id) == "unknown":
+            polarity.pop(item_id)
 
     groups: list[tuple[str, ...]] = []
     placed: set[str] = set()

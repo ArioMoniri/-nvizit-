@@ -31,8 +31,8 @@ deterministic checks and returns reject codes (codes only, never text):
 ==========================  ====================================================================
 
 Template-only classes (:func:`template_only_reason`): any "no" or "don't know" fact, red-flag items,
-RED-rule inputs, medicines with doses, allergies, pregnancy, family history and any value with a
-number. A model
+RED-rule inputs, medicines with doses, allergies, pregnancy, family history, the appointment's age
+and sex, the onset and any value with a number. A model
 sentence citing one is replaced unconditionally by the signed template sentence.
 
 :func:`assemble` builds the final text: a rejected sentence is replaced by the template sentences of
@@ -154,6 +154,29 @@ DIAGNOSIS_WORDS = (
 FORBIDDEN = (*DIAGNOSIS_WORDS, *ADVICE)
 _SEN_FORM = re.compile(rf"{_START}(?:sen|senin|sana|seni|sende|senden|seninle)(?![{_L}])")
 _ADVICE_RE = _any(ADVICE)
+#: 12-24 demo review (C-FORM v1.0.1): the patient's story mixed the model's first person ("Ağrım derin",
+#: "Haftada birkaç kez alkol kullanıyorum") with the signed templates' second person ("Hiç sigara
+#: içmediniz"). First-person pronouns, the 1st-person verb endings and the 1st-person possessive, less the
+#: common words that only look like one (:func:`assemble`).
+_FIRST_PERSON_PRONOUN = re.compile(rf"{_START}(?:ben|benim|bana|beni|bende|benden|bence|benimle)(?![{_L}])")
+_FIRST_PERSON_ENDING = re.compile(
+    rf"{_START}[{_L}]{{2,}}(?:[ıiuü]yorum|[ıiuü]yordum|yorum|yordum|acağım|eceğim|[dt][ıiuü]m|[ıiuü]m)(?![{_L}])"
+)
+_NOT_FIRST_PERSON = frozenset(
+    "durum bölüm doğum ölüm uyum hekim yorum adım yardım kadim bilim isim resim kısım takım ilim çözüm "
+    "giyim seçim iklim üzüm sürüm görüm tutum yatım alım satım bakım yapım kullanım tüketim ödüm "
+    "gelişim değişim eğitim iletişim dönem".split()
+)
+
+
+def first_person(text: str) -> bool:
+    """Whether a sentence speaks in the first person ("ağrım", "kullanıyorum", "ben")."""
+    low = tr_lower(text)
+    if _FIRST_PERSON_PRONOUN.search(low):
+        return True
+    return any(m.group(0) not in _NOT_FIRST_PERSON for m in _FIRST_PERSON_ENDING.finditer(low))
+
+
 # ---- wording that never reaches the doctor's note: assessment, plan, probability
 ASSESSMENT = (
     r"düşünül",
@@ -384,6 +407,10 @@ _WORD = re.compile(r"[a-zçğıöşüâîû0-9]+")
 _MORE_THAN_ONE = re.compile(r"[.!?…]\s+\S")
 _PREGNANCY = re.compile(_START + r"(?:gebe|hamile)")
 _ALLERGY_IDS = frozenset({"allergies", "allergy_list"})
+_APPOINTMENT_IDS = frozenset({"age_years", "sex"})
+_ONSET_IDS = frozenset(
+    {"onset", "onset_amount", "onset_unit", "onset_days_count", "onset_weeks_count", "onset_months_count"}
+)
 
 
 def _number_runs(text: str) -> list[str]:
@@ -668,6 +695,13 @@ def template_only_reason(fact: GroundFact) -> str | None:
         return "negative"
     if fact.polarity == "unknown":
         return "unknown"
+    # 12-24 demo review (C-FORM v1.0.1): the age and sex come from the appointment and are read as such
+    # ("Randevu bilgisine göre: …"), never as "Hasta kadın olduğunu belirtiyor"; the onset is read with
+    # its signed verb ("… başlamış"), never as "birkaç hafta önce olduğunu belirtiyor".
+    if fact.id in _APPOINTMENT_IDS:
+        return "appointment"
+    if fact.id in _ONSET_IDS:
+        return "onset"
     for name in _CLASS_ORDER:
         if name in fact.classes:
             return name
@@ -857,6 +891,15 @@ def assemble(
         kept = []
 
     covered = {i for s in kept for i in s.fact_ids}
+    if (
+        audience == "patient"
+        and any(first_person(s.text) for s in kept)
+        and any(any(i not in covered for i in line.fact_ids) for line in lines)
+    ):
+        # 12-24 demo review (C-FORM v1.0.1): the patient's story is in one voice. The signed templates
+        # speak to the patient; beside one of them a model sentence in the first person mixed the voices
+        # ("Hiç sigara içmediniz. … alkol kullanıyorum."), so the story is then the template text.
+        kept, covered = [], set()
     parts: list[tuple[int, str, str, list[str], str]] = [
         (
             min(order[i] for i in s.fact_ids),

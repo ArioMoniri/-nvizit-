@@ -7077,10 +7077,14 @@ class BoothService:
         old = await self.s.vault.resolve_refs(db, before.get("value"))
         if not isinstance(old, str) or not old.strip():
             return
-        added = new_allergies(text, old, self.lexicons)
+        # 12-24 demo review (C-FORM v1.0.1): a list answered "Bilmiyorum" holds no allergy to keep; the new
+        # reply is the list ("unknown, Gluten" was stored and shown to the doctor).
+        known = "" if old.strip().casefold() == "unknown" else old
+        added = new_allergies(text, known, self.lexicons)
         if not added:
             return
-        combined = f"{old.strip().rstrip(',.;')}, {', '.join(e.said or e.name or '' for e in added)}"
+        names = ", ".join(e.said or e.name or "" for e in added)
+        combined = f"{known.strip().rstrip(',.;')}, {names}" if known.strip() else names
         spec = self.item_spec(loaded, "allergy_list")
         stored = await self._validate_answer(db, loaded.session_id, spec, combined, False)
         payload: dict[str, Any] = {
