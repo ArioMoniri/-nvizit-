@@ -230,12 +230,16 @@ vsc-controller,
   /* typing on the kiosk: she steps aside and stands a little smaller, WHOLE, beside the keyboard sheet */
   .stg[data-stage="call"][data-kb] {
     --as: 92vh;
-    --ax: 20vw;
     --ay: 12vh;
     /* her words stand over the keyboard sheet as one justified column (owner standing rule): the sheet's own
        measured width (--dkw) from its inline start to the same 1.25rem end margin; before it is measured, 55vw */
     --sw: max(55vw, var(--dkw, 0px));
     --sl: calc(100vw - var(--sw) - 1.25rem);
+    /* at 20vw, but a wide sheet's column would reach over her (her body's column: 0.24 of her size each side,
+       stage/place.ts crossesHer): she steps toward the inline start just enough that it ends 0.75rem before the
+       words, and never so far that her body (0.29 each side) leaves the screen. Owner 2026-12-26: shown, steady, on
+       the laptop's number question (the 1440 x 900 sheet's column started 16 px into her, so she left and came back). */
+    --ax: max(calc(var(--as) * 0.29 + 0.75rem), min(20vw, calc(var(--sl) - var(--as) * 0.24 - 0.75rem)));
     /* under the top band (1rem + a 3.25rem control), even when a long section name pushes the round
        controls over this column (RB-62 round 3: the capsule names the section asked now) */
     --st: max(9vh, 4.6rem);
