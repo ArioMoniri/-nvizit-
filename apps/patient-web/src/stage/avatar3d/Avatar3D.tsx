@@ -32,6 +32,7 @@ export function Avatar3D({
   emotion = "neutral",
   gesture = null,
   framing = "bust",
+  kind = "3d",
   onStatus,
 }: {
   state: AvatarState;
@@ -54,6 +55,8 @@ export function Avatar3D({
   gesture?: { name: Gesture; n: number } | null;
   /** Head and shoulders (the stage slot) or her whole figure. */
   framing?: Framing;
+  /** The 3D figure, or the 2.5D one (her own picture in layers, `renderer: "2.5d"`). */
+  kind?: "3d" | "2.5d";
   onStatus?: (s: Avatar3DStatus, why?: string) => void;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -81,13 +84,16 @@ export function Avatar3D({
     (async () => {
       try {
         const { createAvatarScene, gpuInfo } = await import("./scene");
+        const flat = kind === "2.5d" ? await import("../avatar25d/scene25") : null;
         if (off) return;
         const probe = document.createElement("canvas").getContext("webgl2");
         if (!probe) return give("fallback", "no WebGL 2");
         const soft = gpuInfo(probe).software;
         probe.getExtension("WEBGL_lose_context")?.loseContext();
-        if (!force && soft) return give("fallback", "software renderer");
-        made = await createAvatarScene(el, { glb, background, reducedMotion: false, onSlow: (fps) => !force && give("fallback", `slow (${fps} fps)`) });
+        // The 2.5D figure is two pictures: light enough for a software renderer (it still falls back if too slow).
+        if (!force && soft && !flat) return give("fallback", "software renderer");
+        const onSlow = (fps: number) => !force && give("fallback", `slow (${fps} fps)`);
+        made = flat ? await flat.createAvatarScene25(el, { background, reducedMotion: false, onSlow }) : await createAvatarScene(el, { glb, background, reducedMotion: false, onSlow });
         if (off) return made.dispose();
         sceneRef.current = made;
         window.__avatar3d = () => made?.stats() ?? null;
@@ -104,7 +110,7 @@ export function Avatar3D({
       window.__avatar3d = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one scene per asset and mode
-  }, [reduced, glb, force, background]);
+  }, [reduced, glb, force, background, kind]);
 
   useEffect(() => {
     sceneRef.current?.setState(state);
@@ -147,7 +153,7 @@ export function Avatar3D({
     <>
       {status !== "ready" ? fallback : null}
       {status !== "fallback" ? (
-        <div className={`sg-actor sg-3d ${className}`} aria-hidden="true" data-avatar3d={status} data-mascot={state} style={status === "ready" ? undefined : { opacity: 0 }}>
+        <div className={`sg-actor sg-3d ${className}`} aria-hidden="true" data-avatar3d={status} data-kind={kind} data-mascot={state} style={status === "ready" ? undefined : { opacity: 0 }}>
           <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" }} />
         </div>
       ) : null}

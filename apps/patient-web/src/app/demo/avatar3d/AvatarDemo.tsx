@@ -62,7 +62,8 @@ function record(a: HTMLAudioElement): (() => void) | null {
  * gestures and emotions (pointing to the screen and to parts of her body, a head shake, surprised, sad, happy, a
  * few steps to the side and back), idle again. Query: `state=` holds one state instead of the tour, `force=1` runs
  * even on a software renderer (CI has no GPU), `glb=` another rigged asset, `glb=standin` the procedural stand-in,
- * `framing=full` her whole figure. By default she is the built figure (`/stage/avatar3d/viva.glb`).
+ * `framing=full` her whole figure, `renderer=2.5d` the 2.5D figure (her own picture in layers) instead of the 3D one.
+ * By default she is the built figure (`/stage/avatar3d/viva.glb`).
  */
 const VIVA_GLB = "/stage/avatar3d/viva.glb";
 
@@ -77,7 +78,7 @@ export function AvatarDemo() {
   const [step, setStep] = useState("");
   const [opts] = useState(() => {
     const q = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1", framing: (q.get("framing") === "full" ? "full" : "bust") as Framing };
+    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1", kind: (q.get("renderer") === "2.5d" ? "2.5d" : "3d") as "3d" | "2.5d", framing: (q.get("framing") === "full" ? "full" : "bust") as Framing };
   });
   const listen = useRef(0);
   const state: AvatarState = opts.hold ?? touring;
@@ -179,6 +180,7 @@ export function AvatarDemo() {
       data-status={status}
       data-why={why}
       data-step={step}
+      data-kind={opts.kind}
       style={{ position: "fixed", inset: 0, background: "radial-gradient(120% 90% at 50% 20%, #fbf8f4 0%, #f1ece6 60%, #e9e3dc 100%)", overflow: "hidden", ...slot }}
     >
       <Avatar3D
@@ -191,6 +193,7 @@ export function AvatarDemo() {
         emotion={emotion}
         gesture={gesture}
         framing={opts.framing}
+        kind={opts.kind}
         listenLevel={() => listen.current}
         onStatus={(s, w) => {
           setStatus(s);

@@ -46,7 +46,7 @@ export interface AvatarStats {
   viseme: string;
   weight: number;
   pixelRatio: number;
-  asset: "standin" | "glb";
+  asset: "standin" | "glb" | "2.5d";
   /** Why the figure's file was not used (then she is the stand-in), or "". */
   assetError: string;
   textures: string;

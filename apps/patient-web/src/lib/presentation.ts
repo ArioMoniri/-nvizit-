@@ -35,10 +35,11 @@ const Mascot = z.object({
   clips_enabled: z.boolean().catch(true).default(true),
   /**
    * 3D Viva demo: how the host is drawn. `video` (default): her clips and line videos, as today. `3d`: the
-   * real-time 3D figure (stage/avatar3d), her video host standing in wherever 3D cannot run well. Not to be
+   * real-time 3D figure (stage/avatar3d), her video host standing in wherever 3D cannot run well. `2.5d`: her own
+   * picture in layers, moved and lip-synced in real time (stage/avatar25d), with the same stand-in. Not to be
    * switched on for patients before the owner approves the demo.
    */
-  renderer: z.enum(["video", "3d"]).catch("video").default("video"),
+  renderer: z.enum(["video", "3d", "2.5d"]).catch("video").default("video"),
 });
 const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volume: z.number().min(0).max(1).catch(0.15).default(0.15) });
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });

@@ -28,9 +28,11 @@ function demoForce(): boolean {
 
 /**
  * The host in the actor slot: her video host as today (`renderer: "video"`, the default), or the 3D demo figure
- * with her video host as its stand-in (`renderer: "3d"`, only once the owner approves the demo).
+ * with her video host as its stand-in (`renderer: "3d"`), or the 2.5D demo figure, her own picture in layers
+ * (`renderer: "2.5d"`); either only once the owner approves its demo.
  */
-export function HostFigure({ renderer, state, text, listenLevel, children }: { renderer: "video" | "3d"; state: AvatarState; text: string | null; listenLevel?: () => number; children: ReactNode }) {
+export function HostFigure({ renderer, state, text, listenLevel, children }: { renderer: "video" | "3d" | "2.5d"; state: AvatarState; text: string | null; listenLevel?: () => number; children: ReactNode }) {
+  if (renderer === "2.5d") return <Avatar3D kind="2.5d" className="sg-viva" state={state} text={text} listenLevel={listenLevel} fallback={children} force={demoForce()} />;
   if (renderer !== "3d") return <>{children}</>;
   return <Avatar3D className="sg-viva" state={state} text={text} listenLevel={listenLevel} fallback={children} force={demoForce()} glb="/stage/avatar3d/viva.glb" />;
 }
