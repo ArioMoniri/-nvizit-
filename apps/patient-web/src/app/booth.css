@@ -1958,3 +1958,20 @@ textarea,
 .pw-toast .ov-inline-error__title {
   font-size: 20px;
 }
+
+/* Owner rule (v1.0.1): the Vivax name and logo on every page, at the header's inline end, the same look as on
+   the stage (.sg-foot): small, quiet, not a control. With the Önvizit mark at the start the header is balanced. */
+.pw-vivax {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 56px;
+  font-size: 0.9375rem;
+  color: rgba(29, 29, 31, 0.8);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pw-vivax img {
+  width: 1.05rem;
+  height: 1.05rem;
+}
