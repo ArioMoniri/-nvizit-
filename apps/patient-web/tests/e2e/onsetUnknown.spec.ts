@@ -219,7 +219,10 @@ for (const size of [...SIZES, { name: "laptop 1440x900", width: 1440, height: 90
       const key = [...rows.keys()].find((y) => Math.abs(y - c.y) < 4) ?? c.y;
       rows.set(key, [...(rows.get(key) ?? []), c]);
     }
-    test.info().annotations.push({ type: `strip rows ${size.name}`, description: [...rows.values()].map((r) => r.length).join(" + ") });
+    const pattern = [...rows.values()].map((r) => r.length).join(" + ");
+    test.info().annotations.push({ type: `strip rows ${size.name}`, description: pattern });
+    expect(box.width, "the strip keeps its width").toBeGreaterThan(280);
+    expect(["5", "3 + 2"], "one row of five, or 3 + 2").toContain(pattern);
     for (const row of rows.values()) {
       const left = Math.min(...row.map((c) => c.x));
       const right = Math.max(...row.map((c) => c.x + c.width));

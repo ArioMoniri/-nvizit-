@@ -54,7 +54,10 @@ for (const size of SIZES) {
       const key = [...rows.keys()].find((y) => Math.abs(y - c.y) < 4) ?? c.y;
       rows.set(key, [...(rows.get(key) ?? []), c]);
     }
-    test.info().annotations.push({ type: `chat strip rows ${size.name}`, description: [...rows.values()].map((r) => r.length).join(" + ") });
+    const pattern = [...rows.values()].map((r) => r.length).join(" + ");
+    test.info().annotations.push({ type: `chat strip rows ${size.name}`, description: pattern });
+    expect(box.width, "the strip keeps its width").toBeGreaterThan(280);
+    expect(size.width < 600 ? ["2 + 2 + 1", "3 + 2"] : ["5", "3 + 2"], "balanced rows").toContain(pattern);
     for (const row of rows.values()) {
       expect(Math.min(...row.map((c) => c.x)) - box.x).toBeLessThan(2);
       expect(box.x + box.width - Math.max(...row.map((c) => c.x + c.width))).toBeLessThan(2);
