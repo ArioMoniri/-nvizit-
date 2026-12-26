@@ -344,7 +344,8 @@ def test_a_bleeding_alert_still_puts_the_bleeding_screen_first(engine, tables) -
     ("item_id", "by", "reason"),
     [
         ("severe_bleeding", ["severity"], "not_waivable"),  # red flag (P6)
-        ("cp_trigger", ["severity"], "not_waivable"),  # read by a YELLOW rule
+        # Pack revision 44 retired y_chest_pain_exertion (cp_trigger is no triage input since): another one.
+        ("palpitations", ["severity"], "not_waivable"),  # read by a YELLOW rule
         ("pain_score", ["severity"], "cover_unknown"),  # severity not answered yet
         ("pain_score", ["nope"], "unknown_item"),
     ],
@@ -488,6 +489,7 @@ def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) ->
         "origin": "narrative",
         "value": "yes",
         "fact_id": "s0",
+        "part": None,  # finding 13: the story told the whole item
     }
     # Pack revision 10 (F7): put as a check; pack revision 33 (decision 152, signed in decision 160): with the
     # item's own confirmation of the told "yes". The signed question is unchanged.

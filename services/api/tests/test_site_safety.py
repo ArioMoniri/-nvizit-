@@ -656,9 +656,10 @@ def first_option(seen: list[str], yes: frozenset[str] = frozenset()) -> acceptan
 async def test_v4_no_chest_pain_question_after_a_no(pod_factory, planner: bool) -> None:
     """Visit v4: kardiyoloji, "no" to chest pain, the first option of every choice. The planner (the
     model) had added the chest pain's timing, character and relief; they were asked after the "no", and
-    the timing's first option ("Yürürken ya da merdiven çıkarken") raised ``y_chest_pain_exertion``: the
-    projection was YELLOW with nothing in the row. A planner item whose module the confirmed answers shut
-    (directly, or through an opener that is shut itself) is never asked."""
+    the timing's first option ("Yürürken ya da merdiven çıkarken") raised ``y_chest_pain_exertion``
+    (retired in pack revision 44: no YELLOW, owner rule): the projection was YELLOW with nothing in the
+    row. A planner item whose module the confirmed answers shut (directly, or through an opener that is
+    shut itself) is never asked."""
     inference = PodInference(rank_status=503, rank_plan_status=503)
     if planner:
         inference.plan_items = ["cp_trigger", "cp_character", "cp_relief_rest"]
