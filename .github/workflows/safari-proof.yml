@@ -15,7 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The macOS runner's disk is case-insensitive and src/stage has Mascot.tsx beside mascot.ts: build on Linux,
+  # serve the built .next on the Mac.
+  build:
+    name: next build (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patient-web-next
+          path: |
+            apps/patient-web/.next
+            !apps/patient-web/.next/cache
+          include-hidden-files: true
+          retention-days: 1
+
   safari:
+    needs: build
     name: real Safari + Playwright WebKit (macOS)
     runs-on: macos-15
     timeout-minutes: 90
@@ -30,7 +54,10 @@ jobs:
           node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "@onvizit/patient-web..." build
+      - uses: actions/download-artifact@v4
+        with:
+          name: patient-web-next
+          path: apps/patient-web/.next
       - name: harness tools (temp dir, not the lockfile)
         run: npm i --no-save --prefix "$RUNNER_TEMP/sd" selenium-webdriver@4 tsx@4
       - name: next start + fixture proxy
