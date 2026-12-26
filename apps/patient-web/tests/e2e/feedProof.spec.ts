@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-video", "no-tilt", "no-narrow"] as const) {
+  for (const mode of ["as-is", "no-loop", "no-loop-video", "no-loop-video-flat"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -124,12 +124,32 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-viva": ".sg-viva{display:none!important}",
             "no-shadow": ".sg-paperwrap::after{display:none!important}",
             "no-narrow": ".stg[data-feed] .sg-press>.sg-paperwrap{inline-size:auto!important;margin-inline:0!important}",
+            // the settle and the rest without any turn: the cost of rotating the receipt
+            "no-loop-video-flat": ".stg[data-feed] .sg-press>.sg-paperwrap{rotate:none!important;--tilt:0deg!important;animation-name:none!important}",
             // everything but the moment itself stands still: what the rest of the page costs meanwhile
             "no-anim": "body *:not(.sg-paper):not(.sg-paperwrap):not(.sg-printer):not(.sg-printer *):not(.sg-dock):not(.sg-alt){animation-play-state:paused!important}",
           } as Record<string, string>
         )[mode];
+        // EXCLUDED (bundle12 blocker, reported to C-UI/C-VIVA): her placement loop (useStageLayout wordsFirst flips
+        // clear/gone every ~270 ms on the kiosk). Once the receipt is held, layout observers stop delivering, so the
+        // stage keeps the placement it had: the moment is measured without that loop.
+        if (mode.startsWith("no-loop")) {
+          const RO = window.ResizeObserver;
+          const frozen = () => document.querySelector(".stg[data-feed][data-scene]") !== null || (window as unknown as { __frz?: boolean }).__frz === true;
+          window.ResizeObserver = class extends RO {
+            constructor(cb: ResizeObserverCallback) {
+              super((entries, ro) => {
+                if (frozen()) {
+                  (window as unknown as { __frz?: boolean }).__frz = true;
+                  return;
+                }
+                cb(entries, ro);
+              });
+            }
+          };
+        }
         // her idle loop is a video: on a CI runner with no GPU its decode competes with every frame
-        if (mode === "no-video") {
+        if (mode === "no-video" || mode === "no-loop-video" || mode === "no-loop-video-flat") {
           const stop = () => document.querySelectorAll("video").forEach((v) => {
             v.pause();
             v.autoplay = false;
@@ -247,11 +267,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // The machine itself: a plain full-screen transform animation on an empty page, traced the same way. What this
 // drops is what the runner drops (no GPU on CI), not the booth.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  test(`calibration: the runner's own frame rate (${size})`, async ({ browser, browserName }) => {
+  for (const kind of ["plain", "paper"] as const)
+  test(`calibration: the runner's own frame rate (${size}, ${kind})`, async ({ browser, browserName }) => {
     const ctx = await browser.newContext({ viewport });
     const page = await ctx.newPage();
+    const paper =
+      kind === "paper"
+        ? "background:radial-gradient(circle at 30% 20%,#0000000a 0 1px,transparent 1px) 0 0/5px 5px,linear-gradient(#fcfaf5,#f8f5ee);-webkit-mask:linear-gradient(#000 0 0) 0 .5rem/100% calc(100% - 1rem) no-repeat,conic-gradient(from 135deg at 50% 0,#000 90deg,#0000 0) 0 0/.9rem .5rem repeat-x,conic-gradient(from -45deg at 50% 100%,#000 90deg,#0000 0) 0 100%/.9rem .5rem repeat-x;will-change:transform;"
+        : "background:#fff;";
     await page.setContent(
-      `<style>body{margin:0;background:#f5f5f2}div{position:fixed;inset:10%;background:#fff;box-shadow:0 10px 30px #0003;animation:m 1.2s ease-in-out infinite alternate}@keyframes m{to{transform:translateY(-20%) rotate(3deg)}}</style><div></div>`,
+      `<style>body{margin:0;background:#f5f5f2}div{position:fixed;inset:10%;${paper}box-shadow:0 10px 30px #0003;animation:m 1.2s ease-in-out infinite alternate}@keyframes m{to{transform:translateY(-20%) rotate(3deg)}}</style><div></div>`,
     );
     const ts: number[] = await page.evaluate(
       () =>
@@ -268,7 +293,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     );
     const dts = ts.slice(1).map((t, i) => t - (ts[i] ?? t));
     const dropped = dts.reduce((n, d) => n + Math.max(0, Math.round(d / 16.67) - 1), 0);
-    log({ tag: `${browserName}-${size}-calibration`, trace: { all: { frames: dts.length, dropped, pct: Math.round((10000 * dropped) / (dts.length + dropped)) / 100, worst: Math.round(Math.max(0, ...dts)) } } });
+    log({ tag: `${browserName}-${size}-calibration-${kind}`, trace: { all: { frames: dts.length, dropped, pct: Math.round((10000 * dropped) / (dts.length + dropped)) / 100, worst: Math.round(Math.max(0, ...dts)) } } });
     await ctx.close();
   });
 }
