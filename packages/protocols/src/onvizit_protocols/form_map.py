@@ -46,6 +46,12 @@ EXTRAS_KEY = "_onvizit"
 SOURCE_STATUSES = frozenset({"answered", "told_confirmed", "derived", "model", "template"})
 #: A "don't know" is an answer, not an option code: it fills nothing and is not a gap of the map.
 NOT_OPTIONS = frozenset({"unknown"})
+#: Owner decision 221, C-MED condition 1: an answered "Bilmiyorum" is an answer, never an empty cell. A
+#: text field says it in the EHR's word ("Bilmiyor", as ehr_map.yaml); an option field takes the map's own
+#: option for ``unknown`` where its form has one, else stays empty and the query answer lists it
+#: (``summary.unanswered``, reason ``bilmiyor``). Only an unasked or unreached item is empty.
+UNKNOWN_TEXT = "Bilmiyor"
+UNKNOWN = "unknown"
 #: The length of a field that takes the patient's own words for an "other" answer, where the map gives
 #: the field none: what a patient said is never written whole into a field without a bound.
 OTHER_TEXT_MAX = 200
@@ -637,12 +643,19 @@ def _in_form_order(values: Collection[str], field: Field) -> list[str]:
     return [option.value for option in field.options if option.value in values]
 
 
+def _said_unknown(answer: Any) -> bool:
+    raw = [answer] if isinstance(answer, str) else answer if isinstance(answer, list | tuple) else []
+    return UNKNOWN in raw
+
+
 def _fill_text(field: Field, source: Source, answer: Any) -> _Cell:
     if source.free_text:
         text = _one_line(answer)
-        return _Cell("" if text in NOT_OPTIONS else text[: field.max_length].rstrip(), source.item)
+        return _Cell(UNKNOWN_TEXT if text in NOT_OPTIONS else text[: field.max_length].rstrip(), source.item)
     codes = _codes(answer)
     texts = dict.fromkeys(source.values[code] for code in codes if code in source.values)
+    if _said_unknown(answer) and not texts:
+        texts = {source.values.get(UNKNOWN, UNKNOWN_TEXT): None}
     unknown = tuple(
         (source.item, code) for code in codes if code not in source.values and code not in source.not_written
     )
@@ -654,6 +667,8 @@ def _fill_multi(field: Field, source: Source, ctx: _Context) -> _Cell:
     texts: list[str] = []
     unmapped: list[tuple[str, str]] = []
     said = [(code, source.options) for code in _codes(ctx.answers.get(source.item))]
+    if not said and _said_unknown(ctx.answers.get(source.item)) and UNKNOWN in source.options:
+        said = [(UNKNOWN, source.options)]
     # A tapped region of the body map (RB-59) is one more answer, through the map's own region table.
     if source.regions:
         said += [(code, source.regions) for code in _codes(ctx.regions.get(source.item))]
@@ -750,6 +765,8 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
     if source.rule == "choice":
         codes = _codes(answer)
         found = {source.values[code] for code in codes if code in source.values}
+        if not found and _said_unknown(answer) and UNKNOWN in source.values:
+            found = {source.values[UNKNOWN]}
         unknown = tuple(
             (source.item, code)
             for code in codes

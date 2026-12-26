@@ -8,11 +8,13 @@ answer; the per-item ids are machine data, never rendered. Both the decision-221
 from __future__ import annotations
 
 import copy
+from types import SimpleNamespace
 
 import pytest
 from test_previsit import SHA, WRITTEN, run
 
-from onvizit_protocols import completion, previsit, previsit_html
+from onvizit_protocols import completion, form_map, previsit, previsit_html
+from onvizit_protocols.form_map import Field, Source
 
 
 @pytest.mark.parametrize(
@@ -28,10 +30,17 @@ from onvizit_protocols import completion, previsit, previsit_html
         (None, "complete", "complete"),
         (None, None, "complete"),
         (None, "incomplete", "abandoned"),
+        # C-MED: a block that is there but broken or unexpected is never a false "complete".
+        ({"status": "done"}, "complete", "abandoned"),
+        ({"status": None}, None, "abandoned"),
+        ({}, "complete", "abandoned"),
+        ("complete", "complete", "abandoned"),
     ],
 )
 def test_the_status_is_always_one_of_three(block, row, want) -> None:
     extras = {} if block is None else {"completion": block}
+    if block == {}:
+        extras = {"completion": {}}
     assert completion.status_of(extras, row) == want
 
 
@@ -90,3 +99,54 @@ def test_a_broken_block_is_a_problem(broken) -> None:
     bad = copy.deepcopy(content)
     bad["_onvizit"]["completion"] = broken
     assert "bad_completion" in [p.code for p in previsit.problems(bad, out.map)], broken
+
+
+# ------------------------------------------------ C-MED condition 1: «Bilmiyorum» is an answer
+
+
+def _text_field(**source) -> Field:
+    return Field(
+        id="x", label="X", kind="text", fill="always", source=Source(rule="text", item="it", **source)
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "answer", "want"),
+    [
+        ({"free_text": True}, "unknown", "Bilmiyor"),
+        ({"free_text": True}, "ağrı kesici", "ağrı kesici"),
+        ({"values": {"yes": "Var", "no": "Yok"}}, "unknown", "Bilmiyor"),
+        ({"values": {"yes": "Var", "no": "Yok", "unknown": "Bilinmiyor"}}, "unknown", "Bilinmiyor"),
+        ({"values": {"yes": "Var", "no": "Yok"}}, "no", "Yok"),
+        ({"values": {"yes": "Var", "no": "Yok"}}, None, ""),  # unasked: empty
+    ],
+)
+def test_a_text_field_says_bilmiyor_and_an_unasked_one_is_empty(source, answer, want) -> None:
+    field = _text_field(**source)
+    assert form_map._fill_text(field, field.source, answer).value == want
+
+
+def _choice(values: dict[str, str]) -> Field:
+    return Field(
+        id="c",
+        label="C",
+        kind="single",
+        fill="always",
+        options=[form_map.Option(value=v, label=v) for v in values.values()],
+        source=Source(rule="choice", item="it", values=values),
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "answer", "want"),
+    [
+        ({"yes": "1", "no": "2", "unknown": "3"}, "unknown", "3"),  # the form's own "Bilinmiyor" option
+        ({"yes": "1", "no": "2"}, "unknown", ""),  # no such option: the Öykü and the query carry it
+        ({"yes": "1", "no": "2"}, None, ""),
+        ({"yes": "1", "no": "2"}, "no", "2"),
+    ],
+)
+def test_an_option_field_takes_its_own_unknown_option_only(values, answer, want) -> None:
+    field = _choice(values)
+    ctx = SimpleNamespace(answers={} if answer is None else {"it": answer})
+    assert form_map._fill(field, ctx).value == want

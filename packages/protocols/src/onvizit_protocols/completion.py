@@ -33,13 +33,17 @@ def status_of(extras: Mapping[str, Any] | None, row_completion: str | None = Non
     """The visit's status from its ``_onvizit`` block and, when known, the row's ``completion`` column.
 
     A block with one of :data:`STATUSES` is taken as it is. RB-63's ``incomplete`` is read by its reason
-    (no reason: ``abandoned``). No block: ``abandoned`` on a row marked ``incomplete``, else ``complete``.
+    (no reason: ``abandoned``). A block that is there but says anything else (an unknown status, not a
+    mapping) is ``abandoned``: never a false ``complete`` (C-MED, decision 221). No block at all:
+    ``abandoned`` on a row marked ``incomplete``, else ``complete``; that default is safe because RB-63
+    marks every stopped row ``incomplete`` (rows written before RB-63 were all whole interviews).
     """
-    block = extras.get("completion") if isinstance(extras, Mapping) else None
-    if isinstance(block, Mapping):
-        status = block.get("status")
-        if status in STATUSES:
-            return str(status)
-        if status == "incomplete":
-            return _REASONS.get(str(block.get("reason")), "abandoned")
-    return "abandoned" if row_completion == "incomplete" else "complete"
+    if not isinstance(extras, Mapping) or "completion" not in extras:
+        return "abandoned" if row_completion == "incomplete" else "complete"
+    block = extras.get("completion")
+    status = block.get("status") if isinstance(block, Mapping) else None
+    if status in STATUSES:
+        return str(status)
+    if status == "incomplete" and isinstance(block, Mapping):
+        return _REASONS.get(str(block.get("reason")), "abandoned")
+    return "abandoned"

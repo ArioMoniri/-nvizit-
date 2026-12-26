@@ -82,6 +82,15 @@ RESPONDENT_TR = {"patient": "hasta", "parent": "ebeveyn", "child": "çocuk", "re
 COMPLETION_TR = {"complete": "tamamlandı", "incomplete": "yarım kaldı"}
 
 
+def _answered_unknown(extras: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The red flags answered "Bilmiyorum" (an answer, listed); never one skipped, unasked or unreached."""
+    return [
+        {"label": str(u.get("label_tr") or ""), "reason": "bilmiyor"}
+        for u in map(_map, _list(extras.get("unanswered")))
+        if u.get("status") in ("unknown", "dont_know")
+    ]
+
+
 def _completion_status(extras: Mapping[str, Any], row_completion: str | None) -> dict[str, str]:
     status = completion.status_of(extras, row_completion)
     return {"code": status, "label": completion.STATUS_TR[status]}
@@ -501,9 +510,10 @@ class QueryService:
                 for f in map(_map, _list(extras.get("followups")))
                 if f.get("text")
             ],
-            # Owner decision 221 (amended): no unanswered or unreached item is listed for the doctor; the key
-            # stays, always empty, so a reader of the shape does not break. The status says it.
-            "unanswered": [],
+            # Owner decision 221 (amended): no unasked or unreached item is listed for the doctor (those are
+            # empty; the status says it). A red flag answered "Bilmiyorum" is an answer and is listed
+            # (C-MED condition 1; the signed "Yanıtlanmadı" lines keep it too).
+            "unanswered": _answered_unknown(extras),
             "unconfirmed": [
                 {
                     "label": str(u.get("label_tr") or ""),
