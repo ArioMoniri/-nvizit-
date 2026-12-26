@@ -25,7 +25,7 @@ import { useSpeech } from "@/chat/useSpeech";
 import { voiceSounding } from "@/lib/voiceClock";
 import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { pageAnswers, type PageAnswer } from "@/stage/pageCounts";
-import { Key, Listening, MicMark, Options, TypeTray, YesNo, type Option } from "./Dock";
+import { Key, Listening, MicMark, MicReasonTip, Options, TypeTray, YesNo, useMicReason, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
@@ -1254,6 +1254,9 @@ export default function StageScreen({
   // Why the «!» shows (owner request 2026-12-24): too loud, too quiet or too noisy, from the same verdict.
   const poorWhy = poorReason(latest);
   const micReason = micLive && poorWhy ? s.micReason[poorWhy] : null;
+  // v1.0.1 (owner, demo bundle 12): the reason has its own lane, the island's under the top row: it opens only
+  // while the island is in (never over it, the controls or her words) and at most once a minute on its own.
+  const reasonTip = useMicReason(micReason, !note && !shownMoment);
   const listening = (
     <Listening
       label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : hint ? s.hearing[hint] : s.listening}
@@ -2236,7 +2239,7 @@ export default function StageScreen({
               </button>
               {/* How the last answer was heard, on every dock (the listening bar is not on all of them); the «!»
                   always with its reason (owner request 2026-12-24). */}
-              {micLive && quality ? <MicMark className="sg-qmark--badge" q={quality} goodLabel={s.hearing.qualityGood} reason={micReason} /> : null}
+              {micLive && quality ? <MicMark className="sg-qmark--badge" q={quality} goodLabel={s.hearing.qualityGood} reason={micReason} tip={reasonTip} /> : null}
             </Glass>
           ) : null}
           {presentation.reports.enabled && state.screen !== "red" ? (
@@ -2246,6 +2249,7 @@ export default function StageScreen({
           ) : null}
           </div>
           {/* #441, hotfix 1.0.0a: the note's Dynamic Island, a black pill centred under this row (notch.css): never over a control. */}
+          <MicReasonTip reason={micLive ? micReason : null} open={reasonTip.open} />
           <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
 
           <div ref={heardRef}>

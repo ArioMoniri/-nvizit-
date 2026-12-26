@@ -16,6 +16,7 @@ import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
 import { usePcmRecorder } from "@/hooks/usePcmRecorder";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
+import { Ico } from "./icons";
 import { Mascot } from "./Mascot";
 import { ApprovedStamp, PaperPlane, Printer } from "./ScenePieces";
 import { lowPower, StageRoot } from "./StageRoot";
@@ -32,6 +33,13 @@ const READ_TICK_MS = 60;
 /** Under reduced motion the stamp rests on the sheet this long after its fade, before the page moves on. */
 const STILL_STAMP_MS = 650;
 const ms = (scene: "plane" | "drift", phase: string) => TIMELINES[scene].find((s) => s.phase === phase)?.ms ?? 0;
+/** v1.0.1 (owner, demo bundle 12): the fix box grows with its text (to a cap, then it scrolls), so every word of
+ * the correction stays in view. `field-sizing: content` where the engine has it (stage.css); this for the rest. */
+const grow = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight + 2}px`;
+};
 
 /**
  * The pod's read-back (onprem-v1 section 10.6, RB-30) as the last scene of the visit (RB-61): Viva gathers
@@ -491,14 +499,15 @@ export default function StageStory({
                                   <span>{x.text}</span>
                                 )}
                                 {!table && !stamped && x.fact_ids.length > 0 && fixing === null ? (
-                                  <button type="button" className="sg-storyfix" onClick={() => (stop(), setFixing(x.n), setText(""))}>
+                                  <button type="button" className="sg-storyfix sg-storyfix--line" onClick={() => (stop(), setFixing(x.n), setText(""))}>
+                                    <Ico name="pen" />
                                     {s.fix}
                                   </button>
                                 ) : null}
                                 {fixing === x.n ? (
                                   <label className="sg-fix">
                                     <span>{s.fixTitle}</span>
-                                    <textarea value={text} rows={2} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} />
+                                    <textarea ref={grow} value={text} rows={2} maxLength={500} autoFocus onChange={(e) => (setText(e.target.value), grow(e.target))} />
                                   </label>
                                 ) : null}
                               </li>
