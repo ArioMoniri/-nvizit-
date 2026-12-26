@@ -49,9 +49,7 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number;
   // `afterAnswer`: the sound starts with her first line after an answer was posted, not with her first line.
   let answered = false;
   const log = (e: Record<string, unknown>) => console.log("BARGE " + JSON.stringify({ t: Math.round(performance.now()), ...e }));
-  const desc = (el: Element | null) => { if (!el) return null; const b = el.closest("button"); const r = (b || el).getBoundingClientRect(); return { tag: el.tagName, cls: String((el as HTMLElement).className || "").slice(0, 60), btn: b ? (b.getAttribute("aria-label") || b.textContent || "").trim().slice(0, 40) : null, inert: !!el.closest("[inert]"), pe: getComputedStyle(b || el).pointerEvents, box: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] }; };
-  addEventListener("pointerdown", (e) => e.isTrusted && log({ ev: "touch", x: e.clientX, y: e.clientY, tgt: desc(e.target as Element), top: desc(document.elementFromPoint(e.clientX, e.clientY)) }), true);
-  addEventListener("click", (e) => e.isTrusted && log({ ev: "clickev", tgt: desc(e.target as Element), prevented: e.defaultPrevented }), true);
+  addEventListener("pointerdown", (e) => e.isTrusted && log({ ev: "touch" }), true);
   // Her voice: the booth's one audio element (lib/voiceUnlock.ts), its blob silence left out.
   let spoke = false;
   const play = HTMLMediaElement.prototype.play;
@@ -434,6 +432,9 @@ for (const c of THANKS_CASES) {
     // The tiles move from the hand-over layout into the question's grid: tap once his voice is on the question
     // and the grid has settled (a tap during the move lands where the tile was).
     await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
+    // The grid replaces the hand-over layout when his line ends: a tap during that slide can land on the
+    // neighbouring tile (proof run 51950381434 posted «Yanma»). Tap after the line, once the grid has settled.
+    await booth.until("the question said", () => !barge.sounding() && barge.first("voice_end", q.t - 50), 30_000);
     await booth.wait(1500);
     // The microphone hint («Sesinizi duyamıyorum», shown when the relay hears no speech) can push the tiles down
     // as the tap lands: tap again where the tile is now, up to three times. The answer's value is checked, so a
@@ -458,43 +459,5 @@ for (const c of THANKS_CASES) {
     expect(thanksVoiced[0]!.text).toBe(RETURN_LINE);
     // One voice says it (owner 2026-12-26: Viva's, wherever the return line has her video).
     expect(thanksVoiced[0]!.speaker).toBe(c.voice);
-  });
-}
-
-for (const c of THANKS_CASES.filter((x) => !x.lipOnly).map((x) => ({ ...x, name: "DIAG playwright click" }))) {
-  test(`one «Teşekkürler» after the colleague's question: the return line only, never the acknowledgement too (${c.name})`, async ({ page }) => {
-    test.setTimeout(150_000);
-    const voiced: { text: string; speaker: string }[] = [];
-    page.on("console", (m) => m.text().startsWith("VOICED ") && voiced.push(JSON.parse(m.text().slice(7)) as { text: string; speaker: string }));
-    await page.addInitScript(VOICED);
-    if (c.video) {
-      await page.route("**/media/mascot/lines/index.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schema: 1, lines: { [RETURN_KEY]: {} } }) }));
-      await page.route(`**/media/mascot/lines/${RETURN_KEY}.mp4`, (r) => r.fulfill({ status: 200, contentType: "video/mp4", body: LINE_MP4 }));
-    }
-    const { booth, barge } = await open(page, PLAIN_FIRST, null, { confirm_heard: true }, {
-      lineS: 2,
-      scenario: { followupAt: "question_1" },
-      // Off: the host says her lines in her own voice, with or without a lip-synced video (owner hotfix 1.0.0a).
-      ...(c.lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
-    });
-    const q = await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
-    // The tiles move from the hand-over layout into the question's grid: tap once his voice is on the question
-    // and the grid has settled (a tap during the move lands where the tile was).
-    await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
-    await booth.wait(1500);
-    // The microphone hint («Sesinizi duyamıyorum», shown when the relay hears no speech) can push the tiles down
-    // as the tap lands: tap again where the tile is now, up to three times. The answer's value is checked, so a
-    // tap on another tile fails the test. The tile's name carries its letter in front ("BBaskı").
-    const loc = page.getByRole("button", { name: /Baskı$/ });
-    console.log("DIAG matches", await loc.count(), JSON.stringify(await loc.first().boundingBox()), JSON.stringify(await loc.first().evaluate((b) => ({ html: b.outerHTML.slice(0, 300), disabled: (b as HTMLButtonElement).disabled, pe: getComputedStyle(b).pointerEvents }))));
-    const before = barge.log.length;
-    await loc.click();
-    await booth.wait(4000);
-    console.log("DIAG after click", JSON.stringify(barge.log.slice(before).filter((e) => ["touch", "clickev", "answer"].includes(e.ev))));
-    const before2 = barge.log.length;
-    await booth.tap(/Baskı$/);
-    await booth.wait(4000);
-    console.log("DIAG after harness tap", JSON.stringify(barge.log.slice(before2).filter((e) => ["touch", "clickev", "answer"].includes(e.ev))));
-    expect(true).toBe(true);
   });
 }
