@@ -56,16 +56,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         await expect(root).toHaveAttribute("data-feed", "", { timeout: 20_000 });
         await expect(root).toHaveAttribute("data-scene", "print", { timeout: 20_000 });
         await expect(page.getByTestId("printer")).toBeVisible();
-        // the pill is the slot: its frost is ours, Glisse only lights the rim (flat, never bends)
+        // the pill is the slot
         const pill = await page.evaluate(() => {
           const el = document.querySelector<HTMLElement>(".sg-slot__pill");
           if (!el) return null;
           const cs = getComputedStyle(el);
-          return { h: Math.round(el.getBoundingClientRect().height), radius: cs.borderRadius, layers: [...el.querySelectorAll(".mt-layer")].map((e) => e.getAttribute("data-glisse-refraction")) };
+          return { h: Math.round(el.getBoundingClientRect().height), radius: cs.borderRadius, gm: el.classList.contains("gm"), frost: (cs.backdropFilter || cs.getPropertyValue("-webkit-backdrop-filter")).includes("blur") };
         });
         log({ tag, pill });
         expect(pill?.h ?? 0).toBeGreaterThanOrEqual(56);
-        expect(pill?.layers).toEqual(["off"]);
+        // the shared Glisse control material (C-UI): frost on the pill itself
+        expect(pill?.gm).toBe(true);
+        expect(pill?.frost).toBe(true);
         await page.waitForTimeout(350);
         await page.screenshot({ path: `${OUT}/${tag}-1-sweep.png` });
         await page.waitForTimeout(1100);
@@ -98,42 +100,76 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 }
 
 // Smoothness: the moment's frame times, with nothing else recording (the video recorder costs frames itself).
+// Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
+// a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  test(`the receipt moment holds its frame rate (${size})`, async ({ browser, browserName }) => {
-    test.setTimeout(60_000);
-    const tag = `${browserName}-${size}`;
-    const ctx = await browser.newContext({ viewport, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: "no-preference" });
-    const page = await ctx.newPage();
-    await page.addInitScript(() => {
-      const w = window as unknown as { __ft: number[]; __on: boolean };
-      w.__ft = [];
-      w.__on = false;
-      const tick = (t: number) => {
-        const sc = document.querySelector(".stg")?.getAttribute("data-scene");
-        const hold = document.querySelector(".stg")?.hasAttribute("data-hold");
-        // from the release (the sweep) to the rest: the part that moves
-        if (sc && sc !== "gather" && !hold) w.__on = true;
-        if (w.__on && sc) w.__ft.push(t);
+  for (const mode of ["as-is", "no-frost"] as const) {
+    test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
+      test.setTimeout(60_000);
+      const tag = `${browserName}-${size}-${mode}`;
+      const ctx = await browser.newContext({ viewport, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: "no-preference" });
+      const page = await ctx.newPage();
+      await page.addInitScript((noFrost) => {
+        type W = { __ft: { t: number; p: string }[]; __on: boolean; __idle: number[]; __lt: { at: number; ms: number }[] };
+        const w = window as unknown as W;
+        w.__ft = [];
+        w.__on = false;
+        w.__idle = [];
+        w.__lt = [];
+        if (noFrost) {
+          const st = document.createElement("style");
+          st.textContent = "*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
+          document.documentElement.appendChild(st);
+        }
+        try {
+          new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__lt.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) }))).observe({ type: "longtask", buffered: true });
+        } catch {
+          // no long-task timing in this engine
+        }
+        let done = 0;
+        const tick = (t: number) => {
+          const root = document.querySelector(".stg");
+          const sc = root?.getAttribute("data-scene") ?? "";
+          const hold = root?.hasAttribute("data-hold");
+          // from the release (the sweep) to the rest: the part that moves
+          if (sc && sc !== "gather" && !hold) w.__on = true;
+          if (w.__on && sc) w.__ft.push({ t, p: sc });
+          if (w.__on && !sc) {
+            if (!done) done = t;
+            // the idle baseline: 0.6 s after the rest, for 2 s
+            if (t > done + 600 && t < done + 2600) w.__idle.push(t);
+          }
+          requestAnimationFrame(tick);
+        };
         requestAnimationFrame(tick);
+      }, mode === "no-frost");
+      await new FixtureApi(story).install(page);
+      await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
+      await page.goto("/");
+      const root = page.locator(".stg");
+      await expect(root).toHaveAttribute("data-scene", "print", { timeout: 20_000 });
+      await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 10_000 });
+      await page.waitForTimeout(3000);
+      const r = await page.evaluate(() => {
+        const w = window as unknown as { __ft: { t: number; p: string }[]; __idle: number[]; __lt: { at: number; ms: number }[] };
+        return { ft: w.__ft, idle: w.__idle, lt: w.__lt, start: w.__ft[0]?.t ?? 0 };
+      });
+      const stats = (ts: number[]) => {
+        const dts = ts.slice(1).map((t, i) => t - (ts[i] ?? t));
+        const period: number = [...dts].sort((a, b) => a - b)[Math.floor(dts.length / 2)] ?? 16.7;
+        const dropped = dts.reduce((n, d) => n + Math.max(0, Math.round(d / 16.67) - 1), 0);
+        const expected = dts.length + dropped;
+        return { frames: dts.length, period: Math.round(period * 10) / 10, dropped, pct: expected ? Math.round((10000 * dropped) / expected) / 100 : 0, worst: Math.round(Math.max(0, ...dts)) };
       };
-      requestAnimationFrame(tick);
+      const all = stats(r.ft.map((x) => x.t));
+      const phases: Record<string, ReturnType<typeof stats>> = {};
+      for (const p of ["print", "cut", "settle"]) phases[p] = stats(r.ft.filter((x) => x.p === p).map((x) => x.t));
+      const idle = stats(r.idle);
+      const long = r.lt.filter((x) => x.at >= r.start - 50).map((x) => ({ at: Math.round(x.at - r.start), ms: x.ms }));
+      log({ tag, trace: { all, phases, idle, long } });
+      expect(all.frames).toBeGreaterThan(100);
+      if (mode === "as-is") expect.soft(all.pct).toBeLessThan(1);
+      await ctx.close();
     });
-    await new FixtureApi(story).install(page);
-    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
-    await page.goto("/");
-    const root = page.locator(".stg");
-    await expect(root).toHaveAttribute("data-scene", "print", { timeout: 20_000 });
-    await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 10_000 });
-    const ft = await page.evaluate(() => (window as unknown as { __ft: number[] }).__ft);
-    const dts = ft.slice(1).map((t, i) => t - (ft[i] ?? t));
-    const frame: number = [...dts].sort((a, b) => a - b)[Math.floor(dts.length / 2)] ?? 16.7; // the display's own period
-    const dropped = dts.reduce((n, d) => n + Math.max(0, Math.round(d / frame) - 1), 0);
-    const expected = dts.length + dropped;
-    const pct = expected ? (100 * dropped) / expected : 0;
-    const worst = dts.length ? Math.max(...dts) : 0;
-    log({ tag, trace: { frames: dts.length, period: Math.round(frame * 100) / 100, dropped, pct: Math.round(pct * 100) / 100, worst: Math.round(worst) } });
-    expect(dts.length).toBeGreaterThan(100);
-    expect(pct).toBeLessThan(1);
-    await ctx.close();
-  });
+  }
 }

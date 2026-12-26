@@ -89,8 +89,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const rows: object[] = [];
     // A. Viva hands over to Vida and back (his prepared question, his clip)
     {
-      const { page } = await open(browser, viewport, { resumeAt: "question_1", vidaAt: "question_1" });
-      await expect(page.locator(".sg-dock")).toBeVisible({ timeout: 60_000 });
+      const { page } = await open(browser, viewport, { resumeAt: "question_1", vidaAt: "question_1", presentation: { host: { intro_lines: [] } } });
+      await expect(page.locator(".stg")).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(1500);
       const t0 = await now(page);
       const before = await say(page);
       await page.waitForTimeout(9000);
@@ -105,11 +106,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       ["site-cards", { resumeAt: "question_1", firstQuestion: SITE, presentation: { host: { intro_lines: [] } } }],
     ] as [string, Scenario][]) {
       const { page } = await open(browser, viewport, scenario);
-      await expect(page.locator("button.sg-opt, .sg-bodymap").first()).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator("button.sg-opt, .sg-dock .bm-map").first()).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(4000);
       await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-${name}.png` });
       const fonts = await page.evaluate(() => Math.round((performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.domContentLoadedEventEnd ?? 0));
-      rows.push({ screen: name, domReady: fonts, map: await page.locator(".sg-bodymap").count(), fromLoad: await take(page, 0) });
+      rows.push({ screen: name, domReady: fonts, map: await page.locator(".sg-dock .bm-map").count(), fromLoad: await take(page, 0) });
       await film(page, `${browserName}-${size}-shift-${name}`);
     }
     // C. the end sheet's «Düzelt» opens its box
@@ -132,11 +133,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(page.locator(".sg-dock")).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(2500);
       try {
-        await page.getByRole("button", { name: "Görüşme geçmişini aç" }).click({ timeout: 10_000 });
+        // with the answer list (collected) the journey bar opens her notepad, whose lines carry the fix (#442)
+        await page.locator("nav.sg-bar > button").first().click({ timeout: 10_000 });
         await page.waitForTimeout(900);
         const before = await say(page);
         const t0 = await now(page);
-        await page.locator(".sg-turn .sg-it:not([disabled])").first().click({ timeout: 10_000 });
+        await page.locator(".sg-sheet button.sg-it:not([disabled])").first().click({ timeout: 10_000 });
         await page.waitForTimeout(2500);
         await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-history-fix.png` });
         rows.push({ screen: "history-fix", before, after: await say(page), ...(await take(page, t0)) });

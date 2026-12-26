@@ -145,6 +145,17 @@ export function padAt(mode: PadMode, page: PageTrack, t: number): { camera: numb
 export const arrivedAt = (page: PageTrack) => page.shown - CAMERA_IN.lead + CAMERA_IN.length + 0.05;
 
 /**
+ * Her figure's visible frame: its layout box (offsetLeft/Top/Width) moved and scaled by the stage's glide
+ * (useStageLayout.ts: --vtx / --vty / --vtk, a translate and a scale about the box's centre). The camera starts
+ * from where she is seen, not from her still layout box (bundle 12, item 4).
+ */
+export function figureFrame(box: { x: number; y: number; s: number }, glide: { tx: number; ty: number; k: number } | null): { x: number; y: number; s: number } {
+  if (!glide) return box;
+  const shrink = ((1 - glide.k) * box.s) / 2;
+  return { x: box.x + glide.tx + shrink, y: box.y + glide.ty + shrink, s: glide.k * box.s };
+}
+
+/**
  * The camera: a scale about the page's resting centre and a move of that centre to the target's, both at
  * `camera` (0..1). Returns the transforms for her figure (origin at its top left) and for the sheet laid
  * out at `target` (origin at its top left), so that at 1 the page fills the target exactly and the sheet

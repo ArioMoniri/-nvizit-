@@ -1959,19 +1959,45 @@ textarea,
   font-size: 20px;
 }
 
-/* Owner rule (v1.0.1): the Vivax name and logo on every page, at the header's inline end, the same look as on
-   the stage (.sg-foot): small, quiet, not a control. With the Önvizit mark at the start the header is balanced. */
-.pw-vivax {
-  display: inline-flex;
+/* Owner decision 2026-12-26: the Vivax name and logo at the upper-right corner of the whole page, only there, the
+   same spot on every screen and size (smaller on a phone). One fixed mark in the root layout, over everything,
+   never a control; the top rows and the controls under that corner leave it its room (--vx-w, --vx-b). */
+:root {
+  --vx-fs: clamp(0.8125rem, 1.6vmin, 1.375rem);
+  --vx-top: 0.75rem;
+  --vx-end: 0.9rem;
+  --vx-w: calc(var(--vx-fs) * 4.9 + var(--vx-end) + 0.5rem);
+  --vx-b: calc(var(--vx-top) + 3.25rem);
+}
+@media (min-aspect-ratio: 1/1) {
+  :root {
+    --vx-top: 1rem;
+    --vx-end: 1.25rem;
+  }
+}
+.vx-corner {
+  position: fixed;
+  top: var(--vx-top);
+  right: var(--vx-end);
+  z-index: 2147483000;
+  height: 3.25rem;
+  width: calc(var(--vx-fs) * 4.9);
+  display: flex;
   align-items: center;
-  gap: 0.35rem;
-  min-height: 56px;
-  font-size: 0.9375rem;
+  justify-content: flex-end;
+  gap: 0.35em;
+  font: 500 var(--vx-fs) / 1 var(--font-sans, system-ui);
   color: rgba(29, 29, 31, 0.8);
   white-space: nowrap;
   pointer-events: none;
+  user-select: none;
 }
-.pw-vivax img {
-  width: 1.05rem;
-  height: 1.05rem;
+.vx-corner img {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+}
+/* the page header's controls end where the corner begins */
+.pw-top {
+  padding-right: calc(clamp(var(--s-3), 4vw, var(--s-6)) + var(--vx-w));
 }
