@@ -696,10 +696,11 @@
   /* pinned to the paper's own bottom edge (a sticky inset counts from inside the padding, so it reaches past it) */
   bottom: calc(-1.5rem - var(--btooth));
   display: block;
-  /* over the last 0.6rem of the body, the bottom padding and the teeth; it adds no height to the scroll */
-  block-size: calc(2.1rem + var(--btooth));
-  margin-block: -0.6rem calc(-1.5rem - var(--btooth));
-  background: linear-gradient(rgba(244, 237, 221, 0), #f4eddd 50%);
+  /* over the last 1.2rem of the body, the bottom padding and the teeth; it adds no height to the scroll. Solid
+     paper over its lower two thirds, so no part of a line ever shows at the teeth */
+  block-size: calc(2.7rem + var(--btooth));
+  margin-block: -1.2rem calc(-1.5rem - var(--btooth));
+  background: linear-gradient(rgba(244, 237, 221, 0), #f4eddd 36%);
   pointer-events: none;
 }
 .stg[data-feed] .sg-paper__doc {
