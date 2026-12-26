@@ -210,9 +210,26 @@ export function captionRoom(top: number, below: number, under: Anchors | null, f
  * The words come first: on a short screen the words would be squeezed under her smallest figure (her words
  * scroll inside `captionRoom`) or her smallest figure would stand over them. Then she leaves the screen and
  * the words take the room: true when her figure, as placed, reaches above `ceiling` (the words' end), or when
- * the words need more than `room` and less of them would be hidden without her (`bare`).
+ * the words need more than `room` and less of them would be hidden without her (`bare`). `gone`: she has already
+ * left for her words in this turn and viewport, and comes back only with `RETURN_MARGIN` to spare.
  */
-export function wordsFirst(p: Placement, a: Anchors, ceiling: number, need: number, room: number, bare: number): boolean {
-  if (need > room + 1 && bare > room + 1) return true;
-  return p.mode === "clear" && p.y + a.head * p.size < ceiling - 1;
+export function wordsFirst(p: Placement, a: Anchors, ceiling: number, need: number, room: number, bare: number, gone = false): boolean {
+  if (wordsSqueezed(need, room, bare, gone)) return true;
+  return p.mode === "clear" && p.y + a.head * p.size < ceiling - 1 + (gone ? RETURN_MARGIN : 0);
 }
+
+/**
+ * Once she has left for her words, she comes back only with this much room to spare (a hysteresis): a measure
+ * near the edge (her words a few pixels over or under) never sends her out and back in at rest (bundle12, the
+ * kiosk's story screen, C-PAPER's probe: 11 leaves and returns in 3 s). A new question, turn or viewport
+ * decides afresh (stage/useStageLayout.ts).
+ */
+export const RETURN_MARGIN = 24;
+
+/**
+ * Her words squeezed under her smallest figure (they need more than `room`, and less of them is hidden without her,
+ * `bare`): she leaves and the words take the room. `gone`: she has already left for them, so she stays out until they
+ * fit with `RETURN_MARGIN` to spare.
+ */
+export const wordsSqueezed = (need: number, room: number, bare: number, gone = false): boolean =>
+  bare > room + 1 && need > room + (gone ? -RETURN_MARGIN : 1);

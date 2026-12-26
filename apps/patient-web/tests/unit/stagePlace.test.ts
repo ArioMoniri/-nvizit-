@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MANIFEST } from "@/stage/mascot";
-import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, wordsFirst, type Anchors, type Box, type Spot } from "@/stage/place";
+import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, RETURN_MARGIN, wordsFirst, wordsSqueezed, type Anchors, type Box, type Spot } from "@/stage/place";
 
 const host = MANIFEST.characters.host;
 const phone = { width: 390, height: 844 };
@@ -243,5 +243,29 @@ describe("the words come first (a short screen)", () => {
     expect(p.mode).toBe("clear");
     expect(wordsFirst(p, host, 200, 120, 160, 300)).toBe(false);
     expect(wordsFirst({ ...rest, mode: "rest" }, host, header, 0, 0, 0)).toBe(false);
+  });
+  // bundle12, the kiosk's story screen at rest (C-PAPER's probe): her leaving gave the words room, the next measure
+  // brought her back, and she left again, 11 times in 3 s. Once gone she stays gone until the words fit with room to spare.
+  it("gone stays gone while the words need the room; she comes back only with RETURN_MARGIN to spare", () => {
+    const tray: Box = { left: 28, right: 332, top: 540, bottom: 600 };
+    const p = placeMascot({ rest: r, anchors: host, viewport: short, ceiling: 200, cover: null, controls: tray });
+    // the words 4 px over the room with her under them, 140 px without her: she leaves
+    expect(wordsSqueezed(164, 160, 300)).toBe(true);
+    expect(wordsFirst(p, host, 8, 164, 160, 300)).toBe(true);
+    // gone: a measure a few pixels under the edge does not bring her back
+    for (const need of [164, 160, 150, 160 - RETURN_MARGIN + 1]) expect(wordsFirst(p, host, 8, need, 160, 300, true)).toBe(true);
+    // the words fit with the margin to spare: she comes back
+    expect(wordsFirst(p, host, 8, 160 - RETURN_MARGIN, 160, 300, true)).toBe(false);
+    // not under her (no less of them hidden without her): the margin never keeps her out
+    expect(wordsFirst(p, host, 8, 164, 160, 160, true)).toBe(false);
+  });
+  it("gone: her figure's top a few pixels clear of the words does not bring her back either", () => {
+    const tray: Box = { left: 28, right: 332, top: 540, bottom: 600 };
+    const p = placeMascot({ rest: r, anchors: host, viewport: short, ceiling: 200, cover: null, controls: tray });
+    const hair = p.y + host.head * p.size;
+    // placed, her hair 1 px under the words' end: she stays; gone, the same place keeps her out until RETURN_MARGIN clears
+    expect(wordsFirst(p, host, hair - 1, 0, 160, 160)).toBe(false);
+    expect(wordsFirst(p, host, hair - 1, 0, 160, 160, true)).toBe(true);
+    expect(wordsFirst(p, host, hair - RETURN_MARGIN - 1, 0, 160, 160, true)).toBe(false);
   });
 });
