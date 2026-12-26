@@ -19,10 +19,10 @@ const SIZES = [
   { name: "portrait kiosk 1080x1920", width: 1080, height: 1920 },
   { name: "laptop 1440x900", width: 1440, height: 900 },
 ];
-const SPOT_UI = { heading: "{region} · Tam olarak neresi?", skip: "Bilmiyorum / Atla", outside: "Seçiminizi değiştirmek ister misiniz?", outside_yes: "Evet", outside_no: "Hayır", counter: "{i} / {n}" };
+const SPOT_UI = { heading: "{region} · Tam olarak neresi?", skip: "Bilmiyorum / Atla", outside: "Bu nokta seçtiğiniz bölgenin dışında. Seçiminizi değiştirmek ister misiniz?", outside_yes: "Evet", outside_no: "Hayır", counter: "{i} / {n}" };
 const SHOTS = "spot-shots";
 const label = (code: string) => PAIN.options.find((o) => o.code === code)!.text_tr;
-const posts = (api: FixtureApi, from = 0) => api.calls.filter((c) => c.method === "POST" && /answers$/.test(c.path)).map((c) => c.body as { item_id: string; value: unknown; spots?: { code: string; leaf: string; face: string; x: number; y: number }[] }).slice(from);
+const posts = (api: FixtureApi, from = 0) => api.calls.filter((c) => c.method === "POST" && /answers$/.test(c.path)).map((c) => c.body as { item_id: string; value: unknown; spot?: { code: string; leaf?: string; face?: string; x?: number; y?: number; box?: number[]; skipped?: boolean }[] }).slice(from);
 
 async function open(browser: Browser, size: { width: number; height: number }): Promise<{ page: Page; api: FixtureApi }> {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
@@ -48,8 +48,22 @@ const tapBox = async (page: Page, sel: ReturnType<Page["locator"]>) => {
 async function pick(page: Page, code: string) {
   const card = page.locator(".sg-dock .sg-grid > .sg-opt").filter({ has: page.locator(".sg-lb", { hasText: new RegExp(`^${label(code).replace(/[()]/g, "\\$&")}$`) }) });
   await expect(card).toHaveCount(1);
-  for (let i = 0; i < 20 && !(await card.isVisible()); i++) await tapBox(page, page.locator(".sg-dock .sg-more"));
-  await tapBox(page, card);
+  // as gridFold: the card's centre inside the grid's scroll box (else the bar opens the next cards)
+  const inside = () =>
+    card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const b = document.querySelector(".sg-dock .sg-scroll")?.getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      return !b || (mid >= b.top && mid <= b.bottom && mid >= 0 && mid <= innerHeight);
+    });
+  for (let i = 0; i < 40 && !(await inside()); i++) {
+    const bar = await page.locator(".sg-dock .sg-more").boundingBox();
+    await page.touchscreen.tap(bar!.x + bar!.width / 2, bar!.y + bar!.height / 2);
+    await page.waitForTimeout(500);
+  }
+  await page.waitForTimeout(700); // the tap guard: the cards moved with the scroll
+  const b = await card.boundingBox();
+  await page.touchscreen.tap(b!.x + b!.width / 2, b!.y + b!.height / 2);
   await expect(card).toHaveAttribute("aria-pressed", "true");
 }
 
@@ -112,14 +126,23 @@ for (const size of SIZES) {
     const p = posts(api, from)[0]!;
     expect(p.item_id).toBe("pain_sites");
     expect([...(p.value as string[])].sort()).toEqual(["bel", "sag_kalca", "sag_yan", "tum_vucut"]);
-    expect(p.spots?.map((s) => [s.code, s.leaf, s.face])).toEqual([
-      ["sag_yan", "yan_sag", "front"],
-      ["sag_kalca", "kalca_sag", "front"],
+    // C-FORM's contract: one entry per card the step opened, in pick order; «Bilmiyorum / Atla» is {code, skipped}
+    expect(p.spot?.map((s) => [s.code, s.leaf ?? null, s.face ?? null, s.skipped ?? false])).toEqual([
+      ["sag_yan", "yan_sag", "front", false],
+      ["sag_kalca", "kalca_sag", "front", false],
+      ["bel", null, null, true],
     ]);
-    for (const s of p.spots!) for (const v of [s.x, s.y]) {
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThanOrEqual(1);
-      expect(Math.round(v * 1000) / 1000).toBe(v);
+    for (const s of p.spot!.slice(0, 2)) {
+      for (const v of [s.x!, s.y!, ...s.box!]) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+        expect(Math.round(v * 1000) / 1000).toBe(v);
+      }
+      // the point lies in its leaf's box
+      expect(s.x!).toBeGreaterThanOrEqual(s.box![0]! - 0.01);
+      expect(s.x!).toBeLessThanOrEqual(s.box![2]! + 0.01);
+      expect(s.y!).toBeGreaterThanOrEqual(s.box![1]! - 0.01);
+      expect(s.y!).toBeLessThanOrEqual(s.box![3]! + 0.01);
     }
     await page.context().close();
   });
@@ -145,5 +168,39 @@ for (const size of SIZES) {
     await expect(card).toHaveAttribute("aria-pressed", "true");
     expect(posts(api, from)).toEqual([]);
     await page.context().close();
+  });
+}
+
+/** The whole map (the body-map question, localisation on): the owner's 2026-12-26 look. Ön | Arka labelled, the replay
+ *  key («Dinle», shown here because CI has no audio) clear of the map's controls row. */
+const MAP_UI = { picked: "{region} seçildi", unpicked: "{region} kaldırıldı", none_yet: "Henüz bir yer seçmediniz.", front: "Ön", back: "Arka", whole_figure: "Bütün vücut resmi", view_head: "Baş ve yüz", view_abdomen: "Karın", view_arm: "Kol", view_leg: "Bacak", view_hand: "El", view_foot: "Ayak", your_right: "Sağınız", your_left: "Solunuz", map_label: "Vücut resmi" };
+for (const size of SIZES) {
+  test(`whole body map: Ön | Arka labelled, the replay key clear of the controls: ${size.name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    const q = { item_id: PAIN.item_id, kind: PAIN.kind, label_tr: PAIN.label_tr, tier: "T1", red_flag: false, allow_unknown: true, options: PAIN.options, body_map: { ui: MAP_UI } };
+    const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: q, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario);
+    await api.install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+    await page.goto("/");
+    await expect(page.locator(".sg-dock .bm-map")).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(2500);
+    await expect(page.locator(".sg-dock .bm-seg button", { hasText: /^Ön$/ })).toBeVisible();
+    await expect(page.locator(".sg-dock .bm-seg button", { hasText: /^Arka$/ })).toBeVisible();
+    const boxes = await page.evaluate(() => {
+      const r = (s: string) => {
+        const b = document.querySelector(s)?.getBoundingClientRect();
+        return b && b.width > 0 ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null;
+      };
+      return { listen: r(".sg-listen"), bar: r(".sg-dock .bm-bar"), dock: r(".sg-dock") };
+    });
+    test.info().annotations.push({ type: `whole map ${size.name}`, description: JSON.stringify(boxes) });
+    if (boxes.listen && boxes.bar) {
+      const overlap = boxes.listen.l < boxes.bar.r && boxes.bar.l < boxes.listen.r && boxes.listen.t < boxes.bar.b && boxes.bar.t < boxes.listen.b;
+      expect(overlap, "«Dinle» over the map's controls row").toBe(false);
+    }
+    await shot(page, "whole", size);
+    await ctx.close();
   });
 }

@@ -2721,7 +2721,7 @@ vsc-controller,
   color: #1d1d1f;
 }
 .sg-bm {
-  height: clamp(15rem, calc(100dvh - 17.75rem - var(--bm-host, 0rem)), 64dvh);
+  height: clamp(15rem, calc(100dvh - 17.75rem - var(--bm-host, 0rem) - var(--bm-listen, 0rem)), 64dvh);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 /* Owner decision 135: the map needs the screen. Where the screen is tall (the kiosk) the host stands whole between her
@@ -3325,11 +3325,14 @@ vsc-controller,
   left: 3.5px;
   width: calc((100% - 7px) / var(--n, 2));
   border-radius: 999px;
-  background: linear-gradient(180deg, #2a2a2e, #151517);
+  /* owner 2026-12-26 («an unlabelled black toggle»): the chosen side is a lens of glass in the accent's ring, its word
+     in the accent, not a black slab that hides the word */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.78));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    0 0.3em 0.8em -0.2em rgba(0, 0, 0, 0.35);
+    inset 0 0 0 0.125rem var(--sg-accent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 0.3em 0.8em -0.2em rgba(0, 0, 0, 0.22);
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform 0.46s var(--bm-spring);
 }
@@ -3353,7 +3356,7 @@ vsc-controller,
   transition: color 0.2s;
 }
 .bm-seg > button[aria-checked="true"] {
-  color: #fff;
+  color: var(--sg-accent);
 }
 .bm-seg4 > button {
   padding: 0 0.62em;
@@ -3777,4 +3780,10 @@ vsc-controller,
 .sg-spot-ask p {
   margin: 0;
   font-weight: 600;
+}
+
+/* owner 2026-12-26: the replay key («Dinle», shown when her voice could not play) never lies under the map's controls
+   row: while it shows, the map gives up its height */
+.stg:has(.sg-listen) .sg-bm {
+  --bm-listen: 4rem;
 }

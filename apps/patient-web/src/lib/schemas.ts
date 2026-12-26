@@ -288,13 +288,7 @@ export type ListReply = z.infer<typeof ListReply>;
 /** The spot step's point for one body-place card (owner decision 2026-12-26, C-MED): `code` is the card the patient
  *  picked (the answer's own value, the only input to red flags, routing and the summary); the leaf rolls up to it; x, y
  *  are fractions of the face's drawing (3 decimals) for the clinician's dot. */
-export interface SpotPoint {
-  code: string;
-  leaf: string;
-  face: string;
-  x: number;
-  y: number;
-}
+export type SpotPoint = { code: string; leaf: string; face: string; x: number; y: number; box: [number, number, number, number] } | { code: string; skipped: true };
 
 export interface ConfirmedEntry {
   said: string | null;

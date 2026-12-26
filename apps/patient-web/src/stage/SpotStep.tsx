@@ -20,7 +20,8 @@ import { siteRollup } from "./bodymap/sites";
 export type SpotRecord = SpotPoint;
 
 /** Cards the step never opens for (C-MED): no single place, or not on the map in v1.0.1 («Göğüs», «Boğaz»). */
-const SKIP = new Set(["tum_vucut", "ameliyat_yeri", "diger", "bogaz", "agiz_bogaz", "gogus"]);
+// The genital area: no point asked (owner decision 2026-12-26, privacy), the card only.
+const SKIP = new Set(["tum_vucut", "ameliyat_yeri", "diger", "bogaz", "agiz_bogaz", "gogus", "cinsel_bolge", "genital", "genital_bolge"]);
 const SPREAD = /(^|_)(yaygin|her_yer)(_|$)/;
 
 /** The words the step needs before it can show (all signed); the counter is optional. */
