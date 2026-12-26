@@ -355,7 +355,9 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
       else if (gt < s4) [yaw, x] = [-Math.PI / 2, out * (1 - (gt - s3) / leg)];
       else yaw = -Math.PI / 2 + (Math.PI / 2) * sm((gt - s4) / tt);
     }
-    framed = follow(framed, framing === "full" || walkW > 0.02 ? 1 : 0, 2.2);
+    // Whole figure while she walks or points below her chest (her hand must be in view).
+    const low = g && /^point-(belly|hip|knee)$/.test(g.g);
+    framed = follow(framed, framing === "full" || walkW > 0.02 || low ? 1 : 0, 2.2);
     frame(framed);
 
     // ── head and body ──

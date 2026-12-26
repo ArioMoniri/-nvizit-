@@ -242,8 +242,9 @@ def teeth(name, y0, y1, depth):
     bm2 = bmesh.new()
     n = 14
     rows = []
-    for x in np.linspace(-0.025, 0.025, n) * K:
-        z = depth - 14.0 / K * x * x
+    # Narrower than the lips, curving back behind the corners (so no tooth shows through the cheek).
+    for x in np.linspace(-0.0185, 0.0185, n) * K:
+        z = depth - 30.0 / K * x * x
         ring = [(MOUTH_X + x, y0, z), (MOUTH_X + x, y1, z), (MOUTH_X + x, y1, z - 0.003 * K), (MOUTH_X + x, y0, z - 0.003 * K)]
         rows.append([bm2.verts.new(bl(p)) for p in ring])
     for i in range(n - 1):
@@ -316,7 +317,7 @@ def jaw_offset(angle):
 
 def mouth(sh):
     o, w, p, f, t, s, fr = (sh[k] for k in ("o", "w", "p", "f", "t", "s", "fr"))
-    d = jaw_offset(-0.17 * o) * jaw[:, None]
+    d = jaw_offset(-0.24 * o) * jaw[:, None]
     e = np.zeros_like(P)  # offsets in the unscaled face's millimetres, scaled by K at the end
     upper_lip = is_body * ~side
     e[:, 1] += o * 0.0022 * band * upper_lip
