@@ -110,7 +110,7 @@ export const en: Dict = {
     skip: "Let me skip this question",
     done: "Done",
     more: "More options",
-    moreCount: (n: number) => `More options (+${n})`,
+    moreCount: (n: number) => `Other options: ${n} more`,
     chooseAll: "You can choose more than one. Tap “Done” when you finish.",
     numberHint: "You can type or say the number.",
     dontRemember: "I don't remember",

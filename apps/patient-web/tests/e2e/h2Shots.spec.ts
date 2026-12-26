@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, mkdirSync } from "node:fs";
-import { resolve } from "node:path";
 import { FixtureApi, type Scenario } from "./fixtureApi";
 
 // PROOF ONLY (C-UI, hotfix H2): before/after stills for the owner. Never merged.
 type Item = { item_id: string; kind: string; label_tr: string; options: { code: string; text_tr: string }[] };
-const ITEMS: Item[] = JSON.parse(readFileSync(resolve(__dirname, "fixtures/choiceQuestions.json"), "utf8")).items;
+const ITEMS: Item[] = JSON.parse(readFileSync(new URL("./fixtures/choiceQuestions.json", import.meta.url), "utf8")).items;
 const SIDE = process.env.SIDE ?? "x";
 const SIZES = [
   { w: 1280, h: 800 },
