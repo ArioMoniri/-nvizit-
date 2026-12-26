@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, test, type Page } from "@playwright/test";
@@ -192,8 +193,8 @@ class Barge {
   }
 }
 
-async function open(page: Page, question: Record<string, unknown> | undefined, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number; pattern?: "voice" | "steady" | "beep"; lineS?: number; afterAnswer?: boolean } = {}) {
-  const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", ...(question ? { firstQuestion: question } : {}), presentation: { host: { intro_lines: [] }, voice }, clips: true });
+async function open(page: Page, question: Record<string, unknown> | undefined, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number; pattern?: "voice" | "steady" | "beep"; lineS?: number; afterAnswer?: boolean; scenario?: Record<string, unknown>; presentation?: Record<string, unknown> } = {}) {
+  const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", ...(question ? { firstQuestion: question } : {}), presentation: { host: { intro_lines: [] }, voice, ...opts.presentation }, clips: true, ...opts.scenario });
   await api.install(page);
   // Her lines: 8 s each, so a stop is never the line's own end.
   await page.route("**/api/v1/clips/**", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: wav(opts.lineS ?? 8) }));
@@ -377,4 +378,86 @@ for (const pattern of ["steady", "beep"] as const) {
       expect(barge.first("mic_quiet")).toBeUndefined(); // the sound went on all along
     });
   }
+}
+
+/**
+ * Owner 2026-12-26 («Viva and Vela double say Teşekkürler»): after the colleague's question the host's return
+ * line («Teşekkürler, not aldım. Devam edelim.») is the only thanks; the chat's brief acknowledgement, due on
+ * the same answer (the 4th, the count at 3 + 1), is not said too. Counted on screen (the captions) and in what
+ * is voiced (every `POST /tts`, with its speaker: Vela's carry `speaker: "vela"`).
+ */
+const VOICED = () => {
+  const fetch0 = window.fetch;
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    const url = String(input instanceof Request ? input.url : input);
+    if ((init?.method ?? "GET") === "POST" && /\/api\/v1\/tts$/.test(url) && typeof init?.body === "string") {
+      const b = JSON.parse(init.body) as { text_tr?: string; speaker?: string };
+      console.log("VOICED " + JSON.stringify({ text: b.text_tr ?? "", speaker: b.speaker ?? "viva" }));
+    }
+    return fetch0.call(this, input, init);
+  };
+};
+/** The answered question is not a red-flag item (no acknowledgement is ever said around one, C-MED v1.0.1). */
+const PLAIN_FIRST = { ...SINGLE, tier: "T2", red_flag: false };
+const RETURN_LINE = "Teşekkürler, not aldım. Devam edelim.";
+
+/** The pod's video of the return line (its clip key: sha256 of the spoken text; on the pod since media 222e). */
+const RETURN_KEY = "f95888347f7e618e064d08c5d458db20f8819dbbc99e289e328ed8a3937a942d";
+const LINE_MP4 = readFileSync(join(process.cwd(), "tests/fixtures/media/line20.mp4"));
+const THANKS_CASES = [
+  // The pod (media 222e): lip-sync only, and the return line has Viva's video: she says it, in her own voice.
+  { name: "the pod: lip-sync only, with the return line's video", lipOnly: true, video: true, voice: "viva" },
+  // Owner 2026-12-26 (b): a pod without that video keeps the fallback (Vela says Viva's line), never silent.
+  { name: "lip-sync only, no video of the return line", lipOnly: true, video: false, voice: "vela" },
+  { name: "Viva's own voice (lip-sync only off)", lipOnly: false, video: false, voice: "viva" },
+] as const;
+
+for (const c of THANKS_CASES) {
+  test(`one «Teşekkürler» after the colleague's question: the return line only, never the acknowledgement too (${c.name})`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const voiced: { text: string; speaker: string }[] = [];
+    page.on("console", (m) => m.text().startsWith("VOICED ") && voiced.push(JSON.parse(m.text().slice(7)) as { text: string; speaker: string }));
+    await page.addInitScript(VOICED);
+    if (c.video) {
+      await page.route("**/media/mascot/lines/index.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schema: 1, lines: { [RETURN_KEY]: {} } }) }));
+      await page.route(`**/media/mascot/lines/${RETURN_KEY}.mp4`, (r) => r.fulfill({ status: 200, contentType: "video/mp4", body: LINE_MP4 }));
+    }
+    const { booth, barge } = await open(page, PLAIN_FIRST, null, { confirm_heard: true }, {
+      lineS: 2,
+      scenario: { followupAt: "question_1" },
+      // Off: the host says her lines in her own voice, with or without a lip-synced video (owner hotfix 1.0.0a).
+      ...(c.lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
+    });
+    const q = await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
+    // The tiles move from the hand-over layout into the question's grid: tap once his voice is on the question
+    // and the grid has settled (a tap during the move lands where the tile was).
+    await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
+    // The grid replaces the hand-over layout when his line ends: a tap during that slide can land on the
+    // neighbouring tile (proof run 51950381434 posted «Yanma»). Tap after the line, once the grid has settled.
+    await booth.until("the question said", () => !barge.sounding() && barge.first("voice_end", q.t - 50), 30_000);
+    await booth.wait(1500);
+    // The microphone hint («Sesinizi duyamıyorum», shown when the relay hears no speech) can push the tiles down
+    // as the tap lands: tap again where the tile is now, up to three times. The answer's value is checked, so a
+    // tap on another tile fails the test. The tile's name carries its letter in front ("BBaskı").
+    let tapped: Ev | undefined;
+    for (let i = 0; i < 3 && !tapped; i++) {
+      await booth.tap(/Baskı$/);
+      tapped = await booth.until("the answer", () => barge.first("answer"), 4000).catch(() => undefined);
+    }
+    const sent = tapped ?? (await booth.until("the answer", () => barge.first("answer"), 5000));
+    expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "pressing" });
+    // The next question (question_2), then every line before it has been said.
+    const next = await booth.until("the next question", () => barge.first("line", sent.t, (e) => /aspirin/i.test(e.text!)), 40_000);
+    await booth.until("her voice done", () => !barge.sounding() && barge.first("voice_end", next.t), 30_000);
+    await booth.wait(800);
+    const shown = [...new Set(barge.log.filter((e) => e.ev === "line" && e.t >= sent.t).map((e) => e.text!))];
+    const thanksShown = shown.filter((t) => /teşekkür/i.test(t));
+    const thanksVoiced = [...new Map(voiced.filter((v) => /teşekkür/i.test(v.text)).map((v) => [`${v.speaker}|${v.text}`, v])).values()];
+    console.log(`after the answer: shown ${JSON.stringify(shown)}; thanks voiced ${JSON.stringify(thanksVoiced)}`);
+    expect(thanksShown).toEqual([RETURN_LINE]);
+    expect(thanksVoiced).toHaveLength(1);
+    expect(thanksVoiced[0]!.text).toBe(RETURN_LINE);
+    // One voice says it (owner 2026-12-26: Viva's, wherever the return line has her video).
+    expect(thanksVoiced[0]!.speaker).toBe(c.voice);
+  });
 }

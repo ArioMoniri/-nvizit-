@@ -30,7 +30,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela"; notes?: boolean }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela"; notes?: boolean; ack?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -134,6 +134,8 @@ export interface ChatState {
   premise?: { item: string; restated?: boolean } | null;
   /** Sim review r25 U1: the question whose replies went unread, and how many in a row. */
   unread?: { item: string; n: number } | null;
+  /** The answered count of the last question state seen: an acknowledgement only for a new answer (owner 2026-12-24). */
+  answered?: number;
 }
 
 export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1, carry: {} };
@@ -573,6 +575,14 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const q = state.question;
       if (!q) return s;
       const level = encouragement(state.progress.answered, state.progress.fraction);
+      // Owner 2026-12-24 («Anladım» at unrelated moments): an acknowledgement only for a new answer to the
+      // question just asked: the count went up and a different question follows. A state sent again for the
+      // same question (a poll, a reopen, a side reply, a barge-in) says nothing.
+      const freshAnswer = st.answered !== undefined && state.progress.answered > st.answered && !!prevQ && prevQ.item_id !== q.item_id;
+      // C-MED (v1.0.1 gate): never a "thanks" after a red-flag answer or before a red-flag question: the next red
+      // question (or the RED script) comes straight away (a thanks after «göğsüm sıkışıyor» sounds dismissive).
+      const redTurn = isRedFlag(q) || (!!prevQ && isRedFlag(prevQ));
+      s = { ...s, answered: state.progress.answered };
       const before = s.msgs.length + s.queue.length;
       const red = state.screen === "red_core";
       let opened = false;
@@ -593,10 +603,12 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         opened = true;
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
-      } else if (!noted && prev === "question" && state.progress.answered % 3 === 1) {
+      } else if (!noted && prev === "question" && freshAnswer && !redTurn && state.progress.answered % 3 === 1) {
         // A brief acknowledgement now and then (never every turn, never echoing the answer).
         const acks = t.booth2.guide.acks;
-        s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);
+        // `ack`: the stage drops it when the host says the return line after her colleague's question (owner
+        // 2026-12-26: «Teşekkürler» said twice, once by Viva and once by Vela).
+        s = say(s, { text: acks[Math.floor(state.progress.answered / 3) % acks.length]!, ack: true });
       }
       if (state.site_ask && !red) {
         // ONVIZIT_SITE_ASK (draft texts): where the complaint is, before the question (live bug 2026-12-12).
@@ -615,6 +627,11 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     default:
       return s;
   }
+}
+
+/** A red-flag item (newer api: `red_flag`; older ones mark red flags as tier T0). */
+function isRedFlag(q: Question): boolean {
+  return q.red_flag === true || q.tier === "T0";
 }
 
 /** Re-arms the current turn after a failed request (the error toast says what happened). */

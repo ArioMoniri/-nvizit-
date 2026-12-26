@@ -68,6 +68,18 @@ describe("voice turn: the script", () => {
     expect(kinds(st)).toEqual(["host:line"]);
   });
 
+  it("owner 2026-12-26: after the return line the brief acknowledgement is not said again (one «Teşekkürler»)", () => {
+    const ack: Line = { id: 4, text: "Teşekkürler.", source: "signed", ack: true };
+    let st = through(run([{ type: "lines", lines: [followup], settings }]));
+    st = run([{ type: "sent" }, { type: "lines", lines: [ack, signed], settings }], st);
+    expect(kinds(st)).toEqual(["host:return", "check", "host:line"]);
+    const said = st.steps.flatMap((s) => (s.kind === "say" ? [s.line.text] : []));
+    expect(said.filter((t) => /teşekkür/i.test(t))).toEqual([settings.returnLine]);
+    // Without a return owed, the acknowledgement is said as before.
+    st = run([{ type: "sent" }, { type: "lines", lines: [ack, signed], settings }], through(st));
+    expect(st.steps.some((s) => s.kind === "say" && s.line.text === "Teşekkürler.")).toBe(true);
+  });
+
   it("colleague off: the host asks the follow-up herself, with no hand-over and no return line", () => {
     const off = { ...settings, colleagueMode: "off" as const };
     let st = run([{ type: "lines", lines: [followup], settings: off }]);

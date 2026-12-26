@@ -655,7 +655,8 @@ export const en: Dict = {
       unclear: (label: string) => `I didn't quite understand. I am asking about ${label}; you can choose below or answer in your own words.`,
       unclearPlain: "I didn't quite understand. You can choose below or answer in your own words.",
       onsetContext: "About when your complaint started:",
-      acks: ["I see.", "Thank you."],
+      // Owner 2026-12-24 (Turkish «Anladım, teşekkürler.»): one acknowledgement, the signed pair joined; same shape as tr.
+      acks: ["I see, thank you."],
       intents: {
         why: ["why do you ask", "why are you asking", "why ask that", "what does that have to do with it", "why is that relevant", "why"],
         notUnderstood: ["what does that mean", "what do you mean", "i don't understand", "i dont understand", "pardon"],

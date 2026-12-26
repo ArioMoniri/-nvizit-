@@ -35,6 +35,8 @@ export interface Line {
   /** Its video was made from a voice since regenerated: the host listens while it plays (owner decision 110). */
   listen?: boolean;
   speaker?: LineSpeaker;
+  /** The chat's brief acknowledgement («Teşekkürler.»): left out when the host says the return line. */
+  ack?: boolean;
   /** 3f.2: Vela's signed introduction, said before anything else of hers in the turn (the return line too). */
   meet?: boolean;
   /** Hotfix 1.0.0a: a line of Viva's that Vela says, as it has no lip-synced video (still Viva's line). */
@@ -330,12 +332,16 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
    */
   const hostSay = (role: "line" | "return" | "handover", line: Line): Step =>
     !settings.lipOnly || (line.video && !line.listen) || line.intro ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null, hostLine: true } };
+  const returns = owesReturn && withColleague && lines.length > 0 && !!settings.returnLine.trim();
+  // Owner 2026-12-26 («Teşekkürler» said twice, by Viva and Vela): the return line already thanks the patient,
+  // so the chat's brief acknowledgement is not said after it.
+  const spoken = returns ? lines.filter((l) => !l.ack) : lines;
   // 3f.2 with 1.0.0a: her introduction comes before a return line that is hers now (no video of Viva's for it).
-  if (lines[0]?.meet) steps.push({ kind: "say", by: "vela", role: "line", line: { ...lines[0], video: null } });
-  if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
+  if (spoken[0]?.meet) steps.push({ kind: "say", by: "vela", role: "line", line: { ...spoken[0], video: null } });
+  if (returns) {
     steps.push(hostSay("return", mine(settings.returnLine.trim(), settings.returnVideo)));
   }
-  lines.forEach((line, i) => {
+  spoken.forEach((line, i) => {
     if (i === 0 && line.meet) return;
     if (line.source === "side") {
       // Owner decision 105: a side line is Vela's (its speaker comes from the api's single rule), voice only.
@@ -358,7 +364,7 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
     }
     // She looks at her notes before the question she asks herself (not before every lead-in).
     const step = hostSay("line", line);
-    if (step.kind === "say" && step.by === "host" && line.question && i === lines.findIndex((l) => l.question)) steps.push({ kind: "check" });
+    if (step.kind === "say" && step.by === "host" && line.question && i === spoken.findIndex((l) => l.question)) steps.push({ kind: "check" });
     steps.push(step);
   });
   return { steps, own: next };
