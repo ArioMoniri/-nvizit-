@@ -1,5 +1,5 @@
 /**
- * Tap clips of the answer tiles (`stage.icon_animations`, default off; never under reduced motion). Each picture
+ * Tap clips of the answer tiles (`stage.icon_animations`, default on; never under reduced motion). Each picture
  * has a short image-to-video clip made from its own still (Kling 4.5, first and last frame = the still, so the
  * clip starts and ends on exactly what the tile shows; joins checked per clip ≤ 2 %, RENDERS.txt). The clip
  * sits over the still in the tile's well and plays once when the tile is tapped; at the end the still is back.

@@ -523,7 +523,7 @@
   min-height: 4rem;
 }
 
-/* ── the tap movements (stage.icon_animations, off by default) ───────────────────────────────────────── */
+/* ── the tap movements (stage.icon_animations, on by default) ───────────────────────────────────────── */
 /* the movements run in iconMotion.ts (Web Animations API, transform only, on the compositor); here only the
    layer hint, set while the setting is on */
 .stg .sg-grid[data-motion] .sg-gl--obj {
