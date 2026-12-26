@@ -38,6 +38,24 @@ export function closeFault(code: number): MicFault {
   return code === 4403 ? "consent" : "relay";
 }
 
+/**
+ * Hotfix 1.0.0a (owner: "mic seems not working"; the pod's api opened the STT socket again and again and never
+ * got text): when the relay closes the socket while the booth still listens (a clean end after the upstream's
+ * final or its idle close, a dropped line, the relay's 4502), the booth no longer goes on "listening" into a
+ * closed socket. It dials a fresh socket on the same open microphone after a growing wait, at most
+ * STT_RECONNECT_MAX times in a row (a socket that stayed open STT_STABLE_MS, or brought words, starts the count
+ * again); then the microphone shows its fault (the visible notice: type instead, or try again). A refusal
+ * (4401 not signed in, 4403 no consent) is never dialled again.
+ */
+export const STT_RECONNECT_MS = [300, 600, 1200, 2400, 4800, 8000] as const;
+export const STT_RECONNECT_MAX = STT_RECONNECT_MS.length;
+export const STT_STABLE_MS = 5_000;
+/** The wait before the fresh socket number `attempt` (0-based), or null when the booth stops dialling. */
+export function reconnectDelay(code: number, attempt: number): number | null {
+  if (code === 4401 || code === 4403) return null;
+  return attempt < STT_RECONNECT_MAX ? STT_RECONNECT_MS[attempt]! : null;
+}
+
 /** Listening this long with no voice at all: the patient is told they are not heard (and offered typing). */
 export const NO_SPEECH_MS = 15_000;
 
@@ -158,9 +176,20 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   const draining = useRef(new Set<WebSocket>());
   // Partial folded into the text at stop; its drained final replaces it rather than repeating it.
   const provisional = useRef("");
+  /**
+   * Mic fix (pod, 24 Dec): the live partial for `stop`, read from a ref so `stop` keeps one identity. A caller's
+   * effect that lists it (the stage's microphone effect) no longer runs again on every partial.
+   */
+  const partialRef = useRef("");
+  /** A start asked for while another was still opening the microphone (and was then stopped): run after it. */
+  const startAgain = useRef(false);
+  /** The current `start`, for that deferred start. */
+  const startRef = useRef<() => Promise<void>>(async () => undefined);
 
   const stop = useCallback((): SttResult => {
     generation.current += 1;
+    // A start deferred behind the microphone prompt is void once the turn is stopped again (start, stop, start, stop).
+    startAgain.current = false;
     // Stop the recorder before teardown releases the microphone tracks.
     const audio = recorder.current?.stop() ?? NO_AUDIO;
     recorder.current = null;
@@ -170,14 +199,15 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     setVoice((v) => (v.speech ? { ...v, speech: false } : v));
     setStatus((s) => (s === "listening" || s === "connecting" ? "idle" : s));
     setFaultState((cur) => (cur?.fault === "no_speech" ? null : cur));
-    const pending = partial.trim();
+    const pending = partialRef.current.trim();
     const text = [finals.current, pending].filter(Boolean).join(" ").trim();
     finals.current = text;
     provisional.current = pending;
     setFinalText(text);
+    partialRef.current = "";
     setPartial("");
     return { text, sttRunId: runId.current, audio };
-  }, [partial]);
+  }, []);
 
   const reset = useCallback((text = "") => {
     // #429: a socket still draining after `stop` belongs to words already used or thrown away; its late
@@ -188,12 +218,20 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     heard.current = [];
     provisional.current = "";
     setFinalText(text);
+    partialRef.current = "";
     setPartial("");
   }, []);
 
   const start = useCallback(async () => {
-    if (teardown.current || starting.current) return;
+    if (teardown.current) return;
+    if (starting.current) {
+      // Still opening the microphone: if that start is stopped before it goes live, this one runs after it
+      // (otherwise the status is back to idle with no start left, and the booth never listens again).
+      startAgain.current = true;
+      return;
+    }
     starting.current = true;
+    startAgain.current = false;
     provisional.current = "";
     const gen = generation.current;
     setStatus("connecting");
@@ -202,6 +240,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       stream = await openMic();
     } catch (err) {
       starting.current = false;
+      startAgain.current = false;
       if (gen === generation.current) {
         setStatus("denied");
         setFault(micFaultOf(err));
@@ -212,8 +251,13 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     if (gen !== generation.current) {
       // Stopped (or switched to typed) while the microphone was opening.
       stream.getTracks().forEach((track) => track.stop());
+      if (startAgain.current) {
+        startAgain.current = false;
+        void startRef.current();
+      }
       return;
     }
+    startAgain.current = false;
     if (record) recorder.current = recordStream(stream);
     const AudioCtx = window.AudioContext;
     let ctx: AudioContext;
@@ -254,10 +298,15 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       voiced = true;
       onVoice.current?.();
     };
-    const ws = new WebSocket(api.sttUrl(sessionId, window.location.origin));
-    ws.binaryType = "arraybuffer";
-    const preopen: ArrayBuffer[] = [];
+    // The socket of this listening; replaced by a fresh one when the relay closes it (see reconnectDelay).
+    let ws = null as unknown as WebSocket;
+    let preopen: ArrayBuffer[] = [];
     let preopenBytes = 0;
+    let ended = false;
+    let attempt = 0;
+    let openedAt = 0;
+    let gotWords = false;
+    let redial: number | undefined;
     // Voice activity, decided on the samples themselves in 20 ms frames (never on a timer).
     const vad = new Vad(VAD_DEFAULTS, ctx.sampleRate);
     const framer = new Framer(ctx.sampleRate);
@@ -304,70 +353,91 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         preopenBytes += frame.byteLength;
       }
     };
-    ws.onopen = () => {
-      if (wantHearing) ws.send(JSON.stringify({ type: "hearing", on: true }));
-      for (const f of preopen.splice(0)) ws.send(f);
-      if (teardown.current) setStatus("listening");
-    };
-    ws.onerror = () => {
-      if (teardown.current) setStatus("error");
-    };
-    ws.onclose = (ev) => {
-      draining.current.delete(ws);
-      // A refused socket (4401, 4403) closes cleanly; the relay's 4502 too: each is a fault while listening.
-      if (teardown.current && (!ev.wasClean || ev.code >= 4000)) {
+    const connect = () => {
+      const sock = new WebSocket(api.sttUrl(sessionId, window.location.origin));
+      sock.binaryType = "arraybuffer";
+      ws = sock;
+      preopen = [];
+      preopenBytes = 0;
+      openedAt = performance.now();
+      gotWords = false;
+      sock.onopen = () => {
+        if (wantHearing) sock.send(JSON.stringify({ type: "hearing", on: true }));
+        for (const f of preopen.splice(0)) sock.send(f);
+        if (teardown.current) setStatus("listening");
+      };
+      // A failed line is decided on its close (below): dialled again, or the fault shown.
+      sock.onerror = () => undefined;
+      sock.onclose = (ev) => {
+        draining.current.delete(sock);
+        if (ended || sock !== ws) return;
+        if (gotWords || performance.now() - openedAt >= STT_STABLE_MS) attempt = 0;
+        const wait = reconnectDelay(ev.code, attempt);
+        if (wait !== null) {
+          attempt += 1;
+          setStatus("connecting");
+          redial = window.setTimeout(() => {
+            redial = undefined;
+            if (!ended) connect();
+          }, wait);
+          return;
+        }
         window.clearTimeout(quiet);
         setStatus("error");
         setFault(closeFault(ev.code), ev.code);
-      }
-    };
-    ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") return;
-      let raw: unknown;
-      try {
-        raw = JSON.parse(ev.data);
-      } catch {
-        return;
-      }
-      // The relay reports an unusable STT lane in-band (e.g. upstream down): say so instead of listening to nothing.
-      if (SttError.safeParse(raw).success) {
-        if (teardown.current) {
-          recorder.current?.stop();
-          recorder.current = null;
-          teardown.current();
-          teardown.current = null;
-          setLevel(0);
-          setStatus("error");
-          setFault("relay");
+      };
+      sock.onmessage = (ev) => {
+        if (typeof ev.data !== "string") return;
+        let raw: unknown;
+        try {
+          raw = JSON.parse(ev.data);
+        } catch {
+          return;
         }
-        return;
-      }
-      const verdict = SttHearing.safeParse(raw);
-      if (verdict.success) {
-        setHearing({ verdict: verdict.data, at: performance.now() });
-        return;
-      }
-      const msg = SttMessage.safeParse(raw);
-      if (!msg.success) return;
-      runId.current = msg.data.stt_run_id;
-      if (msg.data.text.trim()) voice();
-      if (msg.data.type === "final") {
-        // RB-57: a turn's latency, from the last words heard (partial) to their final text.
-        if (lastPartial.current !== null) recordTiming({ route: "stt", ms: performance.now() - lastPartial.current });
-        lastPartial.current = null;
-        let base = finals.current;
-        const tail = provisional.current;
-        if (tail && base.endsWith(tail)) base = base.slice(0, -tail.length).trim();
-        provisional.current = "";
-        finals.current = [base, msg.data.text.trim()].filter(Boolean).join(" ");
-        heard.current = [...heard.current, ...msg.data.words.flatMap((w) => (typeof w.p === "number" ? [{ w: w.w, p: w.p }] : []))].slice(-400);
-        setFinalText(finals.current);
-        setPartial("");
-      } else {
-        lastPartial.current = performance.now();
-        setPartial(msg.data.text);
-      }
+        // The relay reports an unusable STT lane in-band (e.g. upstream down): say so instead of listening to nothing.
+        if (SttError.safeParse(raw).success) {
+          if (teardown.current) {
+            recorder.current?.stop();
+            recorder.current = null;
+            teardown.current();
+            teardown.current = null;
+            setLevel(0);
+            setStatus("error");
+            setFault("relay");
+          }
+          return;
+        }
+        const verdict = SttHearing.safeParse(raw);
+        if (verdict.success) {
+          setHearing({ verdict: verdict.data, at: performance.now() });
+          return;
+        }
+        const msg = SttMessage.safeParse(raw);
+        if (!msg.success) return;
+        gotWords = true;
+        runId.current = msg.data.stt_run_id;
+        if (msg.data.text.trim()) voice();
+        if (msg.data.type === "final") {
+          // RB-57: a turn's latency, from the last words heard (partial) to their final text.
+          if (lastPartial.current !== null) recordTiming({ route: "stt", ms: performance.now() - lastPartial.current });
+          lastPartial.current = null;
+          let base = finals.current;
+          const tail = provisional.current;
+          if (tail && base.endsWith(tail)) base = base.slice(0, -tail.length).trim();
+          provisional.current = "";
+          finals.current = [base, msg.data.text.trim()].filter(Boolean).join(" ");
+          heard.current = [...heard.current, ...msg.data.words.flatMap((w) => (typeof w.p === "number" ? [{ w: w.w, p: w.p }] : []))].slice(-400);
+          setFinalText(finals.current);
+          partialRef.current = "";
+          setPartial("");
+        } else {
+          lastPartial.current = performance.now();
+          partialRef.current = msg.data.text;
+          setPartial(msg.data.text);
+        }
+      };
     };
+    connect();
 
     let raf = 0;
     let last = 0;
@@ -382,6 +452,8 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     raf = requestAnimationFrame(tick);
 
     teardown.current = () => {
+      ended = true;
+      window.clearTimeout(redial);
       window.clearTimeout(quiet);
       cancelAnimationFrame(raf);
       analyserRef.current = null;
@@ -403,6 +475,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       }
     };
   }, [sessionId, record, setFault, wantHearing]);
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   /** After a fault: forget it and let the caller start the microphone again (status back to idle). */
   const retry = useCallback(() => {

@@ -1,49 +1,49 @@
 /*
- * RB-53, #441 (decision 211): the note of a recorded answer is a real Dynamic Island (stage/Notch.tsx). It
- * lives in the top row (.sg-top), behind the journey capsule and the round controls: at rest it is the
- * row's own outline, then it morphs open around them, downward (and sideways when the words are wider),
- * the item's label with a check under the row; it holds, contracts back to the row and fades. Only its size
- * and corners move; its top and inline start stay at the row's, so it never covers the capsule or a
- * control, at any size. A milestone (the answer that completes a section) gets the fuller form. The
- * `.sg-chip` rules of stage.css are reset here: the island is its own shape.
+ * RB-53, #441; owner, hotfix 1.0.0a ("like native Apple"): the note of a recorded answer is a Dynamic Island
+ * (stage/Notch.tsx). A true black pill (its radius always half its height), centred under the top row, in
+ * the system font, white on black. It appears compact (the check alone), grows from itself with a spring
+ * (width, height and scale together, its words fading in once the shape is open, on one line, never
+ * wrapping), holds, springs back to the compact pill and fades. While it is out the stage lends it its lane
+ * (below): her words step down first, so it never lies over them or the options, at any size. Without motion
+ * it is only faded in, open, in place. The `.sg-chip` rules of stage.css are reset here.
  */
 .stg .sg-chip.sg-notch {
-  --nh: 3rem;
-  --pad: 0.45rem;
+  --nh: 3.25rem;
+  --isl-top: calc(0.75rem + 3.25rem + 0.5rem);
   position: absolute;
-  left: auto;
-  inset-inline-start: calc(-1 * var(--pad));
-  top: calc(-1 * var(--pad));
-  z-index: -1;
+  top: var(--isl-top);
+  left: 0;
+  right: 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  z-index: 5;
   display: grid;
-  align-items: center;
-  align-content: start;
+  place-items: center;
   box-sizing: border-box;
-  height: auto;
-  min-width: calc(100% + 2 * var(--pad));
-  max-width: calc(100vw - 1rem);
-  padding-block: calc(var(--row-h, 3.25rem) + 2 * var(--pad)) var(--pad);
-  padding-inline: 0.75rem 1.15rem;
-  border-radius: 1.75rem;
+  width: max-content;
+  min-width: 5.75rem;
+  max-width: calc(100vw - 1.5rem);
+  height: var(--nh);
+  padding: 0 1.2rem;
+  border-radius: 999px;
   overflow: hidden;
-  background: #111113;
+  background: #000;
   color: #fff;
-  font: 650 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
+  font: 600 var(--t-b) / 1.15 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter Stage", Inter, "Onvizit Arabic", system-ui, "Segoe UI", sans-serif;
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transform: none;
-  transform-origin: 0 0;
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
-    0 0.6rem 1.6rem -0.6rem rgba(17, 17, 19, 0.55);
-  transition:
-    opacity 220ms linear,
-    box-shadow 340ms linear;
+  transform-origin: 50% 50%;
+  box-shadow: 0 0.5rem 1.4rem -0.5rem rgba(0, 0, 0, 0.45);
+  transition: opacity 220ms linear;
 }
-[dir="rtl"] .stg .sg-chip.sg-notch,
-.stg[dir="rtl"] .sg-chip.sg-notch {
-  transform-origin: 100% 0;
+@media (min-aspect-ratio: 1/1) {
+  .stg .sg-chip.sg-notch {
+    --isl-top: calc(1rem + 3.25rem + 0.5rem);
+  }
 }
 /* state only (reduced motion, after a red flag, a non-answer): shown open in place by a fade */
 .stg .sg-chip.sg-notch.is-on {
@@ -55,14 +55,16 @@
   grid-area: 1 / 1;
   display: flex;
   align-items: center;
+  justify-content: center;
   height: var(--nh);
-  gap: 0.6rem;
+  gap: 0;
   min-width: 0;
+  max-width: 100%;
 }
 .sg-notch .nk {
   flex: none;
-  width: calc(var(--nh) - 0.6rem);
-  height: calc(var(--nh) - 0.6rem);
+  width: calc(var(--nh) - 1.25rem);
+  height: calc(var(--nh) - 1.25rem);
   display: grid;
   place-items: center;
 }
@@ -73,35 +75,43 @@
   overflow: visible;
 }
 .sg-notch .dc {
-  fill: #30c35e;
+  fill: #30d158;
   transition: fill 220ms linear;
 }
 .sg-notch .ck {
   fill: none;
   stroke: #fff;
-  stroke-width: 2.4;
+  stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
 }
-/* the words: one line, the item's label after the title in a softer white */
+/* the words: one line, the item's label after the title in a softer white; the room they take grows with the
+   pill (stage/Notch.tsx animates its max-width), so the compact pill is the check alone, centred */
 .sg-notch .nb {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.45rem;
+  min-width: 0;
+  overflow: hidden;
 }
 .sg-notch .nb b {
-  font-weight: 650;
+  margin-inline-start: 0.6rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sg-notch .nb small {
   display: block;
+  min-width: 0;
   max-width: 15rem;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 500 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
-  color: rgba(255, 255, 255, 0.74);
+  font: inherit;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.64);
 }
 /* in place (no travel): the check in ink-white, never the reward green */
 .sg-notch[data-note="stay"] .dc {
@@ -110,7 +120,7 @@
 /* a non-answer: smaller and quiet, a dash and the words "left empty" */
 .stg .sg-chip.sg-notch.sg-chip--skip {
   --nh: 2.5rem;
-  background: #2a2a2d;
+  background: #000;
   color: rgba(255, 255, 255, 0.86);
   font-weight: 600;
   padding-inline: 0.5rem 1rem;
@@ -163,7 +173,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .stg .sg-chip.sg-notch {
-    transition: opacity 120ms linear;
+    transition: opacity 160ms linear;
   }
 }
 
@@ -171,13 +181,13 @@
    disc, check and single ripple, at notch size; the words in white */
 .stg .sg-notch .sg-won {
   margin: 0;
-  font: 650 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
-  letter-spacing: 0;
+  gap: 0.6rem;
+  font: inherit;
   color: #fff;
 }
 .stg .sg-notch .sg-won svg {
-  width: calc(var(--nh) - 0.6rem);
-  height: calc(var(--nh) - 0.6rem);
+  width: calc(var(--nh) - 1.25rem);
+  height: calc(var(--nh) - 1.25rem);
 }
 .stg .sg-notch .sg-won span {
   flex: none;
@@ -197,8 +207,8 @@
 }
 
 
-/* #441 (verify 3f): the island's lane. Opened, the island reaches about 7.65rem below the row's top (the
-   row, its margins and the tallest note line, 3.5rem). While it is out (`data-island` on the stage, set by
+/* #441 (verify 3f; hotfix 1.0.0a): the island's lane. The pill sits 0.5rem under the row and is at most
+   3.5rem tall (a section's moment), so it ends about 8rem from the top (8.25rem on a landscape screen). While it is out (`data-island` on the stage, set by
    stage/Notch.tsx for the note's time), her words step down under that lane, quickly and before it grows
    (it rests on the row for its first tenth), and back once it has gone; so the island never lies over the
    caption or anything in it (the inline "Dinle", the way out beside the keyboard), at any moment of its

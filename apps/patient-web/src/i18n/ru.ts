@@ -466,6 +466,10 @@ export const ru: Dict = {
   summary: {
     meta: "Ваша сводка",
     title: "Сводка Вашей предварительной беседы",
+    told: "Что Вы рассказали",
+    yourQuestions: "Ваши вопросы врачу",
+    yourQuestionsProxy: "Вопросы врачу",
+    department: "Отделение",
     fixHint: "Чтобы исправить неверные сведения, нажмите на них.",
     readToMe: "Прочитайте мне",
     stopReading: "Остановить чтение",

@@ -44,7 +44,7 @@ REGRANT = ("events", "consent_ledger", "pii_vault")
 
 DDL = (
     """
-CREATE TABLE purged_event (
+CREATE TABLE IF NOT EXISTS purged_event (
     id bigint PRIMARY KEY,
     session_id uuid NOT NULL,
     seq integer NOT NULL,
@@ -53,7 +53,7 @@ CREATE TABLE purged_event (
 )
 """,
     """
-CREATE TABLE purged_revision (
+CREATE TABLE IF NOT EXISTS purged_revision (
     previsit_id uuid NOT NULL,
     revision integer NOT NULL,
     content_sha256 char(64) NOT NULL,
@@ -63,14 +63,15 @@ CREATE TABLE purged_revision (
 """,
     # Whether a purge of test data runs in this transaction (set_config(..., true) only).
     """
-CREATE FUNCTION onvizit_purging_test_data() RETURNS boolean LANGUAGE sql STABLE AS $$
+CREATE OR REPLACE FUNCTION onvizit_purging_test_data() RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT coalesce(current_setting('onvizit.purge_test_data', true), '') = 'on'
 $$
 """,
     # A session of a test visit only: its start event says test and names an is_test row, and no real
     # row is bound to it or was written by it. ``start`` is the start event's payload.
     """
-CREATE FUNCTION onvizit_test_session(sid uuid, start jsonb) RETURNS boolean LANGUAGE sql STABLE AS $$
+CREATE OR REPLACE FUNCTION onvizit_test_session(sid uuid, start jsonb)
+RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT sid IS NOT NULL
        AND start IS NOT NULL
        AND start->>'test' = 'true'
@@ -83,7 +84,7 @@ CREATE FUNCTION onvizit_test_session(sid uuid, start jsonb) RETURNS boolean LANG
 $$
 """,
     """
-CREATE FUNCTION onvizit_guard_events() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION onvizit_guard_events() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     start jsonb;
 BEGIN
@@ -105,7 +106,7 @@ END;
 $$
 """,
     """
-CREATE FUNCTION onvizit_guard_session_rows() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION onvizit_guard_session_rows() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     start jsonb;
 BEGIN
@@ -123,7 +124,7 @@ END;
 $$
 """,
     """
-CREATE FUNCTION onvizit_guard_revisions() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION onvizit_guard_revisions() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' AND onvizit_purging_test_data()
        AND EXISTS (SELECT 1 FROM previsit_record p WHERE p.id = OLD.previsit_id AND p.is_test) THEN
@@ -138,7 +139,7 @@ $$
 """,
     # Under the purge setting a real pre-visit row is never deleted (its history protects it otherwise).
     """
-CREATE FUNCTION onvizit_guard_record_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION onvizit_guard_record_delete() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF onvizit_purging_test_data() AND NOT OLD.is_test THEN
         RAISE EXCEPTION 'previsit_record: only test rows are deleted by a test-data purge'
@@ -148,6 +149,7 @@ BEGIN
 END;
 $$
 """,
+    "DROP TRIGGER IF EXISTS previsit_record_purge_guard ON previsit_record",
     "CREATE TRIGGER previsit_record_purge_guard BEFORE DELETE ON previsit_record "
     "FOR EACH ROW EXECUTE FUNCTION onvizit_guard_record_delete()",
 )
@@ -178,6 +180,8 @@ def upgrade() -> None:
         op.execute(statement)
     # onvizit_forbid_mutation() exists since 0001 and guards the skeleton tables as it is.
     for table in TABLES:
+        op.execute(f"DROP TRIGGER IF EXISTS {table}_append_only ON {table}")
+        op.execute(f"DROP TRIGGER IF EXISTS {table}_no_truncate ON {table}")
         op.execute(
             f"CREATE TRIGGER {table}_append_only BEFORE UPDATE OR DELETE ON {table} "
             "FOR EACH ROW EXECUTE FUNCTION onvizit_forbid_mutation()"
@@ -188,7 +192,7 @@ def upgrade() -> None:
         )
     # The same trigger names (an erasure switches ``previsit_revision_append_only`` by name), new functions.
     for table, function in GUARDED.items():
-        op.execute(f"DROP TRIGGER {table}_append_only ON {table}")
+        op.execute(f"DROP TRIGGER IF EXISTS {table}_append_only ON {table}")
         op.execute(
             f"CREATE TRIGGER {table}_append_only BEFORE UPDATE OR DELETE ON {table} "
             f"FOR EACH ROW EXECUTE FUNCTION {function}()"

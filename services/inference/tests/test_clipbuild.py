@@ -443,8 +443,9 @@ def test_the_relatives_wordings_are_collected_as_clips(tmp_path):
     # The 17 wordings signed in revision 19 (1011 characters), the closing question's (56) and
     # revision 22's low-urine wording for a relative (65), revision 23's nine of the family block (451) and
     # revision 31's fever wording for a relative (55, owner decisions 134/143) and revision 33's 22 relative's
-    # wordings (1,924 characters, owner decision 160), merged in the draft revision 38.
-    assert len(proxies) == 51 and sum(len(t) for t in proxies) == 1011 + 56 + 65 + 451 + 55 + 1924
+    # wordings (1,924 characters, owner decision 160), merged in the draft revision 38, and revision 43's
+    # urine-screen wording for a relative (147, dahiliye 0.1.14, signed by the owner 2026-12-24).
+    assert len(proxies) == 52 and sum(len(t) for t in proxies) == 1011 + 56 + 65 + 451 + 55 + 1924 + 147
     assert "Hasta hakkında eklemek istediğiniz başka bir şey var mı?" in proxies
     localized = clipbuild.collect_localized(root / "content" / "packs", ["en"])
     assert ("en", "How old is the patient?") in localized

@@ -17,7 +17,8 @@ describe("mascot state machine", () => {
       ["listening", "look_up", MANIFEST.clips.rest_listen ? "idle" : null],
       ["hearing", "listening_notes", "notes"],
       ["thinking", "checking_notes", "check"],
-      ["speaking", "speaking", null],
+      // Hotfix 1.0.0a: speaking with no lip-synced video, her listening video (never a mouth, never the speaking loop).
+      ["speaking", "speaking", MANIFEST.clips.rest_listen ? "idle" : null],
       ["checking", "checking_notes", "check"],
       ["idle", "idle", rest],
     ];
@@ -66,14 +67,16 @@ describe("mascot state machine", () => {
     let st = run([turn("speaking", lip)]);
     expect(frame(st, settings)).toMatchObject({ src: lip, loop: false, volume: 0, rate: 1.2 });
     st = mascotReducer(st, { type: "ended" });
-    // Her rest pose with the voice's mouth (the free-running speaking loop is never used where the mouth is).
-    expect(frame(st, settings)).toMatchObject({ src: null, mouth: "idle", talking: true });
+    // Hotfix 1.0.0a: after it, her listening video; never a drawn mouth, never the generic speaking loop.
+    const listening = MANIFEST.clips.rest_listen!.file;
+    expect(frame(st, settings)).toMatchObject({ src: listening });
+    expect(frame(st, settings).mouth).toBeUndefined();
     expect(run([turn("hearing", lip)]).lip).toBeNull();
-    // A lip clip that will not play: the voice's mouth, not a broken video.
+    // A lip clip that will not play: her listening video, not a broken video and not a mouth.
     st = run([turn("speaking", lip), { type: "failed", clip: lip }]);
-    expect(frame(st, settings)).toMatchObject({ src: null, talking: true });
-    // A booth without the mouth: the generic speaking loop.
-    expect(frame(st, settings, MANIFEST, {}).src).toBe(MANIFEST.clips.speaking.file);
+    expect(frame(st, settings)).toMatchObject({ src: listening });
+    expect(frame(st, settings, MANIFEST, {}).src).toBe(listening);
+    expect(frame(run([turn("speaking")]), settings).src).not.toBe(MANIFEST.clips.speaking.file);
   });
 
   it("clips switched off, or a clip that failed: the still image, never a video", () => {
@@ -82,7 +85,7 @@ describe("mascot state machine", () => {
     const st = run([turn("hearing"), { type: "failed", clip: "notes" }]);
     expect(frame(st, settings)).toMatchObject({ clip: null, src: null, volume: 0 });
     // Only that clip: the others still play.
-    expect(frame(mascotReducer(st, turn("speaking")), settings).talking).toBe(true);
+    expect(frame(mascotReducer(st, turn("speaking")), settings).src).toBe(MANIFEST.clips.rest_listen!.file);
     expect(mascotReducer(st, { type: "failed", clip: "notes" })).toBe(st);
   });
 });
@@ -118,8 +121,8 @@ describe("clips that are wired but may not be bundled yet", () => {
     expect(frame(st, settings, withExtras)).toMatchObject({ src: "/stage/clips/serious-loop.mp4", loop: true });
     expect(frame(st, settings)).toMatchObject({ src: "/stage/clips/serious-loop.mp4", loop: true });
     expect(frame(mascotReducer(st, { type: "failed", clip: "serious" }), settings).src).toBe(MANIFEST.clips.rest_listen!.file);
-    // She still speaks (the voice's mouth) and writes as before.
-    expect(frame(mascotReducer(st, turn("speaking")), settings, withExtras)).toMatchObject({ src: null, talking: true });
+    // Speaking with no lip-synced video: no mouth (hotfix 1.0.0a); she writes as before.
+    expect(frame(mascotReducer(st, turn("speaking")), settings, withExtras).mouth).toBeUndefined();
     expect(frame(mascotReducer(st, turn("hearing")), settings, withExtras).src).toBe(MANIFEST.clips.notes.file);
     expect(mascotReducer(st, { type: "serious" })).toBe(st);
   });
@@ -200,16 +203,18 @@ describe("clip manifest", () => {
   it("the clips stay small and the font ships with its licence", () => {
     const pub = resolve(__dirname, "../../public");
     const total = Object.values(MANIFEST.clips).reduce((n, c) => n + (c ? statSync(pub + c.file).size : 0), 0);
-    expect(total).toBeLessThan(5 * 1024 * 1024);
+    // 6 MB since findings 11-12: her 12 rest and listening clips (521 KB) joined the T.C. and hearing clips (5.47 MB in all).
+    expect(total).toBeLessThan(6 * 1024 * 1024);
     expect(existsSync(`${pub}/stage/fonts/InterVariable.woff2`)).toBe(true);
     expect(existsSync(`${pub}/stage/fonts/LICENSE.txt`)).toBe(true);
   });
 
   it("the colleague on video has his own loops and still", () => {
-    // His still pose (his idle loop dips his head), his mouth with his voice while he speaks.
-    expect(colleagueFrame(true, settings, [])).toMatchObject({ src: null, mouth: "colleague_idle", talking: true, volume: 0, still: MANIFEST.still.colleague });
-    expect(colleagueFrame(false, settings, [])).toMatchObject({ src: null, mouth: "colleague_idle", still: MANIFEST.still.colleague });
-    expect(colleagueFrame(false, settings, []).talking).toBeUndefined();
+    // His still pose at rest (his idle loop dips his head); speaking, his own speaking loop: never a drawn mouth (1.0.0a).
+    expect(colleagueFrame(true, settings, [])).toMatchObject({ clip: "colleague_speaking", loop: true, volume: 0 });
+    expect(colleagueFrame(true, settings, []).mouth).toBeUndefined();
+    expect(colleagueFrame(false, settings, [])).toMatchObject({ src: null, still: MANIFEST.still.colleague });
+    expect(colleagueFrame(false, settings, []).mouth).toBeUndefined();
     // Without the mouth: his own loops.
     expect(colleagueFrame(true, settings, [], MANIFEST, {})).toMatchObject({ clip: "colleague_speaking", loop: true, rate: 1.2, volume: 0 });
     expect(colleagueFrame(false, settings, [], MANIFEST, {})).toMatchObject({ clip: "colleague_idle", rate: 1 });

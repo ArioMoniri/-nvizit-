@@ -379,6 +379,15 @@ C-MED fixes (#271, same day): «{value} var.» for a told symptom; the closing f
 | yes_also | Ayrıca {value} var. | Also present: {value}. | ويوجد أيضًا: {value}. | Также есть: {value}. |
 | closing (relative) | Hasta için bunları belirttiniz. Doğru mu? | You stated these for the patient. Is that correct? | هذا ما ذكرتموه عن المريض. هل هو صحيح؟ | Это то, что вы указали о пациенте. Всё верно? |
 
+## End summary: the patient's questions for the doctor (2026-12-24, owner decision)
+
+Signed off by the owner 2026-12-24, via ON-SITE (#271). The patient's end summary (the printed-style report on the story screen) lists the questions the doctor gets (C-MED gate: the same list as `_onvizit.patient_questions`), in the patient's stored words, under this heading. A relative typing for the patient (`informant: proxy`, `_onvizit.respondent.kind` `relative`) gets the proxy form. C-MED's «Hasta için doktora sorularınız» was not approved.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| summary.yourQuestions | Doktorunuza sorularınız | Your questions for the doctor | أسئلتكم للطبيب | Ваши вопросы врачу |
+| summary.yourQuestionsProxy | Doktora sorularınız | Questions for the doctor | الأسئلة للطبيب | Вопросы врачу |
+
 ## Story brief templates: v1.0.1 report text (2026-12-26, owner sign-off)
 
 Signed off by the owner 2026-12-26, via ON-SITE (#271), after C-MED's medical review: `from_appointment` "Approve",

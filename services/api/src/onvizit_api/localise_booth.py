@@ -366,7 +366,8 @@ BODY_SITE_ITEMS = frozenset({"pain_sites", "skin_sites"})
 
 
 async def body_map_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str] | None:
-    """The signed words of the body map's controls in the session's language, when the map is on, else None."""
+    """The signed words of the body map's controls in the session's language, when the map is on,
+    else None."""
     doc = await active(svc, db)
     if doc is None or not (await _knobs(db))[1]:
         return None

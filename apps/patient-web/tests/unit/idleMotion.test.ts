@@ -151,9 +151,12 @@ describe("findings 11-12 in the mascot", () => {
   it("rests in her own loops where they are bundled, else the idle loop", () => {
     expect(frame(at("idle"), settings, FULL)).toMatchObject({ clip: "idle", src: "/stage/clips/rest-wait.mp4", loop: true, rate: 1 });
     expect(frame(at("look_up"), settings, FULL)).toMatchObject({ clip: "idle", src: "/stage/clips/rest-listen.mp4", loop: true });
-    // No rest loop bundled (or it failed): her still pose with the mouth over it (owner: no nod without an event).
-    expect(frame(at("idle"), settings, BARE)).toMatchObject({ src: null, mouth: "idle" });
-    expect(frame(at("idle", { failed: ["rest_wait"] }), settings, FULL)).toMatchObject({ src: null, mouth: "idle" });
+    // No rest loop bundled (or it failed): her still pose (owner: no nod without an event); hotfix 1.0.0a: never a
+    // drawn mouth over it.
+    for (const f of [frame(at("idle"), settings, BARE), frame(at("idle", { failed: ["rest_wait"] }), settings, FULL)]) {
+      expect(f).toMatchObject({ src: null, still: MANIFEST.still.host });
+      expect(f.mouth).toBeUndefined();
+    }
     // The serious loop still comes first after a red flag; the notes loop while the patient speaks.
     expect(frame(at("idle", { serious: true }), settings, FULL).src).toBe(MANIFEST.clips.serious!.file);
     expect(frame(at("listening_notes"), settings, FULL).src).toBe(MANIFEST.clips.notes.file);
@@ -187,7 +190,8 @@ describe("findings 11-12 in the mascot", () => {
     // The lean-in stands in with the hearing lean-in clip.
     expect(frame(react(at("look_up"), "l_lean"), settings, BARE).src).toBe(MANIFEST.clips.lean_in!.file);
     // One with no stand-in and no clip: she rests on.
-    expect(frame(react(at("idle"), "w_smile"), settings, BARE)).toMatchObject({ src: null, mouth: "idle" });
+    expect(frame(react(at("idle"), "w_smile"), settings, BARE)).toMatchObject({ src: null, still: MANIFEST.still.host });
+    expect(frame(react(at("idle"), "w_smile"), settings, BARE).mouth).toBeUndefined();
     // It ends by itself.
     expect(mascotReducer(react(at("idle"), "w_tap"), { type: "ended" }).reaction).toBeNull();
   });

@@ -1102,7 +1102,9 @@ Default wire shape of the `http` speech-to-text adapter in `buffered` mode: `POS
 - Booth to server, the STT protocol is unchanged: `WS /api/v1/sessions/{id}/stt`, binary PCM16 16 kHz frames,
   `{"type": "commit"}` and `{"type": "end"}`, events `partial` and `final`.
 - With `stt.mode = buffered` the relay buffers audio, commits on the client's `commit` or `end` or after
-  `stt.silence_commit_ms` of silence, and emits one `final`. No partials is a supported mode.
+  `stt.silence_commit_ms` of silence, and emits one `final`. No partials is a supported mode. Its gate opens
+  `stt.gate_margin_db` over the room's noise floor (between −60 and −36 dBFS); a voice under it, ended by a
+  pause, gives a hearing booth a `hearing` event with `utterance` −1 and no `final`.
 - Hearing: a booth that sends `{"type": "hearing", "on": true}` also gets `{"type": "hearing", "stt_run_id",
   "utterance", "rms_dbfs", "noise_dbfs", "snr_db", "clipping_pct", "speech_ratio", "speech_ms", "confidence",
   "quality", "distance", "reason"}` right after each utterance's `final`: the utterance's level, the room's
@@ -1415,6 +1417,7 @@ and the database connection are needed before the table can be read.
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
+| `stt.gate_margin_db` | number | 3–30 dB over the room's noise floor; the gate stays between −60 and −36 dBFS | `9` | Settings › Speech to text | live |
 | `hearing.quiet_dbfs` | number | −70 to −20 dBFS; speech under it is too quiet (too far) | `-34` | Settings › Speech to text | live |
 | `hearing.loud_dbfs` | number | −20 to 0 dBFS; speech over it is too loud (too close) | `-8` | Settings › Speech to text | live |
 | `hearing.min_snr_db` | number | 0–40 dB; speech less far over the room is heard poorly | `12` | Settings › Speech to text | live |
@@ -1754,6 +1757,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
+  "stt.gate_margin_db": 9,
   "hearing.quiet_dbfs": -34,
   "hearing.loud_dbfs": -8,
   "hearing.min_snr_db": 12,

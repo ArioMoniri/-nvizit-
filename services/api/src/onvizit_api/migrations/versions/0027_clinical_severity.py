@@ -13,6 +13,7 @@ Create Date: 2026-12-22
 """
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "0027_clinical_severity"
 down_revision = "0026_department_services"
@@ -67,11 +68,71 @@ $$
 """
 
 
+#: Set for this upgrade's transaction when both columns were already there: the pod's kit line ran 0027 and
+#: 0027a before its 0034 and 0035 (0026 -> 0027 -> 0027a -> 0034 -> 0035 -> 0035a), while the train has
+#: 0034 and 0035 after 0026. From such a database alembic runs 0027 and 0027a again; 0027a then leaves the
+#: rows as the kit's 0027a left them.
+PREEXISTING = "onvizit.severity_preexisting"
+TABLES = ("previsit_record", "session_projection")
+
+
+def _existing(table: str) -> tuple[str, str, str | None] | None:
+    row = (
+        op.get_bind()
+        .execute(
+            text(
+                "SELECT data_type, is_nullable, column_default FROM information_schema.columns"
+                " WHERE table_schema = current_schema() AND table_name = :t"
+                " AND column_name = 'clinical_severity'"
+            ),
+            {"t": table},
+        )
+        .first()
+    )
+    return None if row is None else (row[0], row[1], row[2])
+
+
+def _check_matches(table: str, found: tuple[str, str, str | None]) -> None:
+    """An existing column must be this migration's: text, NOT NULL, DEFAULT 'non_red', CHECK red / non_red."""
+    data_type, nullable, default = found
+    checks = (
+        op.get_bind()
+        .execute(
+            text(
+                "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c"
+                " WHERE c.conrelid = CAST(:t AS regclass) AND c.contype = 'c'"
+                " AND pg_get_constraintdef(c.oid) LIKE '%clinical_severity%'"
+            ),
+            {"t": table},
+        )
+        .scalars()
+        .all()
+    )
+    same = (
+        data_type == "text"
+        and nullable == "NO"
+        and "'non_red'" in (default or "")
+        and any("'red'" in c and "'non_red'" in c for c in checks)
+    )
+    if not same:
+        raise RuntimeError(
+            f"{table}.clinical_severity exists but is not 0027's column (text NOT NULL DEFAULT 'non_red',"
+            " CHECK red / non_red); the upgrade stops here and changes nothing"
+        )
+
+
 def upgrade() -> None:
-    op.execute(f"ALTER TABLE previsit_record {_COLUMN}")
-    op.execute(f"ALTER TABLE session_projection {_COLUMN}")
-    op.execute("UPDATE previsit_record SET clinical_severity = 'red' WHERE red")
-    op.execute("UPDATE session_projection SET clinical_severity = 'red' WHERE red")
+    found = {table: _existing(table) for table in TABLES}
+    for table, column in found.items():
+        if column is None:
+            op.execute(f"ALTER TABLE {table} {_COLUMN}")
+        else:
+            _check_matches(table, column)
+    # The red latch runs on every database, the kit line's too: it can only raise a row to red (C-MED).
+    for table in TABLES:
+        op.execute(f"UPDATE {table} SET clinical_severity = 'red' WHERE red AND clinical_severity <> 'red'")  # noqa: S608
+    if all(column is not None for column in found.values()):
+        op.execute(f"SELECT set_config('{PREEXISTING}', 'on', true)")
     op.execute(GUARD)
 
 

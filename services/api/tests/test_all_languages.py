@@ -21,9 +21,10 @@ from typing import Any
 
 import pytest
 from onvizit_devtools.identities import IdentityGenerator
-from onvizit_protocols import PackRegistry
+from onvizit_protocols import PackRegistry, onset_subject
 from onvizit_protocols.phrases import load_phrases
 from onvizit_protocols.previsit import OWN_LANGUAGE_TR
+from onvizit_protocols.story import readback_closing
 from sqlalchemy import select
 
 from onvizit_api import admin_runtime
@@ -66,7 +67,9 @@ def _texts(lang: str, department: str = DEPARTMENT) -> set[str]:
     """Every signed patient text of the department in ``lang`` (questions, options, help, wordings) and the
     booth's signed phrases in it (the closing question)."""
     phrases = {p.text for p in load_phrases(PACKS.parent / "phrases", lang).phrases}
-    return {c.text for c in REGISTRY.localized(department, lang).clips.values()} | phrases
+    # Kit 3f.2e (SIGNOFF row 42, C-MED and owner signed): the Turkish onset question names the complaint.
+    onset = onset_subject.SIGNED_TR if lang == "tr" else frozenset()
+    return {c.text for c in REGISTRY.localized(department, lang).clips.values()} | phrases | onset
 
 
 async def _visit(pod: Any, tc: str, lang: str) -> tuple[str, dict[str, Any], list[str]]:
@@ -151,6 +154,11 @@ async def test_the_story_is_read_back_in_the_patients_language_from_signed_lines
         assert ("/internal/story" in v["lanes"]) is (lang == "tr"), lang
         assert "/internal/note" in v["lanes"], lang
         assert v["row"]["patient_story"] == story["text"]
+        # Owner-signed plain read-back (2026-12-24): one closing line at the end, with no facts (no «Düzelt»),
+        # in the session language; not part of the stored story.
+        last = story["sentences"][-1]
+        assert last["fact_ids"] == [] and last["text"] == readback_closing(lang), (lang, last)
+        assert last["text"] not in story["text"], lang
 
 
 async def test_the_story_and_the_doctors_note_state_the_same_facts(visits) -> None:

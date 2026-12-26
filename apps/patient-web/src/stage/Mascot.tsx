@@ -4,8 +4,7 @@ import { usePrefersReducedMotion } from "@onvizit/ui";
 import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
 import { LINE_VIDEO_BASE } from "./lineVideos";
 import { loopEnd, SEAM_MS, SEAM_OUT_MS, seamStart, SWITCH_MS, UNDER_MS } from "./loopSeam";
-import { MANIFEST, MOUTHS, penGate, type ClipInfo, type Frame } from "./mascot";
-import { MouthLayer } from "./MouthLayer";
+import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
 type Vfc = HTMLVideoElement & {
@@ -428,12 +427,7 @@ export function Mascot({
   const shownUnder = under !== frame.src ? under : null;
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
   const still = !frame.src || painted === null || broken.includes(frame.src);
-  // Only over her rest pose (her still): never over another clip or another still.
-  const mouth = frame.mouth && frame.src === null ? MOUTHS[frame.mouth] : undefined;
-  // Her mouth's place follows the clip it is laid over; over her still it stays where the track's first frame is.
-  const mouthSrc = frame.src;
-  const mouthBase = useCallback(() => video(mouthSrc), [video, mouthSrc]);
-  const talks = !!frame.talking && (frame.src === null || (!still && painted === frame.src));
+  // Owner hotfix 2026-12-24 (1.0.0a): no drawn mouth layer over her still or any clip, ever (MouthLayer removed).
   return (
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-rest={frame.src === null ? "" : undefined} data-mascot={frame.state} data-eyes={eyes} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* back to her still: it is whole at once under the clip, which fades out over it (no see-through moment) */}
@@ -454,7 +448,6 @@ export function Mascot({
           }}
         />
       ) : null}
-      {mouth ? <MouthLayer track={mouth} base={mouthBase} on={talks} /> : null}
       {srcs.map((src) => (
         <video
           key={src}

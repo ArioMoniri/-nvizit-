@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { resetFrameGuard } from "@onvizit/ui/brand";
 import { OrbIntro, resetIntro } from "@/brand/OrbIntro";
 import { OrbWipe } from "@/brand/OrbWipe";
 
 /** Owner decision 156: the booth's welcome orb and its onboarding wipe, in the motion they are given. */
 
-type Made = { target: string; keyframes: Keyframe[]; options: KeyframeAnimationOptions; finish: () => void };
+type Made = { target: string; keyframes: Keyframe[]; options: KeyframeAnimationOptions; finish: () => void; calls?: string[] };
 let made: Made[] = [];
 
 beforeEach(() => {
@@ -17,8 +17,9 @@ beforeEach(() => {
     const finished = new Promise<void>((r) => (done = r));
     const duration = Number(options.duration ?? 0);
     const delay = Number(options.delay ?? 0);
-    const a = { finished, cancel: () => undefined, effect: { getComputedTiming: () => ({ endTime: delay + duration }) } };
-    made.push({ target: this.className.toString(), keyframes, options, finish: done });
+    const rec: Made = { target: this.className.toString(), keyframes, options, finish: done, calls: [] };
+    const a = { finished, cancel: () => void rec.calls!.push("cancel"), pause: () => void rec.calls!.push("pause"), effect: { getComputedTiming: () => ({ endTime: delay + duration }) } };
+    made.push(rec);
     return a;
   };
 });
@@ -32,6 +33,47 @@ afterEach(() => {
 });
 
 describe("the welcome orb", () => {
+  it("owner bug (Mac Safari): once the wash has given way, a tap reaches the page's keys", async () => {
+    window.__ONVIZIT_ORB__ = "full";
+    render(
+      <>
+        <div className="sg-viva" />
+        <OrbIntro greeting="Merhaba" />
+      </>,
+    );
+    const intro = document.querySelector<HTMLElement>(".ob-intro")!;
+    expect(intro.style.pointerEvents).toBe("");
+    await act(async () => {
+      made.find((m) => m.target === "ob-intro__wash")!.finish();
+      await Promise.resolve();
+    });
+    expect(intro.style.pointerEvents).toBe("none");
+  });
+
+  it("owner bug (Mac Safari): a tap that skips it holds every part where it is (no opaque wash back over the keys)", async () => {
+    window.__ONVIZIT_ORB__ = "full";
+    render(
+      <>
+        <div className="sg-viva" />
+        <OrbIntro greeting="Merhaba" />
+      </>,
+    );
+    const intro = document.querySelector<HTMLElement>(".ob-intro")!;
+    const parts = [...made];
+    fireEvent.pointerDown(intro);
+    expect(intro.style.pointerEvents).toBe("none");
+    for (const m of parts) expect(m.calls, m.target).toEqual(["pause"]);
+    const fade = made[made.length - 1]!;
+    expect(fade).toMatchObject({ target: "ob-intro", options: { duration: 120 } });
+    await act(async () => {
+      fade.finish();
+      await Promise.resolve();
+    });
+    expect(document.querySelector(".ob-intro")).toBeNull();
+    // Viva's own fade-in is let go once it is over: she stands as the stage draws her.
+    for (const m of parts) expect(m.calls, m.target).toEqual(["pause", "cancel"]);
+  });
+
   it("full motion: the lockup, the flight to Viva and her resolve, 2.2 s of transform and opacity", () => {
     window.__ONVIZIT_ORB__ = "full";
     render(

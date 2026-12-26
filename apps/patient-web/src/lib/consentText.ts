@@ -2,6 +2,7 @@ import { tr } from "@/i18n/tr";
 import type { Dict } from "@/i18n";
 import { legalFor, type Deployment } from "@/i18n/legal";
 import type { ConsentScope } from "@/lib/schemas";
+import { sha256Hex as plainSha256 } from "@/lib/sha256";
 
 /** Scopes the API's consent endpoint takes; research has its own screen (P9). */
 export type ProcessingScope = Exclude<ConsentScope, "research">;
@@ -42,6 +43,8 @@ export function passageConsentText(d: Deployment, t: Dict = tr): string {
 }
 
 export async function sha256Hex(text: string): Promise<string> {
+  // A booth over plain http has no Web Crypto: the same hash, computed in plain code.
+  if (typeof crypto === "undefined" || !crypto.subtle) return plainSha256(text);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

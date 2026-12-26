@@ -486,14 +486,11 @@ function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothCont
   }
 
   const props: ScreenProps = { sessionId, state, booth, act, refresh, busy, mode, voiceAllowed, consents, phrases, presence };
+  // One message, one live region (InlineError is the role="alert").
+  const errorNotice = actError ? <InlineError title={actError} onRetry={retry && !actFinal ? () => void retry() : undefined} retryLabel={t.common.retry} /> : null;
   const overlays = (
     <>
-      {actError ? (
-        // One message, one live region (InlineError is the role="alert").
-        <div className="pw-toast">
-          <InlineError title={actError} onRetry={retry && !actFinal ? () => void retry() : undefined} retryLabel={t.common.retry} />
-        </div>
-      ) : null}
+      {errorNotice ? <div className="pw-toast">{errorNotice}</div> : null}
       <IdleWarning idle={idle} />
     </>
   );
@@ -511,7 +508,13 @@ function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothCont
   }
 
   const stage = presentation.ui.mode === "stage";
-  if (stage && CHAT_SCREENS.has(screen)) return <StageScreen {...props} presentation={presentation}>{overlays}</StageScreen>;
+  // On the stage the error notice stands in her words' lane (owner bug, bundle 4), not fixed over the keys.
+  if (stage && CHAT_SCREENS.has(screen))
+    return (
+      <StageScreen {...props} presentation={presentation} notice={errorNotice}>
+        <IdleWarning idle={idle} />
+      </StageScreen>
+    );
   if (stage && screen === "done") return <StageDone {...props} presentation={presentation} />;
   // The pod's read-back of the patient's own story (onprem-v1 section 10.6); only a pod session reaches it.
   // With research it stays on (the same page, so the sheet drifts onto the table) for the read-aloud, until

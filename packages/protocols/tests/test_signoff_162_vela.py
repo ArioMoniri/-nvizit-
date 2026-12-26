@@ -1,4 +1,5 @@
-"""Owner decision 162 (2026-12-23, clinician role): Vela's introduction, signed as drafted; shortened 2026-12-24.
+"""Owner decision 162 (2026-12-23, clinician role): Vela's introduction, signed as drafted;
+shortened 2026-12-24.
 
 Turkish (formal "siz") as approved; English, Arabic (formal plural) and Russian (formal "Вы") on the AI-draft
 basis of decision 144. Recorded in content/phrases/SIGNOFF.md; a changed wording is not signed and is refused.

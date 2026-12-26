@@ -105,6 +105,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
+from onvizit_protocols.onset_subject import ONSET_ITEMS
 from onvizit_protocols.phrases import PhraseFileError, cached_phrases, is_told_confirm, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
@@ -121,7 +122,13 @@ from onvizit_protocols.red_core import (
     red_core_told_open,
     thinner_rule_open,
 )
-from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
+from onvizit_protocols.story import (
+    CHILD_TEMPLATES,
+    TEMPLATES,
+    onset_range_said,
+    tidy_story_text,
+    with_onset_range,
+)
 from onvizit_protocols.summary import (
     brief_with_list_rows,
     composed_value,
@@ -3252,6 +3259,13 @@ class BoothService:
     ) -> ItemTerms:
         """``item_terms_of`` with the red-flag item's alert cues from the department's decision table: a
         clause that says one is read as the flag affirmed, never a "no" (sim review r5, R5-C1)."""
+        if question and question.get("item_id") in ONSET_ITEMS and (dept := department_code(loaded.state)):
+            # Kit 3f.2e: the onset question names the complaint ("Ağrınız ne zaman başladı?"), shown only.
+            # The reader judges the premise on the pack's signed onset question, as before: "belim değil
+            # karnım dedim" stays a site correction, never read against a presupposed pain.
+            item = self.s.registry.pack(dept).items.get(question["item_id"])
+            if item is not None and item.text_tr:
+                question = {**question, "text_tr": item.text_tr}
         terms = item_terms_of(spec, question)
         entry = self.s.decision.get(department_code(loaded.state)) if terms.red_flag else None
         return table_terms(entry[0], terms) if entry is not None else terms
@@ -6333,6 +6347,11 @@ class BoothService:
             # with the answer as a note (staff see "Hastanın sözleri: …"), the value stays as confirmed.
             # Sim review r15 (M1, m4): so do a range ("üç dört ay") and numbers said for different times
             # ("şimdi bir şey yok, çıkarken olsa 6 7 olur"): the episode's numbers are never lost.
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
+        elif not skipped and item_id == "onset" and isinstance(text, str) and onset_range_said(text):
+            # C-TRAIN test_m3 (v1.0.0 hotfix): "4 5 ay oldu" to the onset question is stored as the signed
+            # bucket; the words go with it as a note (as a range said to a number, r15 M1), so the
+            # read-back repeats "4-5 ay önce" and staff see the patient's words.
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         elif (
             not skipped

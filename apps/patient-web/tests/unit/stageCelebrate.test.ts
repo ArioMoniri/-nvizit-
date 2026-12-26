@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FINISH_MAX_MS, MAX_MS, MOTES, PARTICLE_GAP_MS, answerKind, minutesShown, motes, reward, ringFill, type Gate, type Level, type VisitEvent } from "@/stage/celebrate";
+import { FINISH_MAX_MS, MAX_MS, MOTES, FINISH_SUBTLE_MOTES, PARTICLE_GAP_MS, answerKind, minutesShown, motes, reward, ringFill, type Gate, type Level, type VisitEvent } from "@/stage/celebrate";
 import { Presentation } from "@/lib/presentation";
 import { Collected } from "@/lib/schemas";
 import { completingAnswer } from "@/stage/view";
@@ -28,7 +28,7 @@ describe("the motivation gate: event × state → what may move", () => {
     expect(row("sectionDone", "subtle")).toEqual(["none", false, false, "green", true, true, 0]);
     expect(row("sectionDone", "full")).toEqual(["none", false, false, "green", true, true, MOTES]);
     expect(row("visitDone", "off")).toEqual(["none", false, false, "green", false, false, 0]);
-    expect(row("visitDone", "subtle")).toEqual(["none", false, false, "green", false, true, 0]);
+    expect(row("visitDone", "subtle")).toEqual(["none", false, false, "green", false, true, FINISH_SUBTLE_MOTES]);
     expect(row("visitDone", "full")).toEqual(["none", false, false, "green", false, true, MOTES]);
   });
 
@@ -77,8 +77,9 @@ describe("the motivation gate: event × state → what may move", () => {
     expect(full(PARTICLE_GAP_MS)).toBe(MOTES);
   });
 
-  it("rule 13: adults get light motes at full, never confetti; subtle has no particles at all", () => {
-    for (const e of EVENTS) expect(reward(e, gate({ level: "subtle", completedBy: "given" })).motes).toBe(0);
+  it("rule 13: adults get light motes at full, never confetti; subtle has no particles but the finish's lighter burst", () => {
+    for (const e of EVENTS) expect(reward(e, gate({ level: "subtle", completedBy: "given" })).motes).toBe(e === "visitDone" ? FINISH_SUBTLE_MOTES : 0);
+    expect(FINISH_SUBTLE_MOTES).toBeLessThan(MOTES);
     const m = motes(MOTES);
     expect(m).toHaveLength(12);
     expect(m).toEqual(motes(MOTES));

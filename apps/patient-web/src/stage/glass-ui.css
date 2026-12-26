@@ -275,8 +275,11 @@ dialog.gl-dialog.gl-dialog--sheet {
 }
 .gl-dialog .ov-btn:focus-visible,
 .stg .ov-btn:focus-visible {
-  outline: 0.1875rem solid var(--gl-accent);
-  outline-offset: 0.125rem;
+  /* the ring on the key's own shape (owner bug, bundle 4); the transparent outline shows in forced colours */
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 0.125rem #fff,
+    0 0 0 0.3125rem var(--gl-accent);
 }
 
 /* ── GlassNotice ── */
@@ -345,16 +348,25 @@ dialog.gl-dialog.gl-dialog--sheet {
 
 /* ── Squircles: the primitives, and the stage's own controls and surfaces that have corners ── */
 @supports (corner-shape: squircle) {
-  .gl-btn,
   .gl-chip,
   .gl-surface,
   .gl-notice__badge,
   dialog.gl-dialog,
-  .gl-dialog .ov-btn,
-  .stg .ov-btn,
-  .stg :is(.sg-key, .sg-alt, .sg-pick button, .sg-opt, .sg-yes, .sg-no, .sg-sheet, .sg-chip, .sg-field, .sg-report__opt, .sg-report__field, .sg-dock) {
+  .stg :is(.sg-opt, .sg-sheet, .sg-chip, .sg-field, .sg-report__opt, .sg-report__field) {
     corner-shape: var(--gl-shape);
   }
+}
+/* Owner bug (bundle 4, "blue color exceeds outline of button in all of the buttons"): a key's fill drawn with
+   squircle corners ran past its round outline, focus ring and shadow (the browser draws those round). Every key
+   and button, and the one-key dock that is itself the blue key, keeps plain round corners: fill, pressed fill,
+   outline, focus ring and shadow on one shape. */
+.gl-btn,
+.gl-dialog .ov-btn,
+.stg .ov-btn,
+.pw-shell .ov-btn,
+.pw-toast .ov-btn,
+.stg :is(.sg-key, .sg-alt, .sg-pick button, .sg-yes, .sg-no, .sg-dock) {
+  corner-shape: round;
 }
 
 /* ── Motion ── */
@@ -452,6 +464,21 @@ dialog.gl-dialog.gl-dialog--sheet {
 /* ── The microphone's state card, under her words ── */
 .stg .sg-micerr {
   margin-block-start: 1rem;
+}
+/* ── A failed request's notice, under her words like the microphone's (owner bug, bundle 4) ── */
+.stg .sg-notice {
+  margin-block-start: 1rem;
+  max-inline-size: 30rem;
+  border-radius: var(--gl-r-card);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--gl-edge);
+}
+.stg .sg-notice .ov-inline-error {
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  gap: 0.75rem;
+}
+.stg .sg-notice .ov-btn {
+  white-space: nowrap;
 }
 /* A refusal takes the tray: the state card on the tray's glass (not a second glass on top). */
 .sg-dock[data-d="notice"] {

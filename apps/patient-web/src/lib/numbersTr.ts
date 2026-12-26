@@ -140,7 +140,10 @@ function digitString(d: string): string {
 
 /** `text` with whole and decimal-comma numbers spelled out; digits glued to letters ("3'ten", "B12") stay. */
 export function digitsToWords(text: string): string {
-  return text.replace(/(?<![\p{L}\p{N},'’])(\d+)(?:,(\d+))?(?![\p{L}\p{N}'’]|,\d)/gu, (_, whole: string, frac?: string) => (frac ? `${digitString(whole)} virgül ${digitString(frac)}` : digitString(whole)));
+  // No lookbehind (Safari before 16.4 cannot parse one): the character before the number is checked here.
+  return text.replace(/(\d+)(?:,(\d+))?(?![\p{L}\p{N}'’]|,\d)/gu, (all: string, whole: string, frac: string | undefined, at: number, src: string) =>
+    at > 0 && /[\p{L}\p{N},'’]/u.test(src[at - 1] ?? "") ? all : frac ? `${digitString(whole)} virgül ${digitString(frac)}` : digitString(whole),
+  );
 }
 
 /** One form for comparing: lower case, punctuation dropped, numbers in digits, a lone "1" read as "bir". */
@@ -161,7 +164,7 @@ export function canonicalNumbers(text: string): string {
 export function dropScaleEcho(text: string): string {
   return wordsToDigits(text)
     .replace(/\b0\s*(?:ile|ila|-|–)\s*10\s*(?:arasında|arası|arasi)?/giu, " ")
-    .replace(/(?<!\d)10\s*(?:'?\s*(?:üzerinden|uzerinden|üstünden|ustunden)|'?\s*da|'?\s*dan)(?=\s|$)/giu, " ")
+    .replace(/(^|\D)10\s*(?:'?\s*(?:üzerinden|uzerinden|üstünden|ustunden)|'?\s*da|'?\s*dan)(?=\s|$)/giu, "$1 ")
     .replace(/\s+/g, " ")
     .trim();
 }
