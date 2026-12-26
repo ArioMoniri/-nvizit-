@@ -158,6 +158,30 @@ back toward the patient (`lookback`) stands in. How they were made: magi_2, 4 s 
 both first and last frame, no audio; the motion (the first 2.7 s and 3.0 s) sped up to 1.52 s; near-white lifted
 to pure white; 720x720 H.264 High, CRF 23, 12-frame GOP, faststart.
 
+## Sneezes
+
+Owner feature, v1.0.1 (wording owner-approved 2026-12-26): when the patient sneezes, Viva says «Çok yaşayın!»
+over the open question and the same question stays open. A sneeze never counts as an answer, never reaches the
+visit's log and never changes triage.
+
+- **Relay** (`services/inference` `voice/sneeze.py`, standard library only, no model): a booth that sends
+  `{"type": "sounds", "on": true}` has each utterance the silence gate closes looked at before it is posted.
+  One short, loud, broadband burst (100–700 ms, peak at least −32 dBFS and 25 dB over the room, a sharp attack,
+  a high zero-crossing rate) with at most a short inhale before it and no voiced sound after it is a sneeze:
+  it is dropped unposted (`session.discard()`), counted (`onvizit_inference_stt_sneezes_total`) and the booth
+  gets `{"type": "sound", "kind": "sneeze", "stt_run_id": …}`. Everything else is posted as before. The
+  hospital's speech service returned an empty text for every synthetic sneeze tried on the pod, so before this a
+  sneeze was silently ignored; a word said in the same breath as the sneeze is lost with it.
+- **Booth** (`stage/sneeze.ts`, `hooks/useStt.ts` `sounds`): the line is said as an aside (like a hearing line)
+  when `voice.bless_sneeze` is on (on at install), speech is allowed, she is not speaking herself and she has
+  not said it in the last 10 s (one blessing per burst of sneezes). English, Arabic and Russian stay quiet until
+  the owner signs their drafts (`docs/review/bless-sneeze-2026-12.md`).
+- **Measured** on seeded synthetic sounds (`services/inference/tests/sounds.py`, license-free, 200 seeds each):
+  sneezes 199/200 heard; coughs 16/200 (8 %) taken for a sneeze, all of them single bright coughs with no
+  inhale (dark coughs 0); speech, a loud word, a shush, a clap, a door, beeps and rustling 0/200 each. CI pins
+  sneezes ≥ 95 %, coughs ≤ 12 % and every other sound at 0 over 60 seeds (`test_voice_sneeze.py`). A cough taken
+  for a sneeze costs one «Çok yaşayın!» and nothing else: the utterance had no words.
+
 ## Interim transcripts
 
 The hospital STT is OpenAI-style `POST /v1/audio/transcriptions` (multipart, not streaming): it answers

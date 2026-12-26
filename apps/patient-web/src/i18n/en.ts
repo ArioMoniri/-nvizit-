@@ -60,6 +60,8 @@ export const en: Dict = {
       hearing_close: "Your voice is coming through a little loud. Could you speak from a little further back, please?",
       hearing_noisy: "It is a little noisy here. Could you speak a little closer, please?",
       hearing_unclear: "I did not quite understand you. Could you say that once more, please?",
+      /** Owner feature (v1.0.1, `voice.bless_sneeze`): empty until the owner signs the draft «Bless you!»; she stays quiet in this language until then (stage/sneeze.ts). */
+      bless_sneeze: "",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending).
       vela_intro: "And I am {name}. You will not see me on the screen, only hear my voice.",

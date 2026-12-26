@@ -60,6 +60,8 @@ export const ru: Dict = {
       hearing_close: "Ваш голос звучит немного громко. Не могли бы Вы говорить чуть дальше от микрофона?",
       hearing_noisy: "Здесь немного шумно. Не могли бы Вы говорить немного ближе?",
       hearing_unclear: "Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз?",
+      /** Owner feature (v1.0.1, `voice.bless_sneeze`): empty until the owner signs the draft «Будьте здоровы!»; she stays quiet in this language until then (stage/sneeze.ts). */
+      bless_sneeze: "",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending).
       vela_intro: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос.",

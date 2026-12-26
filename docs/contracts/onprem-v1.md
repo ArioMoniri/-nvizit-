@@ -1558,6 +1558,7 @@ and the database connection are needed before the table can be read.
 | `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
 | `voice.heard_pick_ms` | integer | 500–5000 ms | `1500` | Settings › Voice | live |
 | `voice.barge_level` | number | 0.03–0.6 (microphone level, 0..1) | `0.12` | Settings › Voice | live |
+| `voice.bless_sneeze` | boolean | true or false; Viva says «Çok yaşayın!» when the patient sneezes (owner feature, v1.0.1) | `true` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
@@ -1903,6 +1904,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "voice.answer_max_s": 20,
   "voice.heard_pick_ms": 1500,
   "voice.barge_level": 0.12,
+  "voice.bless_sneeze": true,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
   "booth.done_reset_s": 45,

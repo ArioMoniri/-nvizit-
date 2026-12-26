@@ -28,6 +28,12 @@ SNR, clipping, speech ratio and the endpoint's confidence, and the verdict on th
 ``distance``, ``reason``) under the ``hearing.*`` thresholds. Numbers and words only, never logged with
 anything that names the patient. A client that does not ask gets the protocol above unchanged.
 
+Sneezes (``voice/sneeze.py``, v1.0.1): a client that sends ``{"type": "sounds", "on": true}`` (the booth, when
+``voice.bless_sneeze`` is on) has each utterance of a non-streaming adapter checked first: one that is only a
+sneeze is not posted to the endpoint (it cannot become an answer) and the client gets
+``{"type": "sound", "kind": "sneeze", "stt_run_id"}`` in place of its ``final``. Counted in
+``onvizit_inference_stt_sneezes_total``. A client that does not ask gets the protocol above unchanged.
+
 Interim transcripts (``hearing.interim_ms``, off at 0): a request/response endpoint gives no partials while
 the patient speaks. With the setting on, every ``interim_ms`` of an utterance in progress its audio so far
 is posted as a separate request, and the answer is sent as a ``partial`` (replaced by the utterance's
@@ -73,6 +79,7 @@ from onvizit_inference.voice.hearing import (
     confidence_of,
 )
 from onvizit_inference.voice.hearing import event as hearing_event
+from onvizit_inference.voice.sneeze import SneezeDetector
 
 __all__ = [
     "Connector",
@@ -283,6 +290,9 @@ class HearingState:
     interim: asyncio.Task[None] | None = None
     #: Finals given a hearing event (the utterance number of a streaming adapter, which has no commits).
     heard: int = 0
+    #: ``{"type": "sounds", "on": true}``: sneeze-only utterances are not posted (``voice/sneeze.py``).
+    sounds: bool = False
+    sneeze: SneezeDetector = field(default_factory=SneezeDetector)
 
     def next_pending(self) -> tuple[int, UtteranceQuality | None] | None:
         """The oldest committed utterance whose request did not fail: the one a ``final`` belongs to."""
@@ -465,7 +475,13 @@ class SttRelay:
                     continue
                 more: bytes | None = data
                 while more is not None:
+                    opening = not gate.in_speech
+                    room = gate.noise_dbfs
                     heard, ended = gate.feed(more)
+                    if heard and hearing.sounds:
+                        if opening:
+                            hearing.sneeze.reset(room)
+                        hearing.sneeze.feed(heard)
                     if heard:
                         stats.segment_bytes += len(heard)
                         stats.utterance_bytes += len(heard)
@@ -475,7 +491,7 @@ class SttRelay:
                         grown = stats.utterance_bytes - stats.interim_at
                         if interim and step and not ended and grown >= step:
                             interim()
-                    if ended:
+                    if ended and not await self._sneezed(client, session, stats, hearing, run_id):
                         commit()
                         # The adapter takes its samples before its first await: one turn of the loop
                         # lets it, before the next utterance adds to them.
@@ -497,6 +513,9 @@ class SttRelay:
             if kind == "hearing":
                 hearing.on = control.get("on") is True
                 continue
+            if kind == "sounds":
+                hearing.sounds = control.get("on") is True and callable(getattr(session, "discard", None))
+                continue
             if kind in {"commit", "end"}:
                 stats.last_chunk_at = time.perf_counter()
                 if gate is None:
@@ -506,10 +525,33 @@ class SttRelay:
                         stats.segment_bytes += len(tail)
                         stats.utterance_bytes += len(tail)
                         await session.send(tail)
-                    commit()
-                    await asyncio.sleep(0)
+                        if hearing.sounds:
+                            hearing.sneeze.feed(tail)
+                    if not await self._sneezed(client, session, stats, hearing, run_id):
+                        commit()
+                        await asyncio.sleep(0)
             if kind == "end":
                 return True
+
+    async def _sneezed(
+        self, client: WebSocket, session: SttSession, stats: RelayStats, hearing: HearingState, run_id: str
+    ) -> bool:
+        """The utterance just ended: when the client asked for sounds and it was only a sneeze, its samples
+        are dropped unposted and the client is told instead. True when it was."""
+        if not hearing.sounds or not stats.utterance_bytes:
+            return False
+        verdict = hearing.sneeze.verdict()
+        hearing.sneeze.reset()
+        if not verdict.sneeze:
+            return False
+        session.discard()  # type: ignore[attr-defined]
+        stats.utterance_bytes = 0
+        stats.interim_at = 0
+        if hearing.on:
+            hearing.meter.take()  # its numbers are a sneeze's, not a voice's
+        self.metrics.stt_sneezes.inc()
+        await self._send(client, {"type": "sound", "kind": "sneeze", "stt_run_id": run_id})
+        return True
 
     async def _missed(self, client: WebSocket, hearing: HearingState, run_id: str) -> None:
         """A voice the gate did not take, ended by a pause: nothing goes to the endpoint, but a client that

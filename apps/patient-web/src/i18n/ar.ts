@@ -62,6 +62,8 @@ export const ar: Dict = {
       hearing_close: "صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟",
       hearing_noisy: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟",
       hearing_unclear: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟",
+      /** Owner feature (v1.0.1, `voice.bless_sneeze`): empty until the owner signs the draft «يرحمك الله!» (alternative «صحة!»); she stays quiet in this language until then (stage/sneeze.ts). */
+      bless_sneeze: "",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending; formal plural).
       vela_intro: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط.",

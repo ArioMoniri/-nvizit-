@@ -94,6 +94,10 @@ class ScriptedSttSession:
             self._queue.put_nowait(SttEvent("partial", " ".join(words[:n])))
         self._queue.put_nowait(SttEvent("final", text))
 
+    def discard(self) -> None:
+        """Drop the utterance buffered so far, unposted: it was only a sneeze (``voice/sneeze.py``)."""
+        self._buffer = bytearray()
+
     async def close(self) -> None:
         if not self._closed:
             self._closed = True

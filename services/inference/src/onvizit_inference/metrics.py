@@ -164,6 +164,11 @@ class Metrics:
             "Stretches of voice under the STT gate's level ended by a pause (utterances never transcribed)",
             registry=r,
         )
+        self.stt_sneezes = Counter(
+            "onvizit_inference_stt_sneezes_total",
+            "Utterances that were only a sneeze, not posted to the STT endpoint (voice/sneeze.py)",
+            registry=r,
+        )
         self.stt_relay_errors = Counter(
             "onvizit_inference_stt_relay_errors_total",
             "STT relay task failures other than the adapter's, by stage",
