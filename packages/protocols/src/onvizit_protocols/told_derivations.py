@@ -39,8 +39,10 @@ __all__ = [
     "FEVER_FROM_C",
     "PAIN_ITEMS",
     "SAME_ANSWER",
+    "SAME_CONCEPT_NO",
     "itch_covers",
     "same_site",
+    "same_concept_covers",
     "settled_input",
     "site_covers",
     "told_derivations",
@@ -385,6 +387,46 @@ def site_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ..
     return out
 
 
+#: Site retest 2026-12-22 (finding 4, k2b): ``(item, by)`` pairs of yes/no items that ask the same thing, the
+#: first an optional variant of the second (here the chest-pain set's T2 "Son günlerde öksürürken ağzınızdan
+#: kan geldi mi?" and the common red flag "Öksürürken ağzınızdan kan geldi mi?"). The red flag answered "no"
+#: covers the variant; a "yes" leaves it asked (its own "yes" opens the bleeding screen, a signed trigger).
+SAME_CONCEPT_NO = (("cp_haemoptysis", "coughing_blood"),)
+
+
+def same_concept_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ...]]]:
+    """``[(item, by)]`` for :data:`SAME_CONCEPT_NO`: the ``by`` item answered "no" covers ``item``, which is
+    then not asked again. The API writes each as an ``item_covered`` event (P15); the engine refuses a red
+    flag, a derived item or a triage input (P6, P10). Never during the end check or after RED."""
+    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
+    # The story reopens for its follow prompt once the told red flags are answered (RB-22): the "no" just
+    # given covers its variant there and then, so it is never asked again whichever screen comes next.
+    reopened = _field(state, "screen") == "narrative" and bool(_field(state, "presented"))
+    if (
+        _field(state, "red") is not None
+        or _field(state, "final_check")
+        or (_field(state, "screen") not in {"question", "confirm"} and not reopened)
+    ):
+        return []
+    told = {
+        str(f.get("item_id")) for f in _field(state, "pending_confirmations") or [] if isinstance(f, Mapping)
+    }
+    active = set(_field(state, "active_items") or [])
+    asked = {str(p.get("item_id")) for p in _field(state, "presented") or [] if isinstance(p, Mapping)}
+    taken = (
+        set(answers) | told | set(_field(state, "skipped") or []) | set(_field(state, "waived") or {}) | asked
+    )
+    return [
+        (item, (by,))
+        for item, by in SAME_CONCEPT_NO
+        if item in pack.items
+        and by in pack.items
+        and answers.get(by) == "no"
+        and item in active
+        and item not in taken
+    ]
+
+
 #: Sim review r17 m6: the generic "a pain now" question and the itch item whose told or answered itch
 #: (``var``, ``gece_artar``; never ``yok``) covers it in an itch-only story.
 _ITCH_ITEM = "skin_itch"
@@ -462,7 +504,13 @@ def gate_retractions(pack: CompiledPack, state: Any, gate: str) -> list[str]:
     told "no", a denied pain), the items whose module only it opened and that nothing else opens now:
     their answers and pending facts no longer apply (P7). The API writes them as one
     ``answers_retracted`` event (P15); the engine checks them again. Never a red flag, the gate itself or
-    a module another trigger still opens (over the answers and the facts still pending)."""
+    a module another trigger still opens (over the answers and the facts still pending).
+
+    Medical Directorate (MED-VERIFY-2, kit 3f.1): never an input of a RED rule whose condition does not read
+    ``gate`` either: that rule never depended on the gate, so its input stays, on the record (kadin_dogum's
+    "Adet gecikti" under the abdominal pain feeds ``r_ectopic_signs``; kardiyoloji's ``cp_breathless``
+    under the chest pain feeds ``r_cp_breathless``, which reads ``pain_present``). A follow-up that only
+    qualifies the pain (``pain_qualities``) is still taken back."""
     from .engine import _predicate_items
     from .frontier import active_modules
 
@@ -480,11 +528,31 @@ def gate_retractions(pack: CompiledPack, state: Any, gate: str) -> list[str]:
     opened = {m for t in pack.triggers if gate in _predicate_items(t.when) for m in t.activate_modules}
     opened_items = {i for t in pack.triggers if gate in _predicate_items(t.when) for i in t.activate_items}
     modules, items = active_modules(pack, values)
+    kept = red_inputs_apart_from(pack, gate)
     out: list[str] = []
     for item_id in dict.fromkeys([*answers, *told]):
         item = pack.items.get(item_id)
-        if item is None or item.red_flag or item_id == gate or item_id in items:
+        if item is None or item.red_flag or item_id == gate or item_id in items or item_id in kept:
             continue
         if (item.module in opened and item.module not in modules) or item_id in opened_items:
             out.append(item_id)
     return out
+
+
+def red_inputs_apart_from(pack: CompiledPack, gate: str) -> frozenset[str]:
+    """The items a RED rule reads whose condition does not read ``gate`` (MED-VERIFY-2, kit 3f.1): a
+    retraction of ``gate`` never takes them back. A derived item a rule reads counts with its source."""
+    from .engine import _predicate_items
+
+    out: set[str] = set()
+    for rule in pack.red_rules:
+        reads = _predicate_items(rule.when)
+        if gate in reads:
+            continue
+        for i in reads:
+            out.add(i)
+            item = pack.items.get(i)
+            source = getattr(item, "derived_from", None) if item is not None else None
+            if isinstance(source, str):
+                out.add(source)
+    return frozenset(i for i in out if i in pack.items)

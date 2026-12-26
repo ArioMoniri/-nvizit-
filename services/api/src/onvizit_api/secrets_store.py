@@ -29,6 +29,7 @@ from onvizit_api.models import RuntimeSecret
 #: name -> the process that reads it. ``database.password`` is not here: the installer owns it.
 SECRETS: dict[str, str] = {
     "appointments.api_key": "api",
+    "previsit_query.token": "api",
     "model.api_key": "inference",
     "stt.api_key": "inference",
     "tts.api_key": "inference",
@@ -39,6 +40,9 @@ SECRETS: dict[str, str] = {
 #: Written as ``<key id>:<key secret>``, the form the provider's Authorization header takes.
 PAIRED = frozenset({"higgsfield.api_key"})
 MAX_LENGTH = 4096
+#: A token the hospital's systems present (the query API, contract section 17) is chosen, not issued by
+#: a provider: it has to be long enough not to be guessed.
+MIN_LENGTH = {"previsit_query.token": 32}
 TTL_S = 15.0
 WRITERS = ("platform_operator",)
 
@@ -60,11 +64,14 @@ def check_value(name: str, value: str) -> str:
     value = value.strip()
     printable = value.isascii() and value.isprintable() and " " not in value
     paired = name not in PAIRED or (value.count(":") == 1 and all(value.split(":")))
-    if not value or len(value) > MAX_LENGTH or not printable or not paired:
+    short = len(value) < MIN_LENGTH.get(name, 1)
+    if not value or len(value) > MAX_LENGTH or short or not printable or not paired:
         raise SafeError(
             "secret_invalid",
-            "Anahtar boş, çok uzun ya da geçersiz karakter içeriyor"
-            + (" (biçim: anahtar-kimliği:anahtar-gizlisi)." if name in PAIRED else "."),
+            "Anahtar boş, çok kısa, çok uzun ya da geçersiz karakter içeriyor"
+            + (" (biçim: anahtar-kimliği:anahtar-gizlisi)" if name in PAIRED else "")
+            + (f" (en az {MIN_LENGTH[name]} karakter)" if name in MIN_LENGTH else "")
+            + ".",
             status_code=422,
         )
     return value

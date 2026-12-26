@@ -392,3 +392,50 @@ def test_a_failing_environment_reload_keeps_the_last_one(tmp_path: Path) -> None
     program = Program("api", (PY, "-c", code, str(marks)), env={"OFFSET": "kept"}, env_factory=broken)
     with Running(make(tmp_path, [program])):
         wait_for(lambda: lines(marks) == ["kept"])
+
+
+def test_a_ready_child_that_stops_answering_is_restarted_as_hung(tmp_path: Path) -> None:
+    """Alive but not answering (no exit code shows it): after the misses in a row, stop and start again."""
+    answering = {"ok": True}
+    sleeper = Program("api", (PY, "-c", "import time; time.sleep(600)"), ready=lambda: answering["ok"])
+    sup = make(tmp_path, [sleeper], liveness_interval=0.05, liveness_failures=3)
+    with Running(sup):
+        wait_for(lambda: sup.snapshot()["processes"]["api"]["ready"])
+        first = sup.snapshot()["processes"]["api"]["pid"]
+        time.sleep(0.3)  # answering: nothing happens
+        assert sup.snapshot()["processes"]["api"]["pid"] == first
+        answering["ok"] = False
+        wait_for(lambda: sup.snapshot()["processes"]["api"]["restarts"] >= 1)
+        answering["ok"] = True
+        wait_for(lambda: sup.snapshot()["processes"]["api"]["ready"])
+        state = sup.snapshot()["processes"]["api"]
+    assert state["pid"] != first and state["restarts"] == 1
+
+
+def test_liveness_can_be_switched_off(tmp_path: Path) -> None:
+    answering = {"ok": True}
+    sleeper = Program("api", (PY, "-c", "import time; time.sleep(600)"), ready=lambda: answering["ok"])
+    sup = make(tmp_path, [sleeper], liveness_interval=0.02, liveness_failures=0)
+    with Running(sup):
+        wait_for(lambda: sup.snapshot()["processes"]["api"]["ready"])
+        answering["ok"] = False
+        time.sleep(0.4)
+        assert sup.snapshot()["processes"]["api"]["restarts"] == 0
+
+
+def test_liveness_asks_alive_not_ready_so_a_database_outage_restarts_nothing(tmp_path: Path) -> None:
+    ready, alive = {"ok": True}, {"ok": True}
+    api = Program(
+        "api",
+        (PY, "-c", "import time; time.sleep(600)"),
+        ready=lambda: ready["ok"],
+        alive=lambda: alive["ok"],
+    )
+    sup = make(tmp_path, [api], liveness_interval=0.02, liveness_failures=3)
+    with Running(sup):
+        wait_for(lambda: sup.snapshot()["processes"]["api"]["ready"])
+        ready["ok"] = False  # /readyz fails while the database is down; /healthz still answers
+        time.sleep(0.4)
+        assert sup.snapshot()["processes"]["api"]["restarts"] == 0
+        alive["ok"] = False
+        wait_for(lambda: sup.snapshot()["processes"]["api"]["restarts"] >= 1)

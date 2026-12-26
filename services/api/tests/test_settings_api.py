@@ -149,7 +149,8 @@ async def test_a_change_is_stored_versioned_audited_and_served_with_no_restart(p
     history = await _rows(raw_dsn, "SELECT * FROM runtime_settings_history ORDER BY version")
     assert [(r["version"], r["key"], r["old_value"], r["new_value"], r["forced"]) for r in history] == [
         (1, "model.max_parallel", "64", "128", False),
-        (2, "colleague.mode", '"voice_only"', '"off"', False),
+        # Owner request 2026-12-23 ("video and voice for Viva and Vida"): colleague.mode defaults to video.
+        (2, "colleague.mode", '"video"', '"off"', False),
     ]
     assert {r["changed_by"] for r in history} == {who}
     audit = await _rows(raw_dsn, "SELECT * FROM audit_log WHERE action = 'settings.update' ORDER BY id")
@@ -203,6 +204,20 @@ async def test_unknown_key_and_out_of_bounds_leave_the_old_value(pod, raw_dsn):
         assert (body["version"], body["values"]["model.max_parallel"]) == (2, 64)
         assert r"out_of_bounds" in (await _put(c, h, "model.max_parallel", 0, 2)).text
     assert len(await _rows(raw_dsn, "SELECT 1 FROM runtime_settings_history")) == 2
+
+
+async def test_a_voice_of_the_other_sex_is_refused_with_the_reason_and_nothing_stored(pod, raw_dsn):
+    """Owner decision 164: Vida is male, so Viva's female voice is refused for him; the panel says why."""
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        r = await _put(c, h, "voices.vida.cloud_voice_id", "NNn9dv8zq2kUo7d3JSGG", 0)
+        assert _code_of(r) == (422, "out_of_bounds")
+        message = r.json()["error"]["message_tr"]
+        assert message.startswith("Vida erkek bir karakter") and message.endswith("Önceki değer korundu.")
+        assert (await _put(c, h, "voices.vida.cloud_voice_id", "unlistedMaleVoice", 0)).status_code == 200
+        body = (await c.get("/admin/v1/settings")).json()
+        assert body["values"]["voices.vida.cloud_voice_id"] == "unlistedMaleVoice"
+    assert len(await _rows(raw_dsn, "SELECT 1 FROM runtime_settings_history")) == 1
 
 
 async def test_keys_applied_by_a_restart_are_not_changed_from_the_table(pod, raw_dsn):
@@ -314,7 +329,8 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["version"] == 3
-    assert body["colleague"]["name"] == "Deniz" and body["colleague"]["mode"] == "voice_only"
+    # colleague.mode keeps its default, video (owner request 2026-12-23).
+    assert body["colleague"]["name"] == "Deniz" and body["colleague"]["mode"] == "video"
     assert len(body["host"]["intro_lines"]) == 3 and "Deniz" in body["host"]["intro_lines"][2]
     assert body["pen_sound"]["enabled"] is False
     assert body["voice"]["rate_default"] == 1.0
@@ -326,14 +342,22 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["vela"] == {"name": "Vela"}
     # RB-57: the "report a problem" control, on by default (its texts are signed, owner decision 121).
     assert body["reports"] == {"enabled": True}
-    # RB-51/68: the tap animations (off by default) and the patient's starting sizes.
+    # RB-51/68: the tap animations (on by default for v1.0.0) and the patient's starting sizes.
     sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
-    assert body["stage"] == {"icon_animations": False} | sizes
+    assert body["stage"] == {"icon_animations": True} | sizes
+    # The profile picks the booth's legal texts (issue #271 items 4 and 5): the pod says it is on-prem.
+    assert body["deployment"] == "onprem"
+    # The hearing hint and lines: signed (owner decision 162), on by default.
+    assert body["hearing"] == {"prompts": True}
     assert set(body) == {
+        "hearing",
         "stage",
         "reports",
         "version",
+        "deployment",
         "host",
+        # Viva's and the colleague's lines in en/ar/ru (decision 144): text only, no address.
+        "languages",
         "colleague",
         "voice",
         "vela",
@@ -346,6 +370,7 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
         "readback",
         "options",
     }
+    assert set(body["languages"]) == {"en", "ar", "ru"}
     assert "127.0.0.1" not in r.text  # no endpoint address reaches the booth
 
 
@@ -385,3 +410,33 @@ async def test_settings_read_carries_machine_readable_limits_for_the_panel(pod):
     assert limits["colleague.mode"] == {"enum": ["video", "voice_only", "off"]}
     assert limits["voice.rate_default"] == {"type": "number", "minimum": 0.5, "maximum": 2.0}
     assert all("default" not in v for v in limits.values())
+
+
+async def test_a_model_name_off_a_set_allow_list_is_refused_with_a_clear_message(pod, raw_dsn):
+    """Site P0 2026-12-23: no built-in name; the allow list is optional, and once set it is kept."""
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        values = (await c.get("/admin/v1/settings")).json()["values"]
+        assert values["model.name"] == "" and values["model.allowed_names"] == []
+        assert (await _put(c, h, "model.name", "test-model-a", 0)).status_code == 200  # no list: any name
+        assert (await _put(c, h, "model.allowed_names", ["test-model-b"], 1)).status_code == 200
+        refused = await _put(c, h, "model.name", "test-model-c", 2)
+        assert _code_of(refused) == (422, "model_not_allowed")
+        assert "model.allowed_names" in refused.json()["error"]["message_tr"]
+        assert (await _put(c, h, "model.name", "test-model-b", 2)).status_code == 200
+        assert (await c.get("/admin/v1/settings")).json()["values"]["model.name"] == "test-model-b"
+
+
+async def test_the_extra_body_is_stored_whole_and_audited_with_its_secrets_hidden(pod, raw_dsn, caplog):
+    c, h = await _operator(pod)
+    body = {"chat_template_kwargs": {"enable_thinking": False}, "api_key": "gizli-anahtar"}
+    with caplog.at_level(logging.DEBUG):
+        async with aclosing(c):
+            assert _code_of(await _put(c, h, "model.extra_body", {"model": "x"}, 0)) == (422, "out_of_bounds")
+            assert (await _put(c, h, "model.extra_body", body, 0)).status_code == 200
+            served = (await c.get("/internal/settings", headers=INFERENCE)).json()["values"]
+            assert served["model.extra_body"] == body  # the speech service gets it whole
+    rows = await _rows(raw_dsn, "SELECT details::text AS d FROM audit_log WHERE action = 'settings.update'")
+    assert len(rows) == 1 and "gizli-anahtar" not in rows[0]["d"] and '"api_key": "***"' in rows[0]["d"]
+    logged = " ".join(rec.getMessage() + str(rec.__dict__) for rec in caplog.records)
+    assert "gizli-anahtar" not in logged

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import timedelta
+from typing import Any
 
 from fastapi import Request, Response, WebSocket
 from onvizit_obs import SafeError
@@ -231,6 +232,28 @@ async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | 
     return None
 
 
+async def booth_cookie_session(request: Request) -> uuid.UUID:
+    """The session of the booth cookie sent, checked as :func:`booth_guard` checks it (live, not idle).
+    For the booth's routes that carry no session id (``POST /api/v1/tts``, the clips on the pod)."""
+    # C-SIM finding 11: the cookie's name follows the page's scheme (``booth_token``), as every other booth
+    # dependency reads it; the ``__Host-`` name alone left a plain-HTTP booth's speech calls at 401.
+    token = booth_token(request)
+    if not token:
+        raise unauthorized("booth_cookie_missing")
+    async with services(request).sessionmaker() as db:
+        found = (
+            await db.execute(
+                select(BoothCookie.session_id).where(
+                    BoothCookie.token_hash == sha256_hex(token.encode()), BoothCookie.destroyed_at.is_(None)
+                )
+            )
+        ).scalar_one_or_none()
+    if found is None:
+        raise unauthorized("booth_cookie_invalid")
+    await booth_guard(request, found)
+    return found
+
+
 async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
     """The booth cookie must belong to this session, be live and have been used in the last idle window."""
     code = await check_booth_cookie(services(request), session_id, booth_token(request))
@@ -245,6 +268,50 @@ async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
         )
     if code is not None:
         raise unauthorized(code)
+    # The server's idle window slides with each use (``last_seen_at``); the browser's copy of the cookie
+    # must slide with it, or the booth drops the cookie ``idle_minutes`` after the visit began however
+    # active the patient is (owner's Chrome visit, 2026-12-24). :class:`BoothCookieSlide` re-sends it, under
+    # the name and ``Secure`` flag this page uses (the tunnel's http://localhost page has the plain one).
+    token = booth_token(request)
+    if token:
+        request.state.booth_cookie_refresh = (token, booth_cookie_secure(request))
+
+
+class BoothCookieSlide:
+    """ASGI middleware: a response to a request :func:`booth_guard` accepted carries the booth cookie again
+    with a fresh ``Max-Age``, unless the route set or cleared the cookie itself or answered with an error.
+    Pure ASGI, so streaming answers (clips) and websockets pass through untouched."""
+
+    def __init__(self, app: Any, *, max_age_s: int) -> None:
+        self.app = app
+        self.max_age_s = max_age_s
+
+    def _header(self, token: str, secure: bool) -> tuple[bytes, bytes]:
+        probe = Response()
+        set_booth_cookie(probe, token, secure, self.max_age_s)
+        return next((k, v) for k, v in probe.raw_headers if k == b"set-cookie")
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        state = scope.setdefault("state", {})
+        names = (COOKIE_NAME.encode() + b"=", PLAIN_COOKIE_NAME.encode() + b"=")
+
+        async def send_slid(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                refresh = state.get("booth_cookie_refresh")
+                headers = list(message.get("headers") or [])
+                if (
+                    refresh
+                    and 200 <= message["status"] < 400
+                    and not any(k.lower() == b"set-cookie" and v.startswith(names) for k, v in headers)
+                ):
+                    headers.append(self._header(*refresh))
+                    message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_slid)
 
 
 # --- local admin sessions and booth devices (on-prem profile) -----------------------------------------

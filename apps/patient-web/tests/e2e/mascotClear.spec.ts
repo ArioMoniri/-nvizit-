@@ -85,6 +85,8 @@ async function faults(page: Page): Promise<string[]> {
     for (const [cls, who] of [["sg-viva", "host"], ["sg-col", "colleague"]] as const) {
       const el = root.querySelector<HTMLElement>(`.${cls}:not(.sg-rest)`);
       if (!el || !seen(el, true)) continue;
+      // #440: grown to the whole page, the notepad's backdrop covers her entirely: nothing of her is seen.
+      if (root.dataset.padFull !== undefined) continue;
       const r = rect(el);
       const a = characters[who];
       const s = r.r - r.l;
@@ -199,14 +201,14 @@ for (const size of SIZES) {
       // Evet / Hayır.
       await expect(dock(page).locator(".sg-yes")).toBeVisible({ timeout: 60_000 });
       await check(page, k("yes-no"));
-      await page.locator(".sg-hist button").first().click();
+      await page.locator(".sg-pace button").click();
       await expect(page.locator(".sg-sheet h2")).toBeVisible();
-      await check(page, k("history"));
-      await page.locator(".sg-x").click();
+      await check(page, k("tools"));
+      await page.locator(".sg-sheet .sg-x").click();
       await page.locator(".sg-bar button").click();
       await expect(page.locator(".sg-note[data-arrived] h2")).toBeVisible({ timeout: 8000 });
       await check(page, k("summary"));
-      await page.locator(".sg-note .sg-x").click();
+      await page.locator(".sg-note-x").click();
       await expect(page.locator(".sg-note")).toHaveCount(0, { timeout: 8000 });
       await dock(page).locator(".sg-no").click();
       // The number question (typed), then the option tiles.

@@ -21,10 +21,12 @@
 # of the progressive question (item 10).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_ha_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.1.6"
+version: "0.1.7"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
@@ -41,6 +43,9 @@ items:
     section: complaint
     label_tr: "Baş ağrısı"
     text_tr: "Başınız ağrıyor mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Başınızın ağrıdığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın başının ağrıdığını söylediniz. Doğru anladım mı?"
   # SNNOOP10 "Onset sudden" (thunderclap: peak within a minute), on its own, not only with "worst".
   - id: ha_thunderclap
     kind: yes_no

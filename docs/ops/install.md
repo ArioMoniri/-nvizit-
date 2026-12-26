@@ -24,6 +24,7 @@ downloads both, checks them and copies them (RB-56):
 scripts/ops/move-kit.sh --bundle --to <operator>@<server>   # ONE file: onvizit-kit-<v>.tar -> <server>:/var/tmp
 scripts/ops/move-kit.sh --to <operator>@<server>            # the four files instead
 scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only download, check and pack
+scripts/ops/move-kit.sh --media <id> --bundle                 # with the media pack the installer named
 ```
 
 The media pack (often over 100 MB, so kept on `media/pack` in parts) comes from the raw file host: each
@@ -132,7 +133,8 @@ Other options: `--prefix` (default `/opt/onvizit`; for example `--prefix /data/o
 `--scheme https|http`, `--bind ADDRESS`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
 ports and outside addresses*), `--booth-port`, `--admin-port`, `--tls-cert FILE --tls-key FILE` (the
 hospital's certificate), `--verify-key`, `--health-timeout`, `--boot-hook cron|profile|none` and
-`--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*).
+`--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*),
+`--require-external` (see *The ready gate*).
 `sh onvizit-<v>-linux-x86_64.run --help` lists them all.
 The chosen service manager is written to `deployment.service_manager` in `etc/onvizit.toml`; later runs
 with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only when it says `systemd`.
@@ -167,8 +169,38 @@ with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only w
 10. **Services.** systemd units (`onvizit.target`) where systemd runs, otherwise the built-in supervisor
     (`onvizitctl boot` starts `onvizitctl run` in the background). Without systemd the start after a
     reboot is the `@reboot` crontab line (see *Container without systemd*).
-11. **Health**, then the **access links** (also in `/opt/onvizit/var/access-links.txt`) and the **first
-    admin** step.
+11. **Health** (the ready gate below), then the **access links** (also in
+    `/opt/onvizit/var/access-links.txt`) and the **first admin** step. A `WARNING` block about the
+    hospital's outside services, when one does not answer, is the last thing printed.
+
+### The ready gate
+
+After a start, a switch (`--upgrade`) or a switch back (`--rollback`, or the automatic one), the installer
+waits for **our own processes and data** only: every `process.*` check of `onvizitctl health` answers, and
+none of `secrets`, `database`, `database.owner`, `keys`, `content`, `knowledge` fails
+(`onvizitctl health --ready` is the same gate). The hospital's outside services, `endpoint.model`,
+`endpoint.stt`, `endpoint.tts` and `endpoint.appointments`, are run by other teams: they never block the
+switch and never cause a rollback, in the commissioning and the production phase alike (in production
+`onvizitctl health` itself still fails and exits 1 while one does not answer). One that is set but does not
+answer is printed at the end:
+
+```text
+WARNING: outside services that do not answer. The hospital's other teams run them; the switch
+went ahead without them and they never cause a rollback (--require-external waits on them).
+  - model (endpoint.model unreachable), not answering since at least 2026-12-23 01:02:03 UTC
+    meanwhile: visits go on; the booth asks its questions in the fixed order without the model
+```
+
+"Since" is the first time an installer run saw it down (kept in `var/outside-services.json`: names, codes
+and times only); the admin panel's *Bağlantılar* page has the service's own call and error history. Meanwhile
+the booth goes on: without the model the questions come in the fixed order, without speech to text the patient
+types, without text to speech the recorded clips still play and other lines are shown as text, without the
+appointment service staff start the visit. The install still exits 0. A service that is not entered yet
+stays a `not configured yet` line, as before.
+
+`--require-external` waits on the outside services too: one that fails then blocks the switch, and the
+upgrade switches back, saying that this is the only reason ("its own processes and data are ready, but
+--require-external was given and an outside service fails: endpoint.model unreachable").
 
 Running the installer again with the same bundle changes nothing: the release is checked against its
 checksums, the database login is checked, keys, ports and the certificate are kept, and the services are
@@ -191,11 +223,15 @@ sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
-When the new version brings database migrations, `onvizitctl db backup` writes `var/backups/pre-<new>.dump`
-first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
+When the new version brings database migrations, `onvizitctl db backup --verify` writes (and reads back)
+`var/backups/pre-<new>.dump` first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,
-`current` switches atomically, and the services start. If they do not become ready, `current` switches
-back, `previous` stays the release that ran before, and nothing is removed.
+`current` switches atomically, and the services start. If our own processes and data do not become ready
+(see *The ready gate*: an outside service never counts), `current` switches back and the message names what
+failed, for example `<new> is not ready: process.api unreachable. Switching back to <previous>`, then either
+`<previous> runs again (its own processes and data are ready)` or, if the previous release is not ready
+either, `after the switch back, <previous> is not ready: <checks>`. The switch back waits on the previous release's own
+processes alone and is judged by the new installer's rule, not the older one's. Exit code 13 in both cases.
 
 Once every process is ready and the health check passes, the upgrade prunes (`onvizitctl release prune
 --keep 1`): the new release and exactly one previous release (the rollback target) stay; older release
@@ -259,12 +295,26 @@ adds them to an installed pod, without a reinstall:
 sh onvizit-<v>-linux-x86_64.run --media onvizit-media-<sha>.tar   # with the installed version's bundle
 onvizitctl media import - < onvizit-media-<sha>.tar && onvizitctl restart   # without it
 onvizitctl media status                                                  # what the booth uses
+onvizitctl media apply-delta onvizit-media-delta-<from>-<to>.tar && onvizitctl restart   # new clips only
 ```
 
 Every file is checked against the pack's `SHA256SUMS`, every clip against the signed clip manifest and every
 video against its index and the voice it was lip-synced to; the pack must be for the clip manifest the
 installed release was built from (`clip_manifest_sha256` in `BUNDLE.json`). It replaces `var/media` in one
-step; the same pack again changes nothing, and a refused pack leaves the media in place untouched.
+step; the same pack again changes nothing, and a refused pack leaves the media in place untouched. A pack
+for another clip manifest draws a warning at the bundle check, before anything changes, and again when it is
+refused, naming the pack that fits: "this kit expects media pack onvizit-media-<id>.tar; download it with
+scripts/ops/move-kit.sh --media <id>" (`<id>`: the first 12 characters of the kit's clip manifest sha256; the
+pack is taken from the tip of branch `media/pack`, else from the newest commit of the branch that holds it).
+
+**A media delta** carries only the clips a newer clip manifest adds (`onvizit-media-delta-<from>-<to>.tar`,
+made with `scripts/bundle/media_delta.py --from OLD --to NEW --clips DIR`, published on `media/pack` next to the
+full pack). `media apply-delta` takes it only when the media in use has the clip manifest `<from>`, checks every
+hash, rebuilds the media folder beside `var/media` with the new clips and the manifest `<to>` (byte for byte),
+checks it whole and swaps it in one rename. A refused delta leaves the media untouched, and the same delta again
+changes nothing. The media stays the installed release's (`release_clip_manifest_sha256` in `MEDIA.json`), and
+a later release built with manifest `<to>` uses it as it is. The admin panel's "Ses/video eksik" banner reads the
+manifest in use and drops those lines; restart so the booth plays them.
 
 **Making the pack from the current cloud server** (once per clip manifest; `<pack>` names below are examples):
 
@@ -319,8 +369,41 @@ onvizitctl db restore /backup/onvizit.dump --yes
 onvizitctl boot                              # start again (systemd: systemctl start onvizit.target)
 ```
 
-Copy the dumps, and `etc/` (keys and the two passwords), off the machine on the hospital's backup
-schedule. A later bundle with another PostgreSQL major version refuses to start on the old data directory
+**Scheduled backups** (`[backup]` in `etc/onvizit.toml`; on by default). Under `onvizitctl run` the
+supervisor looks every hour, under systemd `onvizit-backup.timer` runs `onvizitctl db backup --scheduled`
+hourly; a backup is taken when the last good one is `interval_hours` (24) old, or an hour after a failed
+one. Each one is read back (`pg_restore --list` must list table data; a dump that does not read back is
+deleted and the round counts as failed), gets a `.sha256` next to it, is copied to `copy_to` when set, and
+the oldest beyond `keep` (7) go, here and there. The two newest `pre-<version>.dump` of upgrades stay; drill
+dumps and anything else in the folder are never touched. `var/backups/last.json` says how the last round
+went and `onvizitctl health` has a `backup` line: `recent`, or a warning `none_yet`, `failed`, `stale`
+(no good one within the interval plus two hours: is the supervisor running?), `copy_failed` or
+`scheduling_off`.
+
+```sh
+onvizitctl db backup --scheduled        # the timer's call, by hand: "not due" or "ok onvizit-<time>.dump"
+onvizitctl db backup --to F --verify    # a backup now, read back
+onvizitctl db verify var/backups/onvizit-<time>.dump   # tables with data, and its sha256
+onvizitctl db drill --yes               # the full restore drill (commissioning; --force in production)
+```
+
+**Off the machine.** A dump on the same disk does not survive the disk. By default (owner decision 186) there
+is no copy: the dumps stay on the server's database volume, and the admin panel's **Yedekler** page and the
+health line say "kopya yok: yedekler yalnızca sunucuda". The copy folder is the runtime setting
+`backup.copy_to` (*Ayarlar › Yedekler*, `platform_operator`; or `onvizitctl settings set backup.copy_to
+/mnt/yedek/onvizit`): an absolute folder on another disk or a mounted share that exists on this server when it
+is set, outside `var/backups`, never a URL (`smb://`, `//nas/…`) or a user name; mount the share on the server
+first. The backup job reads it at the start of every round, so a change applies to the next backup with no
+restart; a folder that is missing at backup time (an unmounted share) is not created on the system disk, the
+round's copy is `failed:not_a_folder` and the dump on the server is still good. Under systemd the backup unit
+may write under `/mnt`, `/media` and `/srv` (and the file's `copy_to`); put the share there. While the panel has
+no value, `[backup] copy_to` of `etc/onvizit.toml` still applies (`copy_to = "/mnt/yedek/onvizit"`). Every new
+dump and its checksum are copied there (under a temporary name, then renamed) and the same number is kept. The
+Yedekler page shows the last backup (time, file, size, tables), the folder and the last copy's result. Without one, copy
+`var/backups/onvizit-*.dump` and `etc/` (keys and the two passwords) off the machine yourself, for example
+from the laptop that reaches the pod: `scp -P <ssh port> root@<pod>:/opt/onvizit/var/backups/onvizit-*.dump .`.
+Keep `etc/keys/kek.bin` apart from the dumps (`onvizitctl keys export`): a dump is useless without it, and
+the two together are everything. A later bundle with another PostgreSQL major version refuses to start on the old data directory
 and says so: restore a dump into a fresh one instead.
 
 ## Container: ports and outside addresses
@@ -364,12 +447,17 @@ password and code yet), `account_locked`.
 
 The fix is the clock: ask the platform team to run NTP from the hospital's time server. Until then, root
 can set a bounded offset that is added to the server's clock for one-time codes only (the window stays
-one step either way; nothing else uses it):
+one step either way; nothing else uses it). It can be measured from the hospital's time server, from a
+browser, or given in seconds:
 
 ```sh
+onvizitctl auth clock-offset --from-ntp <time server>   # asks the time server once (SNTP, UDP 123)
+# shows "measured: +630.214 s from the time server ..." and asks:
+#   Apply 630 s for one-time codes? Type y or yes to confirm:
+onvizitctl auth clock-offset --from-ntp --yes  # the same without asking (a script; `echo y |` works too)
 onvizitctl auth clock-offset --from-browser   # prints a one-time link to the sign-in page
 # open it once on a computer whose clock is right; the command shows the measured offset and asks:
-#   Apply 630 s for one-time codes? Type yes to confirm:
+#   Apply 630 s for one-time codes? Type y or yes to confirm:
 onvizitctl auth clock-offset 630              # or give the seconds yourself (-3600 to 3600)
 onvizitctl auth clock-offset 0                # once the clock is right
 ```
@@ -382,6 +470,52 @@ measured value is never applied without the typed `yes`. While it is not 0, `onv
 `clock_offset offset_in_use ... note=clock offset in use; fix NTP`, and every sign-in audit row records
 `offset_s`. Only root may set it (`onvizitctl` on the machine runs as the service account and tells it
 that root called it).
+
+### The offset from the time server, kept up to date
+
+When the hospital's time server answers the pod but the platform cannot run NTP on it, give the server to
+Önvizit in `etc/onvizit.toml` and restart the API:
+
+```toml
+[auth]
+ntp_host = "<time server>"   # a host name or address, optionally :port; or https://host[:port]; empty = none
+```
+
+```sh
+onvizitctl restart api
+onvizitctl auth clock-offset --from-ntp        # once, by hand: HOST defaults to auth.ntp_host
+```
+
+The API then asks the time server at start and every hour (SNTP over UDP 123, nothing but the standard
+library). When the measured offset differs from the one in use by more than 5 seconds it takes the measured
+one: never beyond -3600..3600 s (a clock further off must be set instead), with a log line
+(`ntp_offset_applied old_s=0 new_s=630`) and an admin audit row (`auth.clock_offset`, old and new value,
+source `ntp`). When the time server does not answer, or answers with no usable time, the last offset stays
+and the log warns (`ntp_failed reason=timeout offset_s=630 kept`). `GET /admin/v1/auth/info` shows
+`clock_offset_source` (`none`, `bootstrap`, `ntp`) and `ntp_status` (`off`, `pending`, `ok`, `failed`,
+`out_of_range`); `onvizitctl health` shows the source in its `clock_offset` line, warns with
+`ntp_failed` or `ntp_out_of_range`, and does not count an offset from the time server as `offset_not_applied`.
+UDP 123 to the time server must be open from the pod; the time server's address is a setting of the pod,
+never a value in the release.
+
+**Where UDP 123 is closed** (no hospital IT to open it): give an `https://host[:port]` address instead, a
+hospital server whose clock is right, such as the appointment service's. The API then reads the `Date`
+header of a `HEAD /` to it (whole seconds, good to about one second; the certificate is not checked, as an
+NTP answer is not authenticated either), at start and every hour, exactly as above. `onvizitctl auth
+clock-offset --from-ntp` with no host and no `ntp_host` measures against the first outside service that is
+not on the pod itself (appointments, speech, voice, model) and says which.
+
+**Health measures the clock itself.** `onvizitctl health` has a `host_clock` line: this machine's clock
+against `auth.ntp_host`, else against the first outside service off the pod (by its `Date` header). `ok`
+within 5 s; otherwise a warning that says how far off the clock is and whether the offset in use covers it
+(`skew_covered`) or not (`skew`, with the exact `onvizitctl auth clock-offset <seconds>` to run). From 60 s
+on it is also printed on standard error as an `ATTENTION:` line. What follows the offset: the one-time codes
+and the day the booth's T.C. lookup asks the appointment service for (so a clock 10 minutes behind does not
+look up yesterday's appointments just after midnight). What does not: log lines and stored time stamps keep
+this machine's own time; each change of the offset is an `auth.clock_offset` audit row, which says from when
+on they are off and by how much. Tokens and cookies are issued and checked by the pod's own clock with
+relative lifetimes (`Max-Age`), so a skew does not shorten or lengthen them; the audit chain is ordered by its
+own sequence, not by time.
 
 **Finishing the enrolment at the terminal.** When the panel's first sign-in does not finish, root can do it on
 the server, with the same checks (password rules, the code at this clock plus the offset, the lock after
@@ -429,6 +563,25 @@ runs):
 
 That is the exact line the container platform should run at start. With another `--prefix`, it is
 `<prefix>/bin/onvizitctl boot`. As root it switches to the service account itself.
+
+**As the container's entrypoint (or a start command that must stay in the foreground).** A container lives
+as long as its first process, so the platform needs a command that does not return:
+
+```sh
+/opt/onvizit/bin/onvizitctl boot --foreground
+```
+
+It boots exactly as `boot` does (idempotent: it starts nothing if the pod already runs, for example after a
+login hook), then stays in the foreground. On SIGTERM or SIGINT (the platform stopping the container) it
+stops the pod in order and exits 0. It exits 1 at once when the supervisor does not start, so a restart
+policy `on-failure` (or `always`) tries again. As the container's PID 1 it collects any orphaned process.
+
+Use it with the platform's restart policy, for example `restart: unless-stopped` (compose),
+`--restart unless-stopped` (docker or podman run), or `restartPolicy: Always` (Kubernetes). Then a host
+reboot or a crash brings the pod back with nobody logging in. Maintenance still works: `onvizitctl stop`
+(for a restore) stops the pod but not the entrypoint, so the container stays up, and `onvizitctl boot`
+starts the pod again. When `sshd` must stay the first process, the platform's "start command" or
+`post-start` hook runs the plain `boot` instead.
 
 - **cron (optional; installed by default where `crontab` exists and a cron daemon runs).** The installer
   adds one line to the crontab of the account that ran it, once, prints it in its summary, and removes it
@@ -484,12 +637,192 @@ endpoint on the GPU, with its MIG instance assigned there); its weights stay in 
 and are loaded by it. Önvizit only calls its address, which is entered in the admin panel (*Ayarlar →
 Model*). Until then the health report lists the model as `not configured`.
 
+### Model name, allow list, thinking and output budgets
+
+Önvizit has no built-in model name. Until `model.name` is set, no model call is made at all: every lane
+answers with its rules path (as when the model server is down), the inference log says
+`model_call_refused lane=<lane> error=model_not_configured` and *Bağlantılar* shows the model row as
+*Yapılandırılmadı*. Set the name the hospital gave for Önvizit (never another model on the same server):
+
+```sh
+onvizitctl settings set model.api_style chat_completions             # or responses; as the server speaks
+onvizitctl settings set model.name <model-name>                      # a text setting: as typed
+onvizitctl settings set model.thinking off                           # the default; see below
+```
+
+`model.allowed_names` is optional. Empty (the default) puts no limit on the name. Set it to pin the pod to
+the names it may use: from then on any other name is refused when it is saved (`refused: model_not_allowed`,
+in the panel "Bu model adı izinli modeller listesinde yok") and, should one arrive another way, refused
+before any request is sent (`error=model_not_allowed`; *Bağlantılar*: *Model izinli değil*). Set the list
+before the name:
+
+```sh
+onvizitctl settings set model.allowed_names '["<model-name>"]'      # a list: JSON
+onvizitctl settings set model.name <model-name>
+```
+
+A model that thinks before it answers spends most of a lane's timeout thinking. `model.thinking` (`off` by
+default) sends `chat_template_kwargs: {"enable_thinking": false}` with every request (chat completions and
+responses alike); `on` sends `true`. `model.thinking_lanes` turns it on or off for single lanes, ahead of
+`model.thinking`, for example for the doctor note and the story only, which have the long summary timeout:
+
+```sh
+onvizitctl settings set model.thinking_lanes '{"note": "on", "story": "on"}'
+```
+
+`model.extra_body` is a JSON object merged into every request (one level deep for objects), for a field the
+server needs that has no setting of its own. It may not set `model`, `messages`, `instructions`, `input`,
+`stream` or `prompt`, and is at most 4096 bytes. Its values under a key named like a key, token, secret or
+password are hidden in the audit log and in `onvizitctl settings get`. If the server refuses
+`chat_template_kwargs` or an extra field (an HTTP 400 that names it), those fields are dropped for that
+endpoint and the request is sent once more without them (`model_extra_fields_refused` in the inference
+log).
+
+`model.max_output` is the `max_tokens` a lane's request is sent with, so a model that runs on cannot use
+up the timeout. It is empty by default: every lane keeps its own per-request sizing (the extraction budgets
+by answer kind, the ranker's, the rank plan's and the translation's short answers). A lane named here is
+sent with its value, the others keep theirs. Turning thinking on for a lane needs room for the thinking
+too:
+
+```sh
+onvizitctl settings set model.max_output '{"planner": 256, "extraction": 1500, "note": 4000, "story": 4000}'
+```
+
+Only the answer (`message.content`, or the responses `output_text`) is read. A `reasoning_content` or
+`reasoning` field, and reasoning items of the responses API, are never read, logged or kept; their tokens are
+counted in `onvizit_inference_model_tokens_total{kind="reasoning"}` only.
+
+Between two answers the patient waits at most `model.interactive_budget_ms` (3500) for a model call: the
+planner, the ranker, the reading of one answer, the reading of a reply's other words (the next question
+depends on it), a list name, a follow-up or side reply, a translation. Past
+it the booth goes on with its rules and the api log says
+`interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 latency_ms=...`; the speech service
+stops its model call 0.3 s earlier, so the slot is free again. In every booth request but the story turn
+(`POST /sessions/{id}/narrative`) a reading of the story (the late read of a turn the model had not read, a
+turn queued while the GPU warmed) is waited for no longer than the budget either, counted from the start of
+the request: the rules' reading stands, `interactive_budget_cut lane=extraction` is logged, and the model's
+reading is merged when it comes. The story turn's own reading is not bound by it (owner decision 159: it is
+waited for up to the extraction deadline).
+
+The end of the confirmations (the step to the story screen) waits for the model's note and story at most
+`model.summary_budget_ms` (6000; owner decision 207), not the lanes' `previsit_text_deadline_s`. Past it
+the api log says `summary_budget_cut lane=note budget_ms=6000 latency_ms=...` and the story screen shows the
+signed template text made from the answers; the patient approves that, and the row keeps exactly what was
+approved. The model's note, when it comes, is added to the row for staff only (`_onvizit.model_note`,
+marked "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", shown under the story in the
+admin panel's record view); it never replaces the approved text.
+
+All of these are also on the panel under *Ayarlar → Model* and apply within 15 seconds, with no restart.
+The bootstrap file's `[defaults.model]` (`name`, `allowed_names`, `thinking`) are first-start values only.
+
+### What each lane sends (API style `chat_completions`)
+
+Every call is `POST <model.base_url>/v1/chat/completions` with OpenAI fields only: `model` (*Model adı*),
+`messages` (one `system` message with the lane's prompt, one `user` message with the lane's JSON payload),
+`temperature: 0`, `max_tokens` (`model.max_output`), `chat_template_kwargs.enable_thinking` (`model.thinking`)
+and, for structured output, `response_format`. No other vLLM-only field (`structured_outputs`, `guided_json`)
+is sent unless `model.extra_body` adds it.
+
+| Lane (log `lane=`) | `max_tokens` | Structured output | Timeout setting (default) |
+|---|---|---|---|
+| ranker | 24 (v1) / reasoned plan | `{"answer": <one eligible id>}` or the plan schema | its own deadline (0.8 s; static order after) |
+| planner | 256 | `{"add_items": [ids]}`, ids an enum of unplanned items | `model.timeout_ms.planner` (20000) |
+| extraction, interpret, list_name | `model.max_output.extraction` (256 for a reply's words, four times it for the opening story, at most 1500) | facts with `item_id` enums and quotes, at most one per item shown (a reply: 6) | `model.timeout_ms.extraction` (25000) |
+| note, story, summary | `model.max_output.summary` (1500) | sentences that cite fact ids | `model.timeout_ms.summary` (45000) |
+| judge | 8 | `{"answer": "evet" \| "hayir"}` | `model.timeout_ms.summary` |
+
+How the schema is asked for is `model.json_mode`: `json_schema` (default; `response_format` `json_schema`,
+`strict: true`), `json_object` (`response_format` `json_object` and the schema in the system message) or
+`off` (the schema in the system message only). The schema sent leaves out keywords guided decoding refuses
+(`uniqueItems`, `format`, `minProperties`, ...); the whole schema is still checked on our side. When the
+server answers 400 to a `response_format`, that lane steps down one mode by itself (logged as
+`model_json_mode_stepped_down`) and keeps the lower mode once it answers. An answer is read after a
+`<think>` block or a ```json fence. The api waits for a lane 3 s longer than its timeout (twice the timeout
+for the note and the story: the draft and the judge), so the lane's own answer, or its fallback, arrives
+first.
+
+An extraction answer cut at its budget (`finish_reason=length` on its `model_call` line, with a
+`model_answer_truncated` line) keeps the complete facts written before the cut; with none it is asked once
+more for at most three short ones (`onvizit_inference_extraction_truncated_total{action}`). An answer waits for
+the model's reading of its words only when they name a red flag of the department: a reply the rules read in
+full ("hayır", "evet", "bilmiyorum", a number, an option's words) makes no extraction call, and any other free
+text is read after the answer is stored (`ONVIZIT_REPLY_EXTRACTION`, `auto` by default; `always` makes every
+typed reply wait). Whether the doctor's note asks the model is `model.note.model_text`: `auto` (default) stops
+asking after three notes in a row kept under half of their model sentences (the next 20 notes are the template
+text), `off` never asks, `on` always does.
+
+A model endpoint that keeps answering 4xx (a wrong key, no credit, a wrong model name, a quota) is counted per
+lane: after 5 within 5 minutes (`ONVIZIT_LLM_CLIENT_ERROR_ALERT_AFTER`, `ONVIZIT_LLM_CLIENT_ERROR_WINDOW_S`) one
+ERROR line `model_client_errors_repeated lane=... error=http_402 count=5 window_s=300` is written per window,
+`onvizitctl health` warns (`model.client_errors repeated_4xx lanes=extraction`) and the admin panel's
+Bağlantılar page says which lane. A 401, 402, 403, 404 or 429 counts against the breaker like a 5xx; a 400 the
+JSON-mode step-down handles does not. The booth goes on with the rules meanwhile.
+
+Every model call is one line in `var/log/inference.log`, with no prompt or answer text:
+
+```
+... INFO onvizit.inference.model model_call lane=planner json_mode=json_schema http_status=200 latency_ms=6120 attempts=1 completion_tokens=41 finish_reason=stop
+... WARNING onvizit.inference.model model_call lane=extraction json_mode=json_schema http_status=400 error=http_400 latency_ms=95 attempts=3
+... WARNING onvizit.inference.model model_schema_invalid lane=note pointer=/sentences/2/fact_ids/0 keyword=enum
+... WARNING onvizit.inference.text text_sentences_rejected lane=story outcome=rejected codes=term_not_in_facts:2,too_long:1 kept=0 total=3
+... WARNING onvizit.inference.extraction extraction_chunks_late lane=extraction late=1 chunks=3
+```
+
+Errors the speech service did not handle, a lane's own 5xx, calls refused before they reached the model and an
+opened breaker are logged too (no text):
+
+```
+... ERROR onvizit.inference unhandled_exception path=/internal/extract exception=FileNotFoundError file=body_sites.py:372:_load
+... ERROR onvizit.inference lane_failed lane=ranker http_status=502 error=breaker_open outcome=error latency_ms=3
+... WARNING onvizit.inference.model model_call_refused lane=ranker error=breaker_open latency_ms=0
+... ERROR onvizit.inference.model model_breaker_opened lane=followup error=timeout attempts=5
+```
+
+Each service loads its lexicons at start (`content_unreadable file=... error=...` in its log when one cannot be
+read), and `onvizitctl health` runs the same check for the api and the speech service, each with its own
+environment and from another working directory (`content: fail content_unreadable service=... file=...`).
+
+The api logs every lane call and every note and story text it was given in `var/log/api.log`, with no text:
+
+```
+... INFO onvizit.api.inference inference_call lane=extraction path=/internal/extract deadline_ms=28000 outcome=responded detail=ok latency_ms=8104 degraded=no
+... WARNING onvizit.api.model_text model_text lane=note outcome=invalid mode=mixed pointer=/sentences/0 keyword=line rejected=-
+```
+
+A note or story whose every model sentence the guards replaced is the MEDLOG outcome `rejected` with
+`schema_valid` true (the answer fitted its schema; `text_sentences_rejected` names the guards' codes). When more
+than 30 % of the model's sentences fail a grounding guard, all of them are replaced; a sentence that is only too
+long is replaced alone. Extraction reads a long catalogue in chunks of 60 at once; each chunk has the extraction
+timeout, so a server that works on a few calls at a time is waited for.
+
 ## Connecting the hospital's local services
 
 Önvizit loads no model of its own on the pod: it calls the speech and model services the hospital already
 runs, usually on loopback. Ask the hospital which address and port each service listens on; everything below
 is entered in the admin panel (*Ayarlar*) and applies within 15 seconds, with no restart. `<port>` stands for
 the service's own port.
+
+An address may be a host name, such as an HTTPS name behind a wildcard certificate: it is taken when every
+address the name resolves to is loopback or private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`). A name
+with a public address among its answers, or a link-local one (`169.254/16`), is refused when it is set
+(`refused: out_of_bounds`) and again on every connection, so DNS cannot move it off the pod; the connection
+goes to the checked address and TLS still verifies the certificate for the name. To accept only certain
+names, list them in the bootstrap file and restart:
+
+```toml
+[network]
+allowed_hosts = ["<speech service name>", "<appointment service name>"]   # exact names; empty: any private name
+```
+
+The end of a visit waits up to 20 seconds for the model's doctor note and story, then writes the signed
+template texts instead (the patient is never kept waiting longer). A slower model needs more: set it in the
+bootstrap file (`[api]`, 0.1 to 120 seconds; the variable `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` is the same
+setting) and restart the API:
+
+```toml
+[api]
+previsit_text_deadline_s = 25
+```
 
 1. **Model** (*Ayarlar → Model*): the OpenAI-style endpoint chosen for Önvizit, `http://127.0.0.1:<port>`, its
    API style and model name; its key, if any, under *Anahtarlar*.
@@ -519,6 +852,72 @@ Keys for any of them go under *Anahtarlar*; *Anahtar başlığı* says which hea
 `deid`). Use only services the hospital assigned to Önvizit; never point Önvizit at a service set aside for
 something else.
 
+## The appointment service by settings
+
+The booth finds the patient's appointments of the day from the hospital's appointment service (contract
+section 5). Its address, key and shape are runtime settings: *Ayarlar → Randevu servisi* in the panel, or
+`onvizitctl settings set` on the server (next section). Nothing about the service is in the release, and
+every default is the canonical shape, so a service that already answers it needs only the first three
+lines below. Ask the hospital's integration team for the address, the key and one example request and
+answer (with a test identity), then set:
+
+```sh
+onvizitctl settings set appointments.adapter http
+onvizitctl settings set appointments.url http://<address>:<port>/<path>     # loopback or the hospital network only
+onvizitctl secrets set appointments.api_key --from-file /root/appointments.key   # write-only; never on a command line
+# a gateway that drops Authorization: the header it keeps, and the word before the key (empty: the key alone)
+onvizitctl settings set appointments.auth_header <Header-Name>
+onvizitctl settings set appointments.auth_prefix ""
+# a body of its own: {tc} is the number, {date} the day (YYYY-MM-DD), {date_fmt:%d.%m.%Y} the day in that form
+onvizitctl settings set appointments.request_template --from-file /root/request-template.json
+onvizitctl settings set appointments.method POST                             # or GET (the body is still sent)
+# where its answer keeps each field: canonical path -> its path (contract section 5.1)
+onvizitctl settings set appointments.field_map --from-file /root/field-map.json
+onvizitctl settings set appointments.patient_scope appointment               # patient fields inside each appointment
+onvizitctl settings set appointments.date_formats '["%d.%m.%Y", "iso"]'       # iso, iso_datetime or strptime formats
+onvizitctl settings set appointments.doctor_optional true                    # it sends no doctor name
+onvizitctl settings set appointments.synthesize_id true                      # it sends no appointment id
+```
+
+A template file holds one JSON object, for example `{"query": {"idNo": "{tc}", "day":
+"{date_fmt:%d.%m.%Y}"}}` (made-up names: use the service's own). In `appointments.field_map` the `patient.*`
+paths are read inside each appointment when `patient_scope` is `appointment`, and at the root where an
+appointment has none. Without an appointment id each appointment gets a stable one made from the number,
+the day, the time and the department (`OV1-…`, contract section 5.1), so one row per appointment still holds;
+the owner's side can compute the same id.
+
+Check it with *Bağlantıyı dene* (the request without a number: `401`/`403` is a refused key, `405` a wrong
+method), then with an acceptance test identity at the booth. `GET /healthz/profile` shows
+`appointments_last` and `appointments_fault`: `auth` (401/403: key or key header), `request` (400, 405, 415,
+422: body template or method) or `response` (the answer could not be read: field map, date formats, a
+missing id or doctor). Every change, from the panel or the shell, is an admin audit row (`settings.update`,
+an address by its host only; `secret.set` / `secret.rotate` with the name only).
+
+## Settings from the shell
+
+The panel's runtime settings can be read and set on the server, for on-site staff who cannot sign in to the
+panel yet (see *Clock behind and no NTP yet*):
+
+```sh
+onvizitctl settings get                         # every key and its value; (changed) marks the panel's
+onvizitctl settings get appointments.url        # one value as JSON
+onvizitctl settings set model.base_url http://127.0.0.1:<port>
+onvizitctl settings set stt.timeout_ms 9000     # numbers, true/false, null, lists and objects are JSON
+onvizitctl settings set tts.body_template --from-file /root/tts-body.json   # - reads standard input
+onvizitctl secrets set stt.api_key --from-file /root/stt.key                # a key of the panel's store
+```
+
+`--from-file` is opened by whoever runs `onvizitctl` (root included) before the command switches to the
+service account, so a root-owned 0600 file works.
+
+A text setting takes the value as typed; every other kind is JSON. The value is checked exactly as the panel
+checks it (bounds, rules across keys, addresses on the pod's own network); a refused value changes nothing
+and says why (`refused: out_of_bounds (appointments.url)`). A live setting applies within 15 seconds; the
+`access.*` and `database.*` keys are applied by a restart and stay with the installer. `secrets set` with a
+dotted name (`appointments.api_key`, `previsit_query.token`, `model.api_key`, `stt.api_key`, `tts.api_key`, `mascot.generator_key`,
+`elevenlabs.api_key`, `higgsfield.api_key`) writes the panel's write-only store, read from a file or a hidden
+prompt, never an argument, and never shown again; an `ONVIZIT_*` name writes the bootstrap secrets file as
+before. Each change is audited like the panel's, with the realm `local-cli`.
 ### Certificates of the hospital's HTTPS endpoints
 
 The hospital renews its certificates on its own schedule. `onvizitctl health` (`certificate.<endpoint>`) and
@@ -530,6 +929,31 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 *Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
+
+The hospital's systems fetch the approved pre-visit record with `GET /api/v1/previsit` (contract section 17),
+from the hospital network only, with the token `previsit_query.token` (at least 32 characters) as
+`Authorization: Bearer <token>`:
+
+```sh
+head -c 32 /dev/urandom | base64 | tr -d '/+=' > /root/previsit-query.token
+onvizitctl secrets set previsit_query.token --from-file /root/previsit-query.token
+```
+
+### Retention rounds
+
+The API deletes research records past `research.retention_days` (every 6 hours) and conversation traces and
+line reports past `traces.retention_days` (hourly); the speech service deletes session clips past
+`ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (hourly). Each round leaves its last run in `var/run/jobs/<job>.json`
+(times, outcome, counts and an error class name only), and `onvizitctl health` has one advisory check per
+round: `retention.research`, `retention.traces`, `retention.session_clips`. `ok ran` gives the last run
+without an error (`last_ok_at`, `hours_since`, what it deleted); `warn overdue` means no good run within the
+round's period plus one hour; `warn last_round_failed` means the latest round failed after an earlier good
+one; `fail never_ran` / `fail never_succeeded` means there is no good run at all (the service is down, or the
+folder cannot be written); `skipped not_scheduled` is a round this installation does not run (the research
+round without the pre-visit flow). The checks never change the exit code. The admin panel shows the same as
+pod alerts and lists every round's last run under *Bağlantılar* → *Sunucu durumu* → *Saklama süresi işleri*.
+Look in `var/log/api.log` (`research_retention_round_failed`, `trace_retention_round_failed`) or
+`var/log/inference.log` (`session_clip_purge_failed`) for the cause.
 
 ## What the bundle holds
 
@@ -589,13 +1013,17 @@ While the panel cannot be signed into (see *Clock behind and no NTP yet*), both 
 ```sh
 # acceptance test patients (owner decision 99): the booth answers them itself, never the appointment service
 onvizitctl acceptance-patient add --label kabul-1 --department kardiyoloji --time 10:30 --tc-file - < /root/tc-1.txt
+# a child's visit (a parent answers, the child's wording): give the age or the birth date, and the sex
+onvizitctl acceptance-patient add --label kabul-cocuk --department pediatri --age 6 --sex F --tc-file - < /root/tc-2.txt
 onvizitctl acceptance-patient list          # T.C. masked: the last two digits only
 onvizitctl acceptance-patient remove --label kabul-1
 ```
 
 The T.C. number comes from a file (`-` reads standard input; the root shell opens the file, so it may stay
 root's own), never as an argument, and must pass the checksum, on a test pod too. `--department` is a question
-pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`.
+pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`,
+`--sex F|M` and `--age N` or `--birth-date YYYY-MM-DD` (without them the booth asks the age and sex, as for an
+adult; a paediatric test visit needs the child's age).
 
 The appointment service sends its own department code and name. They are matched to a question pack whatever the
 capitals or Turkish letters ("KARDİYOLOJİ" = "kardiyoloji"), without "Polikliniği", "Kliniği", "Bölümü" and the
@@ -641,12 +1069,25 @@ appointment service sends the numeric id, map that field to `appointments[].depa
 onvizitctl acceptance --identities /root/acceptance-ids.json
 ```
 
-One pass/fail table: every health check, both panels and the admin sign-in, one scripted interview per entry
+One pass/fail table: every health check, both panels and the admin sign-in, the booth bundle (`booth bundle: no staff
+call` fails if any file the booth serves still names the removed "Görevli çağır"), one scripted interview per entry
 of the file through the booth (T.C. → appointment → consent → complaint → every question → story approved →
 done; use one identity per department, three for go-live), and the admin panel's checks of each written row
 (form JSON against its field map, page, red, story, ICD block, revision history). The file stays outside the
 bundle: `{"kardiyoloji": {"tc": "<11 digits>"}, ...}`, people the appointment service (or its stand-in while
 commissioning) has an appointment for today. Numbers are never printed. Exit 0 only when every row passes.
+
+### Model evals (`onvizitctl eval --lane all`)
+
+Each model lane's shipped eval set against its bounds in `evals/thresholds.yaml` (`acceptance --evals` adds
+one row per lane). The model is called as the booth calls it: `model.base_url`, `model.name`,
+`model.api_style`, `model.thinking`, `model.extra_body`, `model.max_output` from the runtime settings (the
+panel or `onvizitctl settings set`) and the key of `onvizitctl secrets set model.api_key`; the api must be
+running. A name off `model.allowed_names` is refused (`model_not_allowed`), nothing is sent. To try another
+endpoint once, export `ONVIZIT_LLM_BASE_URL` and `ONVIZIT_LLM_MODEL` (also `ONVIZIT_LLM_API_KEY`,
+`ONVIZIT_LLM_PROVIDER`, `ONVIZIT_LLM_THINKING`) in the same shell: they win for that run (root's too, the
+wrapper hands them to the service account), the allow list still holds. The first line says which was used
+(`model endpoint: settings` or `env`); the key and the endpoint's address are never printed.
 
 ## Hardening drills
 
@@ -659,6 +1100,7 @@ production unless `--force`). Each runbook has the recorded run, its numbers and
 | Chaos: model lane and speech-to-text unreachable | `scripts/ops/chaos_drill.py` | [docs/runbooks/chaos-drill.md](../runbooks/chaos-drill.md) |
 | Restore: backup, canary rows, restore, checks | `onvizitctl db drill --yes` | [docs/runbooks/restore-drill.md](../runbooks/restore-drill.md) |
 | Alerting without Prometheus: error and latency burn over 1 h and 6 h | `onvizitctl slo` | [docs/runbooks/slo-burn.md](../runbooks/slo-burn.md) |
+| Where a visit broke: the step chain and the first failing check of a trace | `onvizitctl trace explain <trace-id>` | [contract section 17](../contracts/onprem-v1.md) |
 
 The two scripts are not in the bundle: copy `scripts/ops/podclient.py`, `load_test.py` and `chaos_drill.py`
 to the server with the bundle and run them with the bundle's Python (`/opt/onvizit/current/venv/bin/python`).
@@ -672,7 +1114,7 @@ to the server with the bundle and run them with the bundle's Python (`/opt/onviz
 | 10 | preflight refused the machine | each `REFUSED` line says why; nothing was changed |
 | 11 | the bundle does not match its checksums or signature | copy it again and re-check step 2 |
 | 12 | database | login refused (wrong password), not reachable, too old, lacking a right, or tables owned by another login; with `--local-db`, the bundled database did not start (`var/log/postgres-maintenance.log`, `var/log/postgres.log`) |
-| 13 | the services did not become ready | `onvizitctl health`, then the logs in `/opt/onvizit/var/log/` (and `journalctl -u 'onvizit-*'` under systemd) |
+| 13 | our own processes or data did not become ready (the message names the checks; an outside service only with `--require-external`) | `onvizitctl health --ready`, then the logs in `/opt/onvizit/var/log/` (and `journalctl -u 'onvizit-*'` under systemd) |
 
 - A failed run prints the path of its full log. A successful one keeps it as `var/log/install-<time>.log`.
 - `glibc X, but the bundle's compiled parts need glibc Y`: build the bundle with `--glibc-ceiling X`.

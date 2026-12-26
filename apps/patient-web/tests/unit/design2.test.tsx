@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
-import { StaffCall } from "@/components/StaffCall";
 import type { BoothContext } from "@/lib/schemas";
 import { tr } from "@/i18n/tr";
 import ctx from "../fixtures/context_session.json";
@@ -55,10 +54,11 @@ describe("P1 answer tray inside the question card", () => {
     expect(screen.queryByText(tr.chat.examples)).toBeNull();
   });
 
-  it("names the tray by the question and keeps escape answers on their own row", async () => {
+  it("names the tray 'Yanıtınız' (the question is read once, in its bubble) and keeps escape answers on their own row", async () => {
     mockApi(await stateFixture("question_3"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const tray = await screen.findByRole("group", { name: "Ağrıyla birlikte bunlardan hangileri oluyor?" });
+    const tray = await screen.findByRole("group", { name: tr.stage.field });
+    expect(screen.queryByRole("group", { name: "Ağrıyla birlikte bunlardan hangileri oluyor?" })).toBeNull();
     // The multi-choice hint describes the tray (and is visible above it).
     const hint = document.getElementById(tray.getAttribute("aria-describedby") ?? "");
     expect(hint).toHaveTextContent(tr.chat.chooseAll);
@@ -123,31 +123,6 @@ describe("P4 one button pair: quiet + primary", () => {
     expect(await screen.findByText("Not aldım: Hayır")).toBeInTheDocument();
     expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Evet, doğru" })).toBeNull();
-  });
-
-  it("staff call: a green status tray with a check once staff were told, then one primary", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ status: "accepted", called_at: "2026-12-10T09:00:00Z" }, 202));
-    render(<StaffCall sessionId="s1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    const confirm = screen.getByRole("dialog");
-    const pair = within(confirm).getByRole("button", { name: "Evet, çağır" }).parentElement!;
-    expect(pair).toHaveClass("ov-btnpair");
-    expect(within(pair).getByRole("button", { name: "Vazgeç" })).toHaveClass("ov-btn--quiet");
-    await userEvent.click(within(confirm).getByRole("button", { name: "Evet, çağır" }));
-    const dialog = await screen.findByRole("dialog");
-    const sign = within(dialog).getByText("Hasta yardım istiyor").closest(".pw-staffcall__sign") as HTMLElement;
-    expect(sign).toHaveAttribute("data-tone", "ok");
-    expect(sign.querySelector("svg")).not.toBeNull();
-    const primaries = dialog.querySelectorAll(".ov-btn--primary");
-    expect(primaries).toHaveLength(1);
-    expect(primaries[0]).toHaveAccessibleName("Tamam, devam edelim");
-  });
-
-  it("staff call without a session: the sign stays a dark 'show this' card, not a success tray", async () => {
-    render(<StaffCall />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    const sign = screen.getByText("Hasta yardım istiyor").closest(".pw-staffcall__sign");
-    expect(sign).toHaveAttribute("data-tone", "ink");
   });
 
   it("'Yoruldum' dialog uses the pair", async () => {
@@ -224,7 +199,7 @@ describe("P6 consent as a checklist with an in-place primary state", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: tr.consent.title });
     const rows = document.querySelectorAll(".pw-terms .fin-checklist__row");
-    expect([...rows].map((r) => r.textContent)).toEqual([...tr.consent.short]);
+    expect([...rows].map((r) => r.textContent)).toEqual([...tr.legal.cloud.consent.short]);
   });
 
   it("'Devam et' becomes 'Kaydediliyor…' then '✓ Hazırız' in place, announced politely", async () => {
@@ -275,7 +250,7 @@ describe("P2 onset strip (only the pack's own onset options)", () => {
   it("shows the four onset options as one radio strip with today's weekday; a tap answers with the option code", async () => {
     const calls = mockApi(await withQuestion(ONSET));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const strip = await screen.findByRole("radiogroup", { name: ONSET.text_tr });
+    const strip = await screen.findByRole("radiogroup", { name: tr.stage.field });
     const cells = within(strip).getAllByRole("radio");
     expect(cells.map((c) => c.getAttribute("data-code"))).toEqual(["today", "few_days", "weeks", "months"]);
     const weekday = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: "Europe/Istanbul" }).format(new Date());
@@ -293,7 +268,7 @@ describe("P2 onset strip (only the pack's own onset options)", () => {
   it("arrow keys move the choice without answering; Enter answers", async () => {
     const calls = mockApi(await withQuestion(ONSET));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const strip = await screen.findByRole("radiogroup", { name: ONSET.text_tr });
+    const strip = await screen.findByRole("radiogroup", { name: tr.stage.field });
     const cells = within(strip).getAllByRole("radio");
     expect(cells.map((c) => c.tabIndex)).toEqual([0, -1, -1, -1]);
     cells[0]!.focus();
@@ -350,14 +325,14 @@ describe("P9 yes/no and severity as tray variants", () => {
   });
 });
 
-describe("P7 composer: [+] [field] [mic]; header keeps only staff call and 'Yoruldum'", () => {
+describe("P7 composer: [+] [field] [mic]; header keeps only progress and 'Yoruldum'", () => {
   it("the header has no text size or speaker; '+' opens text size, read aloud and skip; Escape closes and refocuses '+'", async () => {
     // Read aloud is offered only with the AI / abroad consent (owner decision, G14).
     mockApi({ ...(await stateFixture("question_2")), consents: ["health_data_processing", "ai_processing_cross_border"] });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
     const header = document.querySelector("header") as HTMLElement;
-    expect(within(header).getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(within(header).queryByRole("button", { name: /görevli/i })).toBeNull();
     expect(within(header).queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
     expect(within(header).queryByRole("button", { name: tr.chat.speaker })).toBeNull();
     const plus = screen.getByRole("button", { name: tr.booth2.helpers });

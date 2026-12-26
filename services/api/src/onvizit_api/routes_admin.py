@@ -89,6 +89,10 @@ class AccountBody(BaseModel):
     roles: list[str] = Field(min_length=1, max_length=8)
 
 
+class ReopenBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=32)
+
+
 class RolesBody(BaseModel):
     roles: list[str] = Field(min_length=1, max_length=8)
 
@@ -126,13 +130,16 @@ async def auth_info(request: Request) -> dict[str, Any]:
     """What the login page needs before anyone has signed in: the transport, its warnings and this
     server's time (the panel compares it with the browser's: one-time codes need the two to agree)."""
     settings = services(request).settings
+    sync = services(request).clock_sync
     now = _auth(request).clock()
     return {
         "scheme": settings.access_scheme,
         "warnings": warnings(settings),
         "server_time": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        # The offset this running process adds for one-time codes (onvizitctl health compares it).
+        # The offset this running process adds for one-time codes (onvizitctl health compares it), where
+        # it came from (none, bootstrap, ntp) and how the last time-server check went.
         "totp_clock_offset_s": _auth(request).clock_offset_s,
+        **(sync.view() if sync is not None else {"clock_offset_source": "bootstrap", "ntp_status": "off"}),
     }
 
 
@@ -458,6 +465,19 @@ async def previsit_reveal(record_id: str, request: Request, response: Response) 
     return result
 
 
+@router.post("/previsit/{record_id}/reopen")
+async def previsit_reopen(
+    record_id: str, body: ReopenBody, request: Request, response: Response
+) -> dict[str, Any]:
+    """One pre-visit per appointment: a completed one blocks a new one at the booth. This lets the patient
+    do it again, once (``platform_operator`` or ``clinical_approver``; audited with who and why)."""
+    who = await admin_principal(request, *admin_previsit.REOPENERS)
+    async with tx(request) as db:
+        result = await admin_previsit.reopen(db, who, record_id, body.reason)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
 @device_router.post("/enrol", status_code=204)
 async def enrol_device(body: DeviceBody, request: Request) -> Response:
     """The kiosk hands in the token from ``onvizit-admin device-add`` once and keeps it as a cookie."""
@@ -533,17 +553,32 @@ async def settings_write(key: str, body: SettingBody, request: Request) -> dict[
     if key == "icd.enabled" and body.value is True:
         await routes_icd.require_can_enable(request)
     async with tx(request) as db:
+        profile = services(request).settings
         snap = await settings_store.put(
-            db, key, body.value, expected_version=expected, actor=who, force=body.force
+            db,
+            key,
+            body.value,
+            expected_version=expected,
+            actor=who,
+            force=body.force,
+            deployment=profile.deployment,
+            backups_dir=profile.backup_dir,
         )
+    # A setting changed: which lanes the speech service has on is read again (a lane off is never called).
+    services(request).inference.forget_lanes()
     return {"key": key, "value": snap.values[key], "version": snap.version}
 
 
 @presentation_router.get("/presentation")
 async def booth_presentation(request: Request, response: Response) -> dict[str, Any]:
     """What the booth screen shows and plays by setting: the host's lines, the colleague, the speaking
-    rate, mascot clips and the pen sound. No address, limit or model setting is in it."""
+    rate, mascot clips and the pen sound. No address, limit or model setting is in it.
+
+    ``deployment`` is the profile (ONVIZIT_DEPLOYMENT): it picks the booth's legal texts (what is stored
+    where, who sees it, nothing abroad on the pod), so the booth never guesses it and the patient never
+    chooses it."""
     async with tx(request) as db:
         snap = await settings_store.snapshot(db)
     response.headers["Cache-Control"] = "no-store"
-    return {"version": snap.version, **reg.presentation(snap.values)}
+    deployment = services(request).settings.deployment
+    return {"version": snap.version, "deployment": deployment, **reg.presentation(snap.values)}

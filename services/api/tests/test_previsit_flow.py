@@ -8,6 +8,7 @@ Every identity is generated at run time. The tests compare codes, booleans, coun
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import re
@@ -21,14 +22,15 @@ from onvizit_devtools.identities import IdentityGenerator
 from onvizit_protocols import PackRegistry, SessionEngine, form_schema
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.icd_import import WHO_CITATION
+from onvizit_protocols.story import readback_closing
 
 from onvizit_api import previsit_flow, previsit_output
 from onvizit_api.app import create_app
 from onvizit_api.canonical import canonical_json, sha256_hex, utcnow
-from onvizit_api.consent import HEALTH_DATA
+from onvizit_api.consent import AI_CROSS_BORDER, HEALTH_DATA
 from tests import flows
 from tests.conftest import client_for, make_settings
-from tests.pod import PACKS, ROOT, SCHEMAS, PodInference, case, today
+from tests.pod import PACKS, ROOT, SCHEMAS, TEXT_HASH, PodInference, case, today
 from tests.stubs import network
 
 pytestmark = pytest.mark.integration
@@ -144,7 +146,9 @@ async def test_two_appointments_of_one_day_are_two_rows_and_two_sessions(pod_fac
     assert [(r["s"], r["department_code"]) for r in rows] == [(first, "dahiliye"), (second, "kadin_dogum")]
 
 
-async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused(pod_factory) -> None:
+async def test_the_same_booth_gets_its_session_back_and_another_booth_goes_on_with_it(pod_factory) -> None:
+    """Owner decision of 24 Dec 2026 (was: another booth refused with ``previsit_busy``): the patient who
+    verified at another booth goes on there with the same session."""
     one = case(gen(), "dahiliye")
     pod = pod_factory(one)
     found = await pod.lookup(one.person.tc)
@@ -161,7 +165,8 @@ async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused
         json={"lookup_id": r.json()["lookup_id"], "choice_id": "c1", "confirmed": True},
         headers=other,
     )
-    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_busy"
+    assert r.status_code == 201 and r.json()["resumed"] is True, r.text
+    assert r.json()["session_id"] == first["session_id"]
     assert len(await pod.fetch("SELECT 1 FROM previsit_record")) == 1
 
 
@@ -195,15 +200,22 @@ async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_sc
     assert len(await pod.fetch("SELECT DISTINCT session_id FROM events")) == 1  # the staff-started one
 
 
-async def test_a_filled_row_needs_restart_and_restart_writes_a_new_revision(pod_factory) -> None:
+async def test_a_completed_row_is_said_done_and_redo_writes_a_new_revision(
+    pod_factory,
+) -> None:
+    """Owner decision of 24 Dec 2026 (was: refused, restart or not, until an admin reopened it): a
+    completed row is answered ``previsit_done`` (finish or redo at the booth); a redo is a new revision."""
     one = case(gen(), "dahiliye")
     pod = pod_factory(one)
     sid, state = await pod.interview(one.person.tc)
-    assert (await pod.row(one.person.tc))["revision"] == 1
+    row = await pod.row(one.person.tc)
+    assert row["revision"] == 1
     found = await pod.lookup(one.person.tc)
-    assert found["appointments"][0]["existing"]["status"] == "filled"
-    r = await pod.session(found["lookup_id"])
-    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists"
+    existing = found["appointments"][0]["existing"]
+    assert (existing["status"], existing["state"]) == ("filled", "complete")
+    for body in ({}, {"on_existing": "resume"}):
+        r = await pod.session(found["lookup_id"], **body)
+        assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_done"
     sid2, state = await pod.interview(one.person.tc, on_existing="restart")
     assert sid2 != sid and state["screen"] == "story"
     kinds = [
@@ -250,7 +262,7 @@ async def test_red_is_latched_with_the_answer_and_the_interview_goes_on(pod_fact
     assert row["red"] is True and row["red_at"] is not None and row["status"] == "in_progress"
     # The patient's screen is the next question: no RED screen, no notice, no stop.
     assert state["screen"] == "question" and state["red"] is None and state["red_core"] is None
-    assert state["staff_call"] is None and state["can_finish_early"] in (True, False)
+    assert "staff_call" not in state and state["can_finish_early"] in (True, False)
     before = len(pod.asked)
     state = await pod.drive(sid, state)
     assert state["screen"] == "story" and len(pod.asked) > before
@@ -332,12 +344,19 @@ async def test_red_of_a_session_that_left_is_written_with_its_rule_and_kept_by_t
     rules = [s["rule_id"] for s in red["sources"]]
     assert red["value"] is True and rules and "earlier_session" not in rules
     assert 'data-red="true"' in row["html"] and "Tamamlanmadı" in row["html"]
-    # The row is filled now, so a new session asks before it starts over (the booth's restart choice).
     found = await pod.lookup(one.person.tc)
-    r = await pod.session(found["lookup_id"], "c1")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists", r.text
-    # The next session answers "no" to everything: a complete revision, still red, the same rule kept.
-    sid2, state = await pod.interview(one.person.tc, on_existing="restart")
+    shown = dict.fromkeys((HEALTH_DATA, AI_CROSS_BORDER), TEXT_HASH)  # the consent texts are unchanged
+    r = await pod.session(found["lookup_id"], "c1", consent_sha256=shown)
+    if ending == "abandoned":
+        # The session was closed: never a dead end (owner decision of 24 Dec 2026, was "previsit_exists"),
+        # a new interview takes the row at once.
+        assert r.status_code == 201 and r.json()["resumed"] is False and r.json()["session_id"] != sid, r.text
+        # The next session answers "no" to everything: a complete revision, still red, the same rule kept.
+        sid2, state = await pod.interview(one.person.tc)
+    else:
+        # Gone quiet, never closed: the same session is given back where it stopped (one per appointment).
+        assert r.status_code == 201 and r.json()["resumed"] is True and r.json()["session_id"] == sid, r.text
+        state = await pod.drive(sid, r.json()["state"])
     assert state["screen"] == "story"
     row = await pod.row(one.person.tc)
     red = content_of(row)["_onvizit"]["red"]
@@ -433,6 +452,9 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
         "story_approved": True,
         "approved_at": row["patient_story_approved_at"].isoformat(),
         "story_sha256": story["story_sha256"],
+        "language": "tr",
+        "note_sha256": hashlib.sha256(content["frmnewcomplaint"]["9900_TC"].encode("utf-8")).hexdigest(),
+        "fact_ids": sorted({i for s in story["sentences"] for i in s["fact_ids"]}),
     }
 
     # ICD: both systems, from the synthetic tables, as suggestions, in the JSON (the hover card leaves
@@ -521,11 +543,20 @@ async def test_icd_off_or_unavailable_is_no_section_and_no_error(pod_factory, mo
 # ── 3. texts within the deadline, retries ───────────────────────────────────────────────────────────
 
 
-async def test_a_slow_or_absent_model_never_keeps_the_patient_waiting(pod_factory) -> None:
+async def test_a_slow_or_absent_model_never_keeps_the_patient_waiting(pod_factory, caplog) -> None:
+    import logging
+
     one = case(gen(), "dahiliye")
     slow = PodInference(texts="slow", text_delay_s=5.0)
     pod = pod_factory(one, inference=slow, previsit_text_deadline_s=0.2)
-    sid, state = await pod.interview(one.person.tc)
+    with caplog.at_level(logging.INFO, logger="onvizit.api.inference"):
+        sid, state = await pod.interview(one.person.tc)
+        await pod.services.previsit.drain_writes()  # the end texts are made in the background
+    # The cut call is in api.log (site retest: 3 of 9 visits had no line for the note, cut here).
+    cut = [r.getMessage() for r in caplog.records if "detail=previsit_deadline" in r.getMessage()]
+    assert {m.split()[1] for m in cut} == {"lane=note", "lane=story"} and all(
+        "deadline_ms=200" in m for m in cut
+    )
     assert state["screen"] == "story"
     note = content_of(await pod.row(one.person.tc))["_onvizit"]["note"]
     assert (note["mode"], note["prompt"]) == ("template", "none")
@@ -559,7 +590,9 @@ async def test_a_correction_and_a_background_write_at_once_do_not_block_each_oth
     from onvizit_api.booth_service import BoothService
 
     one = case(gen(), "dahiliye")
-    pod = pod_factory(one)
+    # One revision per correction: the texts are made in the request (``wait``). In the background mode a
+    # correction made while the texts are being made is written with the next pass (test_latency_sim.py).
+    pod = pod_factory(one, previsit_texts="wait")
     await pod.enable_icd()
     sid, _ = await pod.interview(one.person.tc)
     flow, svc = pod.services.previsit, BoothService(pod.services)
@@ -656,11 +689,19 @@ async def test_the_story_is_read_back_only_when_ready_and_holds_no_note_code_or_
         "sentences",
         "decision",
         "can_decide",
+        "patient_questions",
     }
-    assert story["text"] == " ".join(s["text"] for s in story["sentences"])
+    # The read-back's facts are the stored story; the owner's closing line (2026-12-24) is said once at the
+    # end, a booth line with no facts.
+    told = [s for s in story["sentences"] if s["fact_ids"]]
+    closing = readback_closing(story["language"])
+    assert [s["text"] for s in story["sentences"]].count(closing) == 1
+    assert story["sentences"][-1]["text"] == closing and story["sentences"][-1]["fact_ids"] == []
+    assert len(told) == len(story["sentences"]) - 1
+    assert story["text"] == " ".join(s["text"] for s in told)
     assert story["story_sha256"] == sha256_hex(story["text"].encode())
     assert story["decision"] is None and story["can_decide"] is True
-    assert all(s["fact_ids"] for s in story["sentences"])
+    assert all(s["fact_ids"] for s in told)
     row = await pod.row(one.person.tc)
     assert row["patient_story"] == story["text"] and row["patient_story_approved_at"] is None
     note = content_of(row)["frmnewcomplaint"]["9900_TC"]
@@ -704,13 +745,14 @@ async def test_an_approval_is_of_the_story_the_patient_heard(pod_factory) -> Non
     # The page is rendered again from the approved content (the approval itself stays in the JSON).
     assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
     assert (await pod.story(sid)).json()["decision"] == "approved"
-    # The decision event holds the hash and the decision, nothing of the text.
+    # The decision event holds the hashes, the language and the decision, nothing of the text: the story
+    # the patient heard (their language) and the doctor's Turkish text written from the same facts.
     decided = await pod.fetch(
         "SELECT payload::text AS p FROM events WHERE session_id = $1 AND type = 'story_decided'", sid
     )
-    assert [json.loads(d["p"]) for d in decided] == [
-        {"decision": "approved", "story_sha256": now["story_sha256"]}
-    ]
+    [payload] = [json.loads(d["p"]) for d in decided]
+    assert re.fullmatch(r"[0-9a-f]{64}", payload.pop("note_sha256"))
+    assert payload == {"decision": "approved", "story_sha256": now["story_sha256"], "language": "tr"}
 
 
 async def test_finishing_without_approving_still_writes_the_row(pod_factory) -> None:

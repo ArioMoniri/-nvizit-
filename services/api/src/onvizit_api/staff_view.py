@@ -13,7 +13,9 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols import declined
 from onvizit_protocols import medicine_clarify as mc
+from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import alert_cues, alert_rows, match_alerts
 from onvizit_protocols.frontier import active_modules
@@ -23,6 +25,7 @@ from onvizit_protocols.narrative_fill import (
     concerns_from_narrative,
     is_medicine_item,
 )
+from onvizit_protocols.previsit import own_language_row
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
@@ -224,6 +227,18 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # the neutral label stands in (doctor panel 1).
                 item["site_words_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
+    if svc.language_of(loaded) != "tr":
+        # A session not held in Turkish: Turkish labels and coded answers, and the patient's own free-text
+        # words as said, marked "(hastanın kendi dilinde)" as in the pre-visit note.
+        dept = department_code(loaded.state)
+        kinds = (
+            {str(s["item_id"]): s.get("kind") for s in catalogue(svc.s.registry, dept, [])} if dept else {}
+        )
+        for section in out["sections"]:
+            section["items"] = [
+                own_language_row(kinds.get(str(item.get("item_id"))), item)
+                for item in section.get("items") or []
+            ]
     return out
 
 
@@ -587,7 +602,7 @@ def staff_notes(
             text = str(note)
             if ANSWERS_SLOT_TR in text:
                 text = text.replace(ANSWERS_SLOT_TR, _matched_answers_tr(pack, rule, answers))
-            out.append({"code": "yellow_note", "text_tr": text})
+            out.append({"code": "rule_note", "text_tr": text})
 
     def value(item_id: str) -> float | None:
         a = answers.get(item_id)
@@ -661,6 +676,29 @@ async def medicine_prompts(
         if item in stored
         for t in list_capture.clarify_notes(stored[item][1])
     ]
+    out += [
+        {"code": "medicine_check", "text_tr": e["text_tr"]}
+        for e in await medicine_check_entries(svc, db, stored, told, answers, label)
+    ]
+    return out
+
+
+async def medicine_check_entries(
+    svc: BoothService,
+    db: AsyncSession,
+    stored: Mapping[str, tuple[Any, list[Mapping[str, Any]]]],
+    told: Mapping[str, Any],
+    answers: Mapping[str, Any] | None = None,
+    label: Any = None,
+) -> list[dict[str, Any]]:
+    """The "Doktor dikkatine" medicine checks of :func:`medicine_prompts` (code ``medicine_check``), each
+    with its own ``rule_id`` and ``item_ids`` (``medicine_clarify.staff_check_entries``): the staff
+    summary shows their text, the row's ``_onvizit.staff_lines`` carries them as they are (kit 3e.1).
+    Empty without the signed checks."""
+    checks = getattr(svc, "med_checks", None)
+    lex = getattr(svc, "lexicons", None)
+    if checks is None or lex is None:
+        return []
     meds: list[mc.Named] = []
     allergies: list[mc.Named] = []
     conditions: list[mc.Named] = []
@@ -673,12 +711,12 @@ async def medicine_prompts(
                 continue
             name = str(x.get("name") or x.get("said") or "")
             if item in _MEDICINES and isinstance(x.get("ingredient"), str):
-                meds.append(mc.Named(str(x["ingredient"]), name, sure))
+                meds.append(mc.Named(str(x["ingredient"]), name, sure, item))
             elif item == "allergy_list" and isinstance(x.get("ingredient") or x.get("code"), str):
                 # a drug allergy: its ingredient (medicine path) or its allergen code (allergen lexicon)
-                allergies.append(mc.Named(str(x.get("ingredient") or x["code"]), name, sure))
+                allergies.append(mc.Named(str(x.get("ingredient") or x["code"]), name, sure, item))
             elif item == "chronic_illness_list" and isinstance(x.get("code"), str):
-                conditions.append(mc.Named(str(x["code"]), name, sure))
+                conditions.append(mc.Named(str(x["code"]), name, sure, item))
     for item_id, value in told.items():
         if item_id in stored or not isinstance(value, str):
             continue
@@ -687,7 +725,7 @@ async def medicine_prompts(
             continue
         if item_id == "chronic_illness_list":
             conditions += [
-                mc.Named(str(e.code), str(e.name or e.heard), False)
+                mc.Named(str(e.code), str(e.name or e.heard), False, item_id)
                 for e in parse_conditions(text, lex)
                 if e.match == "exact" and e.code
             ]
@@ -695,13 +733,13 @@ async def medicine_prompts(
         if item_id == "allergy_list":
             # the allergy reader (allergen lexicon, drug allergies through the medicine lexicon)
             allergies += [
-                mc.Named(str(e.ingredient or e.code), str(e.name), False)
+                mc.Named(str(e.ingredient or e.code), str(e.name), False, item_id)
                 for e in parse_allergies(text, lex)
                 if e.match == "exact" and (e.ingredient or e.code) and e.name
             ]
         elif item_id in _MEDICINES:
             meds += [
-                mc.Named(str(e.ingredient), str(e.name), False)
+                mc.Named(str(e.ingredient), str(e.name), False, item_id)
                 for e in parse_medicines(text, lex)
                 if e.match == "exact" and e.ingredient and e.name
             ]
@@ -712,14 +750,31 @@ async def medicine_prompts(
         given = a.get("value") if isinstance(a, Mapping) else a
         name = str(label(item_id)) if callable(label) else item_id
         if given == "yes":
-            symptoms.append(mc.Named(item_id, name, True))
+            symptoms.append(mc.Named(item_id, name, True, item_id))
         elif given is None and told.get(item_id) == "yes":
-            symptoms.append(mc.Named(item_id, name, False))
-    out += [
-        {"code": "medicine_check", "text_tr": t}
-        for t in mc.staff_checks(meds, allergies, conditions, lex, checks, symptoms)
-    ]
-    return out
+            symptoms.append(mc.Named(item_id, name, False, item_id))
+    return mc.staff_check_entries(meds, allergies, conditions, lex, checks, symptoms)
+
+
+async def row_medicine_checks(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """Kit 3e.1 (MED-VERIFY / MED-DIRECTOR ruling A): the medicine checks the staff summary shows for this
+    session (:func:`medicine_check_entries`, read as :func:`handoff` reads them: the stored list entries,
+    the told facts still pending, the answers, the pack's signed labels), for the row's
+    ``_onvizit.staff_lines``. Text only, never a level."""
+    state = loaded.state
+    dept = department_code(state) or ""
+    labels = {
+        str(spec["item_id"]): str(spec.get("label_tr") or spec["item_id"])
+        for spec in (catalogue(svc.s.registry, dept, []) if dept else [])
+    }
+    return await medicine_check_entries(
+        svc,
+        db,
+        await stored_list_entries(svc, db, loaded),
+        told_from_pending(to_plain(get(state, "pending_confirmations")) or []),
+        to_plain(get(state, "answers")) or {},
+        lambda item_id: labels.get(item_id) or item_id,
+    )
 
 
 def told_bleeding_names(text: str, lexicon: Any = None) -> list[str]:
@@ -1112,6 +1167,19 @@ async def handoff(
     told_values = told_for_lines(to_plain(get(state, "pending_confirmations")) or [])
     notes = staff_notes(pack, answers, rules_fired, level, bleeding, told_values) if pack is not None else []
     notes += await medicine_prompts(svc, db, stored, told, answers, label)
+    # Owner (site retest 2026-12-22): a red flag the story told and the patient then denied, both sides.
+    if pack is not None:
+        entries = previsit_lines.told_denied(pack, to_plain(get(state, "told_denied_marks")) or [])
+        # First of the staff's prompts (owner decision 148: shown at the top, next to the severity).
+        notes[:0] = [
+            {"code": "told_denied", "text_tr": previsit_lines.told_denied_line(e["label"])} for e in entries
+        ]
+    if any(
+        e.type == "finish_early_requested" and (e.payload or {}).get("reason") == declined.REASON
+        for e in loaded.events
+    ):
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path was taken.
+        notes.append({"code": "staff_line", "text_tr": declined.STAFF_LINE_TR})
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.
@@ -1255,7 +1323,10 @@ async def handoff(
             {**x, "label_tr": label(x["item_id"])}
             for x in await list_entries(svc, db, loaded, free_text_answers(items, free_text))
         ],
-        "prompts": told_prompts(staff_prompts(dept, level), story_red_flags) + notes,
+        # Owner decision 148: a told red flag the patient denied is the first prompt staff read.
+        "prompts": [n for n in notes if n.get("code") == "told_denied"]
+        + told_prompts(staff_prompts(dept, level), story_red_flags)
+        + [n for n in notes if n.get("code") != "told_denied"],
         "core": core_rows,
         "core_status": core_status,
         # Sim review r24 F4: what the RED-core replies told beside their answers, in the patient's words.

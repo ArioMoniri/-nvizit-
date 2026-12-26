@@ -25,13 +25,38 @@ SESSIONS_STARTED = Counter("onvizit_api_sessions_started", "Booth sessions start
 ANSWERS = Counter("onvizit_api_answers", "Answers recorded", ["mode", "skipped"])
 RED_TRIGGERS = Counter("onvizit_api_red_triggers", "Sessions that moved to the RED screen", ["department"])
 FINISH_EARLY = Counter("onvizit_api_finish_early", "Finish-early requests")
-STAFF_CALLS = Counter("onvizit_api_staff_calls", "Patient calls for a staff member", ["outcome"])
+#: Issue 396 / voice P0 (kit 3f.1): a hearing prompt the booth said, by kind only (no audio, no words).
+HEARING_PROMPTS = Counter("onvizit_api_hearing_prompts", "Hearing prompts the booth said", ["kind"])
 RED_CORE = Counter(
     "onvizit_api_red_core", "RED core questions after a RED: started and how they ended early", ["outcome"]
 )
 ANSWER_CORRECTIONS = Counter("onvizit_api_answer_corrections", "Confirmed answers corrected mid-interview")
 REPLY_FACTS_DROPPED = Counter(
     "onvizit_api_reply_facts_dropped", "Reply facts outside the answered question's scope", ["reason"]
+)
+# Sim review r31 F1: how an answer waited for the model's reading of its words (skip: the rules read it all;
+# now: before the next question; later: after the answer was stored) and how a later one ended.
+REPLY_EXTRACTION = Counter(
+    "onvizit_api_reply_extraction",
+    "Reply extractions by how the answer waited for them and how a later one ended",
+    ["mode"],
+)
+# Booth latency: lane calls made ahead of the patient's answer (prefetch.py) and how each ended (started,
+# hit = the answer's own call took it, cancelled / unused = a different answer was given, dropped = too many
+# in flight, expired, failed), by lane.
+PREFETCH = Counter(
+    "onvizit_api_prefetch",
+    "Lane calls made ahead of the patient's answer, by lane and how they ended",
+    ["lane", "outcome"],
+)
+# Booth latency: how a story turn waited for the model's reading (wait = before the booth went on; streamed =
+# the rules' reading at once, the model's applied when it answers; red_flag = streamed off for words that
+# name a red flag) and how a streamed one ended (applied, taken = by the request that ended the questions,
+# failed, stale).
+NARRATIVE_EXTRACTION = Counter(
+    "onvizit_api_narrative_extraction",
+    "Story turn readings by how the booth waited for the model and how a streamed one ended",
+    ["mode"],
 )
 READBACK_DROPPED = Counter(
     "onvizit_api_readback_dropped_words",
@@ -60,6 +85,13 @@ INFERENCE_LATENCY = Histogram(
     "Inference lane call latency",
     ["lane"],
     buckets=(0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8),
+)
+# The admin panel's "answer submitted -> next question ready": the answer request's whole time in the api.
+# Buckets as the panel's rollups (onvizit_api.metric_rollup.LAT_BOUNDS_MS), in seconds.
+ANSWER_NEXT_QUESTION = Histogram(
+    "onvizit_api_answer_next_question_seconds",
+    "Seconds from an answer arriving to the next question being ready",
+    buckets=(0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6, 60.0),
 )
 RANKER_FALLBACK = Counter("onvizit_api_ranker_fallback", "Static-order fallbacks", ["reason"])
 # Sim review r11: an optional booth step (enrichment, ranking) raised and the booth went on without it.
@@ -138,6 +170,13 @@ APPOINTMENT_LOOKUPS = Counter(
     "onvizit_api_appointment_lookups", "Booth appointment lookups by outcome", ["outcome"]
 )
 
+# The query API of the hospital's systems (contract section 17): one count per answer, closed outcomes.
+PREVISIT_QUERIES = Counter(
+    "onvizit_api_previsit_queries",
+    "Pre-visit queries of the hospital's systems by outcome",
+    ["outcome"],
+)
+
 # Flow 2 (the pod): sessions from a lookup ticket and the pre-visit row they write. Closed label sets;
 # never a department, an identity number, a code or a text.
 PREVISIT_SESSIONS = Counter(
@@ -159,6 +198,11 @@ PREVISIT_ICD = Counter(
 PREVISIT_RED = Counter(
     "onvizit_api_previsit_red",
     "Red values latched on a pre-visit row, or refused for a row taken over",
+    ["outcome"],
+)
+PREVISIT_BACKFILL = Counter(
+    "onvizit_api_previsit_backfill",
+    "Visits completed without the model whose note and story the model wrote later, by outcome",
     ["outcome"],
 )
 PREVISIT_STORY_DECISIONS = Counter(

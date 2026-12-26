@@ -51,12 +51,18 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 32 (2026-12-22, owner decisions 140 and 141): alcohol use and the fall-risk
 # question are asked of every adult, at the end and outside the question limit (smoking was already asked in
 # cardiology), so their answers and summary rows are new and the answer events after them shift.
-# Regenerated on merging pack revision 31 into revision 32 (2026-12-23): with both revisions' common
-# changes the cardiology visit also reaches `heart_history`, whose "Yüksek tansiyon" implies the condition
-# list (shown as the summary shows it, "Hipertansiyon (Yüksek tansiyon)"), so the answered rows change; the
-# panel still matches.
-GOLDEN_SUMMARY_SHA256 = "d2e15baeb1ea22aa2add7f9ebc2d8931976c43d8d9a005591058ac2d226b3c07"
-GOLDEN_DOCUMENT_HASH = "93c993e4832327c61c84349aa04be8302f4f54b073f9896687f951d5dc0b8e13"
+# Regenerated for pack revision 33 (2026-12-23, owner decision 160; decision 151): the adult sibling
+# counts (`siblings_sisters`, `siblings_brothers`) are asked nowhere, so their two answered rows leave this
+# cardiology summary and the answer events after them shift; the family history is still asked here
+# (kardiyoloji's `tier_overrides`). Every other row, value and the read-back are identical to the
+# revision-32 golden.
+# Regenerated for the owner-signed plain read-back (2026-12-24): only `readback_text_tr` changed (the plain
+# lines, «… var.» / «… yok.»), so the document hash and the summary sha256 are new (checked field by field
+# against the revision-33 body: only readback_text_tr and document_hash differ; «Çarpıntı olduğunu
+# belirttiniz.» → «Çarpıntı var.»).
+GOLDEN_SUMMARY_SHA256 = "945bc2807985bc46690b82ae7d3bde8149d25d2be9a858296b1ee3ee7df28b72"
+GOLDEN_DOCUMENT_HASH = "dd8b9af96b37df5017df8ad8fb1ca1994062ce45c7a5eac5d367d537ca96e758"
+# Revision 38 (decision 201) changes no row of this cardiology visit.
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
@@ -252,8 +258,9 @@ async def test_patient_summary_is_byte_identical_with_the_panel(real_app, staff_
             assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["collected"] is not None
         second = await client.get(f"/api/v1/sessions/{sid}/summary")
         assert first.content == second.content
-        assert first.json()["document_hash"] == GOLDEN_DOCUMENT_HASH
-        assert hashlib.sha256(first.content).hexdigest() == GOLDEN_SUMMARY_SHA256
+        # Both reported in one failure, so a regeneration needs one run.
+        got = (first.json()["document_hash"], hashlib.sha256(first.content).hexdigest())
+        assert got == (GOLDEN_DOCUMENT_HASH, GOLDEN_SUMMARY_SHA256), got
         body = first.json()
         # Pack revision 32 (decisions 140, 141): the three end questions are answered rows of the summary.
         rows = {i["item_id"]: i for sec in body["sections"] for i in sec["items"]}

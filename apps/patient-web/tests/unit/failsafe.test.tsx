@@ -7,8 +7,8 @@ import type { BoothContext } from "@/lib/schemas";
 import ctx from "../fixtures/context_session.json";
 
 /**
- * Sim review r11 (M1): an unexpected server error is `retryable: false`, so the error toast offers the
- * existing staff call ("Görevli çağır") instead of "Tekrar deneyin"; a retryable error keeps the retry.
+ * Sim review r11 (M1): an unexpected server error is `retryable: false`, so the error toast does not
+ * offer "Tekrar deneyin"; a retryable error keeps the retry. There is no staff-call button (owner decision).
  */
 
 const booth = { ...(ctx as BoothContext), features: { research_enabled: false } };
@@ -32,7 +32,6 @@ function mockApi(state: Record<string, unknown>, failure: { status: number; retr
       return json({ error: { code: "internal_error", message_tr: "Beklenmeyen bir sorun oluştu.", retryable: failure.retryable } }, failure.status);
     }
     if (url.endsWith("/interpret") || url.includes("/booth/phrases") || url.endsWith("/tts")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
-    if (method === "POST" && url.endsWith("/staff-call")) return json({ status: "accepted", called_at: "2026-12-13T10:00:00Z" });
     return json(state);
   });
   return posts;
@@ -52,18 +51,14 @@ async function failTurn(failure: { status: number; retryable: boolean }) {
 }
 
 describe("an unexpected server error", () => {
-  it("not retryable: the toast offers the staff call, not the retry", async () => {
-    const { toast, posts } = await failTurn({ status: 500, retryable: false });
+  it("not retryable: the toast says what happened and offers no retry (and no staff call)", async () => {
+    const { toast } = await failTurn({ status: 500, retryable: false });
     expect(within(toast).getByRole("alert")).toHaveTextContent("Beklenmeyen bir sorun oluştu.");
-    expect(within(toast).queryByRole("button", { name: tr.common.retry })).toBeNull();
-    await userEvent.click(within(toast).getByRole("button", { name: tr.common.callStaff }));
-    await userEvent.click(await screen.findByRole("button", { name: tr.finish.staffConfirmYes }));
-    await waitFor(() => expect(posts.some((u) => u.endsWith("/staff-call"))).toBe(true));
+    expect(within(toast).queryAllByRole("button")).toHaveLength(0);
   });
 
-  it("retryable: the toast keeps the retry and adds no staff call", async () => {
+  it("retryable: the toast keeps the retry", async () => {
     const { toast } = await failTurn({ status: 503, retryable: true });
     expect(within(toast).getByRole("button", { name: tr.common.retry })).toBeInTheDocument();
-    expect(within(toast).queryByRole("button", { name: tr.common.callStaff })).toBeNull();
   });
 });

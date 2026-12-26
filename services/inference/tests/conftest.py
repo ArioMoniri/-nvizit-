@@ -47,9 +47,14 @@ def load_fixture(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+#: The stand-in model name of these tests (never a real model's).
+TEST_MODEL = "test-model-a"
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
+        llm_model=TEST_MODEL,
         api_base_url=API,
         internal_token=OUTBOUND_TOKEN,
         internal_tokens={"api": TOKEN, "booth_bff": BFF_TOKEN, "metrics": METRICS_TOKEN},
@@ -60,6 +65,9 @@ def settings(tmp_path: Path) -> Settings:
         clip_fs_root=str(tmp_path / "clips"),
         gpu_state_path=str(tmp_path / "gpu-state.json"),
         registry_ttl_s=60.0,
+        # The plain text-to-speech route the provider mocks answer; test_voice_alignment_clips.py turns the
+        # letter timing (``/with-timestamps``) on.
+        tts_timestamps=False,
     )
 
 
@@ -96,7 +104,7 @@ def client(make_client) -> TestClient:
     return make_client()
 
 
-def chat_response(content: str, model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507") -> httpx.Response:
+def chat_response(content: str, model: str = TEST_MODEL) -> httpx.Response:
     return httpx.Response(
         200,
         json={
@@ -111,6 +119,21 @@ def chat_response(content: str, model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507")
 
 def medlog_bodies(router: respx.MockRouter) -> list[dict[str, Any]]:
     return [json.loads(c.request.content) for c in router.calls if c.request.url.path == "/internal/medlog"]
+
+
+def sent_schema(body: dict[str, Any]) -> dict[str, Any]:
+    """The JSON schema a chat_completions request asked for (``response_format`` json_schema)."""
+    return body["response_format"]["json_schema"]["schema"]
+
+
+def sent_choices(body: dict[str, Any]) -> list[str] | None:
+    """The closed choice a request asked for (``{"answer": <one of these>}``), or None."""
+    fmt = body.get("response_format") or {}
+    schema = (fmt.get("json_schema") or {}).get("schema") or {}
+    answer = (schema.get("properties") or {}).get("answer")
+    return (
+        answer.get("enum") if isinstance(answer, dict) and list(schema["properties"]) == ["answer"] else None
+    )
 
 
 def llm_bodies(router: respx.MockRouter) -> list[dict[str, Any]]:

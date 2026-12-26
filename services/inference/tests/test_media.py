@@ -24,6 +24,7 @@ from onvizit_inference.metrics import Metrics
 from onvizit_inference.voice.adapters.base import ADAPTER_ERROR_CODES, AdapterError, AdapterHealth, TtsAudio
 from onvizit_inference.voice.storage import FsClipStore
 from onvizit_inference.voice.tts import ClipService
+from onvizit_protocols.voices import VoiceSexError
 
 from tests.conftest import AUTH, METRICS_AUTH, spoken_double
 
@@ -482,6 +483,22 @@ def test_tts_route_speaks_as_vela_only_on_prem(make_client, router):
     assert viva.status_code == 200 and viva.json()["speaker"] == "viva"
 
 
+def test_on_the_pod_a_line_with_no_clip_and_no_speaker_named_is_velas(make_client, router):
+    """Owner addendum 2026-12-22, item 7: the booth's own fixed texts reach /tts with no speaker (its BFF).
+    On the pod with an on-prem voice such a line has no pre-rendered clip, so Vela says it in her voice."""
+    tts_url = "http://127.0.0.1:8792/tts"
+    route = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
+    said = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert said.status_code == 200 and said.json()["speaker"] == "vela"
+    assert route.called
+    # The host's voice is still asked by name where it exists (here it does not: no cloud key).
+    viva = client.post("/tts", json={"text_tr": "Özetiniz.", "speaker": "viva"}, headers=AUTH)
+    assert viva.status_code != 200 or viva.json()["speaker"] == "viva"
+
+
 # --- offline clip kits (the pod has no internet) ----------------------------------------------------------
 
 
@@ -509,3 +526,180 @@ async def test_an_offline_video_needs_the_clip_and_its_length_and_enters_the_ind
     (entry,) = index["clips"].values()
     assert entry["text_sha256"] == SHA and entry["generator_profile"] == "offline-kit"
     assert (await svc.file("video", SHA)) is not None
+
+
+# --- the pod's shipped clips are Viva's (owner decision 103) ----------------------------------------------
+
+HEARING = "Sizi biraz uzaktan duyuyorum, biraz daha yaklaşır mısınız?"
+
+
+def _pod_with_pack(make_client, tmp_path, entries):
+    """A pod whose clip folder is a media pack's ``clips`` (flat <sha>.mp3, no voice side files) and whose
+    clip manifest says who speaks each."""
+    folder = tmp_path / "media" / "clips"
+    folder.mkdir(parents=True)
+    for sha in entries:
+        (folder / f"{sha}.mp3").write_bytes(MP3 + sha[:4].encode())
+    manifest = tmp_path / "media" / "clips-manifest.json"
+    manifest.write_text(json.dumps(entries), encoding="utf-8")
+    return make_client(
+        deployment="onprem",
+        elevenlabs_api_key="",
+        tts_adapter="http",
+        tts_url="http://127.0.0.1:8792/tts",
+        clip_fs_root=str(folder),
+        clips_manifest=str(manifest),
+    )
+
+
+def test_on_the_pod_a_hearing_line_with_no_speaker_plays_vivas_pack_clip(make_client, router, tmp_path):
+    vela = router.post("http://127.0.0.1:8792/tts").mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    sha = clip_key(spoken_double(HEARING))
+    client = _pod_with_pack(make_client, tmp_path, {sha: {"object_key": f"{sha}.mp3", "speaker": "viva"}})
+    said = client.post("/tts", json={"text_tr": HEARING}, headers=AUTH)
+    assert said.status_code == 200
+    assert said.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3", "speaker": "viva"}
+    assert not vela.called  # never Vela's voice for a line Viva has a clip of
+    # Viva named: the same clip; and the clip is served from the pack's flat folder, as a static clip.
+    assert (
+        client.post("/tts", json={"text_tr": HEARING, "speaker": "viva"}, headers=AUTH).json()["speaker"]
+        == "viva"
+    )
+    clip = client.get(f"/clips/{sha}.mp3")
+    assert clip.status_code == 200 and clip.content == MP3 + sha[:4].encode()
+    assert clip.headers["cache-control"] != "private, no-store"
+    # A line with no clip of hers is still Vela's.
+    other = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert other.json()["speaker"] == "vela" and vela.called
+
+
+def test_on_the_pod_a_shipped_clip_of_another_speaker_is_not_vivas(make_client, router, tmp_path):
+    router.post("http://127.0.0.1:8792/tts").mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    sha = clip_key(spoken_double(HEARING))
+    client = _pod_with_pack(make_client, tmp_path, {sha: {"object_key": f"{sha}.mp3", "speaker": "vida"}})
+    assert client.post("/tts", json={"text_tr": HEARING}, headers=AUTH).json()["speaker"] == "vela"
+
+
+async def test_a_flat_clip_folder_is_read_whatever_the_prefix(tmp_path):
+    sha = "a" * 64
+    (tmp_path / f"{sha}.mp3").write_bytes(MP3)
+    store = FsClipStore(
+        tmp_path
+    )  # default prefix "clips/": the pod's ONVIZIT_CLIP_FS_ROOT is the flat folder
+    assert await store.get(sha) == MP3 and await store.exists(sha) and await store.shipped(sha)
+    # What this store writes still goes under its prefix, and a session clip is never "shipped".
+    await store.put("b" * 64, MP3, "fp", session=True)
+    assert (tmp_path / "clips" / f"{'b' * 64}.mp3").is_file()
+    assert not await store.shipped("b" * 64) and await store.is_session("b" * 64)
+    assert not await store.shipped("c" * 64)
+
+
+def test_on_the_pod_vivas_live_line_is_said_in_her_own_on_prem_voice(make_client, router):
+    """Owner decision 183: on the pod a host line with no clip (the read-back, a live line of hers) is said by
+    her own female on-prem voice where one is set (speaker viva: her mouth moves with it); without one it is
+    Vela's, as before. A line named Vela's stays in Vela's voice."""
+    tts_url = "http://127.0.0.1:8792/tts"
+    route = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client(
+        deployment="onprem",
+        elevenlabs_api_key="",
+        tts_adapter="http",
+        tts_url=tts_url,
+        tts_voice_viva="viva-f",
+    )
+    said = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert said.status_code == 200 and said.json()["speaker"] == "viva"
+    assert json.loads(route.calls[-1].request.content)["voice"] == "viva-f"
+    vela = client.post("/tts", json={"text_tr": "Özetiniz.", "speaker": "vela"}, headers=AUTH)
+    assert vela.json()["speaker"] == "vela"
+    assert json.loads(route.calls[-1].request.content)["voice"] != "viva-f"
+    # Her live clip and Vela's of the same text are kept apart.
+    assert said.json()["clip_url"].split("?")[0] != vela.json()["clip_url"].split("?")[0]
+    # No voice of hers set: the line is Vela's.
+    plain = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
+    assert plain.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH).json()["speaker"] == "vela"
+
+
+def test_a_male_voice_set_for_viva_on_the_pod_is_refused(make_client, router):
+    """Owner decisions 164 and 183: Viva is female; a voice the pod lists as male (``voices.on_prem_sexes``)
+    set as her on-prem voice is never used for her. Asked for Viva by name the line is refused; with no
+    speaker named it is Vela's, in Vela's voice."""
+    tts_url = "http://127.0.0.1:8792/tts"
+    route = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
+    characters = client.app.state.services.characters
+    characters.apply({"voices.on_prem_sexes": {"erkek-1": "male"}, "voices.viva.on_prem_voice": "erkek-1"})
+    with pytest.raises(VoiceSexError):
+        characters.viva_on_prem()
+    refused = client.post("/tts", json={"text_tr": "Özetiniz.", "speaker": "viva"}, headers=AUTH)
+    assert refused.status_code == 503 and refused.json()["error"]["code"] == "viva_voice_unavailable"
+    unnamed = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert unnamed.status_code == 200 and unnamed.json()["speaker"] == "vela"
+    assert all(json.loads(c.request.content)["voice"] != "erkek-1" for c in route.calls)
+    # A female voice listed for her is hers.
+    characters.apply({"voices.on_prem_sexes": {"kadin-1": "female"}, "voices.viva.on_prem_voice": "kadin-1"})
+    said = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert (
+        said.json()["speaker"] == "viva" and json.loads(route.calls[-1].request.content)["voice"] == "kadin-1"
+    )
+
+
+def test_vivas_on_prem_voice_is_a_runtime_setting():
+    from types import SimpleNamespace
+
+    from onvizit_inference.runtime_settings import KEYS, apply_settings
+
+    assert "voices.viva.on_prem_voice" in KEYS
+    live = SimpleNamespace(voice="default", viva_voice="", fmt="mp3", deadline_ms=1000)
+    gateway = SimpleNamespace(
+        set_max_parallel=lambda *_: None,
+        set_background_reserve=lambda *_: None,
+        set_queue_timeouts=lambda **_: None,
+    )
+    apply_settings(
+        {"voices.viva.on_prem_voice": "viva-f"}, gateway=gateway, relay=SimpleNamespace(), live=live
+    )
+    assert live.viva_voice == "viva-f"
+
+
+def test_velas_cloud_clip_plays_on_the_cloud_and_the_pod_keeps_her_live_voice(make_client, router, tmp_path):
+    """Owner decision 181: a shipped cloud clip of Vela's line, under her own key, is played on the cloud
+    profile; on the pod she stays the on-prem live voice (decision 103), whatever clips are there."""
+    from onvizit_inference.hashing import clip_key
+
+    text = "Şimdi sorumuza dönelim."
+    hers, vivas = clip_key(spoken_double(text), "tr", "vela"), clip_key(spoken_double(text))
+    folder = tmp_path / "shipped"
+    folder.mkdir()
+    (folder / f"{hers}.mp3").write_bytes(MP3 + b"vela")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({hers: {"object_key": f"{hers}.mp3", "speaker": "vela", "provider": "cloud"}})
+    )
+    cloud = make_client(clip_fs_root=str(folder), clips_manifest=str(manifest))
+    said = cloud.post("/tts", json={"text_tr": text, "speaker": "vela"}, headers=AUTH)
+    assert said.status_code == 200 and said.json() == {
+        "clip_url": f"/api/v1/clips/{hers}.mp3",
+        "speaker": "vela",
+    }
+    assert cloud.get(f"/clips/{hers}.mp3").content == MP3 + b"vela"
+    assert hers != vivas  # never the host's key
+    tts_url = "http://127.0.0.1:8792/tts"
+    live = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    pod = make_client(
+        deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url,
+        clip_fs_root=str(folder), clips_manifest=str(manifest),
+    )  # fmt: skip
+    on_pod = pod.post("/tts", json={"text_tr": text, "speaker": "vela"}, headers=AUTH)
+    assert on_pod.json()["speaker"] == "vela" and live.called
+    assert not on_pod.json()["clip_url"].startswith(f"/api/v1/clips/{hers}.mp3")

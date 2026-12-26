@@ -1,7 +1,7 @@
 # AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
 # Short replies to one scripted question (items of content/packs/common.yaml, department dahiliye).
 # `expected` is an answer (`values` with `confidence`), a meta `intent`
-# (why_asked | not_understood | repeat | call_staff | stop | off_topic), or both: a clear yes/no said with
+# (why_asked | not_understood | repeat | stop | off_topic), or both: a clear yes/no said with
 # "why are you asking?" ("yok. ne alakası var") keeps the answer (checked) and the intent. An intent
 # phrase alone is never an answer. `department` (default dahiliye) names the pack whose item is asked.
 # `layer: rules` cases must be read by the deterministic reader (onvizit_protocols.understand) with the
@@ -63,8 +63,6 @@ cases:
   - {id: in-11, item_id: onset_unit, text: "?", layer: rules, expected: {intent: not_understood}}
   - {id: in-12, item_id: severity, text: "tekrar eder misiniz", layer: rules, expected: {intent: repeat}}
   - {id: in-13, item_id: severity, text: "bir daha soyler misiniz", layer: rules, tags: [ascii], expected: {intent: repeat}}
-  - {id: in-14, item_id: severity, text: "gorevli", layer: rules, tags: [ascii], expected: {intent: call_staff}}
-  - {id: in-15, item_id: severity, text: "yardım istiyorum", layer: rules, expected: {intent: call_staff}}
   - {id: in-16, item_id: severity, text: "yoruldum", layer: rules, expected: {intent: stop}}
   - {id: in-17, item_id: severity, text: "bitirmek istiyorum", layer: rules, expected: {intent: stop}}
   - {id: in-18, item_id: allergies, language: ru, text: "зачем вы спрашиваете", layer: rules, expected: {intent: why_asked}}
@@ -77,7 +75,6 @@ cases:
      expected: {intent: off_topic}}
   - {id: md-05, item_id: severity, text: "kızım nerede kaldı acaba", layer: model, tags: [off_topic],
      expected: {intent: off_topic}}
-  - {id: md-06, item_id: allergies, text: "biri gelip baksın lütfen", layer: model, expected: {intent: call_staff}}
   - {id: md-07, item_id: onset, text: "sesiniz gelmedi bir daha", layer: model, expected: {intent: repeat}}
   - {id: md-08, item_id: severity, text: "daha fazla soru istemiyorum", layer: model, expected: {intent: stop}}
   # --- live simulation 2026-12-11 (sim-review C4, C6, M3, M5): every quoted reply
@@ -338,8 +335,10 @@ cases:
      expected: {values: [sag_ayak], confidence: confident}}
   - {id: r8-08, department: genel, item_id: pain_sites, layer: rules, text: "sol ayak ve sol kol",
      expected: {values: [sol_kol, sol_ayak], confidence: confident}}
+  # Pack revision 33 (decision 160): ortopedi's pain_sites is read by the RED rule r_fall_hip_cannot_bear and
+  # opens red flags, so it is read as carefully as a red flag (checked).
   - {id: r8-09, department: ortopedi, item_id: pain_sites, layer: rules, text: "bel ve sağ ayak",
-     tags: [regression], expected: {values: [bel, sag_ayak], confidence: confident}}
+     tags: [regression], expected: {values: [bel, sag_ayak], confidence: needs_check}}
   # --- pack revision 9 (owner-approved defaults, 2026-12-12): A2 and R7-1 deny cues, B3 laterality, C3
   # aliases, A8 numbness. A deny cue keeps a "no" beside the stable pattern (always checked); a negated cue or
   # the flag's own finding keeps the abstention.
@@ -674,7 +673,10 @@ cases:
      tags: [regression, dialect, negation, ascii], expected: {values: ["none"], confidence: needs_check}}
   - {id: r12-17, department: kardiyoloji, item_id: pain_present, layer: rules,
      text: "simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum",
-     tags: [regression, now, clear_no, other_topic, ascii], expected: {values: ["no"], confidence: needs_check}}
+     # C-MED ruling on #271 (8015390773): a leading "şimdi yok" with other talk is no reading or a checked
+     # no, never a yes.
+     tags: [regression, now, clear_no, other_topic, ascii],
+     expected: {values: ["no"], confidence: needs_check, or_no_reading: true}}
   - {id: r12-18, department: gogus_hastaliklari, item_id: pain_present, layer: rules, text: "boğazım biraz ağrıyo hala",
      tags: [regression, now, colloquial], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r12-19, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi, bi de kurudu catladi",
@@ -890,7 +892,8 @@ cases:
   - {id: r20r-04, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol el bileği",
      tags: [regression, site, side], expected: {values: [sol_el], confidence: needs_check}}
   - {id: r20r-05, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol bilek, dedim ya",
-     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: confident}}
+     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: needs_check}}
+  # (r20r-05: checked since pack revision 33, decision 160: ortopedi's pain_sites guards red flags.)
   - {id: r20r-06, department: ortopedi, item_id: pain_sites, layer: rules, text: "iki bileğim",
      tags: [regression, site, side], expected: {values: [sag_el, sol_el], confidence: needs_check}}
   - {id: r20r-07, department: kadin_dogum, item_id: pregnancy, layer: rules,
@@ -919,7 +922,8 @@ cases:
      text: "bilegim agriyor ya zaten, baska yer yok", tags: [regression, exclusive, ascii],
      expected: {values: ["yes"], confidence: needs_check}}
   - {id: r22r-07, department: ortopedi, item_id: pain_sites, layer: rules, text: "Sag ayak bilegi",
-     tags: [regression, site, ascii], expected: {values: [sag_ayak], confidence: confident}}
+     tags: [regression, site, ascii], expected: {values: [sag_ayak], confidence: needs_check}}
+  # (r22r-07: checked since pack revision 33, decision 160: ortopedi's pain_sites guards red flags.)
   - {id: r22r-08, department: ortopedi, item_id: head_injury_vomiting, layer: rules, text: "hayır kusmadım",
      tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
   - {id: r22r-09, department: ortopedi, item_id: severe_bleeding, layer: rules, text: "hayir kanama yok",
@@ -1107,8 +1111,10 @@ cases:
      tags: [regression, negation], expected: {values: ["yes"], confidence: needs_check}}
   - {id: s21r-12, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "spreyim yok",
      tags: [regression, negation], expected: {values: ["no"], confidence: needs_check}}
+  # Kit 3e (medical verification, Medical Directorate, decision 205; reader-misreads): reliever_failing is an
+  # input of the signed RED rule r_reliever_failing_severe, so a "no" to it is never confident (confirmed).
   - {id: s21r-13, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "hayır",
-     tags: [negation], expected: {values: ["no"], confidence: confident}}
+     tags: [negation], expected: {values: ["no"], confidence: needs_check}}
   # Pack revision 22 (sign-off items SC2, SC4, SC5, SC9; sim review r24 S3): readings of the build.
   - {id: s22-01, department: uroloji, item_id: uro_low_urine, layer: rules, text: "hiç yapmadı sabahtan beri",
      tags: [regression, red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from hypothesis.stateful import invariant
 
+from onvizit_protocols import onset_subject
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.open_prompts import OPENING_ITEM
+from onvizit_protocols.triage import evaluate_predicate
 from properties.machine import REGISTRY, SessionMachine
 from properties.settings import MACHINE
 
@@ -35,7 +39,24 @@ class P11Machine(SessionMachine):
                 # RB-22 (owner decision 99): the department's signed open prompt is the opening wording.
                 expected = REGISTRY.open_prompts.prompts[self.p.department_code]
             else:
-                expected = item.text_tr
+                # Pack revision 15 (sign-off item 16): the first signed variant that holds on the confirmed
+                # answers and the told values (no brothers and no sisters: the family question leaves the
+                # siblings out), else the question.
+                told = {
+                    f["item_id"]: f["value"]
+                    for f in self.state.pending_confirmations or []
+                    if not f.get("conflict")
+                }
+                values = {**told, **{k: v["value"] for k, v in self.state.answers.items()}}
+                variants = self.p.variants.get(item.id, ())
+                expected = next(
+                    (v.text_tr for v in variants if evaluate_predicate(v.when, values)), item.text_tr
+                )
+            if item.id in onset_subject.ONSET_ITEMS and not q["clarified"]:
+                # Kit 3f.2e (SIGNOFF row 42, C-MED and owner signed): the onset question names the
+                # complaint; only a wording of the signed onset table is ever shown.
+                assert q["text_tr"] in onset_subject.SIGNED_TR, q["text_tr"]
+                return
             assert q["text_tr"] == expected
             assert q["clip_sha256"] == clip_sha256(normalise_clip_text(expected))
             assert q["help_tr"] == item.help_tr
@@ -53,6 +74,10 @@ class P11Machine(SessionMachine):
                         q["confirm_tr"]
                         == f"Anlattığınıza göre {_lower_first_tr(item.label_tr)} yok, doğru mu?"
                     )
+                elif (own := self._told_wording(item, told)) is not None:
+                    # Pack revision 33 (owner decision 152, signed in decision 160): a told "yes" is
+                    # confirmed in the item's own signed wording (the relative's in a relative's session).
+                    assert q["confirm_tr"] == own
                 else:
                     assert (
                         q["confirm_tr"]
@@ -62,6 +87,16 @@ class P11Machine(SessionMachine):
         if red is not None:
             assert red["text_tr"] == self.p.red_scripts[red["script_id"]]
             assert red["clip_sha256"] == clip_sha256(normalise_clip_text(red["text_tr"]))
+
+    def _told_wording(self, item: Any, told: dict[str, Any]) -> str | None:
+        """The signed confirmation of a told "yes" (pack revision 33, decision 152), or None: not a yes/no
+        item told "yes", no signed wording, or a child answering (the child's words are signed for the
+        question only)."""
+        if item.kind != "yes_no" or told.get("value") != "yes" or self.state.answerer == "child":
+            return None
+        if self.state.informant == "proxy" and item.text_told_proxy_tr:
+            return item.text_told_proxy_tr
+        return item.text_told_tr
 
 
 TestP11Machine = P11Machine.TestCase

@@ -28,6 +28,75 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | 2026-12-20 | `offscreen_asks` (template, caption only) | Owner decisions 103 and 104 (voice and character consistency; the off-screen character is Vela) under the pre-approval of new booth lines of decision 99: the caption chip shown while Vela, the off-screen character voiced on the pod, says a line ("{name} soruyor"; `{name}` is the `vela.name` setting), in Turkish, English, Arabic and Russian as worded below; the translations drafted by an AI. Shown, never spoken: a template, so never pre-rendered | The clinician (role only), on the clinical owner's instruction (decisions 99, 103, 104), 2026-12-20 |
 | 2026-12-20 | `side_reply_1`, `side_reply_2`, `side_reply_3`, `side_reply_wait`, `side_return`, `off_topic_redirect`, `restate_ack`, `why_safety`, `why_details`, `why_history`, `why_medicines`, `premise_confirm`, `premise_confirm_headache` | Owner decisions 98, 99, 103-105 (`docs/review/dialogue-lines-2026-12-20.md`): the booth's replies to what is not an answer, said by Vela (the off-screen voice, never Vida): side replies that guide to the doctor or staff and never answer, the return line, the off-topic redirect, the acknowledgement of a restated complaint, the section reasons for "why are you asking?", and the one check when a denial contradicts the patient's own earlier yes (`premise_confirm` is a template: the item's signed label, first letter in lower case; `premise_confirm_headache` is the owner's own wording). Turkish, English, Arabic and Russian; the translations drafted by an AI. The clip texts keep `review: pending` until rendered | The clinician (role only), owner decision 105 ("Sign all 11" and the confirm line), 2026-12-20 |
 | 2026-12-20 | `closing_question` | Owner decision 106: the closing question before the story read-back on the pod ("Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."), its answers written at the top of the pre-visit record as "Hastanın doktora soruları"; never a clinical answer, never red. Turkish, English, Arabic and Russian; the translations drafted by an AI. Keeps `review: pending` until its clip is rendered | The clinician (role only), owner decision 106, 2026-12-20 |
+| 2026-12-23 | `declined_ack`, `declined_close` | Pack revision 33, owner decision 160 (`docs/review/signoff-r33.md`, the gentle psikiyatri path, `onvizit_protocols.declined`): the line the booth says when the patient says they do not want to talk, before only the safety questions, and the line that closes the visit after them; signed with the path, as worded below (the same text as `declined.LINES`), in Turkish, English, Arabic and Russian; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural, the Russian "Вы". Added to content/phrases with their clips (no `review: pending`) | The clinician (role only), owner decision 160, 2026-12-23 |
+| 2026-12-23 | `hearing_far`, `hearing_close`, `hearing_noisy`, `hearing_unclear` | Owner decision 162 (sign-off list item 2, PR 353; `docs/review/signoff-162-hearing.md`): the lines Viva says over the open question when she could not hear the patient well (the relay's verdict `distance: far` or a voice that keeps dropping out, `distance: close`, `reason: noisy`, `reason: low_confidence`; booth setting `hearing.prompts`, now on at install), as drafted, in Turkish, English, Arabic and Russian as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural. Spoken live (no clip yet): the Turkish phrases keep `review: pending` until their clips are rendered | The clinician (role only), owner decision 162, 2026-12-23 |
+
+### 2026-12-23 wording (owner decision 162, hearing lines)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `hearing_far` | Sizi tam duyamadım, biraz daha yakından konuşur musunuz? | I could not quite hear you. Could you speak a little closer, please? | لم أسمعكم جيدًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟ | Я Вас не совсем расслышала. Не могли бы Вы говорить немного ближе? |
+| `hearing_close` | Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz? | Your voice is coming through a little loud. Could you speak from a little further back, please? | صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟ | Ваш голос звучит немного громко. Не могли бы Вы говорить чуть дальше от микрофона? |
+| `hearing_noisy` | Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz? | It is a little noisy here. Could you speak a little closer, please? | المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟ | Здесь немного шумно. Не могли бы Вы говорить немного ближе? |
+| `hearing_unclear` | Sizi tam anlayamadım, bir kez daha söyler misiniz? | I did not quite understand you. Could you say that once more, please? | لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟ | Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз? |
+| 2026-12-23 | `vela_intro` (template) | Owner decision 162 (sign-off list item 3, PR 354; `docs/review/signoff-162-vela.md`): Vela's own line in the opening, said by her, voice only (her sound-wave badge, never a face), right after the host's line that introduces the colleague, else at the end; `{name}` is the `vela.name` setting. As drafted, in Turkish (formal "siz"), English, Arabic (formal plural) and Russian (formal "Вы") as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"). A template, said live by the on-prem voice, so never pre-rendered | The clinician (role only), owner decision 162, 2026-12-23 |
+| 2026-12-24 | `vela_intro` (template) | Owner request 2026-12-24: the clause about questions not prepared in advance is removed from Vela's introduction in every language (tr: «önceden hazırlanmamış bir soru olduğunda onu ben sorarım»); the colon before it becomes a full stop; the rest stays as signed by owner decision 162. Still a template said live by the on-prem voice: no clip, no render. | Owner (request 2026-12-24) |
+
+### 2026-12-23 wording (owner decision 162, Vela's introduction)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım. | And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я. |
+
+### 2026-12-24 wording (owner request, Vela's introduction shortened)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız. | And I am {name}. You will not see me on the screen, only hear my voice. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос. |
+| 2026-12-23 | Russian booth lines in which the assistant speaks of herself (`apps/patient-web/src/i18n/ru.ts`: `chat.phrases.ack_short_1`, `clarify`, `summary_intro`, `chatx.orb.idle`, `siteAsk.restateNoted`, `booth2.factsIntro`, `factsAgain`, `factsList`, `narrativeCovered`, `replyNoted`, `editRead`, `editUnclear`, `narrativeNoted`, `guide.unclear`, `guide.unclearPlain`, `listReply.carried`, `meds.checkIntro`, `voicePrompt`, `heard`, `numberCheck`) | Owner decision 175 (after decisions 164 and 172: Viva and Vela are women): the 20 lines take the feminine form, as listed below, on the AI-draft basis of decision 144 (native review pending). The patient's own words (buttons, attestations) are unchanged; their gender-neutral wording goes to the owner first. `tests/unit/ruFeminine.test.ts` keeps every assistant line feminine. | Owner (decision 175) |
+| 2026-12-23 | Russian patient buttons (`apps/patient-web/src/i18n/ru.ts`: `stage.finished`, `stage.ready`, `stage.summary.tired`, `common.tired`, `child.childHint`) | Owner decision 184: the patient's own buttons take a gender-neutral wording, as drafted (below), on the AI-draft basis of decision 144 (native review pending); the chat view's tired line (`common.tired`) takes the same wording as the stage view's. `tests/unit/ruFeminine.test.ts` keeps the patient's buttons free of masculine-only past forms and these five free of any gendered form. | Owner (decision 184) |
+
+### 2026-12-23 wording (owner decision 184)
+
+| ru.ts key | Before | After |
+| --- | --- | --- |
+| `stage.finished` | Я закончил | Это всё |
+| `stage.ready` | Я готов | Можно начинать |
+| `stage.summary.tired` | Я устал, давайте закончим | Мне тяжело продолжать, давайте закончим |
+| `common.tired` | Я устал(а), давайте закончим | Мне тяжело продолжать, давайте закончим |
+| `child.childHint` | Я отвечу на вопросы сам | Я буду отвечать на вопросы |
+
+### 2026-12-23 wording (owner decision 175)
+
+| ru.ts key | Before | After |
+| --- | --- | --- |
+| `chat.phrases.ack_short_1` | Спасибо, я записал(а). | Спасибо, я записала. |
+| `chat.phrases.clarify` | Извините, я не совсем понял(а). … | Извините, я не совсем поняла. … |
+| `chat.phrases.summary_intro` | Я подготовил(а) для Вас сводку нашей беседы. … | Я подготовила для Вас сводку нашей беседы. … |
+| `chatx.orb.idle` | Готов | Готова |
+| `siteAsk.restateNoted` | Да, я записал(а): {said}. | Да, я записала: {said}. |
+| `booth2.factsIntro` | Вот что я записал из вашего рассказа. … | Вот что я записала из вашего рассказа. … |
+| `booth2.factsAgain` | Я обновил список. … | Я обновила список. … |
+| `booth2.factsList` | Что я записал | Что я записала |
+| `booth2.narrativeCovered` | Что я записал | Что я записала |
+| `booth2.replyNoted` | Из вашего ответа я записал: {labels}. … | Из вашего ответа я записала: {labels}. … |
+| `booth2.editRead` | Я понял так: … я записал ваши слова. / Ваши слова я тоже записал. | Я поняла так: … я записала ваши слова. / Ваши слова я тоже записала. |
+| `booth2.editUnclear` | Я не понял, что вы написали для «{label}». … | Я не поняла, что вы написали для «{label}». … |
+| `booth2.narrativeNoted` | Записал: {labels}. | Записала: {labels}. |
+| `booth2.guide.unclear` | Я не совсем понял. Я спрашиваю: {label}; … | Я не совсем поняла. Я спрашиваю: {label}; … |
+| `booth2.guide.unclearPlain` | Я не совсем понял. … | Я не совсем поняла. … |
+| `listReply.carried` | Я это записал. … | Я это записала. … |
+| `meds.checkIntro` | Вот что я записал. … | Вот что я записала. … |
+| `meds.voicePrompt` | Некоторые названия я расслышал не полностью. … | Некоторые названия я расслышала не полностью. … |
+| `meds.heard` | Я правильно расслышал? | Я правильно расслышала? |
+| `meds.numberCheck` | Я правильно расслышал: {value}? | Я правильно расслышала: {value}? |
+
+### 2026-12-23 wording (pack revision 33, owner decision 160)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `declined_ack` | Anlıyorum, konuşmak istemiyorsanız sorun değil. Güvenliğiniz için yalnızca birkaç kısa soru soracağım. | I understand, it is fine if you do not want to talk. For your safety I will ask only a few short questions. | أفهم ذلك، لا بأس إن كنتم لا ترغبون في الحديث. من أجل سلامتكم سأطرح عليكم بضعة أسئلة قصيرة فقط. | Я понимаю, ничего страшного, если Вы не хотите разговаривать. Ради Вашей безопасности я задам всего несколько коротких вопросов. |
+| `declined_close` | Teşekkür ederim. Bu kadar. Doktorunuz sizinle yüz yüze görüşecek; lütfen sıranızı bekleyin. | Thank you. That is all. Your doctor will talk with you in person; please wait to be called. | شكرًا لكم. هذا كل شيء. سيتحدث معكم طبيبكم وجهًا لوجه؛ يُرجى انتظار دوركم. | Спасибо. Это всё. Врач поговорит с Вами лично; пожалуйста, подождите, пока Вас вызовут. |
 
 ### 2026-12-20 wording (owner decisions 103, 104)
 
@@ -250,3 +319,70 @@ family history, social history, other. Any item no template covers reads `fact` 
 
 Changing any sentence above needs a new sign-off recorded here (`packages/protocols/tests/test_story.py`
 checks that every template in code is written here verbatim).
+
+## Story brief templates: plain read-back (2026-12-24, owner request)
+
+Signed off by the owner 2026-12-24, via ON-SITE (#271), after C-MED's medical review (no objection; #271). Covers every row in this section: the plain lines, the value lines, «{value} var.» and both closing lines.
+
+Owner request 2026-12-24: the patient's read-back lists the facts plainly, without «… belirttiniz» on every line, and closes once with «Bunları belirttiniz. Doğru mu?» (a line with no facts). Patient voice only; the staff voice is unchanged. These rows replace the matching 2026-12-12 rows.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| yes | {value}. | {value}. | {value}. | {value}. |
+| yes_also | Ayrıca {value}. | Also: {value}. | وأيضًا: {value}. | Также: {value}. |
+| no | {value} yok. | Not present: {value}. | لا يوجد: {value}. | Нет: {value}. |
+| chronic_list | Uzun süreli hastalıklar: {value}. | Long-term conditions: {value}. | الحالات المزمنة: {value}. | Хронические заболевания: {value}. |
+| surgery_list | Geçirilmiş ameliyatlar: {value}. | Past operations: {value}. | العمليات السابقة: {value}. | Перенесённые операции: {value}. |
+| family | Ailede: {value}. | In your family: {value}. | في العائلة: {value}. | В семье: {value}. |
+| antipyretic_yes | Ateş düşürücü verildi. | A fever reducer was given. | أُعطي خافض للحرارة. | Жаропонижающее давали. |
+| antipyretic_no | Ateş düşürücü verilmedi. | No fever reducer was given. | لم يُعطَ خافض للحرارة. | Жаропонижающее не давали. |
+| contraception_yes | Hormonlu doğum kontrolü kullanıyorsunuz. | You use hormonal contraception. | تستخدمون وسيلة منع حمل هرمونية. | Вы используете гормональную контрацепцию. |
+| contraception_no | Hormonlu doğum kontrolü kullanmıyorsunuz. | You do not use hormonal contraception. | لا تستخدمون وسيلة منع حمل هرمونية. | Вы не используете гормональную контрацепцию. |
+| chemo_yes | Son bir ayda kemoterapi aldınız. | Chemotherapy in the last month. | تلقيتم علاجًا كيميائيًا خلال الشهر الماضي. | В последний месяц была химиотерапия. |
+| chemo_no | Son bir ayda kemoterapi almadınız. | No chemotherapy in the last month. | لم تتلقوا علاجًا كيميائيًا خلال الشهر الماضي. | В последний месяц химиотерапии не было. |
+| sex | Cinsiyet: {value}. | Sex: {value}. | الجنس: {value}. | Пол: {value}. |
+| smoking_current | Sigara içiyorsunuz. | You smoke. | تدخّنون. | Вы курите. |
+| smoking_former | Eskiden sigara içiyordunuz. | You used to smoke. | كنتم تدخّنون سابقًا. | Раньше вы курили. |
+| smoking_never | Hiç sigara içmediniz. | You have never smoked. | لم تدخّنوا أبدًا. | Вы никогда не курили. |
+| cp_trigger | Göğüs ağrınızın daha çok geldiği zaman: {value}. | When your chest pain mostly comes: {value}. | متى يأتي ألم الصدر غالبًا: {value}. | Когда чаще всего возникает боль в груди: {value}. |
+| allergies | Alerjileriniz: {value}. | Your allergies: {value}. | الحساسية لديكم: {value}. | Ваши аллергии: {value}. |
+| fever_max | En yüksek ateşiniz: {value} derece. | Your highest temperature: {value} degrees. | أعلى حرارة: {value} درجة. | Самая высокая температура (в градусах): {value}. |
+| child allergies | Çocuğunuzun alerjileri: {value}. | Your child's allergies: {value}. | الحساسية لدى طفلكم: {value}. | Аллергии ребёнка: {value}. |
+| child chronic_list | Çocuğunuzun uzun süreli hastalıkları: {value}. | Your child's long-term conditions: {value}. | الحالات المزمنة لدى طفلكم: {value}. | Хронические заболевания ребёнка: {value}. |
+| child surgery_list | Çocuğunuzun geçirdiği ameliyatlar: {value}. | Your child's past operations: {value}. | العمليات التي أجراها طفلكم: {value}. | Операции, перенесённые ребёнком: {value}. |
+| child sex | Çocuğunuzun cinsiyeti: {value}. | Your child's sex: {value}. | جنس طفلكم: {value}. | Пол ребёнка: {value}. |
+| child fever_max | Çocuğunuzun en yüksek ateşi: {value} derece. | Your child's highest temperature: {value} degrees. | أعلى حرارة لطفلكم: {value} درجة. | Самая высокая температура ребёнка (в градусах): {value}. |
+| closing | Bunları belirttiniz. Doğru mu? | You stated these. Is that correct? | هذا ما ذكرتموه. هل هو صحيح؟ | Это то, что вы указали. Всё верно? |
+
+Value lines (orchestrator, same day): the «… söylediniz» value lines, plain in the same style.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| pain_sites | Ağrının yeri: {value}. | Where the pain is: {value}. | مكان الألم: {value}. | Где болит: {value}. |
+| medicines_said | Kullandığınız ilaçlar: {value}. | Your medicines: {value}. | الأدوية التي تستخدمونها: {value}. | Ваши лекарства: {value}. |
+| unknown | Bilmiyorum: {value}. | Not known: {value}. | غير معروف: {value}. | Не знаю: {value}. |
+| sex_declined | Cinsiyet: belirtilmedi. | Sex: not stated. | الجنس: لم يُذكر. | Пол: не указан. |
+| smoking_amount | Toplam {years} yıl, günde yaklaşık {per_day} sigara. | {years} years of smoking in total, about {per_day} cigarettes a day. | التدخين {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم. | Курение всего лет: {years}, сигарет в день: около {per_day}. |
+| smoking_years | Toplam {value} yıl sigara. | {value} years of smoking in total. | التدخين {value} سنة في المجموع. | Курение всего лет: {value}. |
+| smoking_per_day | Günde yaklaşık {value} sigara. | About {value} cigarettes a day. | نحو {value} سيجارة في اليوم. | Сигарет в день: около {value}. |
+| fever_days | {value} gündür ateş. | Fever for {value} days. | حمّى منذ {value} يوم. | Температура держится дней: {value}. |
+| analgesic_days | Ayda {value} gün ağrı kesici. | Painkillers on {value} days a month. | مسكّن للألم {value} يومًا في الشهر. | Обезболивающие дней в месяц: {value}. |
+| child medicines_said | Çocuğunuzun kullandığı ilaçlar: {value}. | Your child's medicines: {value}. | الأدوية التي يستخدمها طفلكم: {value}. | Лекарства ребёнка: {value}. |
+| child sex_declined | Çocuğunuzun cinsiyeti: belirtilmedi. | Your child's sex: not stated. | جنس طفلكم: لم يُذكر. | Пол ребёнка: не указан. |
+
+C-MED fixes (#271, same day): «{value} var.» for a told symptom; the closing for a relative answering for an adult.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| yes | {value} var. | Present: {value}. | يوجد: {value}. | Есть: {value}. |
+| yes_also | Ayrıca {value} var. | Also present: {value}. | ويوجد أيضًا: {value}. | Также есть: {value}. |
+| closing (relative) | Hasta için bunları belirttiniz. Doğru mu? | You stated these for the patient. Is that correct? | هذا ما ذكرتموه عن المريض. هل هو صحيح؟ | Это то, что вы указали о пациенте. Всё верно? |
+
+## End summary: the patient's questions for the doctor (2026-12-24, owner decision)
+
+Signed off by the owner 2026-12-24, via ON-SITE (#271). The patient's end summary (the printed-style report on the story screen) lists the questions the doctor gets (C-MED gate: the same list as `_onvizit.patient_questions`), in the patient's stored words, under this heading. A relative typing for the patient (`informant: proxy`, `_onvizit.respondent.kind` `relative`) gets the proxy form. C-MED's «Hasta için doktora sorularınız» was not approved.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| summary.yourQuestions | Doktorunuza sorularınız | Your questions for the doctor | أسئلتكم للطبيب | Ваши вопросы врачу |
+| summary.yourQuestionsProxy | Doktora sorularınız | Questions for the doctor | الأسئلة للطبيب | Вопросы врачу |

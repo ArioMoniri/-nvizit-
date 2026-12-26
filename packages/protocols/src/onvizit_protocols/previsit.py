@@ -28,20 +28,25 @@ from .compiler import CompiledPack
 from .form_map import EXTRAS_KEY, Diagnosis, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
 from .narrative_fill import is_medicine_item
+from .staff_lines import staff_line_entries
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
-from .summary import build_patient_summary
+from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
 
 __all__ = [
+    "OWN_LANGUAGE_TR",
     "Inputs",
     "Sheets",
+    "attention_lines",
     "build_inputs",
     "content",
     "diagnosis_entries",
     "icd_problems",
     "important",
+    "own_language_row",
     "problems",
     "red_sources",
+    "row_staff_lines",
     "sheets",
     "states_a_dose",
 ]
@@ -116,16 +121,41 @@ def sheets(
     note sheet never sees it: the examination form is Turkish, so its labels, option texts and
     template sentences are always the Turkish pack's."""
     active = list(active)
+    language = localized.language if localized is not None else "tr"
     staff = _rows(pack, answers, active, skipped, voice="staff", localized=None, told=told, lists=lists)
+    if language != "tr":
+        kinds = {item_id: item.kind for item_id, item in pack.items.items()}
+        staff = [own_language_row(kinds.get(str(row.get("item_id"))), row) for row in staff]
     patient = _rows(
         pack, answers, active, skipped, voice="patient", localized=localized, told=None, lists=lists
     )
-    language = localized.language if localized is not None else "tr"
     return Sheets(
         note=fact_sheet(pack, staff, answers, "tr", voice="staff", lists=lists),
         story=fact_sheet(pack, patient, answers, language, voice="patient", localized=localized, lists=lists),
         rows=staff,
     )
+
+
+#: The doctor's mark after a patient's own free-text words in a session not held in Turkish: the words
+#: are kept as said, never machine-translated into the note.
+OWN_LANGUAGE_TR = "hastanın kendi dilinde"
+
+
+def own_language_row(kind: str | None, row: Mapping[str, Any]) -> dict[str, Any]:
+    """``row`` of the staff summary (an item of ``kind``) with the doctor's mark after the patient's own
+    words: an answered free-text item of a session in another language reads "<words> (hastanın kendi
+    dilinde)". Labels, coded answers and numbers are the Turkish pack's already and are left as they are."""
+    out = dict(row)
+    value = row.get("value_tr")
+    if (
+        kind == "free_text"
+        and row.get("status") == "answered"
+        and isinstance(value, str)
+        and value.strip()
+        and not value.endswith(f"({OWN_LANGUAGE_TR})")
+    ):
+        out["value_tr"] = f"{value} ({OWN_LANGUAGE_TR})"
+    return out
 
 
 @dataclass(frozen=True)
@@ -189,12 +219,272 @@ def red_sources(pack: CompiledPack, values: Mapping[str, Any], at: datetime) -> 
     return out
 
 
+#: The slot of a signed staff line that the labels of the answers that satisfied its rule fill.
+ANSWERS_SLOT_TR = "{yanitlar}"
+UNKNOWN_MARK_TR = "bilinmiyor"
+
+
+#: Owner decision 148 (2026-12-22, site retest k1/k2b): a red flag the story told and the patient then
+#: answered "no" is non-red, with this staff line showing both sides. ``{bulgu}`` is the item's signed
+#: label. Signed (content/packs/SIGNOFF.md); ``approved_sha256`` pins exactly the words signed.
+TOLD_DENIED_TEMPLATE_TR = "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır."
+TOLD_DENIED_SIGNOFF: dict[str, str] = {
+    "by": "Vivax Teknoloji",
+    "role": "clinician",
+    "at": "2026-12-22",
+    "decision": "148",
+    "approved_sha256": "63b119b43e50b0ac659d74405edb6217f55cf8937dedeba4e2e1d87be00a0150",
+}
+#: ``_onvizit.told_denied[].kind`` and the prefix of the line's own id (``told_denied_<item_id>``).
+TOLD_DENIED = "told_denied"
+#: ``_onvizit.told_denied_gate[].kind``: a red-flag gate (the chest pain) the story told and the patient
+#: then denied. Owner decision 161: no staff line, no change to severity; a note in the doctor's öykü.
+TOLD_DENIED_GATE = "told_denied_gate"
+
+
+def told_denied_line(label_tr: str) -> str:
+    """The staff line of a told red flag then denied, in the template's words and the item's signed label."""
+    return TOLD_DENIED_TEMPLATE_TR.replace("{bulgu}", label_tr)
+
+
+def told_denied(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """``_onvizit.told_denied``: one audit entry per red flag the story told and the patient denied
+    (``told_denied_marks`` of the engine), shaped like a red source: ``kind``, ``item_id``, the signed
+    ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the visit is non-red. A red-flag gate
+    is never one (owner decision 161: :func:`told_denied_gate`), unless a RED rule read its told value
+    (``TOLD_DENIED_RED``: the mark names the ``rule``)."""
+    out: list[dict[str, str]] = []
+    for mark in marks:
+        item = pack.items.get(str(mark.get("item_id")))
+        if item is None or not (item.red_flag or mark.get("rule")):
+            continue
+        out.append(
+            {
+                "kind": TOLD_DENIED,
+                "item_id": item.id,
+                "label": item.label_tr,
+                "answer": render_value(item, "no"),
+                "at": str(mark.get("at")),
+            }
+        )
+    return out
+
+
+def with_told_denied(story: str, entries: Iterable[Mapping[str, Any]]) -> str:
+    """The doctor's note with each told-then-denied line first in its complaint line ("Şikâyet ve seyir:
+    …", owner decision 148: the first finding the doctor reads); the note keeps one line per heading. A
+    note without that line gets one."""
+    said = " ".join(told_denied_line(str(e["label"])) for e in entries)
+    if not said:
+        return story
+    head = f"{NOTE_HEADINGS['complaint']}: "
+    lines = story.splitlines()
+    for n, line in enumerate(lines):
+        if line.startswith(head):
+            lines[n] = f"{head}{said} {line[len(head) :].lstrip()}".rstrip()
+            return "\n".join(lines)
+    return "\n".join([f"{head}{said}", *lines])
+
+
+def told_denied_gate(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """``_onvizit.told_denied_gate``: one audit entry per red-flag gate (kardiyoloji's chest pain, a yes/no
+    item that is no red flag itself) the story told and the patient denied (``told_denied_gate_marks`` of
+    the engine): ``kind``, ``item_id`` and ``at`` only, never the patient's words. Owner decision 161: no
+    staff line and no change to severity; :func:`with_told_denied_gates` writes the note in the öykü."""
+    out: list[dict[str, str]] = []
+    for mark in marks:
+        item = pack.items.get(str(mark.get("item_id")))
+        if item is None or item.red_flag or item.kind != "yes_no":
+            continue
+        out.append({"kind": TOLD_DENIED_GATE, "item_id": item.id, "at": str(mark.get("at"))})
+    return out
+
+
+def with_told_denied_gates(story: str, pack: CompiledPack, entries: Iterable[Mapping[str, Any]]) -> str:
+    """The doctor's öykü with a note for each red-flag gate the story told and the patient then denied
+    (owner decision 161), in decision 148's words with the item's signed label: "Şikâyette anlatıldı:
+    Göğüs ağrısı. Soruya yanıtı: hayır.". The note closes the complaint line ("Şikâyet ve seyir: …"),
+    after what the story says; a red flag's line stays first (:func:`with_told_denied`). The note keeps one
+    line per heading; a note without the complaint line gets one."""
+    said = " ".join(
+        told_denied_line(pack.items[str(e["item_id"])].label_tr)
+        for e in entries
+        if str(e["item_id"]) in pack.items
+    )
+    if not said:
+        return story
+    head = f"{NOTE_HEADINGS['complaint']}: "
+    lines = story.splitlines()
+    for n, line in enumerate(lines):
+        if line.startswith(head):
+            lines[n] = f"{line.rstrip()} {said}"
+            return "\n".join(lines)
+    return "\n".join([f"{head}{said}", *lines])
+
+
+def told_denied_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The staff lines of :func:`told_denied`, each with its own id ``told_denied_<item_id>``."""
+    return [
+        {
+            "rule_id": f"{TOLD_DENIED}_{e['item_id']}",
+            "item_ids": [str(e["item_id"])],
+            "text_tr": told_denied_line(str(e["label"])),
+        }
+        for e in entries
+    ]
+
+
+#: Decision 145 (P0 from the pod evaluation, #271): the row statuses of a red flag that ended without a
+#: confirmed answer: "Bilmiyorum", skipped, never asked (the visit cut), or a told reading never confirmed.
+OPEN_RED_FLAG_STATUSES = ("unknown", "skipped", "not_asked", "told_unconfirmed")
+#: The signed staff note of ``y_red_flag_unknown`` (revision 29 S2), for a red flag no signed rule names.
+UNANSWERED_NOTE_TR = "Yanıtlanmadı: " + ANSWERS_SLOT_TR
+
+
+def open_red_flags(pack: CompiledPack, rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The red-flag items of the staff ``rows`` (:func:`sheets`) that ended without a confirmed answer
+    (:data:`OPEN_RED_FLAG_STATUSES`), in row order, each once."""
+    out: list[str] = []
+    for r in rows:
+        item = str(r.get("item_id") or "")
+        it = pack.items.get(item)
+        if it is not None and it.red_flag and r.get("status") in OPEN_RED_FLAG_STATUSES and item not in out:
+            out.append(item)
+    return out
+
+
+def unanswered_lines(
+    pack: CompiledPack, values: Mapping[str, Any], open_items: Iterable[str] = ()
+) -> list[dict[str, Any]]:
+    """Clinical sign-off revision 29 S2 (decision 130) on the pod: the signed staff line "Yanıtlanmadı:
+    {yanitlar}" of the rules with that slot the confirmed ``values`` satisfy (the red flags left unknown:
+    ``y_red_flag_unknown``, ``y_child_red_flag_unknown``, ``y_allergy_reaction_unknown``, ...), the slot
+    filled with each matched answer's signed label and "(bilinmiyor)", as the cloud staff view writes it.
+    Rules that share one signed note give one line, and every item is named once, in pack order (site
+    retest 2026-12-22, k2c: the resting breathlessness two rules read was named twice). ``item_ids``
+    are the items named. Staff only, Turkish; never a level, never red, whatever the booth's flags.
+
+    ``open_items`` (decision 145, the safety net of the P0 from #271): red flags that ended with no
+    confirmed answer (skipped, never asked, a told reading held back): each is read as unknown here, so
+    the signed rule that names it writes its line, and one no rule names is named in the signed
+    ``y_red_flag_unknown`` note ("Yanıtlanmadı: <label> (bilinmiyor)"). Only these lines read them."""
+    values = dict(values)
+    extra = [i for i in open_items if values.get(i) is None]
+    values.update(dict.fromkeys(extra, "unknown"))
+    lines: dict[str, list[tuple[str, Any]]] = {}
+    named: set[str] = set()
+    for rule in pack.yellow_rules:
+        note = rule.staff_note_tr
+        if not note or ANSWERS_SLOT_TR not in note or not evaluate_predicate(rule.when, values):
+            continue
+        for item, value in matched_items(rule.when, values):
+            if item not in named:
+                named.add(item)
+                lines.setdefault(note, []).append((item, value))
+    fallback = next(
+        (r.staff_note_tr for r in pack.yellow_rules if r.id == "y_red_flag_unknown" and r.staff_note_tr),
+        UNANSWERED_NOTE_TR,
+    )
+    for item in extra:
+        if item not in named and item in pack.items and pack.items[item].red_flag:
+            named.add(item)
+            lines.setdefault(fallback, []).append((item, "unknown"))
+    out: list[dict[str, Any]] = []
+    for note, items in lines.items():
+        shown = []
+        for item, value in items:
+            label = pack.items[item].label_tr if item in pack.items else item
+            shown.append(f"{label} ({UNKNOWN_MARK_TR})" if value == "unknown" else label)
+        out.append(
+            {"item_ids": [i for i, _ in items], "text_tr": note.replace(ANSWERS_SLOT_TR, ", ".join(shown))}
+        )
+    return out
+
+
+#: Owner decision 207 (T2-VERIFY note 3): the staff line of an item a late story reading found once the
+#: patient could no longer be asked (new wording, for the Medical Directorate's sign-off).
+MODEL_STORY = "model_story"
+MODEL_STORY_LINE = "Modelin hikâye okuması: {label}: kontrol edin."
+
+
+def model_story_lines(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One line per item, its own id ``model_story_<item_id>``; the item's signed label, never the
+    patient's words."""
+    return [
+        {
+            "rule_id": f"{MODEL_STORY}_{item['item_id']}",
+            "item_ids": [str(item["item_id"])],
+            "text_tr": MODEL_STORY_LINE.format(label=str(item.get("label_tr") or item["item_id"])),
+        }
+        for item in items
+    ]
+
+
+def attention_lines(
+    pack: CompiledPack,
+    values: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+) -> list[dict[str, Any]]:
+    """K3E-STAFFLINES (MED-VERIFY ruling 2026-12-23): the pack's signed "Doktor dikkatine" lines (the
+    ``d_*`` staff lines, :func:`~onvizit_protocols.staff_lines.staff_line_entries`) that hold on the
+    confirmed ``values``, in pack order, each with its own ``rule_id``, the items it read and the signed
+    text exactly as the cloud staff view shows it. Never a level, never red: the severity is the red
+    sources' alone. With ``red`` (the row is red) a ``told_in_red`` line may also hold with ``told``
+    (:func:`~onvizit_protocols.staff_lines.told_for_lines` of the pending confirmations), marked with the
+    signed "(doğrulanmadı: <labels>)" as the staff view writes it (MED-DIRECTOR 2026-12-23: a RED visit
+    stops before the told facts are confirmed). Staff information only, never triage."""
+    return staff_line_entries(pack, values, told, red)
+
+
+def row_staff_lines(
+    pack: CompiledPack,
+    values: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+    rows: Iterable[Mapping[str, Any]] = (),
+    medicine_checks: Iterable[Mapping[str, Any]] = (),
+) -> list[dict[str, Any]]:
+    """The row's ``_onvizit.staff_lines`` read from the confirmed ``values`` (the told-denied lines are
+    added by :func:`content`): the signed "Yanıtlanmadı" lines (:func:`unanswered_lines`), then the signed
+    "Doktor dikkatine" lines (:func:`attention_lines`), in pack order, then (kit 3e.1) the signed medicine
+    checks the staff summary shows (``medicine_checks``: ``medicine_clarify.staff_check_entries``, each
+    with its ``medcheck_*`` rule id), in their order, as they are. A line is written once: a rule id or a
+    text already in the list is not added again."""
+    out: list[dict[str, Any]] = []
+    rules: set[str] = set()
+    texts: set[str] = set()
+    unanswered = unanswered_lines(pack, values, open_red_flags(pack, rows))
+    checks = [
+        {
+            "rule_id": str(x["rule_id"]),
+            "item_ids": [str(i) for i in x["item_ids"]],
+            "text_tr": str(x["text_tr"]),
+        }
+        for x in medicine_checks
+    ]
+    for line in [*unanswered, *attention_lines(pack, values, told, red), *checks]:
+        rule = line.get("rule_id")
+        if line["text_tr"] in texts or (rule is not None and rule in rules):
+            continue
+        texts.add(line["text_tr"])
+        if rule is not None:
+            rules.add(rule)
+        out.append(line)
+    return out
+
+
 def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     return {
         "item_id": str(row["item_id"]),
         "label_tr": str(row["label_tr"]),
         **{k: str(row[k]) for k in keys},
     }
+
+
+#: Form audit 2026-12-24 (C-FORM item 6): allergy items that sit in the medicines section ("Başka
+#: alerjiniz var mı?", ``allergy_more``): an allergy, never a medicine.
+_ALLERGY_ITEMS = frozenset({"allergy_more"})
 
 
 def important(facts: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
@@ -210,8 +500,14 @@ def important(facts: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
             for kind, holds in (
                 ("red_flag", "red_flag" in classes and fact.get("polarity") == "yes"),
                 ("blood_thinner", item in _BLOOD_THINNER and said),
-                ("allergy", "allergy" in classes and said),
-                ("medicine", "medicine_dose" in classes and said and item not in _BLOOD_THINNER),
+                ("allergy", ("allergy" in classes or item in _ALLERGY_ITEMS) and said),
+                (
+                    "medicine",
+                    "medicine_dose" in classes
+                    and said
+                    and item not in _BLOOD_THINNER
+                    and item not in _ALLERGY_ITEMS,
+                ),
                 ("pregnancy", "pregnancy" in classes and said),
                 ("child_reported", fact.get("reported_by") == "child"),
             )
@@ -267,6 +563,31 @@ def diagnosis_entries(icd: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     return out
 
 
+def _unknown_leaves(p: Any) -> set[str]:
+    """The items a predicate reads as ``eq: unknown`` (not under a ``not``)."""
+    if p.item is not None:
+        return {p.item} if p.eq == "unknown" else set()
+    found: set[str] = set()
+    for child in (*(p.all_ or ()), *(p.any_ or ())):
+        found |= _unknown_leaves(child)
+    return found
+
+
+def unknown_is_unanswered(pack: CompiledPack) -> frozenset[str]:
+    """The items whose "Bilmiyorum" the record lists under ``unanswered`` (status ``unknown``): every red
+    flag of the pack, and every item a signed YELLOW rule reads as ``eq: unknown`` (``y_red_flag_unknown``,
+    ``y_self_harm_unknown``, ...). An unknown answer to any other question is an answer."""
+    flags = {i for i, item in pack.items.items() if item.red_flag}
+    for rule in pack.yellow_rules:
+        flags |= _unknown_leaves(rule.when)
+    return frozenset(flags)
+
+
+#: Owner decision 207: the mark of the model's note added after the patient approved the template texts
+#: (new wording, listed for sign-off).
+MODEL_NOTE_LABEL = "Model tarafından yazılmış not. Hastanın onayladığı metin değildir."
+
+
 def content(
     build: FormBuild,
     *,
@@ -279,6 +600,8 @@ def content(
     note: Mapping[str, Any] | None = None,
     story_sha256: str | None = None,
     approved_at: datetime | None = None,
+    note_sha256: str | None = None,
+    story_fact_ids: Iterable[str] = (),
     respondent: str = "patient",
     used_previous_context: bool = False,
     followups: Sequence[Mapping[str, Any]] = (),
@@ -290,8 +613,17 @@ def content(
     selectors: Mapping[str, Any] | None = None,
     diagnosis: Diagnosis | None = None,
     completion: Mapping[str, Any] | None = None,
+    staff_lines: Sequence[Mapping[str, Any]] = (),
+    told_denied_entries: Sequence[Mapping[str, Any]] = (),
+    told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    degraded: Mapping[str, Any] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
+
+    ``degraded`` (site N7) is ``{"model": true}`` for a visit that ran without the model: the note and the
+    story are the signed templates and the patient's own words are kept in ``narrative_verbatim``.
 
     ``red`` is :func:`red_sources` (or the sources recorded when the rule fired); ``rows`` are the staff
     rows of :func:`sheets`, from which the questions left unanswered and the facts told but not
@@ -302,8 +634,13 @@ def content(
     filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
     ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list. ``completion``
     (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
-    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
+    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit.
+    ``model_note`` (owner decision 207): the model's note that came after the template texts the patient
+    approved, for staff, marked as model-written (:data:`MODEL_NOTE_LABEL`); present only when there is
+    one. ``model_alerts``: the items a late story reading found once the patient could no longer be
+    asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
     rows = list(rows)
+    unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
         # Owner decision 106: "Hastanın doktora soruları" first (the side questions asked during the
@@ -314,13 +651,39 @@ def content(
             "at": min((str(s["at"]) for s in sources), default=None),
             "sources": sources,
         },
+        # Owner (site retest 2026-12-22): severity is red or non-red only, as the column of the same name.
+        "clinicalSeverity": "red" if sources else "non_red",
         "icd_suggestions": dict(icd_suggestions) if icd_suggestions is not None else dict(_NO_ICD),
         **build.content[EXTRAS_KEY],
         "followups": [dict(f) for f in followups],
         # Owner decisions 98, 99: the side questions the patient asked and the booth's replies (present
         # only when there were any).
         **({"side_replies": [dict(r) for r in side_replies]} if side_replies else {}),
-        "unanswered": [_row(r, "status") for r in rows if r.get("status") in ("skipped", "not_asked")],
+        # Site test 2026-12-22, finding 2: a red flag answered "Bilmiyorum" is no answer either
+        # (``unknown``), so the doctor sees it beside the questions skipped or not asked
+        # (signed rule ``y_red_flag_unknown``).
+        "unanswered": [
+            _row(r, "status")
+            for r in rows
+            if r.get("status") in ("skipped", "not_asked")
+            or (r.get("status") == "unknown" and str(r.get("item_id")) in unknown_red)
+        ],
+        # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`) and the
+        # signed "Doktor dikkatine" lines (:func:`attention_lines`, K3E-STAFFLINES), present only when any.
+        **(
+            {"staff_lines": [*told_denied_lines(told_denied_entries), *(dict(x) for x in staff_lines)]}
+            if staff_lines or told_denied_entries
+            else {}
+        ),
+        # The told red flags the patient denied (owner: non-red), for audit; present only when any.
+        **({"told_denied": [dict(e) for e in told_denied_entries]} if told_denied_entries else {}),
+        # Owner decision 161: the told red-flag gates the patient denied (the chest pain), for audit only:
+        # no staff line, no change to severity; the öykü carries the note. Present only when any.
+        **(
+            {"told_denied_gate": [dict(e) for e in told_denied_gate_entries]}
+            if told_denied_gate_entries
+            else {}
+        ),
         "unconfirmed_told": [_row(r, "value_tr") for r in rows if r.get("status") == "told_unconfirmed"],
         "narrative_verbatim": list(narrative_verbatim),
         "respondent": {"kind": respondent},
@@ -328,6 +691,11 @@ def content(
             "story_approved": approved_at is not None,
             "approved_at": approved_at.isoformat() if approved_at is not None else None,
             "story_sha256": story_sha256,
+            # The patient approves the story in their own language; the doctor reads the Turkish note
+            # written from the same confirmed facts (model_text.note_and_story makes the two agree).
+            "language": language,
+            "note_sha256": note_sha256,
+            "fact_ids": sorted(set(story_fact_ids)),
         },
         "used_previous_context": used_previous_context,
         "written_at": written_at.isoformat(),
@@ -346,6 +714,19 @@ def content(
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
     if completion is not None:
         extras["completion"] = dict(completion)
+    if degraded:
+        extras["degraded"] = dict(degraded)
+    if model_alerts:
+        extras["staff_lines"] = [*extras.get("staff_lines", []), *model_story_lines(model_alerts)]
+    if model_note is not None:
+        extras["model_note"] = {
+            "origin": "model",
+            "label_tr": MODEL_NOTE_LABEL,
+            "complaint": str((model_note.get("yakinma") or {}).get("text") or ""),
+            "oyku": str(model_note.get("oyku") or ""),
+            "prompt": str(model_note.get("prompt") or "none"),
+            "run_id": str(model_note.get("run_id")),
+        }
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}
@@ -412,7 +793,11 @@ def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
             isinstance(s, Mapping)
             and _time_ok(s.get("at"))
             and (
-                (s.get("kind") == "rule" and isinstance(s.get("rule_id"), str) and s["rule_id"])
+                (
+                    s.get("kind") in ("rule", "unknown_red_flag", TOLD_DENIED)
+                    and isinstance(s.get("rule_id"), str)
+                    and s["rule_id"]
+                )
                 or (
                     s.get("kind") == "model_unconfirmed"
                     and isinstance(s.get("item_id"), str)
@@ -427,6 +812,18 @@ def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
     if red_column is not None and red_column != red["value"]:
         out.append(Problem("red_mismatch", f"{path}.value"))
     return out
+
+
+def _severity_problems(extras: Mapping[str, Any]) -> list[Problem]:
+    """``clinicalSeverity``, when present (rows written since migration 0027), is ``red`` exactly when the
+    row is red: two values, never a level."""
+    if "clinicalSeverity" not in extras:
+        return []
+    red = extras.get("red")
+    want = "red" if isinstance(red, Mapping) and red.get("value") is True else "non_red"
+    if extras["clinicalSeverity"] != want:
+        return [Problem("clinical_severity_mismatch", f"{EXTRAS_KEY}.clinicalSeverity")]
+    return []
 
 
 _ICD_STATUSES = ("ok", "unavailable", "disabled")
@@ -532,6 +929,7 @@ def problems(
     extras = body[EXTRAS_KEY]
     out += [Problem("missing_key", f"{EXTRAS_KEY}.{key}") for key in _REQUIRED if key not in extras]
     out += _red_problems(extras.get("red"), red_column)
+    out += _severity_problems(extras)
     if "icd_suggestions" in extras:
         out += icd_problems(extras["icd_suggestions"])
     used = extras.get("pack")

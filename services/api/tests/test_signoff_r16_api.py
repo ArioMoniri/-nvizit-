@@ -49,7 +49,7 @@ def test_item_2_the_raised_pressure_note_names_the_answers(repo) -> None:
     got = _notes(repo, "noroloji", answers, ["y_ha_new_pattern_raised_pressure"], "YELLOW")
     assert got == [
         {
-            "code": "yellow_note",
+            "code": "rule_note",
             "text_tr": "Kafa içi basınç artışı bulguları: Son günlerde/haftalarda artan baş ağrısı, "
             + f"{repo.pack('noroloji').items['ha_morning_worse'].label_tr}, "
             + f"{repo.pack('noroloji').items['ha_nausea'].label_tr} (bilinmiyor)",
@@ -61,7 +61,7 @@ def test_item_7_the_exertional_note_no_longer_says_urgent(repo) -> None:
     got = _notes(repo, "kardiyoloji", {}, ["y_cp_exertional_breathless"], "YELLOW")
     assert got == [
         {
-            "code": "yellow_note",
+            "code": "rule_note",
             "text_tr": "Efor dispnesi, istirahatle geçiyor: kardiyoloji değerlendirmesi önerilir",
         }
     ]
@@ -100,7 +100,7 @@ async def test_item_13_p5_a_fall_on_coumadin_at_81_is_yellow(make_app, staff_hea
         sid, state = await _p5(client, staff_headers, path)
         body = await staff(client, sid, staff_headers)
         assert body["triage"]["level"] in ("YELLOW", "RED"), body["triage"]
-        notes = [p["text_tr"] for p in body["handoff"]["prompts"] if p["code"] == "yellow_note"]
+        notes = [p["text_tr"] for p in body["handoff"]["prompts"] if p["code"] == "rule_note"]
         assert INJURY_NOTE in notes, body["handoff"]["prompts"]
 
 

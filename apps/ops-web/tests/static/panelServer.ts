@@ -80,6 +80,8 @@ export interface PanelServer {
   settings: () => SettingsDoc;
   /** A change made "in another session": the version moves without this browser knowing. */
   changeElsewhere: (key: string, value: unknown) => void;
+  /** A canned answer to `GET /admin/v1<path>` for a signed-in caller (the telemetry pages); cleared by reset. */
+  answer: (path: string, body: unknown) => void;
   reset: () => void;
   close: () => Promise<void>;
 }
@@ -105,14 +107,46 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
   let reveals = new Map<string, number>();
   let settings: SettingsDoc = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
   const idleS = (opts.idleMinutes ?? 30) * 60;
+  /** One reported line (RB-57): no patient data, a de-identified note only. */
+  const firstLine = () => ({
+    line_key: "f".repeat(32),
+    count: 4,
+    open: 3,
+    first_at: "2026-12-20T08:00:00Z",
+    last_at: "2026-12-21T09:41:07Z",
+    categories: { no_sound: 3, pronunciation: 1 },
+    department: "dahiliye",
+    item_id: "chest_pain_present",
+    label: "Göğüs ağrısı",
+    wording_id: "7b8d42d9d4ab357e",
+    clip_id: "a".repeat(64),
+    live: false,
+    language: "tr",
+    speaker: "viva",
+    screens: ["question"],
+    app_versions: ["0.1.0"],
+    kit_versions: ["abcdef0123456789"],
+    notes: [{ at: "2026-12-21T09:41:07Z", category: "no_sound", note: "[AD] hiç ses gelmedi" }],
+    trace_ids: [],
+  });
+  let lineReports = [firstLine()];
+  const kioskErrors = [
+    { id: 2, reference: "B-AB12", at: "2026-12-23T07:20:00Z", kiosk: "device:k2", kiosk_label: "Giriş kiosku 2", error_class: "network", endpoint: "/api/v1/booth/sessions", method: "POST", code: "network", status: 0, correlation_id: "c0ffee01", source: "booth" },
+    { id: 1, reference: "B-7K3Q", at: "2026-12-23T07:15:00Z", kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", error_class: "rate_limited", endpoint: "/api/v1/booth/lookup", method: "POST", code: "lookup_rate_limited", status: 429, correlation_id: "req-42", source: "server" },
+  ];
+  let limitWait = 41;
+  let canned = new Map<string, unknown>();
 
   const reset = () => {
+    lineReports = [firstLine()];
+    canned = new Map();
     accounts = [];
     sessions = [];
     failures = new Map();
     twoPerson = false;
     reveals = new Map();
     settings = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
+    limitWait = 41;
     calls.length = 0;
   };
 
@@ -243,6 +277,7 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       return open(me, "full");
     }
 
+    if (method === "GET" && canned.has(path)) return { status: 200, body: canned.get(path), headers: { "Cache-Control": "no-store" } };
     if (path === "/settings" && method === "GET") return { status: 200, body: settings, headers: { "Cache-Control": "no-store" } };
     const setting = /^\/settings\/([^/]+)$/.exec(path);
     if (setting && method === "PUT") {
@@ -296,6 +331,25 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       return error(405, "method_not_allowed");
     }
 
+    // RB-57: the booth's line reports by line, and the speech row's "Ses yok" alert.
+    if (path === "/line-reports/lines" && method === "GET") {
+      if (!me.roles.includes("platform_operator")) return error(403, "forbidden");
+      return { status: 200, body: { items: lineReports, total: lineReports.length, offset: 0, limit: 50 }, headers: { "Cache-Control": "no-store" } };
+    }
+    const lineMark = /^\/line-reports\/lines\/([0-9a-f]{32})\/handled$/.exec(path);
+    if (lineMark && method === "POST") {
+      const line = lineReports.find((l) => l.line_key === lineMark[1]);
+      if (!line) return error(404, "not_found");
+      const changed = body.handled ? line.open : line.count - line.open;
+      line.open = body.handled ? 0 : line.count;
+      return { status: 200, body: { line_key: line.line_key, changed, count: line.count, open: line.open } };
+    }
+    if (path === "/telemetry/endpoints" && method === "GET") {
+      const booth = { no_sound_1h: 3, no_sound_24h: 4, lines_24h: 1, last_at: "2026-12-21T09:41:07Z", alert: "alarm" };
+      const row = { last_success_at: "2026-12-21T09:40:00Z", last_error_at: null, last_error_code: null, p50_ms: 420, p95_ms: 900, calls_1h: 12, calls_24h: 80, error_rate_1h: 0, error_rate_24h: 0, recent: [] };
+      return { status: 200, body: { inference_reachable: true, booth_reports: booth, endpoints: [{ ...row, service: "inference", endpoint: "tts", state: "up", booth_reports: booth }, { ...row, service: "inference", endpoint: "stt", state: "up" }] } };
+    }
+
     const reader = me.roles.some((r) => r === "platform_operator" || r === "auditor");
     const manager = me.roles.includes("platform_operator");
     if (path === "/accounts" && method === "GET") {
@@ -312,6 +366,38 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       const { oneTimePassword } = addAccount(username, roles, { enrolled: false });
       const a = accounts[accounts.length - 1]!;
       return { status: 201, body: { status: "applied", account: view(a), one_time_password: oneTimePassword, one_time_password_expires_at: view(a).one_time_password_expires_at } };
+    }
+    // "Kiosk hataları": two booth errors under their reference codes; one kiosk held by the lookup limit.
+    if (path === "/kiosk-errors/summary" && method === "GET") {
+      return { status: 200, body: { day: "2026-12-23", today: kioskErrors.length, by_class: { rate_limited: 1, network: 1 }, last_24h: kioskErrors.length, latest_at: kioskErrors[0]!.at, kiosks_limited_now: limitWait > 0 ? 1 : 0 } };
+    }
+    if (path === "/kiosk-errors" && method === "GET") {
+      const q = (url.searchParams.get("q") ?? "").toUpperCase().replace(/^B-/, "");
+      const cls = url.searchParams.get("class");
+      const items = kioskErrors.filter((e) => (!q || e.reference.slice(2).includes(q)) && (!cls || e.error_class === cls));
+      const counts = { rate_limited: 0, lookup_failed: 0, start_failed: 0, network: 0, server: 0, client: 0 } as Record<string, number>;
+      for (const e of items) counts[e.error_class] = (counts[e.error_class] ?? 0) + 1;
+      return {
+        status: 200,
+        body: {
+          items,
+          total: items.length,
+          offset: 0,
+          limit: 50,
+          counts,
+          kiosks: [
+            { kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", count: 1 },
+            { kiosk: "device:k2", kiosk_label: "Giriş kiosku 2", count: 1 },
+          ],
+          rate_limits: [{ kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", hits: 3, last_at: kioskErrors[1]!.at, wait_s: limitWait }],
+        },
+      };
+    }
+    if (path === "/kiosk-errors/reset-limit" && method === "POST") {
+      if (!manager) return error(403, "forbidden");
+      if (body.kiosk !== "addr:192.0.2.10") return error(422, "invalid_field");
+      limitWait = 0;
+      return { status: 200, body: { kiosk: body.kiosk, cleared: 3, reset_by: me.username, reset_at: new Date().toISOString() } };
     }
     const account = /^\/accounts\/([^/]+)\/(reset|lock|unlock|roles|sessions\/revoke)$/.exec(path);
     if (account) {
@@ -338,6 +424,14 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       } else if (action === "unlock") target.closed = false;
       else target.roles = (body.roles as string[]) ?? target.roles;
       return { status: 200, body: { status: "applied", account: view(target) } };
+    }
+    // Hata kaynağı (the step tracer): made-up error groups and one trace (tests/fixtures/onprem/steps.json).
+    if (path.startsWith("/steps/") && method === "GET") {
+      if (!me.roles.includes("platform_operator")) return error(403, "forbidden");
+      const steps = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/onprem/steps.json"), "utf8")) as { groups: Record<string, unknown>; traces: Record<string, unknown> };
+      if (path === "/steps/groups") return { status: 200, body: { ...steps.groups, days: Number(url.searchParams.get("days") ?? 7) } };
+      const trace = steps.traces[path.slice("/steps/traces/".length)];
+      return trace ? { status: 200, body: trace } : error(404, "not_found");
     }
     return error(404, "not_found");
   };
@@ -406,6 +500,9 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       settings.version += 1;
       settings.values[key] = value;
       if (!settings.changed.includes(key)) settings.changed.push(key);
+    },
+    answer: (path, body) => {
+      canned.set(path, body);
     },
     reset,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),

@@ -55,6 +55,14 @@
         "format"
       ],
       "additionalProperties": false
+    },
+    "chat_template_kwargs": {
+      "type": "object",
+      "properties": {
+        "enable_thinking": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "required": [

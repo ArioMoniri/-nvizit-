@@ -89,9 +89,8 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_18_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(
-        f"**Signed (revision {n}).**" in text for n in (18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32)
-    )  # the later lists
+    later = (18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
+    assert any(f"**Signed (revision {n}).**" in text for n in later)  # the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 18 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-16, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -138,6 +137,9 @@ def test_changed_packs_carry_their_revision_18_version(name: str, version: str) 
 def test_changed_decision_tables_are_signed_in_revision_18(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
+        return
     if data["signoff"]["revision"] == 19:  # signed again in revision 19 (test_signoff_r19)
         assert data["signoff"]["at"] == "2026-12-18" and data["version"] > version, name
         return
@@ -254,7 +256,9 @@ def test_item_1_the_wording_is_unchanged_and_asked_after_a_blow(engine: SessionE
 
 def test_item_1_only_ortopedi_asks_them(repo: PackRegistry) -> None:
     for d in repo.departments():
-        if d.code != "ortopedi":
+        # Pack revision 33 (decision 155, signed in decision 160; test_signoff_r33): beyin_cerrahisi reuses
+        # the signed set.
+        if d.code not in ("ortopedi", "beyin_cerrahisi"):
             assert not set(HEAD_FLAGS) & set(repo.pack(d.code).items), d.code
 
 

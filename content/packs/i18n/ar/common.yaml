@@ -8,10 +8,14 @@
 # AI draft, native review pending); reader words and a tier only otherwise.
 # Re-pinned to pack revision 32 (owner decision 140, 2026-12-22): `smoking` and `fall_risk` asked again and
 # `alcohol_use` T1 in the Turkish pack, asked last outside the limit (decision 141); no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 6a14a85a5c16420b4ceb4f713b19f5cced493dbba25b5fe8ef068a87215f07c0
+source_sha256: bd785db4de2f9aa631ecb63c81fbec712b3592e56b83a108cafae2f7266b0d62
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -116,6 +120,8 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
+    told: "ذكرتم أن لديكم الآن نزيفًا في مكان ما من الجسم لا يتوقف. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض الآن نزيفًا في مكان ما من جسمه لا يتوقف. هل هذا صحيح؟"
     why: نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
   onset_unit:
@@ -421,13 +427,19 @@ items:
   sudden_face_swelling:
     label: تورم مفاجئ في الوجه أو الشفتين أو اللسان
     text: هل لديكم تورم بدأ فجأة في الوجه أو الشفتين أو اللسان؟
+    told: "ذكرتم أن لديكم تورمًا بدأ فجأة في الوجه أو الشفتين أو اللسان. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض تورمًا بدأ فجأة في الوجه أو الشفتين أو اللسان. هل هذا صحيح؟"
   breathless_at_rest:
     label: ضيق شديد في التنفس أثناء الراحة
     text: هل تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون؟
+    told: "ذكرتم أنكم تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض يجد الآن صعوبة كبيرة في التنفس حتى وهو جالس. هل هذا صحيح؟"
     clarify: حتى وأنتم جالسون دون أي حركة، هل تجدون التنفس صعبًا جدًا؟
   coughing_blood:
     label: خروج دم مع السعال
     text: هل خرج دم من فمكم أثناء السعال؟
+    told: "ذكرتم أن دمًا خرج من فمكم عند السعال. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن دمًا خرج من فم المريض عند السعال. هل هذا صحيح؟"
   allergy_drug_reaction:
     label: حكة أو طفح جلدي أو تورّم بعد دواء
     text: بعد البدء بالدواء، هل ظهرت لديكم حكة أو طفح جلدي أو تورّم؟
@@ -443,3 +455,13 @@ red_scripts:
   s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_allergy: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_cough: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+# Pack revision 41 (owner decision 214; #445): the children page, on the AI-draft basis of decision 144 (to be
+# reviewed by a native speaker).
+pages:
+  p_children:
+    text: "كم ابنةً وكم ابنًا؟"
+    labels: {children_daughters: "بنات", children_sons: "أبناء"}
+    help: "إن لم يوجد، يمكنكم قول صفر."
+    # Off (owner decision 214: the neutral line serves patient and relative sessions alike). A relative's-session
+    # line (feminine: a kadin_dogum patient; the common pack serves other departments too), not signed:
+    # proxy: "كم ابنةً وكم ابنًا لدى المريضة؟"

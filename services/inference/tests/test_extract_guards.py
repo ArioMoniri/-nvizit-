@@ -1,7 +1,7 @@
 """Deterministic guards on extracted facts (live simulation 2026-12-11, review C7, C8, C9, M6).
 
 Every text below was typed by a simulated patient; every dropped fact was proposed by the extraction
-model (Qwen3-30B-A3B) in the narrative or in the reply-fact pass, which runs this same lane.
+model in the narrative or in the reply-fact pass, which runs this same lane.
 """
 
 from __future__ import annotations
@@ -566,3 +566,41 @@ def test_a_vague_pain_never_fills_a_site_item():
 def test_a_named_site_still_fills_its_item():
     v = run([("abdominal_pain", "yes", "karnım ağrıyor")], DAHILIYE, "karnım ağrıyor", department="dahiliye")
     assert kept(v) == {"abdominal_pain": "yes"}
+
+
+# Site test 2026-12-22, finding 3: blood in the sputum told in a dahiliye complaint. The model read the
+# signed red flag "Öksürükle kan gelmesi" and the guard dropped it (``yes_without_item_term``,
+# ``value_unsupported``): the story stayed GREEN and the question was never asked.
+COUGH = [
+    CHIEF,
+    yn("cough_present", "Öksürük"),
+    yn("coughing_blood", "Öksürükle kan gelmesi", red_flag=True),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        ("Üç gündür öksürüyorum, balgamımda kan var.", "balgamımda kan var"),
+        ("Bir haftadır balgamda kan görüyorum.", "balgamda kan görüyorum"),
+        ("Kanlı balgam çıkarıyorum.", "Kanlı balgam çıkarıyorum."),
+        ("Öksürünce kan geliyor.", "Öksürünce kan geliyor."),
+        ("Sabahları kan tükürüyorum.", "kan tükürüyorum"),
+    ],
+)
+def test_coughing_blood_told_in_the_readers_words_is_kept_as_a_told_yes(text: str, quote: str) -> None:
+    v = run([("coughing_blood", "yes", quote)], COUGH, text, department="dahiliye")
+    assert kept(v) == {"coughing_blood": "yes"}, v.dropped
+    assert v.facts[0]["confirm_explicitly"] is True  # a told red flag: always checked with the patient
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        ("Balgamımda kan yok.", "Balgamımda kan yok."),
+        ("Kan şekerim yüksek, balgam da var.", "Kan şekerim yüksek"),
+    ],
+)
+def test_no_coughing_blood_from_a_denial_or_other_blood(text: str, quote: str) -> None:
+    v = run([("coughing_blood", "yes", quote)], COUGH, text, department="dahiliye")
+    assert "coughing_blood" not in kept(v), kept(v)

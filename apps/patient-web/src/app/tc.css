@@ -1,0 +1,234 @@
+/*
+ * The T.C. number screen (owner feedback on the portrait screenshot): one centred column. Her greeting, the
+ * 11 digit slots, the lookup's answer and the keypad share one width (the keypad's), all centred, with a
+ * vertical rhythm that scales with the screen (clamp) and no dead bands. The Önvizit and Vivax marks stand
+ * on one line at the top, at the column's edges on a wide portrait screen. Only `.stg[data-m="onb"]`, the T.C.
+ * screen: the appointment and verification pages keep their layout.
+ */
+.stg[data-m="onb"] {
+  /* The column: as wide as the keypad, inside the page's side margins (a length, never a percentage: the
+     keypad's tray takes its width from its keys). */
+  --col: min(22rem, calc(100vw - 2 * clamp(1rem, 5vw, 3rem)));
+  /* One step of the vertical rhythm. */
+  --tc-gap: clamp(0.75rem, 2.4vh, 2rem);
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .stg[data-m="onb"] {
+    --col: min(23rem, calc(100vw - 2 * clamp(1rem, 5vw, 3rem)));
+  }
+}
+
+/* ---------- Portrait (and square): Viva, the greeting, the slots, the keypad, centred as one stack ---------- */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-stage="pip"][data-m="onb"] {
+    /* She takes up to her full size and gives way first on a short screen; the whole stack is centred. */
+    grid-template-rows: minmax(0, 26rem) auto auto;
+    align-content: center;
+    row-gap: var(--tc-gap);
+    padding-top: max(4.5rem, 7vh);
+  }
+  .stg[data-stage="pip"][data-m="onb"] > .sg-say {
+    width: var(--col);
+  }
+  .stg[data-stage="pip"][data-m="onb"] .sg-content {
+    margin-top: var(--tc-gap);
+  }
+}
+
+/* ---------- Landscape: Viva on the inline start; the column centred in the rest, vertically too ---------- */
+@media (min-aspect-ratio: 1001/1000) {
+  .stg[data-stage="pip"][data-m="onb"] {
+    --col: min(40vw, 27rem);
+    /* The column's centre: in the room beside her (47vw to the edge). */
+    --colx: 71vw;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr);
+    --tc-gap: clamp(0.6rem, 1.8vh, 1.5rem);
+    row-gap: var(--tc-gap);
+    padding-block: 5rem 2.5rem;
+  }
+  .stg[data-stage="pip"][data-m="onb"] > .sg-say {
+    grid-row: 2;
+    position: relative;
+    inset: auto;
+    width: var(--col);
+    justify-self: start;
+    margin-inline-start: calc(var(--colx) - var(--col) / 2);
+  }
+  .stg[data-stage="pip"][data-m="onb"] > .sg-dock {
+    grid-row: 3;
+    position: relative;
+    inset: auto;
+    justify-self: start;
+    margin: 0;
+    margin-inline-start: calc(var(--colx) - var(--col) / 2);
+  }
+  .stg[data-stage="pip"][data-m="onb"] .sg-content {
+    margin-top: var(--tc-gap);
+  }
+}
+/* The Vivax mark on the top line with the Önvizit mark, at every size (its look unchanged). */
+.stg[data-m="onb"] .sg-foot {
+  top: 0.75rem;
+  bottom: auto;
+  height: 3.25rem;
+}
+
+/* ---------- The greeting: centred in the column ---------- */
+.stg[data-m="onb"] .sg-say__turn {
+  text-align: center;
+}
+.stg[data-m="onb"] .sg-line {
+  margin-inline: auto;
+}
+
+/* ---------- The keypad: exactly the column's width; keys large enough to touch at every size ---------- */
+.stg[data-m="onb"] .sg-dock[data-d="keypad"] {
+  --dw: var(--col);
+}
+.stg[data-m="onb"] .sg-dock[data-d="keypad"] > .sg-in {
+  width: var(--col);
+  gap: clamp(0.5rem, 1.4vh, 0.8rem);
+}
+.stg[data-stage="pip"][data-m="onb"] .sg-dock[data-d="keypad"] .sg-key {
+  min-height: clamp(3rem, 7vh, 4.3rem);
+}
+@media (min-aspect-ratio: 1001/1000) {
+  .stg[data-stage="pip"][data-m="onb"] .sg-dock[data-d="keypad"] .sg-key {
+    min-height: max(64px, clamp(3.4rem, 9vh, 4.3rem));
+  }
+}
+/* The keypad's panel (OrbHalo shape="panel"): one radius, matched to the keys' own roundness. */
+.stg[data-m="onb"] > .ob-halo--dock {
+  /* Never past the page's side margin (a phone has 16–18 px of it). */
+  --ob-halo-out: clamp(10px, min(1.6rem, (100vw - var(--col)) / 2 - 4px), 30px);
+}
+
+/* ---------- The 11 digit slots ---------- */
+.stg[data-m="onb"] .sg-tc {
+  --slot-gap: clamp(0.22rem, 1.1vw, 0.42rem);
+  --group: calc(var(--slot-gap) * 1.9);
+  display: flex;
+  align-items: stretch;
+  gap: var(--slot-gap);
+  width: 100%;
+  height: auto;
+  direction: ltr;
+}
+.stg[data-m="onb"] .sg-tc i {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: 0.78;
+  max-height: 4.2rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: clamp(0.45rem, 0.9vw, 0.7rem);
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(29, 29, 31, 0.2),
+    0 1px 2px rgba(29, 29, 31, 0.06);
+  font: 650 clamp(1.05rem, 4.4vw, 2rem) / 1 "Inter Stage", Inter, sans-serif;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition:
+    background var(--d-quick) linear,
+    box-shadow var(--d-quick) linear;
+}
+@media (min-width: 700px) {
+  .stg[data-m="onb"] .sg-tc i {
+    font-size: clamp(1.2rem, 2.2vw, 2rem);
+  }
+}
+/* 3-3-3-2: a little more room before the 4th, 7th and 10th digit */
+.stg[data-m="onb"] .sg-tc i[data-g] {
+  margin-inline-start: calc(var(--group) - var(--slot-gap));
+}
+/* The old dot inside a filled cell: the digit itself stands there now (decision 9: no masking). */
+.stg[data-m="onb"] .sg-tc i.is-f::before {
+  content: none;
+}
+.stg[data-m="onb"] .sg-tc i.is-f {
+  background: #e6effd;
+  box-shadow: inset 0 0 0 1.5px rgba(26, 102, 224, 0.32);
+  animation: tc-pop 220ms var(--e-out, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+/* The next cell: the accent ring, a soft glow and a caret. */
+.stg[data-m="onb"] .sg-tc i.is-c {
+  box-shadow:
+    inset 0 0 0 2px var(--sg-accent),
+    0 0 0 4px rgba(26, 102, 224, 0.14);
+}
+.stg[data-m="onb"] .sg-tc i.is-c::after {
+  content: "";
+  width: 2px;
+  height: 42%;
+  border-radius: 1px;
+  background: var(--sg-accent);
+  animation: tc-caret 1.1s steps(1, end) infinite;
+}
+@keyframes tc-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes tc-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-m="onb"] .sg-tc i.is-f,
+  .stg[data-m="onb"] .sg-tc i.is-c::after {
+    animation: none;
+  }
+}
+html[data-motion="reduce"] .stg[data-m="onb"] .sg-tc i:is(.is-f, .is-c)::after,
+html[data-motion="reduce"] .stg[data-m="onb"] .sg-tc i.is-f {
+  animation: none;
+}
+@media (forced-colors: active) {
+  .stg[data-m="onb"] .sg-tc i {
+    border: 1px solid CanvasText;
+  }
+  .stg[data-m="onb"] .sg-tc i.is-c {
+    border: 2px solid Highlight;
+  }
+}
+
+/* ---------- The lookup's answer: directly under the slots, in a line kept for it ---------- */
+/* Two lines are kept for it (every signed answer fits in two), so nothing moves when it comes. */
+.sg-tcnote-slot {
+  min-height: calc(1.125rem * 1.25 * 2);
+  margin-top: clamp(6px, 1vh, 16px);
+}
+.sg-tcnote {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.sg-tcnote[role="alert"] {
+  color: #a3243d;
+}
+
+/* ---------- The two marks on one line; at the column's edges on a wide portrait screen ---------- */
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .stg[data-m="onb"] > .ob-tcbrand {
+    inset-inline-start: calc(50% - var(--col) / 2);
+  }
+  .stg[data-m="onb"] .sg-foot {
+    inset-inline-end: calc(50% - var(--col) / 2);
+  }
+}

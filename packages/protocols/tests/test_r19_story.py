@@ -359,7 +359,7 @@ def test_m7_a_fall_readback_starts_with_the_hip() -> None:
             "recent_injury": _a("yes"),
         },
     )
-    assert text.startswith("Ağrının yeri olarak şunları gösterdiniz: sol kalça."), text
+    assert text.startswith("Ağrının yeri: sol kalça."), text
     assert "yaralanma" in text, text
 
 

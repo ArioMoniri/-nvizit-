@@ -14,7 +14,7 @@ from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.extract import fanout_chunks, merge_chunks
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_schema
 
 TEXT = "İki gündür göğsümde ağrı var. Babamın nefes darlığı vardı. Ağrıya 7 veririm. Ateşim yok."
 
@@ -108,7 +108,7 @@ def test_fanout_sends_short_catalogues_in_parallel_and_merges(make_client, route
     # Each chunk's schema lets the model name only the items it was shown.
     for b in llm_bodies(router):
         shown = [c["item_id"] for c in json.loads(b["messages"][1]["content"])["katalog"]]
-        schema = b["structured_outputs"]["json"]
+        schema = sent_schema(b)
         assert schema["properties"]["facts"]["items"]["properties"]["item_id"]["enum"] == shown
     facts = {f["item_id"]: f for f in resp.json()["facts"]}
     assert set(facts) == {"chest_pain", "fever"}
@@ -238,9 +238,48 @@ def test_fanout_is_off_in_the_cloud_profile_and_on_in_the_onprem_profile(monkeyp
         assert settings.extract_fanout_items == 0 and settings.extract_fanout_deadline_ms == 0
     monkeypatch.setenv("ONVIZIT_DEPLOYMENT", "onprem")
     onprem = load_settings()
-    assert onprem.extract_fanout_items == 60 and onprem.extract_fanout_deadline_ms == 7000
+    # No fixed fan-out deadline on the pod either: each chunk has the extraction timeout (the api waits for
+    # it), so a model that serves a few calls at a time is never cut at 7 s.
+    assert onprem.extract_fanout_items == 60 and onprem.extract_fanout_deadline_ms == 0
     monkeypatch.setenv("ONVIZIT_EXTRACT_FANOUT_ITEMS", "0")
     assert load_settings().extract_fanout_items == 0
     monkeypatch.setenv("ONVIZIT_EXTRACT_FANOUT_ITEMS", "9000")
     with pytest.raises(ValueError, match="ONVIZIT_EXTRACT_FANOUT_ITEMS"):
         load_settings()
+
+
+@pytest.mark.parametrize(("parallel", "most"), [(2, 2), (1, 1), (0, 3)])
+def test_at_most_the_set_number_of_chunks_are_asked_at_once(make_client, router, parallel, most):
+    """Booth latency (site run 2026-12-22: parallel chunks queued behind each other on a busy server and
+    came late): ``ONVIZIT_EXTRACT_FANOUT_PARALLEL`` caps the chunks of one reading in flight (0: no cap)."""
+    client = make_client(extract_fanout_items=60, extract_fanout_parallel=parallel)
+    now = {"in": 0, "most": 0}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        now["in"] += 1
+        now["most"] = max(now["most"], now["in"])
+        try:
+            await asyncio.sleep(0.1)
+        finally:
+            now["in"] -= 1
+        return chat_response(json.dumps({"facts": [], "yellow_review_candidates": []}))
+
+    router.post(f"{LLM}/chat/completions").mock(side_effect=handler)
+    resp = client.post("/internal/extract", json=body(), headers=AUTH)
+    assert resp.status_code == 200 and len(llm_bodies(router)) == 3
+    assert now["most"] == most
+
+
+@pytest.mark.parametrize("fanout", [0, 60])
+def test_a_reply_reading_stops_at_the_callers_budget(make_client, router, fanout):
+    """Cloud sims: the reading of a reply the next question waits on carries the booth's interactive budget
+    (``deadline_ms``, services/api): a model still thinking then is cut and the rules read the reply; the
+    story's reading sends none and keeps the lane's own timeout (owner decision 159)."""
+    client = make_client(extract_fanout_items=fanout)
+    slow = {c["item_id"]: 3.0 for c in catalogue()}  # every chunk thinks
+    router.post(f"{LLM}/chat/completions").mock(side_effect=scripted(GOOD, delay=slow))
+    started = time.perf_counter()
+    resp = client.post("/internal/extract", json=body(deadline_ms=300), headers=AUTH)
+    assert time.perf_counter() - started < 2.0
+    assert resp.status_code == 200 and resp.json()["facts"] == [] and resp.json()["degraded"] is True
+    assert medlog_bodies(router)[0]["outcome"] == "timeout"

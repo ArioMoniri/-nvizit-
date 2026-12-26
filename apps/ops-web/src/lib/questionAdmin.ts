@@ -45,7 +45,7 @@ export type Tree = {
   modules: { module_id: string; title: string; opened_by: string[] }[];
   items: TreeItem[];
   triggers: TreeTrigger[];
-  rules: { red: { rule_id: string; when: unknown; reads: string[]; script_id: string; script_text: string; locked: boolean }[]; yellow: { rule_id: string; when: unknown; reads: string[] }[] };
+  rules: { red: { rule_id: string; when: unknown; reads: string[]; script_id: string; script_text: string; locked: boolean }[]; non_red: { rule_id: string; name: string; when: unknown; reads: string[] }[] };
   counts: { items: number; red_flags: number; deactivated: number; outdated_clips: number; drafts: number; matches: number };
 };
 
@@ -75,6 +75,25 @@ export type Clips = {
   kits: { id: string; direction: "export" | "import"; request_id: string | null; lines: number; accepted: number; file_sha256: string; role: string; at: string }[];
   voice: { voice_id: string | null; model_id: string | null; settings_sha: string | null; output_format: string };
 };
+/** The media banners (GET clips/gaps; ONVIZIT_MEDIA_BANNERS): ``enabled`` false, nothing else. */
+export type GapLine = { department: string; language: string; key: string; line_id: string; label: string; red_flag: boolean };
+export type MediaGaps =
+  | { enabled: false }
+  | {
+      enabled: true;
+      /** What is being made now (ONVIZIT_MEDIA_MAKING): the pending banner's sentence above the counts. */
+      making?: "tr_urgent" | "none";
+      lipsync: { languages: { language: "en" | "ar" | "ru"; missing: number; fallback: number }[]; count: number; lines: (GapLine & { fallback: boolean })[] };
+      /** The Turkish lines still waiting: no lip-sync video of their own, no voice clip; older pods send none. */
+      turkish?: { video_missing: number; video_clarify?: number; voice_missing: number };
+      upgrade: {
+        quality: string;
+        count: number;
+        /** The re-renders per language (tr first, zeros left out); older pods send none. */
+        languages?: { language: "tr" | "en" | "ar" | "ru"; count: number }[];
+        lines: (GapLine & { quality: string | null })[];
+      };
+    };
 export type DeltaResult = { kit_id: string; accepted: number; refused: number; results: { line_id: string | null; kind: string | null; key: string | null; status: string; reason: string | null }[] };
 
 export const EMPTY_CHANGES: Changes = { deactivate_items: [], deactivate_triggers: [], trigger_edits: {} };

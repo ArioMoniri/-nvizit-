@@ -1,0 +1,106 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FPS, LEAD_S, RATE, envelopeFor, envelopeOf, levelAt, parseEnvelope, primeEnvelope, resetEnvelopes } from "@/lib/mouthEnvelope";
+import { MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type Manifest, type MascotSettings } from "@/stage/mascot";
+
+/** The bundle without her rest loops and moves (findings 11-12): she then rests on her still pose with the mouth. */
+const NO_REST: Manifest = { ...MANIFEST, clips: Object.fromEntries(Object.entries(MANIFEST.clips).filter(([k]) => !/^(rest_|w_|l_)/.test(k))) as Manifest["clips"] };
+
+/** The reference signals of services/inference/tests/test_mouth.py: both sides of the rule must agree. */
+const tone = () => [...Array(Math.round(0.2 * RATE)).fill(0), ...Array.from({ length: Math.round(0.4 * RATE) }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 220 * i) / RATE)), ...Array(Math.round(0.2 * RATE)).fill(0)];
+const syllables = () => [...Array(Math.round(0.1 * RATE)).fill(0), ...Array.from({ length: Math.round(0.6 * RATE) }, (_, i) => (Math.floor(i / 1600) % 2 ? 0.05 : 0.4) * Math.sin((2 * Math.PI * 180 * i) / RATE))];
+const str = (l: Uint8Array) => [...l].join("");
+
+describe("the mouth envelope (lib/mouthEnvelope)", () => {
+  afterEach(() => {
+    resetEnvelopes();
+    vi.restoreAllMocks();
+  });
+
+  it("is the clip build's rule: the same levels for the same samples", () => {
+    expect(str(envelopeOf(tone()).levels)).toBe("0000000000999999999999999999995321100000");
+    expect(str(envelopeOf(syllables()).levels)).toBe("00000999995444499999544449999954444");
+    expect(str(envelopeOf(new Array(1600).fill(0)).levels)).toBe("00000");
+  });
+
+  it("is read on the voice's clock: closed before the sound and after it, open while it sounds", () => {
+    const env = envelopeOf(tone());
+    expect(levelAt(env, 0)).toBe(0);
+    expect(levelAt(env, 0.2 - LEAD_S - 0.001)).toBe(0); // the mouth leads the sound by LEAD_S at most
+    expect(levelAt(env, 0.21)).toBe(9);
+    expect(levelAt(env, 0.57)).toBe(9);
+    expect(levelAt(env, 0.6 + 0.12)).toBe(0); // closed within 120 ms of the end
+    expect(levelAt(env, 5)).toBe(0); // beyond the clip
+    expect(levelAt(env, -1)).toBe(0);
+  });
+
+  it("reads the pod's file and refuses what is not one", () => {
+    expect(parseEnvelope({ schema: 1, fps: 50, levels: "0129" })?.levels).toEqual(Uint8Array.from([0, 1, 2, 9]));
+    expect(parseEnvelope({ schema: 2, fps: 50, levels: "01" })).toBeNull();
+    expect(parseEnvelope({ schema: 1, fps: 50, levels: "0x" })).toBeNull();
+    expect(parseEnvelope(null)).toBeNull();
+  });
+
+  it("asks the pod first, once per clip, and the cloud booth's misses stop the asking", async () => {
+    const key = "e".repeat(64);
+    const fetcher = vi.fn(async (u: RequestInfo | URL) => {
+      const url = String(u);
+      if (url === `/media/mascot/mouth/${key}.json`) return new Response(JSON.stringify({ schema: 1, fps: FPS, levels: "0099" }), { status: 200 });
+      return new Response("", { status: 404 });
+    });
+    const url = `/api/v1/clips/${key}.mp3?v=1`;
+    const env = await primeEnvelope(url, fetcher as unknown as typeof fetch);
+    expect(env?.levels).toEqual(Uint8Array.from([0, 0, 9, 9]));
+    await primeEnvelope(url, fetcher as unknown as typeof fetch);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    // The player reports the absolute address: the same clip.
+    expect(envelopeFor(`http://localhost${url}`)?.levels.length).toBe(4);
+
+    resetEnvelopes();
+    const asked: string[] = [];
+    const none = vi.fn(async (u: RequestInfo | URL) => {
+      asked.push(String(u));
+      return new Response("", { status: 404 });
+    });
+    for (const c of "abcd") await primeEnvelope(`/api/v1/clips/${c.repeat(64)}.mp3`, none as unknown as typeof fetch);
+    const sidecars = asked.filter((u) => u.startsWith("/media/mascot/mouth/")).length;
+    expect(sidecars).toBe(3);
+    expect(envelopeFor(`/api/v1/clips/${"a".repeat(64)}.mp3`)).toBeNull();
+  });
+});
+
+const settings: MascotSettings = { clips: true, penSound: false, penVolume: 0, rate: 1 };
+
+describe("what she shows while she talks (stage/mascot; hotfix 1.0.0a: never a drawn mouth)", () => {
+  it("a line with no lip-synced video: her listening video, no mouth, never the free-running speaking loop", () => {
+    const st = mascotReducer(initialMascot, { type: "turn", phase: "speaking", lip: null });
+    const f = frame(st, settings);
+    expect(f.mouth).toBeUndefined();
+    expect(f.talking).toBeUndefined();
+    expect(f.src).not.toContain("speaking");
+    expect(frame(st, settings, undefined, {}).src).not.toContain("speaking");
+    expect(frame(st, { ...settings, clips: false }).src).toBeNull();
+  });
+
+  it("a lip-synced line keeps its video; when it ends, is late or its voice stalls: her listening video, no mouth", () => {
+    const lip = "/media/mascot/lines/" + "a".repeat(64) + ".mp4";
+    const st = mascotReducer(initialMascot, { type: "turn", phase: "speaking", lip });
+    expect(frame(st, settings).src).toBe(lip);
+    const held = mascotReducer(st, { type: "held", clip: lip, on: true });
+    for (const f of [frame(held, settings), frame(mascotReducer(st, { type: "ended" }), settings), frame(mascotReducer(st, { type: "late", clip: lip }), settings)]) {
+      expect(f.mouth).toBeUndefined();
+      expect(f.src).not.toBe(lip);
+    }
+    expect(frame(mascotReducer(held, { type: "held", clip: lip, on: false }), settings).src).toBe(lip);
+  });
+
+  it("at rest: her rest loop, else her still, with no mouth", () => {
+    expect(frame(initialMascot, settings, NO_REST)).toMatchObject({ src: null });
+    expect(frame(initialMascot, settings, NO_REST).mouth).toBeUndefined();
+    if (MANIFEST.clips.rest_wait) expect(frame(initialMascot, settings)).toMatchObject({ src: MANIFEST.clips.rest_wait.file, loop: true });
+  });
+
+  it("the colleague never has a drawn mouth either", () => {
+    expect(colleagueFrame(true, settings, []).mouth).toBeUndefined();
+    expect(colleagueFrame(false, settings, []).mouth).toBeUndefined();
+  });
+});

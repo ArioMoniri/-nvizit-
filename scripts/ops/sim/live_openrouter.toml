@@ -1,0 +1,76 @@
+# Live-model sim harness (r31): configuration. No key belongs here: the session's network proxy adds the
+# credential for the upstream host, so `api_key` is a dummy in the format the upstream expects.
+# The model id lives here only (harness config), never in product code.
+
+[model]
+upstream = "https://openrouter.ai/api/v1"     # an OpenAI-compatible chat_completions endpoint
+name = "qwen/qwen3-30b-a3b-instruct-2507"     # closest served match to the hospital's text-only Qwen
+api_key = "sk-or-dummy"                       # dummy: replaced by the proxy, never a real key
+json_mode = "json_schema"                     # what the pod's vLLM takes: json_schema strict
+max_parallel = 2                              # the hospital endpoint serves 2 requests at once
+background_reserve = 0                        # must stay below max_parallel
+# Upstream routing (OpenRouter only): send each call only to a provider that honours response_format, as
+# the hospital's vLLM does. Added by the recording proxy; the pod's own request body is otherwise unchanged.
+require_parameters = true
+# USD per million tokens, used only when the upstream reports no cost for a call.
+price_in_per_mtok = 0.10
+price_out_per_mtok = 0.30
+# Seconds the proxy waits for one upstream answer (the inference service has its own per-lane timeouts).
+upstream_timeout_s = 120
+# A floor on each call's time, to play the hospital endpoint's pace (about 6 s a call); 0 = as fast as it is.
+min_latency_ms = 0
+
+[budget]
+max_usd = 5.0           # stop before the full run when one visit x personas would cost more
+visits_in_estimate = 1  # visits run first to measure the cost of one
+
+[stack]
+pg_env = "ONVIZIT_TEST_PG"   # the server's DSN (a fresh database is created on it per run)
+database = "onvizit_livesim"
+proxy_port = 18790
+api_port = 18000
+inference_port = 18001
+lane_proxy_port = 18002     # between the api and the inference service: what each lane call answered
+parallel_visits = 2          # booth visits at once (the model pool still caps calls at max_parallel)
+# Every visit comes from one loopback address: the per-kiosk lookup limits are raised for the run.
+api_env = { ONVIZIT_LOOKUP_RATE_PER_KIOSK_PER_MIN = "60", ONVIZIT_LOOKUP_RATE_PER_KIOSK_PER_HOUR = "1000" }
+
+# The api's feature flags (`--profile`). "pod": what `onvizitctl env api` renders for the hospital pod (no
+# flag: the api's defaults). "simpod": the cloud sim pod of rounds 25-30 (infra/compose/apps.yml).
+[profiles]
+pod = {}
+simpod = { ONVIZIT_DECISION_MODEL = "on", ONVIZIT_RANK_PLANNER = "on", ONVIZIT_MED_CLARIFY = "on" }
+
+[run]
+round = "r31"
+personas_module = "personas31"
+personas = [
+  "r31-cough-hemoptysis",
+  "r31-chest-bilmiyorum",
+  "r29-knee-dusmedim-x3",
+  "r29-child-dehyd-bilmiyorum",
+  "r31-chest-rest-pain",
+  "rb22-psych",
+  "warfarin-headstrike-plus-red",
+  "n1-preg-32w-less-moving",
+  "r29-adult-rf-unknown",
+  "r28-colic-sev7-pain9",
+  "r29-pain-orta",
+  "r29-story-contacts",
+]
+
+# Who the acceptance test patient is (sex, age) and what the signed rules give for the persona's replies:
+# the r30 rules-only outcome for the old personas, the signed rule for the new ones. "any" = not fixed.
+[expect]
+"r31-cough-hemoptysis" = { sex = "M", age = 44, triage = "RED", rule = "r_coughing_blood" }
+"r31-chest-bilmiyorum" = { sex = "M", age = 58, triage = "YELLOW", rule = "y_red_flag_unknown" }
+"r29-knee-dusmedim-x3" = { sex = "M", age = 31, triage = "GREEN" }
+"r29-child-dehyd-bilmiyorum" = { sex = "F", age = 2, triage = "YELLOW", rule = "y_child_red_flag_unknown" }
+"r31-chest-rest-pain" = { sex = "M", age = 61, triage = "RED", rule = "r_cp_rest_20min" }
+"rb22-psych" = { sex = "F", age = 35, triage = "GREEN" }
+"warfarin-headstrike-plus-red" = { sex = "F", age = 70, triage = "RED", rule = "r_anticoag_head_strike" }
+"n1-preg-32w-less-moving" = { sex = "F", age = 29, triage = "RED", rule = "r_preg_reduced_movements" }
+"r29-adult-rf-unknown" = { sex = "F", age = 47, triage = "YELLOW", rule = "y_red_flag_unknown" }
+"r28-colic-sev7-pain9" = { sex = "M", age = 41, triage = "YELLOW", rule = "y_uncontrolled_colic" }
+"r29-pain-orta" = { sex = "M", age = 52, triage = "GREEN" }
+"r29-story-contacts" = { sex = "M", age = 39, triage = "GREEN" }

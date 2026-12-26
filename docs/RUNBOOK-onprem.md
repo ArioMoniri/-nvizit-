@@ -161,6 +161,30 @@ version, rolling back and switching the suggestions on are all done from the adm
 tabloları": see [docs/ops/icd-import.md](ops/icd-import.md). Nothing is installed by hand and no service is
 restarted. The versions are in PostgreSQL, so the database backup carries them.
 
+## SQL explorer (page "SQL gezgini")
+
+The admin panel's read-only SQL explorer (`/veritabani/`, `platform_operator` and `auditor`) runs one read
+statement at a time over the masked views of the `explorer` schema, as the role `onvizit_readonly`, in a READ
+ONLY transaction, at most `ONVIZIT_SQL_EXPLORER_ROW_LIMIT` rows (1000) and `ONVIZIT_SQL_EXPLORER_TIMEOUT_S`
+seconds (10). No view holds a TC number, phone, name or patient text. Every query is in the audit stream
+`data_access.v1` (action `sql.query`) with its text, outcome, row count and duration.
+
+The explorer connects as its own login `onvizit_explorer_login` on a pool of its own: NOINHERIT, a member of
+`onvizit_readonly` only, read-only by default, so no query can step back to the pod's main login (`SET ROLE`,
+`set_config('role', …)`, `RESET ROLE` and `SET SESSION AUTHORIZATION` reach at most that login, which reads
+nothing). The installer makes the login and its random password (kept in the secrets file as
+`ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD`, never shown) on the bundled database (`onvizitctl db init-local`,
+and `onvizitctl db explorer-login` on every upgrade) and on a database it creates with an administrator
+login. On a database handed over with a plain login the page says "SQL gezgini hazır değil"; a database
+administrator then makes the login with a password, runs, once, in the pod's database:
+
+    psql "postgresql://<administrator>@<host>/<pod database>" -f scripts/sql/explorer_role.sql
+
+and the operator stores the password with `onvizitctl secrets set ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD` and
+restarts the services (the script's header has the exact `CREATE ROLE`).
+
+The views are made again after every `onvizitctl migrate`, so nothing else is needed after an upgrade.
+
 ## The pre-visit row: is it being written?
 
 A finished interview writes its row by itself (contract `docs/contracts/onprem-v1.md`, section 10.6). There is
@@ -195,3 +219,20 @@ patient story, red, the ICD suggestions and every revision, each with the checks
 form JSON against its signed map, page hash, red, story approval, ICD block). A failed check means the row was
 changed outside the booth or a write went wrong: report the check name and its code. Every list, opened row,
 opened revision and identity reveal is recorded in the admin audit.
+
+## Booth latency: measure it, and the model server's prefix cache
+
+`onvizitctl latency-sim [--visits N] [--think-s 3] [--steps] [--json-out F]` drives the admin panel's
+acceptance test patients through the booth as `onvizitctl acceptance` does, with a pause on every screen as a
+patient reads it, and prints the wait per step ("answer submitted → next screen ready" and "→ its audio
+ready") as p50/p90/p95/p99 per department, split by cause (planner, extraction, judge, TTS, DB, other) from
+the booth's `Server-Timing` header. Run it in the commissioning phase; it writes test rows only.
+
+The hospital runs the model server, so we only recommend this setting there: **automatic prefix caching**
+(vLLM `--enable-prefix-caching`; on by default in vLLM's V1 engine, check `vllm serve --help` for the
+installed version; `--no-enable-prefix-caching` turns it off). Every lane sends its signed prompt first and the
+patient's words last (`services/inference/tests/test_prompt_prefix.py`), so the cached prefix is reused across
+calls and visits. Lane calls the booth makes ahead of an answer (`ONVIZIT_PREFETCH=on`) are sent at the
+speech service's background priority (`model.background_reserve` keeps a slot for a patient's own call).
+See `docs/handoff/latency-research.md`.
+

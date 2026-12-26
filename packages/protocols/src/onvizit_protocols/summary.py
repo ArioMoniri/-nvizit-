@@ -11,9 +11,10 @@ from onvizit_schemas import NOT_ASKED, PatientSummary
 from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
+from .plurals import unit_word
 from .story import AGO as _AGO
 from .story import TEMPLATES as _TEMPLATES
-from .story import brief_text, story_text
+from .story import ago, brief_text, story_text
 
 __all__ = [
     "COLLECTED_STATUSES",
@@ -26,6 +27,7 @@ __all__ = [
     "composed_value",
     "condition_list_shown",
     "item_status",
+    "readback_gaps",
     "readback_text",
     "render_value",
     "told_from_pending",
@@ -86,7 +88,8 @@ def render_value(item: Item, value: Any, localized: LocalizedPack | None = None)
         unit = (localized.units.get(item.id) if localized is not None else None) or (
             item.unit.text_tr if item.unit else None
         )
-        return f"{_number(value, lang)} {unit}" if unit else _number(value, lang)
+        # The unit agrees with the number ("2 дня", "3 أيام", "1 day"): the signed word's own forms.
+        return f"{_number(value, lang)} {unit_word(unit, value, lang)}" if unit else _number(value, lang)
     return str(value)
 
 
@@ -134,11 +137,11 @@ def composed_value(
         unit = _value(answers, "onset_unit")
         code = _value(answers, "onset")
         if unit in _AGO[language] and code == _onset_bucket(float(n) * _UNIT_DAYS[unit]):
-            return _AGO[language][unit].format(n=_number(n, language))
+            return ago(language, unit, n)
     if item_id == "onset_amount" and (n := _value(answers, "onset_amount")) is not None:
         unit = _value(answers, "onset_unit")
         if unit in _AGO[language]:
-            return _AGO[language][unit].format(n=_number(n, language))
+            return ago(language, unit, n)
     if item_id == "lmp_days_ago" and (n := _value(answers, "lmp_days_ago")) is not None:
         days = int(n)
         return _WEEKS_DAYS[language].format(w=days // 7, d=days % 7)
@@ -297,6 +300,37 @@ def _shown_items(
     return [i for i in pack.item_order if i in shown]
 
 
+def readback_gaps(language: str) -> list[str]:
+    """The signed read-back template lines (patient voice) with no wording in ``language``: what its read-back
+    could not say in the patient's own language. Empty for a language the read-back covers whole. Nothing
+    falls back to Turkish: the startup gate refuses a booth language with a gap
+    (``onvizit_api.languages.check_startup``)."""
+    from . import story
+
+    tables: dict[str, Mapping[str, Any]] = {
+        "story.TEMPLATES.patient": story.TEMPLATES["patient"],
+        "story.CHILD_TEMPLATES.patient": story.CHILD_TEMPLATES["patient"],
+        "story.AGO": story.AGO,
+        "story.MED_LABELS": story.MED_LABELS,
+        "story.MED_CLAUSES": story.MED_CLAUSES,
+        "story._AND": story._AND,
+        "summary.YES_NO_TEXT": YES_NO_TEXT,
+        "summary.NOT_ASKED": NOT_ASKED,
+        "summary.SKIPPED_TEXT": SKIPPED_TEXT,
+        "summary.TOLD_PATIENT_TEXT": TOLD_PATIENT_TEXT,
+        "summary._WEEKS_DAYS": _WEEKS_DAYS,
+        "summary._BMI": _BMI,
+    }
+    gaps: list[str] = []
+    for name, by_language in tables.items():
+        turkish, own = by_language.get("tr"), by_language.get(language)
+        if own is None:
+            gaps.append(f"{name}: no {language} wording")
+        elif isinstance(turkish, Mapping) and isinstance(own, Mapping):
+            gaps += [f"{name}.{key}: no {language} wording" for key in sorted(set(turkish) - set(own))]
+    return gaps
+
+
 def build_patient_summary(
     pack: CompiledPack,
     active: Iterable[str],
@@ -311,6 +345,7 @@ def build_patient_summary(
     voice: str = "patient",
     lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     said: Mapping[str, str] | None = None,
+    contradicted: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
@@ -408,6 +443,7 @@ def build_patient_summary(
                 told=told_shown,
                 lists=lists,
                 said=said,
+                contradicted=contradicted if voice == "staff" else None,
             ),
             "triage": {
                 "level": level,

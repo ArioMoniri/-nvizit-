@@ -1,13 +1,17 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Checkbox, InlineError, VoiceOrb } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
-import { passageConsentText, researchText, sha256Hex } from "@/lib/consentText";
+import { passageConsentText, researchApproved, researchText, sha256Hex } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
-import { PASSAGE_ID, PASSAGE_VERSION, passageLineAt, passageLines } from "@/lib/researchPassage";
+import { legalFor } from "@/i18n/legal";
+import { PASSAGE_ID, PASSAGE_SECONDS, PASSAGE_VERSION, passageLines } from "@/lib/researchPassage";
 import { ScreenHead } from "@/components/Shell";
 import { ReadAlongText } from "@/components/ReadAlongText";
+import { ReadAloud } from "@/components/ReadAloud";
+import { dropReadings, joinReadings, startReading, type ReadingTracker } from "@/lib/readingLog";
+import { estimate, positionAt, sentenceStartMs, wordSpans, type ReadPosition } from "@/lib/charAlign";
 import { useRecorder } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
@@ -32,6 +36,9 @@ export default function ResearchScreen({
   even?: boolean;
 }) {
   const { t, lang } = useI18n();
+  // What is kept, as the deployment the server says it is does it (the pod keeps the voice as recorded).
+  const legal = legalFor(t, booth.deployment).research;
+  const details = useMemo(() => legal.details.join(" "), [legal]);
   const [agree, setAgree] = useState(false);
   const [passage, setPassage] = useState(false);
   const [busy, setBusy] = useState<"join" | "decline" | null>(null);
@@ -39,17 +46,32 @@ export default function ResearchScreen({
   const [code, setCode] = useState<string | null>(null);
   /** The passage step runs between the answer and the code; done when sent or skipped. */
   const [passageDone, setPassageDone] = useState(false);
+  /**
+   * Whether the text shown is the signed one (its revision's `approved_sha256`). Joining is offered only then: an
+   * unsigned edit, or an older text after a new revision, is refused. Declining always works.
+   */
+  const [approved, setApproved] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void researchApproved(booth.deployment, t).then((ok) => {
+      if (live) setApproved(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, [booth.deployment, t]);
 
   const send = async (join: boolean) => {
     setBusy(join ? "join" : "decline");
     setError(null);
     try {
+      if (join && !(await researchApproved(booth.deployment, t))) throw new Error("research text not signed");
       const body = join
         ? {
             consent: true,
             terms_version: termsVersionFor(booth.terms_version, lang),
-            text_sha256: await sha256Hex(researchText(t)),
-            ...(passage ? { passage_consent: true, passage_text_sha256: await sha256Hex(passageConsentText(t)) } : {}),
+            text_sha256: await sha256Hex(researchText(booth.deployment, t)),
+            ...(passage ? { passage_consent: true, passage_text_sha256: await sha256Hex(passageConsentText(booth.deployment, t)) } : {}),
           }
         : { consent: false };
       const res = await api.research(sessionId, body);
@@ -58,9 +80,13 @@ export default function ResearchScreen({
         // The pod's story read aloud on the story screen (RB-37): sent now, with the code, then dropped.
         const sent = await sendTakes(sessionId, (story_sha256, take) => api.researchStoryChunk(sessionId, take.blob, { withdrawal_code: code, story_sha256, n: take.n }));
         if (sent > 0) markRecorded(sessionId);
+        // How the lines read aloud in this visit were listened to (research reading data): sent now with the
+        // code, and from now on as each reading ends.
+        await joinReadings(sessionId, code, (withdrawal_code, readings) => api.researchReadalong(sessionId, { withdrawal_code, readings }));
         setCode(code);
       } else {
         dropTakes(sessionId);
+        dropReadings(sessionId);
         await refresh();
       }
     } catch (e) {
@@ -95,11 +121,13 @@ export default function ResearchScreen({
       <ScreenHead meta={t.research.meta} title={t.research.title} body={t.research.body} id="res-title" />
       <Card padding="lg" className="glass-thick">
         <h2 className="pw-card-title">{t.research.detailsTitle}</h2>
-        <ul className="pw-research-list">
-          {t.research.details.map((d) => (
-            <li key={d}>{d}</li>
-          ))}
-        </ul>
+        {/* The signed text as it is, one statement a line, with "Dinle" and the letter-level read-along. */}
+        <ReadAloud
+          text={details}
+          className="pw-readalong-lines"
+          fetchClip={(signal) => api.tts(details, lang, signal)}
+          reading={{ sessionId, screen: "consent", wordingId: "consent:research" }}
+        />
       </Card>
       {invite ? (
         <p className="pw-lead" data-research-invite>
@@ -114,7 +142,7 @@ export default function ResearchScreen({
           // The passage line hangs on the research consent.
           if (!e.target.checked) setPassage(false);
         }}
-        label={t.research.consent}
+        label={legal.consent}
       />
       <Checkbox
         className="pw-choice glass"
@@ -122,14 +150,14 @@ export default function ResearchScreen({
         disabled={!agree}
         onChange={(e) => setPassage(e.target.checked)}
         label={t.research.passageConsent}
-        description={t.research.passageConsentHint}
+        description={legal.passageConsentHint}
       />
       {error ? <InlineError title={error} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">
         <Button variant={even ? "secondary" : "ghost"} size={even ? "booth" : "lg"} loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
           {t.research.decline}
         </Button>
-        <Button variant={even ? "secondary" : "primary"} size="booth" loading={busy === "join"} disabled={!agree || busy !== null} onClick={() => void send(true)}>
+        <Button variant={even ? "secondary" : "primary"} size="booth" loading={busy === "join"} disabled={!agree || approved !== true || busy !== null} onClick={() => void send(true)}>
           {t.research.join}
         </Button>
       </div>
@@ -148,21 +176,46 @@ function PassageStep({ sessionId, code, onDone }: { sessionId: string; code: str
   const lines = passageLines(t);
   const text = useMemo(() => lines.join(" "), [lines]);
   const rec = useRecorder();
-  const [line, setLine] = useState(0);
   const [upload, setUpload] = useState<{ state: "idle" | "sending" | "error"; error?: string }>({ state: "idle" });
   const recording = rec.status === "recording";
+  // The pace guide, letter by letter: the passage shared out over about 30 s (`estimated`); a tap on a line
+  // moves the guide there. A guide only: the patient reads at their own pace.
+  const guide = useMemo(() => estimate(text, PASSAGE_SECONDS * 1000), [text]);
+  const spans = useMemo(() => wordSpans(text), [text]);
+  const lineStarts = useMemo(() => lines.reduce<number[]>((acc, l, i) => [...acc, i === 0 ? 0 : acc[i - 1]! + lines[i - 1]!.length + 1], []), [lines]);
+  const [position, setPosition] = useState<ReadPosition | null>(null);
+  const origin = useRef(0);
+  const reading = useRef<ReadingTracker | null>(null);
 
   useEffect(() => {
     if (!recording) return;
-    const started = performance.now();
-    const id = window.setInterval(() => setLine(passageLineAt(performance.now() - started, lines)), 250);
+    // the guide starts when the microphone does, not at the tap (opening it can take a moment)
+    origin.current = performance.now();
+    const id = window.setInterval(() => {
+      const p = positionAt(guide, performance.now() - origin.current, spans, lineStarts);
+      setPosition((was) => (was && was.char === p.char && was.now[1] === p.now[1] ? was : p));
+    }, 50);
     return () => window.clearInterval(id);
-  }, [recording, lines]);
+  }, [recording, guide, spans, lineStarts]);
+
+  const endReading = (completed: boolean) => {
+    reading.current?.end({ completed, playedMs: performance.now() - origin.current, durationMs: PASSAGE_SECONDS * 1000, rate: null });
+    reading.current = null;
+  };
 
   const start = () => {
-    setLine(0);
+    origin.current = performance.now();
+    setPosition(null);
     setUpload({ state: "idle" });
+    if (reading.current) reading.current.replay();
+    else reading.current = startReading(sessionId, { screen: "passage", wordingId: `passage:${PASSAGE_ID}`, text, sentences: lines.length }, "estimated");
     void rec.start();
+  };
+
+  const fromLine = (i: number) => {
+    if (!recording) return;
+    origin.current = performance.now() - sentenceStartMs(guide, lineStarts[i] ?? 0);
+    reading.current?.fromHere(i);
   };
 
   const sendTake = async () => {
@@ -178,6 +231,7 @@ function PassageStep({ sessionId, code, onDone }: { sessionId: string; code: str
       });
       // A research voice recording was made in this visit: the stage's finish thanks for it (only then).
       markRecorded(sessionId);
+      endReading(true);
       onDone();
     } catch (e) {
       setUpload({ state: "error", error: errorText(e, t) });
@@ -187,6 +241,7 @@ function PassageStep({ sessionId, code, onDone }: { sessionId: string; code: str
   const skip = async () => {
     if (recording) await rec.stop();
     rec.discard();
+    endReading(false);
     onDone();
   };
 
@@ -204,7 +259,15 @@ function PassageStep({ sessionId, code, onDone }: { sessionId: string; code: str
     <section className="pw-panel pw-panel--wide" aria-labelledby="res-passage">
       <ScreenHead meta={t.research.meta} title={p.title} body={p.body} id="res-passage" />
       <Card variant="focal" padding="lg" className="glass-thick" role="region" aria-label={p.textLabel}>
-        <ReadAlongText text={text} current={recording ? line : null} lang={lang} className="pw-passage" />
+        <ReadAlongText
+          text={text}
+          current={null}
+          position={recording ? position : null}
+          lang={lang}
+          className="pw-passage"
+          onSentence={recording ? fromLine : undefined}
+          onScrollAhead={() => reading.current?.scrollAhead(position?.sentence ?? null)}
+        />
       </Card>
       <div className="pw-call pw-call--compact">
         <VoiceOrb

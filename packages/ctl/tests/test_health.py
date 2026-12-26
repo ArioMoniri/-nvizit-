@@ -303,6 +303,76 @@ def test_table_owner_check_is_skipped_without_a_driver_or_a_server(
     assert "database.owner" in by_name(health.collect(cfg, timeout=1.0))
 
 
+def test_endpoints_follow_the_live_settings_table(pod, serve, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``onvizitctl settings set`` changes the running services within 15 s: health reads the same table,
+    so an endpoint set there is checked, not the bootstrap file's stand-in or empty value."""
+    port = serve({"/": (404, {}, b"{}")})  # a real service: answers, not a stand-in
+    cfg = pod(phase="production")
+    table = {
+        "model.base_url": f"http://127.0.0.1:{port}",
+        "stt.adapter": "http",
+        "stt.url": f"http://127.0.0.1:{port}/v1/audio/transcriptions",
+        "tts.adapter": "http",
+        "tts.url": f"http://127.0.0.1:{port}/v1/audio/speech",
+    }
+    asked: list[str] = []
+
+    def live(cfg_: config.Bootstrap, password: str, timeout: float) -> dict:
+        asked.append(cfg_.dsn)
+        return table
+
+    monkeypatch.setattr(health, "live_endpoint_settings", live)
+    for name in ("check_database", "check_table_owner", "check_department_routes"):
+        monkeypatch.setattr(
+            health, name, lambda *a, n=name, **k: health._check(n, "skipped", "test", required=False)
+        )
+    checks = by_name(health.collect(cfg, database=True))
+    assert asked == [cfg.dsn]
+    for name in ("model", "stt", "tts"):
+        assert checks[f"endpoint.{name}"]["code"] == "reachable", name
+        assert checks[f"endpoint.{name}"]["detail"]["source"] == "settings"
+    assert checks["endpoint.appointments"]["detail"]["source"] == "bootstrap"
+    assert checks["endpoint.appointments"]["status"] == "fail", "still the bootstrap file's fake"
+
+
+def test_without_the_table_the_bootstrap_file_is_checked(pod) -> None:
+    cfg = pod()
+    endpoints = health.live_endpoints(cfg, None)
+    assert {name: source for name, (_, source) in endpoints.items()} == dict.fromkeys(
+        ("model", "stt", "tts", "appointments"), "bootstrap"
+    )
+    assert endpoints["stt"][0] == config.endpoints(cfg)["stt"]
+    switched = health.live_endpoints(
+        cfg, {"stt.adapter": "fake", "tts.url": "http://10.0.0.5:9/v1/audio/speech"}
+    )
+    assert switched["stt"] == (config.Endpoint("fake", config.endpoints(cfg)["stt"].url), "settings")
+    assert switched["tts"][0].url == "http://10.0.0.5:9/v1/audio/speech" and switched["tts"][1] == "settings"
+
+
+def test_every_content_process_gets_the_release_s_content_folders(pod) -> None:
+    """On the pod the speech service had no ONVIZIT_PACKS_DIR / ONVIZIT_LEXICON_DIR and looked for the
+    body-site lexicon relative to its working directory: extraction answered 500."""
+    cfg = pod()
+    secrets = config.read_secrets(cfg)
+    for process in health.CONTENT_PROCESSES:
+        env = config.render_env(cfg, process, secrets)
+        assert env["ONVIZIT_LEXICON_DIR"] == str(cfg.knowledge / "content" / "lexicon"), process
+        assert env["ONVIZIT_PACKS_DIR"] == str(cfg.knowledge / "content" / "packs"), process
+
+
+def test_health_runs_each_service_s_content_self_check_from_another_directory(pod) -> None:
+    cfg = pod()
+    checks = by_name(health.collect(cfg, database=False))
+    assert checks["content"]["status"] == "ok" and checks["content"]["detail"]["services"] == "api,inference"
+    (cfg.knowledge / "content" / "lexicon" / "body_sites_tr.yaml").unlink()
+    report = health.collect(cfg, database=False)
+    content = by_name(report)["content"]
+    assert content["status"] == "fail" and content["code"] == "content_unreadable" and content["required"]
+    assert content["detail"]["file"] == "lexicon/body_sites_tr.yaml" and content["detail"]["service"] == "api"
+    assert content["detail"]["error"] in {"FileNotFoundError", "OSError"}
+    assert report["status"] == "fail"
+
+
 def _tls_listener(tmp_path, days: float):
     """A TLS listener on loopback whose self-made certificate ends in ``days``; (port, key pin)."""
     import datetime as dt
@@ -394,3 +464,199 @@ def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_p
     report = {"schema": health.SCHEMA_ID, "phase": "commissioning", "status": "warn",
               "generated_at": "2026-12-22T00:00:00Z", "checks": checks}  # fmt: skip
     jsonschema.validate(report, health.schema())
+
+
+def test_a_model_endpoint_that_keeps_refusing_is_a_warning(tree, serve) -> None:
+    """Sim review r31 F6: the inference service names the lanes whose model endpoint keeps answering 4xx
+    (a wrong key, no credit, a wrong model name) on its readiness answer; health warns, never fails."""
+    ports = {name: free_port() for name in ("api", "inference", "booth", "admin")}
+    path = tree(
+        scheme="http",
+        ports={
+            '"127.0.0.1:8000"': f'"127.0.0.1:{ports["api"]}"',
+            '"127.0.0.1:8001"': f'"127.0.0.1:{ports["inference"]}"',
+            "booth_port = 8443": f"booth_port = {ports['booth']}",
+            "admin_port = 8444": f"admin_port = {ports['admin']}",
+        },
+    )
+    cfg = config.load(path)
+    keys.init(cfg)
+    refusing = {"/readyz": (200, {}, b'{"status":"ready","model_client_errors":["extraction"]}')}
+    for name, port in ports.items():
+        serve(refusing if name == "inference" else READY, port)
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    check = by_name(report)["model.client_errors"]
+    assert (check["status"], check["code"], check["required"]) == ("warn", "repeated_4xx", False)
+    assert check["detail"]["lanes"] == "extraction"
+    assert health.exit_code(report) == 0
+
+
+def test_no_refusals_and_an_older_service_are_not_warnings(pod) -> None:
+    report = health.collect(pod(), database=False)
+    assert by_name(report)["model.client_errors"]["status"] == "skipped"  # READY names no lanes
+
+
+def test_ready_gate_waits_on_own_checks_and_reports_the_outside_services(pod) -> None:
+    """N8: in production an endpoint that does not answer is a required failure of the report, and the
+    report fails; the installer's gate still opens, because every check of ours is fine."""
+    cfg = pod(phase="production")  # the example model address: nothing listens there
+    report = health.collect(cfg, database=False, timeout=0.5)
+    checks = by_name(report)
+    assert checks["endpoint.model"] == {**checks["endpoint.model"], "status": "fail", "code": "unreachable"}
+    assert report["status"] == "fail" and health.exit_code(report) == 1
+    gate = health.ready_gate(report)
+    assert gate["ready"] is True and gate["blocked_by"] is None and gate["own_failing"] == []
+    down = {e["name"]: e["code"] for e in gate["external_down"]}
+    assert down["endpoint.model"] == "unreachable" and set(down) <= {
+        "endpoint.model", "endpoint.stt", "endpoint.tts", "endpoint.appointments",
+    }  # fmt: skip
+    blocked = health.ready_gate(report, require_external=True)
+    assert blocked["ready"] is False and blocked["blocked_by"] == "external"
+
+
+def test_ready_gate_shuts_on_any_own_check(pod) -> None:
+    report = health.collect(pod(ready=False, phase="production"), database=False, timeout=0.5)
+    gate = health.ready_gate(report)
+    assert gate["ready"] is False and gate["blocked_by"] == "own"
+    assert {"name": "process.api", "status": "fail", "code": "unreachable"} in gate["own_failing"]
+    assert gate["external_down"], "the outside services are still listed"
+    for own in ("secrets", "database", "database.owner", "keys", "content", "knowledge"):
+        doc = {"checks": [
+            {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+            {"name": own, "status": "fail", "code": "x", "required": True},
+        ]}  # fmt: skip
+        assert health.ready_gate(doc)["blocked_by"] == "own", own
+        doc["checks"][1]["status"] = "warn"
+        assert health.ready_gate(doc)["ready"], f"{own}: a warning does not shut the gate"
+    advisory = {"checks": [
+        {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+        {"name": "clock_offset", "status": "fail", "code": "offset_not_applied", "required": True},
+        {"name": "certificate.model", "status": "fail", "code": "expired", "required": False},
+    ]}  # fmt: skip
+    assert health.ready_gate(advisory)["ready"], "only the checks of our own processes and data gate"
+    assert health.ready_gate({"checks": []})["own_failing"][0]["code"] == "no_process_reported"
+    assert [health.scope(n) for n in ("process.api", "knowledge", "endpoint.tts", "tls")] == [
+        "own", "own", "external", "other",
+    ]  # fmt: skip
+
+
+def _job(cfg, job: str, **doc) -> None:
+    folder = cfg.run_dir / config.JOBS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{job}.json").write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_each_retention_round_s_last_run_is_a_check(pod) -> None:
+    import datetime as dt
+
+    cfg = pod()
+    now = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.UTC)
+    # Never ran: a failure, advisory (it never stops the pod from serving patients).
+    checks = {c["name"]: c for c in health.check_jobs(cfg, now)}
+    assert set(checks) == {"retention.research", "retention.traces", "retention.session_clips"}
+    never = ("fail", "never_ran", False)
+    assert all((c["status"], c["code"], c["required"]) == never for c in checks.values())
+    _job(
+        cfg,
+        "traces",
+        scheduled=True,
+        interval_s=3600,
+        last_run_at="2026-12-23T11:30:00Z",
+        last_ok_at="2026-12-23T11:30:00Z",
+        last_outcome="ok",
+        last_counts={"sealed": 1, "deleted": 4},
+    )
+    ok = health.check_job(cfg, "traces", now)
+    assert (ok["status"], ok["code"]) == ("ok", "ran")
+    assert ok["detail"] == {
+        "interval_s": 3600,
+        "outcome": "ok",
+        "last_run_at": "2026-12-23T11:30:00Z",
+        "last_ok_at": "2026-12-23T11:30:00Z",
+        "hours_since": 0.5,
+        "sealed": 1,
+        "deleted": 4,
+    }
+    # Within its period plus the grace hour: still fine; past it: overdue.
+    _job(cfg, "traces", scheduled=True, interval_s=3600, last_ok_at="2026-12-23T10:01:00Z", last_outcome="ok")
+    assert health.check_job(cfg, "traces", now)["code"] == "ran"
+    _job(cfg, "traces", scheduled=True, interval_s=3600, last_ok_at="2026-12-23T09:59:00Z", last_outcome="ok")
+    late = health.check_job(cfg, "traces", now)
+    assert (late["status"], late["code"], late["detail"]["hours_since"]) == ("warn", "overdue", 2.0)
+    # A failed round after a recent good one; a round that never succeeded.
+    _job(
+        cfg,
+        "research",
+        scheduled=True,
+        interval_s=21600,
+        last_ok_at="2026-12-23T08:00:00Z",
+        last_run_at="2026-12-23T11:00:00Z",
+        last_outcome="failed",
+        last_error="OSError",
+    )
+    failed = health.check_job(cfg, "research", now)
+    assert (failed["status"], failed["code"]) == ("warn", "last_round_failed")
+    assert failed["detail"]["error"] == "OSError"
+    _job(cfg, "research", scheduled=True, interval_s=21600, last_outcome="failed", last_error="TimeoutError")
+    assert health.check_job(cfg, "research", now)["code"] == "never_succeeded"
+    # Not run in this configuration; an unreadable record.
+    _job(cfg, "research", scheduled=False, reason="previsit_off")
+    off = health.check_job(cfg, "research", now)
+    assert (off["status"], off["code"]) == ("skipped", "not_scheduled")
+    assert off["detail"] == {"reason": "previsit_off"}
+    (cfg.run_dir / config.JOBS_DIR / "session_clips.json").write_text("{", encoding="utf-8")
+    assert health.check_job(cfg, "session_clips", now)["code"] == "unreadable"
+
+
+def test_the_report_carries_the_retention_checks_and_they_never_fail_the_exit_code(pod) -> None:
+    cfg = pod()
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    checks = by_name(report)
+    assert checks["retention.traces"]["code"] == "never_ran"
+    assert health.scope("retention.traces") == "other"
+    assert health.exit_code(report) == 0
+    assert "retention.traces" in health.format_text(report)
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "code"),
+    [
+        ((200, {}, b'{"state":"set"}'), "ok", "set"),
+        ((200, {}, b'{"state":"default"}'), "ok", "default"),
+        ((200, {}, b'{"state":"missing"}'), "warn", "missing"),
+        ((404, {}, b"{}"), "skipped", "unknown"),  # a speech service from before decision 202
+    ],
+)
+def test_vida_on_prem_voice_row(pod, serve, answer, status, code) -> None:
+    """Owner decision 202: Vida's male voice of the pod's text-to-speech is set, the service's default, or
+    missing (his told confirmations are then Vela's). Advisory, never a voice name."""
+    cfg = pod(ready=False)
+    serve({**READY, "/voice/vida": answer}, cfg.inference.port)
+    check = by_name(health.collect(cfg, database=False, timeout=1.0))["voice.vida_on_prem"]
+    assert (check["status"], check["code"], check["required"]) == (status, code, False)
+    assert check["detail"] == {}
+
+
+def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
+    """#444: ``/favicon.ico`` and ``/favicon.svg`` on the booth and the admin gateway, 200 with an image."""
+    cfg = pod()
+    asked: list[str] = []
+
+    def fetch(url: str, timeout: float):
+        asked.append(url)
+        return (200, "image/svg+xml" if url.endswith(".svg") else "image/x-icon", 10)
+
+    monkeypatch.setattr(health, "_fetch", fetch)
+    check = health.check_favicons(cfg, 1.0)
+    assert check["status"] == "ok" and len(asked) == 4
+    assert {u.rsplit(":", 1)[1].split("/", 1)[0] for u in asked} == {str(cfg.booth_port), str(cfg.admin_port)}
+
+    def half(url: str, timeout: float):
+        return (404, "", 0) if "favicon.ico" in url else (200, "image/svg+xml", 9)
+
+    monkeypatch.setattr(health, "_fetch", half)
+    check = health.check_favicons(cfg, 1.0)
+    assert check["status"] == "warn" and check["code"] == "favicon_not_served"
+    assert check["detail"]["admin_favicon_ico"] == "http_404"

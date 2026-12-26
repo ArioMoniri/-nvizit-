@@ -25,6 +25,9 @@ const shared: NextConfig = {
 const standalone: NextConfig = {
   ...shared,
   output: "standalone",
+  // `page.cloud.tsx`: a screen of the cloud console only (capacity, models, error tracking...). The static
+  // export takes `.tsx` alone, so on the pod those addresses are no page: the gateway answers a real 404.
+  pageExtensions: ["cloud.tsx", "tsx", "ts", "jsx", "js"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

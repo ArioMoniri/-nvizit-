@@ -37,8 +37,7 @@
   /* P8: text swaps are never a cut. */
   .pw-call__status,
   .fin-confirm__status,
-  .pw-composer__note,
-  .fin-sheet__swap {
+  .pw-composer__note {
     animation: ov-swap-in var(--dur-2) var(--ease-emph) both;
   }
 }
@@ -168,7 +167,7 @@ html.pw-echoing .pw-chat__item--patient:nth-last-child(1 of .pw-chat__item--pati
   }
 }
 
-/* P5: staff-call sheet with an exit and a backdrop (@starting-style; keyframe fallback in finish.css). */
+/* P5: the bottom sheet with an exit and a backdrop (@starting-style; keyframe fallback in finish.css). */
 @supports (transition-behavior: allow-discrete) {
   @media (prefers-reduced-motion: no-preference) {
     .pw-dialog.fin-sheet {

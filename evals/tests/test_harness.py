@@ -14,14 +14,24 @@ from onvizit_evals.data import load_catalogues, load_extraction, load_ranker
 from onvizit_inference.prompts import PROMPT_DIR
 
 BASE = "https://llm.eval.invalid/v1"
-ENV = {"base": BASE, "key": "k", "model": "Qwen/Qwen3-30B-A3B-Instruct-2507"}
+ENV = {"base": BASE, "key": "k", "model": "test-model-a"}
+
+
+def structured_of(body: dict) -> dict:
+    """What a request asks for, as ``{"choice": [...]}`` or ``{"json": schema}`` (``response_format``
+    json_schema; a closed choice is the object ``{"answer": <one of them>}``)."""
+    schema = ((body.get("response_format") or {}).get("json_schema") or {}).get("schema") or {}
+    props = schema.get("properties") or {}
+    if list(props) == ["answer"] and "enum" in props["answer"]:
+        return {"choice": props["answer"]["enum"]}
+    return {"json": schema} if schema else {}
 
 
 def oracle(request: httpx.Request) -> httpx.Response:
     """Answers like a perfect model: gold facts for extraction, first acceptable id for the ranker."""
     body = json.loads(request.content)
     user = json.loads(body["messages"][1]["content"])
-    structured = body.get("structured_outputs", {})
+    structured = structured_of(body)
     if "choice" in structured:
         eligible = structured["choice"]
         case = next(c for c in load_ranker() if list(c.eligible) == eligible)
@@ -157,7 +167,7 @@ def test_optimise_writes_prompt_and_results_only_when_improved(tmp_path):
         system = body["messages"][0]["content"]
         if "OPTIMISED" in system:
             return oracle(request)
-        eligible = body["structured_outputs"]["choice"]
+        eligible = structured_of(body)["choice"]
         case = next(c for c in load_ranker() if list(c.eligible) == eligible)
         wrong = next(e for e in eligible if e not in case.acceptable)
         return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": wrong}}]})
@@ -208,8 +218,10 @@ def test_feedback_functions():
         ensure_ascii=False,
     )
     score, feedback = optimise.extraction_feedback(case, cat[case.department], wrong)
-    # chest_pain "no" is not gold since red flags are never answered from text (CHANGES 2026-12-11)
-    assert score < 1 and "EXTRA chest_pain" in feedback and "MISSED palpitations" in feedback
+    # chest_pain "no" is not gold since red flags are never answered from text (CHANGES 2026-12-11). A "yes"
+    # quoting "Göğüs ağrım yok" is dropped by the lane now (site round 5: ``yes_denied``), never an extra.
+    assert score < 1 and "yes_denied" in feedback and "MISSED palpitations" in feedback
+    assert "EXTRA chest_pain" not in feedback
     # dyspnea "yes" quoting "çarpıntı" does not name the item: the lane drops it
     assert "EXTRA dyspnea" not in feedback and "DROPPED" in feedback and "yes_without_item_term" in feedback
     assert optimise.extraction_feedback(case, cat[case.department], "nope")[0] == 0.0
@@ -246,10 +258,16 @@ def test_env_from_os(monkeypatch):
     import pytest
 
     monkeypatch.delenv("ONVIZIT_LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("ONVIZIT_LLM_MODEL", raising=False)
     with pytest.raises(SystemExit):
         optimise.env_from_os()
     monkeypatch.setenv("ONVIZIT_LLM_BASE_URL", "https://x.example/v1/")
-    assert optimise.env_from_os()["base"] == "https://x.example/v1"
+    with pytest.raises(SystemExit):  # no built-in model name: the model must be given too
+        optimise.env_from_os()
+    monkeypatch.setenv("ONVIZIT_LLM_MODEL", "test-model")
+    env = optimise.env_from_os()
+    assert env["base"] == "https://x.example/v1"
+    assert env["model"] == "test-model"
 
 
 def test_planner_mode_picks_deterministically_from_the_plan():

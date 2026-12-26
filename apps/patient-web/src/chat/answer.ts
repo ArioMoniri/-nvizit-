@@ -4,6 +4,7 @@ import type { InterpretCandidate, Question } from "@/lib/schemas";
 import { fold as foldText, matchSpoken, hasBut, metaIntent, norm, slangYesNo, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
 import type { Candidate } from "./model";
 import { daysAgo, heightCm, readDate, readDuration, wordNumber, type Duration } from "./spoken";
+import { dropScaleEcho } from "@/lib/numbersTr";
 
 /**
  * A tappable example answer under a question. With `value` it is the answer (submitted, or read back on
@@ -21,6 +22,15 @@ export const OPTIONS_ALL = 8;
 export const EXAMPLE_LIMIT = 5;
 
 /** Scale questions without options are 0–10. */
+/** The unit word agreeing with `n` in the session language ("2 дня", "3 أيام", "1 day"): the api's `forms` by
+ * CLDR plural category (`Intl.PluralRules`), else the signed word. */
+export function unitWord(unit: NonNullable<Question["unit"]>, n: number, lang: Lang): string {
+  const forms = unit.forms;
+  if (!forms) return unit.text_tr;
+  const found = Number.isInteger(n) ? new Intl.PluralRules(intlLocale(lang)).select(n) : "other";
+  return forms[found] ?? forms.other ?? unit.text_tr;
+}
+
 export function isZeroToTen(q: Question): boolean {
   return q.kind === "scale" && q.options.length === 0;
 }
@@ -53,7 +63,7 @@ export function valueLabel(q: Question, value: unknown, t: Dict, lang: Lang): st
   if (Array.isArray(value)) return value.map((v) => valueLabel(q, v, t, lang)).join(", ");
   if (isDuration(value)) return value.amount === 0 && value.unit === "day" ? t.chat.today : t.chat.ago(t.chat.units[value.unit](fmtNumber(value.amount, lang)));
   if (q.kind === "date" && typeof value === "string") return dateLabel(value, lang);
-  if (q.kind === "number" && typeof value === "number") return `${fmtNumber(value, lang)}${q.unit ? ` ${q.unit.text_tr}` : ""}`;
+  if (q.kind === "number" && typeof value === "number") return `${fmtNumber(value, lang)}${q.unit ? ` ${unitWord(q.unit, value, lang)}` : ""}`;
   const opt = scaleOptions(q).find((o) => o.code === String(value));
   return opt?.text_tr ?? String(value);
 }
@@ -102,6 +112,9 @@ export function candidateOf(c: InterpretCandidate): Candidate {
  * in cm); null when there is none or it is ambiguous ("2.5" in Turkish).
  */
 export function readNumber(q: Question, text: string, lang: Lang): { value: number; inRange: boolean } | null {
+  // A 0–10 score is read without the scale said back ("sıfır ile on arasında yedi", "10 üzerinden 7"),
+  // its words and digits as one (lib/numbersTr.ts).
+  if (lang === "tr" && q.kind === "scale") text = dropScaleEcho(text);
   const digits = spokenNumber(text);
   const words = digits ? null : wordNumber(text, lang);
   let n = digits ? parseDecimal(digits, lang) : words && Number.isFinite(words.value) ? words.value : null;
@@ -202,9 +215,9 @@ export function confidentLocal(q: Question, text: string, t: Dict, lang: Lang, t
 }
 
 /** A request about the question rather than an answer ("ne demek?", "neden soruyorsunuz?"). */
-export type Intent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "off_topic" | "remaining";
+export type Intent = "why_asked" | "not_understood" | "repeat" | "stop" | "off_topic" | "remaining";
 
-const INTENTS = { why: "why_asked", notUnderstood: "not_understood", repeat: "repeat", staff: "call_staff", stop: "stop" } as const;
+const INTENTS = { why: "why_asked", notUnderstood: "not_understood", repeat: "repeat", stop: "stop" } as const;
 
 /** The api's `intent` when it sends one; else a short reply that is one of the fixed phrases, read locally. */
 export function intentOf(text: string, t: Dict, lang: Lang, api?: string | null): Intent | null {

@@ -6,28 +6,36 @@ import asyncio
 import base64
 import contextlib
 import hmac
+import json
 import logging
 import time
+import traceback
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import Any, Literal
 
 import boto3
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
-from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs import onnet, verifiers
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry, untracked
+from onvizit_obs.jobruns import JobRuns
+from onvizit_protocols.voices import VoiceSexError
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
-from onvizit_inference import __version__, connections
+from onvizit_inference import __version__, connections, step_wiring
+from onvizit_inference.ahead import AheadMiddleware
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.connections import Endpoints, PromptSync, endpoint_names
 from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.hashing import clip_key
 from onvizit_inference.icd_sync import IcdSync
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
@@ -54,7 +62,7 @@ from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.lanes.translate import JOB as TRANSLATE_PROMPT
 from onvizit_inference.lanes.translate import TranslateRequest, translate
-from onvizit_inference.logsafe import filter_server_logs
+from onvizit_inference.logsafe import configure_app_logging, filter_server_logs
 from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
@@ -79,9 +87,11 @@ from onvizit_inference.voice.anonymise import (
     VoiceAnonymiseError,
     media_type,
 )
+from onvizit_inference.voice.characters import CharacterVoices
 from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
+    ALIGN_SUFFIX,
     SESSION_CACHE,
     SHA_RE,
     STATIC_CACHE,
@@ -96,6 +106,8 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 # Internal callers. Each holds its own token (ONVIZIT_INTERNAL_TOKENS); the caller is the role.
 # `metrics` acts for the ops console, which checks the operator role and audits before calling.
 log = logging.getLogger("onvizit.inference")
+#: The session-clip purge in the job records (``onvizit_obs.jobruns``, ``retention.session_clips``).
+CLIP_RETENTION_JOB = "session_clips"
 
 # Prompt families that must load for the service to be ready (and are listed by /version).
 PROMPT_LANES = (
@@ -155,8 +167,11 @@ class TtsRequest(BaseModel):
     text_tr: str = Field(min_length=1, max_length=2000)
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
-    # ``viva`` is the host's cloud voice, as before.
-    speaker: Literal["viva", "vela"] = "viva"
+    # ``viva`` is the host's cloud voice, as before. Not named (the booth's own fixed texts, sent by its
+    # BFF): on the pod with an on-prem voice a line with no pre-rendered clip is Vela's (owner addendum
+    # 2026-12-22, item 7), elsewhere the host's. Owner decision 202: ``vida`` says the told confirmations
+    # live, in his own male voice of the on-prem provider (voice/vida.py).
+    speaker: Literal["viva", "vida", "vela"] | None = None
 
 
 class MediaImportRequest(BaseModel):
@@ -242,6 +257,10 @@ class Services:
     # Outbound calls (admin panel, "Bağlantılar") and the provider keys.
     telemetry: EndpointTelemetry | None = None
     secrets: SecretSource | None = None
+    #: The addresses set in the admin panel (what "Bağlantılar" says of an endpoint that is not called).
+    endpoints: Endpoints | None = None
+    #: Each character's voice, by the character's sex (owner decisions 164, 183).
+    characters: CharacterVoices | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -276,6 +295,8 @@ def build_services(
     gpu_controller_factory: Callable[..., GpuController] = GpuController,
 ) -> Services:
     metrics = Metrics()
+    # Endpoint addresses by host name (``[network] allowed_hosts``): see onvizit_obs.onnet.
+    onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts)
     policy = EgressPolicy.from_settings(settings)
     policy.on_deny = metrics.egress_denied.inc
     telemetry = EndpointTelemetry()
@@ -337,6 +358,7 @@ def build_services(
         metrics,
         {lang: spoken or resolve_spoken(lang) for lang in others},
         on_synth=ops.record_tts,
+        timestamps=settings.tts_timestamps,
     )
     stt_adapter = build_stt(settings, http, policy, el_key, stt_connector, key=secrets.getter("stt"))
     relay = SttRelay(
@@ -347,20 +369,34 @@ def build_services(
         metrics=metrics,
         record=medlog.write,
         silence_commit_ms=settings.stt_silence_commit_ms,
+        interim_ms=settings.hearing_interim_ms,
+        gate_margin_db=settings.stt_gate_margin_db,
     )
+    characters = CharacterVoices.from_settings(settings)
     live = LiveSpeech(
         build_tts(settings, http, elevenlabs_tts, key=secrets.getter("tts")),
         clips.spoken_text,
         voice=settings.tts_voice,
         fmt=settings.tts_format,
         deadline_ms=settings.tts_live_deadline_ms,
+        choose=characters.live_voice,
+        languages=settings.booth_languages,
     )
+    # On-demand clips (``POST /tts``) and catalogue renders follow ``tts.adapter`` too: the same adapter
+    # object as the live speech (an on-prem pod never asks ElevenLabs), swapped with it from the panel.
+    clips.set_adapter(live.adapter)
+    clips.voice_of = lambda: live.voice
+    live.viva_voice = settings.tts_voice_viva
+    live.vida.set(settings.tts_voice_vida)
+    live.vida.sexes = lambda: characters.catalogue().on_prem  # owner decision 164: never a female voice
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
     cloud_video = {**CLOUD_DEFAULTS, "media.video.cloud_model": settings.media_video_cloud_model}
-    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video)
+    media = build_media(
+        settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video, characters
+    )
 
     def speech_adapter(side: str, kind: str) -> Any:
         """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
@@ -380,7 +416,9 @@ def build_services(
         media,
         cloud_video,
         make_adapter=speech_adapter,
-        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
+        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets, characters),
+        clips=clips,
+        telemetry=telemetry,
     )
     runtime = icd_sync = None
     if onprem:
@@ -388,7 +426,13 @@ def build_services(
             settings,
             http,
             lambda values: apply_settings(
-                values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime, endpoints=endpoints.apply
+                values,
+                gateway=deps.llm,
+                relay=relay,
+                live=live,
+                icd=icd_runtime,
+                endpoints=endpoints.apply,
+                characters=characters,
             ),
             interval_s=settings.runtime_settings_interval_s,
             also=(secrets.refresh, PromptSync(settings, http).pull),
@@ -416,11 +460,19 @@ def build_services(
         media=media,
         telemetry=telemetry,
         secrets=secrets,
+        endpoints=endpoints,
+        characters=characters,
     )
 
 
-def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSource) -> VoiceProvider:
-    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``)."""
+def on_prem_voice(
+    settings: Settings,
+    http: httpx.AsyncClient,
+    secrets: SecretSource,
+    characters: CharacterVoices | None = None,
+) -> VoiceProvider:
+    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``). It renders Vela's
+    lines (owner decision 103) in her voice, chosen by her sex (``characters``, owner decision 164)."""
     adapter = HttpTts(
         http,
         settings.tts_url,
@@ -428,11 +480,13 @@ def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSo
         timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
         api_key=secrets.getter("tts"),
         wire=settings.tts_wire,
+        strict_fields=settings.tts_strict_fields,
         voice=settings.tts_voice,
         fmt="mp3",
         secondary_url=settings.tts_secondary_url,
     )
-    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured)
+    choose = (lambda: characters.on_prem_voice("vela")) if characters is not None else None
+    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured, choose=choose)
 
 
 def build_media(
@@ -444,6 +498,7 @@ def build_media(
     secrets: SecretSource,
     policy: EgressPolicy,
     cloud_video: dict[str, str],
+    characters: CharacterVoices | None = None,
 ) -> MediaService:
     """The providers a catalogue regeneration can use. Voice: the cloud provider while its key is present,
     the on-prem endpoint while its address is set. Video: the cloud provider (mascot/higgsfield.py) while
@@ -457,10 +512,12 @@ def build_media(
                 lambda: quality.parse_formats(settings.tts_quality_formats),
             ),
             connected=lambda: elevenlabs.has_key,
+            # The catalogue's cloud renders are the host's lines (voices.Provenance.of_asset): Viva's voice.
+            choose=(lambda: characters.cloud_voice("viva") or "default") if characters is not None else None,
         )
     }
     if settings.tts_adapter == "http":
-        voice["on_prem"] = on_prem_voice(settings, http, secrets)
+        voice["on_prem"] = on_prem_voice(settings, http, secrets, characters)
     cloud = HiggsfieldLipSync(
         http,
         policy,
@@ -491,18 +548,44 @@ def build_media(
     )
 
 
+#: Lane outcomes that answer 503 by design, not as a failure: the lane is switched off (the ranker on the
+#: pod), or the visit gave no consent. Not logged as ``lane_failed``.
+DELIBERATE = frozenset({"disabled", "no_consent"})
+
+
+def content_self_check() -> list[Any]:
+    """Load the lexicons (and the packs, when ``ONVIZIT_PACKS_DIR`` is set) once at start, as the lanes
+    load them; each file that cannot be read is logged at ERROR (its name and the error class), so a
+    missing file shows at start and in ``onvizitctl health`` instead of as a 500 in a visit."""
+    import os
+
+    from onvizit_protocols import content_check
+
+    configure_app_logging()
+    problems = content_check.check(os.environ.get("ONVIZIT_PACKS_DIR") or None)
+    for p in problems:
+        log.error("content_unreadable", extra={"lane": "startup", "file": p.file, "error": p.error})
+    return problems
+
+
 def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, **kwargs: Any) -> FastAPI:
     settings = settings or load_settings()
     svc = build_services(settings, **kwargs)
+    content_self_check()
+
+    jobs = JobRuns(settings.job_state_dir)
 
     async def purge_clips() -> None:
         """Delete session clips past ``ONVIZIT_SESSION_CLIP_RETENTION_DAYS``. A failed pass is logged
-        (count and error class only) and retried at the next interval."""
+        (count and error class only) and retried at the next interval. Each pass's end is recorded for
+        the ``retention.session_clips`` check of ``onvizitctl health`` (on the pod)."""
         try:
             n = await purge_session_clips(svc.store, settings.session_clip_retention_days)
         except Exception as exc:  # storage errors must not stop the service
             log.warning("session_clip_purge_failed", extra={"error": type(exc).__name__})
+            jobs.record(CLIP_RETENTION_JOB, interval_s=settings.clip_purge_interval_s, error=exc)
             return
+        jobs.record(CLIP_RETENTION_JOB, interval_s=settings.clip_purge_interval_s, counts={"deleted": n})
         if n:
             log.info("session_clips_purged", extra={"deleted": n})
 
@@ -523,6 +606,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         # Here and not at import: the web server sets its log handlers up before it starts the
         # application, in every launch form.
         filter_server_logs()
+        configure_app_logging()
         tasks: list[asyncio.Task[None]] = []
         if svc.gpu.enabled:
             await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback
@@ -548,10 +632,20 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             for close in svc.closers:
                 await close()
 
+    # No docs pages anywhere; on the pod not even the schema (/openapi.json answers 404, issue #401).
+    openapi_url = None if settings.deployment == "onprem" else "/openapi.json"
     app = FastAPI(
-        title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+        title="onvizit-inference",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=openapi_url,
     )
     app.state.services = svc
+    # Booth latency: a lane call the api makes ahead of the answer is background work, cancelled with it.
+    app.add_middleware(AheadMiddleware)
+    step_wiring.install(app)  # traceparent in, a span per lane and call, spans back in onvizit-steps
 
     def callers(allowed: frozenset[str]) -> list[Any]:
         def check(
@@ -569,7 +663,36 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     def respond(outcome: LaneOutcome, background: BackgroundTasks) -> JSONResponse:
         background.add_task(svc.medlog.write, outcome.record)
-        return JSONResponse(outcome.body, status_code=outcome.status_code)
+        if outcome.status_code >= 500 and outcome.record.outcome not in DELIBERATE:
+            # A lane's own 5xx (a model refusal, an open breaker, a deadline): its closed code, never text.
+            error = outcome.body.get("error") if isinstance(outcome.body.get("error"), dict) else {}
+            log.error(
+                "lane_failed",
+                extra={
+                    "lane": outcome.record.lane,
+                    "http_status": outcome.status_code,
+                    "error": str(error.get("code") or outcome.record.outcome)[:32],
+                    "outcome": outcome.record.outcome,
+                    "latency_ms": outcome.record.latency_ms,
+                },
+            )
+        # A lane switched off on purpose says so in a header: the caller's endpoint telemetry does not count
+        # the answer as a failure (onvizit_obs.endpoints.DELIBERATE_HEADER).
+        headers = {DELIBERATE_HEADER: "disabled"} if outcome.record.outcome == "disabled" else None
+        return JSONResponse(outcome.body, status_code=outcome.status_code, headers=headers)
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception) -> JSONResponse:
+        """Any error no lane handled: its class and where it was raised (file, line, function) at ERROR, with
+        the traceback (frames and error types only, logsafe) in inference.log; the caller gets a bare 500."""
+        frames = traceback.extract_tb(exc.__traceback__)
+        site = f"{Path(frames[-1].filename).name}:{frames[-1].lineno}:{frames[-1].name}" if frames else "-"
+        log.error(
+            "unhandled_exception",
+            extra={"path": request.url.path, "exception": type(exc).__name__, "file": site},
+            exc_info=exc,
+        )
+        return JSONResponse({"error": {"code": "internal", "retryable": True}}, status_code=500)
 
     # ---- service endpoints
     @app.get("/healthz")
@@ -583,7 +706,20 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 load_prompt(lane)
         except FileNotFoundError:
             return JSONResponse({"status": "not_ready", "reason": "prompts_missing"}, status_code=503)
-        return JSONResponse({"status": "ready", "gpu": svc.gpu.state.state})
+        # Sim review r31 F6: lanes whose model endpoint keeps answering 4xx (a wrong key, no credit, a wrong
+        # model name): still ready (the booth goes on with the rules), but ``onvizitctl health`` warns.
+        warnings = svc.deps.llm.client_errors.warning_lanes()
+        return JSONResponse({"status": "ready", "gpu": svc.gpu.state.state, "model_client_errors": warnings})
+
+    @app.get("/voice/vida")
+    async def vida_voice() -> dict[str, str]:
+        """Owner decision 202, the health row ``voice.vida_on_prem``: Vida's on-prem voice is ``set``
+        (``voices.vida.on_prem_voice``), the service's ``default`` male voice, or ``missing`` (his told
+        confirmations are then Vela's). Only the state: never a voice name."""
+        provider = catalogue_media().voice.get("on_prem")
+        if provider is None:
+            return {"state": "missing", "reason": "no_on_prem_tts"}
+        return {"state": await svc.live.vida.state(provider.adapter)}
 
     @app.get("/metrics")
     async def metrics() -> Response:
@@ -702,13 +838,52 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     # ---- connections (admin panel: probes, telemetry, prompts)
     @app.post("/internal/endpoint-probe/{target}", dependencies=callers(STATUS_CALLERS))
     async def endpoint_probe(target: str) -> JSONResponse:
-        answer = await connections.probe(target, svc)
-        return _code(404, "unknown_target") if answer is None else JSONResponse(answer)
+        # An active check: its calls are kept out of the endpoint's traffic statistics.
+        with untracked():
+            answer = await connections.probe(target, svc)
+        if answer is None:
+            return _code(404, "unknown_target")
+        log.info(
+            "endpoint_probe",
+            extra={
+                "target": target,
+                "outcome": "ok" if answer.get("ok") else "failed",
+                "error": answer.get("code"),
+            },
+        )
+        return JSONResponse(answer)
 
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
-    async def endpoint_telemetry() -> dict[str, Any]:
+    async def endpoint_telemetry(since: float | None = None) -> dict[str, Any]:
+        """Each endpoint's summary; with ``since`` (epoch seconds) also every call after it, with its
+        content-free drill-down (the api keeps them for the admin panel's "Bağlantılar")."""
         assert svc.telemetry is not None  # built with the services
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        applied = svc.endpoints.applied if svc.endpoints is not None else {}
+        # The name the model lanes send now (model.name once set), for the model guard (#414).
+        model_name = svc.registry.known(LLM_LANES[1]).model
+        guard = getattr(svc.deps.llm, "guard", None)
+        rows = []
+        for row in svc.telemetry.report(TELEMETRY_ENDPOINTS):
+            note = connections.availability(str(row["endpoint"]), settings, applied, model_name, guard)
+            if note is not None and note["mode"] == "not_applicable" and not row["calls_24h"]:
+                continue  # a part of the cloud deployment only, never called here: not listed
+            if note is not None:
+                row["availability"] = note
+            # Per clock hour, for the api's persisted history (the panel's 24 hourly bars).
+            row["hourly"] = svc.telemetry.hourly(str(row["endpoint"]))
+            rows.append(row)
+        live = svc.deps.llm.live()
+        # Sim review r31 F6: the model endpoint's 4xx answers per lane, for the panel's model card.
+        model = {"client_errors": live["client_errors"], "warnings": live["warnings"]}
+        doc: dict[str, Any] = {
+            "endpoints": rows,
+            "model": model,
+            "boot": svc.telemetry.boot,
+            "started_at": svc.telemetry.started_at,
+        }
+        if since is not None:
+            doc["calls"] = svc.telemetry.calls_since(since)
+        return doc
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:
@@ -748,13 +923,92 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             status = 503 if exc.code == "no_api_key" else 502
             return _error(status, f"elevenlabs_{exc.code}", retryable=status == 502)
 
+    shipped_manifest: dict[str, Any] | None = None
+
+    def shipped_speakers() -> dict[str, Any]:
+        """The pod's clip manifest (``ONVIZIT_CLIPS_MANIFEST``), read once: clip key -> entry."""
+        nonlocal shipped_manifest
+        if shipped_manifest is None:
+            try:
+                raw = json.loads(Path(settings.clips_manifest).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raw = {}
+            shipped_manifest = raw if isinstance(raw, dict) else {}
+        return shipped_manifest
+
+    async def shipped_clip(text: str, language: str, speaker: str = "viva") -> str | None:
+        """The key of a character's pre-rendered clip of this text, or None: Viva's under the usual key,
+        Vela's (owner decision 181) under her own (``clip_key(..., "vela")``). With the clip manifest named,
+        the clip must be listed there as that character's (decision 103: another speaker's is not hers)."""
+        try:
+            sha = clip_key(svc.clips.spoken_text(text, language), language, speaker)
+        except TtsError:
+            return None
+        shipped = getattr(svc.store, "shipped", None)
+        if shipped is None or not await shipped(sha):
+            return None
+        if settings.clips_manifest:
+            entry = shipped_speakers().get(sha)
+            if not isinstance(entry, dict) or entry.get("speaker", "viva") != speaker:
+                return None
+        return sha
+
+    async def shipped_viva(text: str, language: str) -> str | None:
+        return await shipped_clip(text, language, "viva")
+
     @app.post("/tts", dependencies=callers(TTS_CALLERS))
     async def tts(req: TtsRequest) -> JSONResponse:
         cfg = await svc.registry.lane("tts")
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
-        if req.speaker == "vela":
+        if req.speaker == "vida":
+            said = await catalogue_media().speak_vida(req.text_tr, req.language, svc.live.vida)
+            if said["status"] != "done":
+                unavailable = said["reason"] == "provider_unavailable"
+                return _error(
+                    503 if unavailable else 502, "vida_voice_unavailable", retryable=not unavailable
+                )
+            url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
+            return JSONResponse({"clip_url": url, "speaker": "vida", "cached": bool(said.get("cached"))})
+        # On the pod, a line that names no speaker (or Viva) is Viva's where her pre-rendered clip of exactly
+        # this text is here (the release's or the media pack's clips, which carry no voice side file): Vela
+        # says only what has no clip.
+        if req.speaker in (None, "viva") and settings.deployment == "onprem":
+            shipped = await shipped_viva(req.text_tr, req.language)
+            if shipped is not None:
+                return JSONResponse(
+                    {"clip_url": f"{settings.clip_url_prefix}{shipped}.mp3", "speaker": "viva"}
+                )
+            # Owner decision 183: no clip of hers, but her own female on-prem voice is set: she says it live.
+            # A voice of the other sex is never used for her (decision 164): her line is then Vela's.
+            viva_voice = ""
+            if svc.characters is not None:
+                try:
+                    viva_voice = svc.characters.viva_on_prem()
+                except VoiceSexError as exc:
+                    log.warning("voice refused: %s", exc.check.message)
+                    if req.speaker == "viva":
+                        return _error(503, "viva_voice_unavailable")
+            if viva_voice and "on_prem" in catalogue_media().voice:
+                said = await catalogue_media().speak_on_prem(req.text_tr, req.language, "viva", viva_voice)
+                if said["status"] == "done":
+                    url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
+                    return JSONResponse({"clip_url": url, "speaker": "viva"})
+                if req.speaker == "viva":
+                    return _error(503, "viva_voice_unavailable", retryable=True)
+        speaker = req.speaker or (
+            "vela" if settings.deployment == "onprem" and "on_prem" in catalogue_media().voice else "viva"
+        )
+        if speaker == "vela":
+            # Owner decision 181: on the cloud profile her own shipped cloud clip of the text, under her own
+            # key; on the pod she is the on-prem live voice only (decision 103), whatever clips there are.
+            if settings.deployment != "onprem":
+                hers = await shipped_clip(req.text_tr, req.language, "vela")
+                if hers is not None:
+                    return JSONResponse(
+                        {"clip_url": f"{settings.clip_url_prefix}{hers}.mp3", "speaker": "vela"}
+                    )
             said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
             if said["status"] != "done":
                 unavailable = said["reason"] == "provider_unavailable"
@@ -763,19 +1017,26 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 )
             url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
             return JSONResponse({"clip_url": url, "speaker": "vela"})
+        # The adapter that speaks is the one the settings name (an on-prem /tts once spoke the cloud's).
+        # The adapter that actually speaks the clip: the configured one (#323), else the cloud provider.
+        speaking = svc.clips.adapter
+        used = speaking.name if speaking is not None else getattr(svc.clips.tts, "name", "elevenlabs")
+        verifiers.adapter_matches(settings.tts_adapter, used, kind="tts")
         try:
-            sha, _ = await svc.clips.ensure(req.text_tr, voice, req.language)
+            sha, _, fingerprint = await svc.clips.ensure_clip(req.text_tr, voice, req.language)
         except TtsError as exc:
             status = 422 if exc.code in {"numeral_after_normalisation", "language_unavailable"} else 502
             return _error(status, exc.code, retryable=status == 502)
         # ``?v=`` carries the voice fingerprint: clips are served as immutable, so a clip re-rendered
         # with other voice settings must get a new URL or browsers keep playing the old audio.
         return JSONResponse(
-            {"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={voice.fingerprint}", "speaker": "viva"}
+            {"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={fingerprint}", "speaker": "viva"}
         )
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:
+        if name.endswith(ALIGN_SUFFIX):
+            return await clip_alignment(name.removesuffix(ALIGN_SUFFIX), request)
         sha = name.removesuffix(".mp3")
         if not name.endswith(".mp3") or not SHA_RE.match(sha):
             return _error(404, "not_found")
@@ -791,6 +1052,22 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             return Response(status_code=304, headers=headers)
         return Response(data, media_type="audio/mpeg", headers=headers)
 
+    async def clip_alignment(sha: str, request: Request) -> Response:
+        """A clip's letter timing (``voice/alignment.py``), cached like its clip; 404 when it has none
+        (the booth then estimates it from the clip's length)."""
+        if not SHA_RE.match(sha):
+            return _error(404, "not_found")
+        getter = getattr(svc.store, "get_alignment", None)
+        data = await getter(sha) if getter is not None else None
+        if data is None:
+            return _error(404, "not_found")
+        etag = f'"{sha}.align"'
+        cache = SESSION_CACHE if await svc.store.is_session(sha) else STATIC_CACHE
+        headers = {"Cache-Control": cache, "ETag": etag}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(data, media_type="application/json", headers=headers)
+
     # ---- question catalogue of the admin panel: render the clip or the video of one wording (media.py)
     def catalogue_media() -> MediaService:
         assert svc.media is not None  # noqa: S101 - built with the services
@@ -804,6 +1081,24 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/media/render", dependencies=callers(MEDIA_CALLERS))
     async def media_render(req: MediaRenderRequest) -> dict[str, Any]:
         """``{"status": "done", …}`` or ``{"status": "failed", "reason": <closed code>}``, always 200."""
+        started = time.perf_counter()
+        out = await render(req)
+        # One line per render (kind, provider, outcome, closed reason, ms; never the text): a batch shows
+        # in inference.log as it runs.
+        log.log(
+            logging.INFO if out.get("status") == "done" else logging.WARNING,
+            "media_render",
+            extra={
+                "kind": req.kind,
+                "provider": req.provider,
+                "outcome": out.get("status"),
+                "error": out.get("reason"),
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+            },
+        )
+        return out
+
+    async def render(req: MediaRenderRequest) -> dict[str, Any]:
         if req.language not in settings.booth_languages:
             return media_failed("language_unavailable")
         try:
@@ -816,7 +1111,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 req.provider, req.text, req.language, req.expression, req.quality
             )
         except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
-            logging.getLogger(__name__).warning("media_render_failed", extra={"error": type(exc).__name__})
+            log.warning("media_render_failed", extra={"error": type(exc).__name__})
             return media_failed("internal")
 
     @app.post("/internal/media/import", dependencies=callers(MEDIA_CALLERS))

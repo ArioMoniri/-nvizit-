@@ -8,6 +8,11 @@ are never model-worded. With no model the whole note is the template text and th
 a 200. The story field is laid out under the form's fixed sub-headings
 (docs/contracts/onprem-v1.md, section 10.1); the caller hands ``yakinma`` and ``oyku`` to the form
 builder (``onvizit_protocols.form_map.build_form``), which fills the other fields from the answers.
+
+Sim review r31 F3 (the guards replaced every model sentence of 3 of 3 live notes): the model is sent, and
+may cite, only the facts a model sentence may state (``note.v2``: their exact words, short sentences, a
+worked example), and ``model.note.model_text`` (``on`` / ``off`` / ``auto``, ``model.textswitch``) decides
+whether the model is asked at all; without it the note is the template text at once.
 """
 
 from __future__ import annotations
@@ -25,9 +30,11 @@ from onvizit_inference.lanes.grounded_text import (
     TextRequest,
     draft,
     judged_down,
+    log_rejections,
     model_input,
     prompt_name,
     sentence_schema,
+    wordable,
 )
 from onvizit_inference.lanes.grounding import ModelSentence, assemble, check_sentence
 from onvizit_inference.pii import scrub
@@ -88,8 +95,19 @@ async def note(deps: LaneDeps, req: NoteRequest, prompt: Prompt | None = None) -
     run_id = uuid7()
     prompt = prompt or load_prompt("note")
     facts = req.by_id
-    ids = [f.id for f in req.facts]
-    made = await draft(deps, req, job="note", prompt=prompt, schema=note_schema(ids))
+    # Sim review r31 F3: the model is shown, and may cite, only the facts a model sentence may state.
+    ids = [f.id for f in wordable(req)] or [f.id for f in req.facts]
+    switch = deps.llm.note_text
+    made = await draft(
+        deps,
+        req,
+        job="note",
+        prompt=prompt,
+        schema=note_schema(ids),
+        wordable_only=True,
+        use_model=True if req.force_template else switch.use_model(),
+        check_schema=note_schema([f.id for f in req.facts]),
+    )
 
     complaint = template_complaint(req)
     rejected: dict[str, int] = {}
@@ -125,7 +143,13 @@ async def note(deps: LaneDeps, req: NoteRequest, prompt: Prompt | None = None) -
         mode = "mixed"
     outcome = made.outcome
     if outcome == "ok" and mode == "template":
-        outcome = "invalid"  # the model answered and nothing of it survived
+        # The model's answer fitted the schema and the guards replaced every sentence with its template:
+        # a valid answer of no use, not a schema failure (MEDLOG schema_valid stays true).
+        outcome = "rejected"
+    log_rejections("note", outcome, rejected, built.model_sentences, len(made.sentences or ()))
+    if made.sentences is not None:
+        # The complaint line is one model sentence more.
+        switch.record(built.model_sentences + (complaint["origin"] == "model"), len(made.sentences) + 1)
     name = prompt_name(prompt)
     body: dict[str, Any] = {
         "mode": mode,
@@ -147,9 +171,9 @@ async def note(deps: LaneDeps, req: NoteRequest, prompt: Prompt | None = None) -
         session_id=req.session_id,
         resolved=made.resolved,
         prompt=prompt,
-        input_obj=model_input(req),
+        input_obj=model_input(req, wordable_only=True),
         output_obj=body,
-        schema_valid=outcome not in {"invalid"},
+        schema_valid=outcome != "invalid",
         outcome=outcome if outcome != "forced" else "short_circuit",
         timer=timer,
         status_code=200,

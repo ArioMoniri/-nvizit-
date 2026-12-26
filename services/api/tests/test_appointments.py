@@ -211,7 +211,13 @@ def test_the_identifiers_document_keeps_every_identifier_and_matches_the_contrac
         },
         "department": {"name": "Kardiyoloji", "code": "kardiyoloji"},
         "doctor": {"name": "Hekim A", "id": "D-0001"},
-        "appointment": {"date": DAY.isoformat(), "time": "10:30"},
+        "appointment": {
+            "date": DAY.isoformat(),
+            "time": "10:30",
+            "slot": None,
+            "branch_code": None,
+            "facility": None,
+        },
         "extra": {"site": "S-1", "queue_no": "12", "protocol_no": "PR-000001"},
     }
     json.dumps(doc)  # goes into a jsonb column as it is
@@ -312,7 +318,8 @@ async def test_no_authorization_header_without_a_key():
 @pytest.mark.parametrize(
     ("status", "reason"),
     [(401, "unauthorized"), (403, "unauthorized"), (429, "unavailable"), (500, "unavailable"),
-     (503, "unavailable"), (302, "bad_response"), (400, "bad_response")],
+     (503, "unavailable"), (302, "bad_response"), (400, "request_rejected"), (405, "request_rejected"),
+     (415, "request_rejected"), (422, "request_rejected"), (409, "bad_response")],
 )  # fmt: skip
 async def test_statuses_map_to_the_contracts_outcomes(status, reason):
     service = Service(httpx.Response(status, json={"error": {"code": "x"}}))

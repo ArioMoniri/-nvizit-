@@ -103,7 +103,6 @@ function api(req: IncomingMessage, res: ServerResponse) {
     return send(res, 201, { recording_id: "rec-1" });
   }
   if (/^answers\/[^/]+$/.test(m[2]!) && req.method === "PUT") return send(res, 200, startSession.state);
-  if (m[2] === "staff-call" && req.method === "POST") return send(res, 202, { status: "accepted", called_at: "2026-12-10T09:00:00Z" });
   if (/^answers\/[^/]+\/interpret$/.test(m[2]!) && req.method === "POST") {
     return send(res, 200, { candidates: [{ code: "no", label: "Hayır", quote: "yok" }], needs_confirmation: true });
   }
@@ -425,12 +424,10 @@ describe("corrections and staff calls go through the BFF with the booth cookie",
     expect(viaPost.status).toBe(404);
   });
 
-  it("POST /sessions/{id}/staff-call is relayed with its 202", async () => {
+  it("POST /sessions/{id}/staff-call is not relayed (there is no staff-call feature)", async () => {
     await startPatientSession();
     const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
     const res = await route.POST(post(`/api/v1/sessions/${SID}/staff-call`, { reason: "patient_request" }), ctx({ id: SID, rest: ["staff-call"] }));
-    expect(res.status).toBe(202);
-    expect(await res.json()).toEqual({ status: "accepted", called_at: "2026-12-10T09:00:00Z" });
-    expect(boothCookieOf(apiSeen.at(-1)!.headers)).toBe(API_TOKEN);
+    expect(res.status).toBe(404);
   });
 });

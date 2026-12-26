@@ -291,12 +291,6 @@ export class MapView {
       for (const K of viewsOf(f).filter((k) => k !== "whole")) {
         const sc = this.el("g", { id: `${id}setc_${f}_${K}` }, defs);
         renderFills(A.tree[f], sc, (_c, r) => r.setAttribute("fill", "#fff"), (c) => !!inView(K, c, A.group[c] ?? ""));
-        if (!svg.querySelector(`#${id}fb_${K}`)) {
-          const fl = this.el("filter", { id: `${id}fb_${K}`, filterUnits: "userSpaceOnUse", ...REG }, defs);
-          this.el("feMorphology", { operator: "dilate", radius: 1 }, fl);
-          this.el("feGaussianBlur", { stdDeviation: 4 }, fl);
-        }
-        this.el("use", { href: `#${id}setc_${f}_${K}`, filter: `url(#${id}fb_${K})` }, this.el("g", { id: `${id}sets_${f}_${K}` }, defs));
       }
       if (BODYF.includes(f)) {
         // the zoom into a hand view hides the figure's hands first (a soft oval over each): two hands never overlap
@@ -741,17 +735,19 @@ export class MapView {
         this.setA(g2, "mask", `url(#${id}mkf_${f})`);
         this.setA(g1, "mask", `url(#${id}mks_${f})`);
         this.setA(g3, "mask", `url(#${id}mks_${f})`);
-        const setM = (M: MaskEls, oAll: number, pre: string, oF: number, oT: number, soft = false) => {
+        const setM = (M: MaskEls, oAll: number, oF: number, oT: number) => {
           this.setA(M.all, "fill-opacity", oAll.toFixed(3));
-          const ref = (K: ViewKey | null) => (K ? `#${id}${(K === "head" && !soft) || m.crisp ? "setc" : pre}_${f}_${K}` : "");
+          // every detail is cut crisply, moving or at rest: a blurred mask is a large bitmap redrawn every frame of a
+          // zoom, too much for a kiosk's memory (the ghost still fades by its level)
+          const ref = (K: ViewKey | null) => (K ? `#${id}setc_${f}_${K}` : "");
           this.setA(M.uFrom, "href", ref(m.from));
           this.setA(M.uFrom, "opacity", oF.toFixed(3));
           this.setA(M.uTo, "href", ref(m.to));
           this.setA(M.uTo, "opacity", oT.toFixed(3));
         };
-        setM(R.MS, m.oAll, "sets", m.oFrom ?? 1, m.oTo ?? 1);
-        setM(R.MF, m.oAllF, "setc", m.oFrom ?? 1, m.oToF ?? m.oTo ?? 1);
-        setM(R.MW, m.oAllF, "sets", m.oFrom ?? 1, m.oToF ?? m.oTo ?? 1, true);
+        setM(R.MS, m.oAll, m.oFrom ?? 1, m.oTo ?? 1);
+        setM(R.MF, m.oAllF, m.oFrom ?? 1, m.oToF ?? m.oTo ?? 1);
+        setM(R.MW, m.oAllF, m.oFrom ?? 1, m.oToF ?? m.oTo ?? 1);
       }
     }
     this.cam = vb;
@@ -909,17 +905,28 @@ export class MapView {
   };
   private settle() {
     this.sizes.key = "";
+    this.sizedFor = this.zoneKey();
     this.cbk.settled();
   }
   /** The map's box changed size: the camera is fitted again. */
   relayout() {
     if (!this.cam) return;
     const K = keyOf(this.state);
-    if (this.anim) this.anim.to = this.fit(this.state.face, K);
-    else {
-      this.apply(this.fit(this.state.face, K), this.still(this.state.face, K));
-      this.settle();
+    const to = this.fit(this.state.face, K);
+    if (this.anim) {
+      this.anim.to = to;
+      return;
     }
+    // nothing moved: no new frame, no new targets (a resize storm must not become a render storm)
+    const c = this.cam;
+    if (Math.abs(c.x - to.x) + Math.abs(c.y - to.y) + Math.abs(c.w - to.w) + Math.abs(c.h - to.h) < 0.01 && this.sizedFor === this.zoneKey()) return;
+    this.apply(to, this.still(this.state.face, K));
+    this.settle();
+  }
+  private sizedFor = "";
+  private zoneKey() {
+    const z = this.zone.getBoundingClientRect();
+    return `${Math.round(z.left)},${Math.round(z.top)},${Math.round(z.width)},${Math.round(z.height)}`;
   }
 
   /* ───────────────────────────── input ───────────────────────────── */

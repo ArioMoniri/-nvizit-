@@ -9,6 +9,10 @@ session (the "Dinle" read-back), so they are marked (S3 metadata ``clip-kind: se
 ``<sha>.session`` sidecar file), served uncached and deleted by ``purge_session_clips`` after the
 retention period. Pre-rendered static clips (clipbuild) carry no mark and are never purged.
 
+A clip's letter timing (``voice/alignment.py``) is kept next to it as ``<prefix><sha>.align.json``: written
+with the clip when the provider returns it, or by ``voice/align_clips.py`` in the bundle build, and deleted
+with the clip (a session clip's file goes when the clip goes).
+
 A clip's *master* (owner decision 110, ``voice/quality.py``) is kept next to it under
 ``<prefix>masters/<sha>.<master sha256 prefix>.<ext>``: content-addressed, so writing a new master never
 touches the old one, which is removed only once the new pair has verified.
@@ -45,6 +49,16 @@ def object_key(prefix: str, sha: str) -> str:
     if not SHA_RE.match(sha):
         raise ValueError("clip key must be a lowercase sha256 hex digest")
     return f"{prefix}{sha}.mp3"
+
+
+ALIGN_SUFFIX = ".align.json"
+
+
+def alignment_key(prefix: str, sha: str) -> str:
+    """Where a clip's letter timing is kept: ``<prefix><sha>.align.json``."""
+    if not SHA_RE.match(sha):
+        raise ValueError("clip key must be a lowercase sha256 hex digest")
+    return f"{prefix}{sha}{ALIGN_SUFFIX}"
 
 
 class ClipStore(Protocol):
@@ -86,6 +100,14 @@ class ClipStore(Protocol):
         """Names of the masters kept for clip ``sha``."""
         ...
 
+    async def put_alignment(self, sha: str, data: bytes) -> None:
+        """Keep the letter timing of clip ``sha`` (``<sha>.align.json``)."""
+        ...
+
+    async def get_alignment(self, sha: str) -> bytes | None:
+        """The letter timing of clip ``sha``; None when it has none."""
+        ...
+
 
 class FsClipStore:
     def __init__(self, root: str | Path, prefix: str = "clips/") -> None:
@@ -95,12 +117,29 @@ class FsClipStore:
     def _path(self, sha: str) -> Path:
         return self.root / object_key(self.prefix, sha)
 
-    async def get(self, sha: str) -> bytes | None:
+    def _found(self, sha: str) -> Path:
+        """Where the clip is read from: under the prefix (what this store writes), else straight in the root.
+        The pod's shipped clips (a release's ``media/clips``, a media pack's ``clips``) are flat ``<sha>.mp3``
+        files, and ``ONVIZIT_CLIP_FS_ROOT`` names that folder; with the default prefix they would be looked
+        for in ``clips/clips/`` and never found."""
         path = self._path(sha)
+        if path.is_file() or not self.prefix:
+            return path
+        flat = self.root / object_key("", sha)
+        return flat if flat.is_file() else path
+
+    async def get(self, sha: str) -> bytes | None:
+        path = self._found(sha)
         return path.read_bytes() if path.is_file() else None
 
     async def exists(self, sha: str) -> bool:
-        return self._path(sha).is_file()
+        return self._found(sha).is_file()
+
+    async def shipped(self, sha: str) -> bool:
+        """A pre-rendered clip of this key is here: one that came with the release or the media pack, or that
+        the clip build stored, never one rendered on demand for a session."""
+        path = self._found(sha)
+        return path.is_file() and not path.with_suffix(".session").is_file()
 
     async def fingerprint(self, sha: str) -> str | None:
         path = self._path(sha)
@@ -128,7 +167,7 @@ class FsClipStore:
         return object_key(self.prefix, sha)
 
     async def is_session(self, sha: str) -> bool:
-        path = self._path(sha)
+        path = self._found(sha)
         return path.is_file() and path.with_suffix(".session").is_file()
 
     async def session_clips_before(self, cutoff: datetime) -> list[str]:
@@ -150,8 +189,20 @@ class FsClipStore:
 
     async def delete(self, sha: str) -> None:
         path = self._path(sha)
-        for p in (path, path.with_suffix(".voice"), path.with_suffix(".session")):
+        for p in (path, path.with_suffix(".voice"), path.with_suffix(".session"), self._align(sha)):
             p.unlink(missing_ok=True)
+
+    def _align(self, sha: str) -> Path:
+        return self.root / alignment_key(self.prefix, sha)
+
+    async def put_alignment(self, sha: str, data: bytes) -> None:
+        path = self._align(sha)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._write(path, data)
+
+    async def get_alignment(self, sha: str) -> bytes | None:
+        path = self._align(sha)
+        return path.read_bytes() if path.is_file() and self._path(sha).is_file() else None
 
     async def list_clips(self) -> list[str]:
         folder = self.root / self.prefix
@@ -266,8 +317,30 @@ class S3ClipStore:
         return [sha for sha in candidates if await self.is_session(sha)]
 
     async def delete(self, sha: str) -> None:
-        key = object_key(self.prefix, sha)
-        await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+        for key in (object_key(self.prefix, sha), alignment_key(self.prefix, sha)):
+            await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+
+    async def put_alignment(self, sha: str, data: bytes) -> None:
+        session = await self.is_session(sha)
+        await asyncio.to_thread(
+            self.client.put_object,
+            Bucket=self.bucket,
+            Key=alignment_key(self.prefix, sha),
+            Body=data,
+            ContentType="application/json",
+            CacheControl=SESSION_CACHE if session else STATIC_CACHE,
+        )
+
+    async def get_alignment(self, sha: str) -> bytes | None:
+        key = alignment_key(self.prefix, sha)
+
+        def _get() -> bytes | None:
+            try:
+                return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+            except self.client.exceptions.NoSuchKey:
+                return None
+
+        return await asyncio.to_thread(_get)
 
     async def list_clips(self) -> list[str]:
         def _all() -> list[str]:

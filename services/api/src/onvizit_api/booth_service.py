@@ -11,14 +11,15 @@ import re
 import time
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue
+from onvizit_protocols import ddx, declined, dialogue, voices
+from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -28,7 +29,7 @@ from onvizit_protocols.answer_support import (
     interpret_answer,
     keyword_fallback,
 )
-from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
@@ -42,8 +43,9 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.engine import premise_skip_allowed
-from onvizit_protocols.frontier import active_modules, red_rule_inputs
-from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
+from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
+from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
+from onvizit_protocols.item_mentions import tokens as mention_tokens
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
@@ -103,7 +105,8 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
-from onvizit_protocols.phrases import PhraseFileError, cached_phrases, told_confirm_text
+from onvizit_protocols.onset_subject import ONSET_ITEMS
+from onvizit_protocols.phrases import PhraseFileError, cached_phrases, is_told_confirm, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_CLOSING_BEYOND_MAX,
@@ -119,7 +122,13 @@ from onvizit_protocols.red_core import (
     red_core_told_open,
     thinner_rule_open,
 )
-from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
+from onvizit_protocols.story import (
+    CHILD_TEMPLATES,
+    TEMPLATES,
+    onset_range_said,
+    tidy_story_text,
+    with_onset_range,
+)
 from onvizit_protocols.summary import (
     brief_with_list_rows,
     composed_value,
@@ -131,6 +140,7 @@ from onvizit_protocols.told_derivations import (
     gate_of,
     gate_retractions,
     itch_covers,
+    same_concept_covers,
     site_covers,
     told_derivations,
     triage_inputs,
@@ -143,6 +153,7 @@ from onvizit_protocols.understand import (
     PAIN,
     PREMISE_DENIED,
     Premise,
+    answer_beside_said,
     asks_now,
     bare_flank_said,
     bounded_number,
@@ -152,6 +163,7 @@ from onvizit_protocols.understand import (
     low_urine_said,
     negated_symptom_said,
     number_words_kept,
+    off_topic_narrative,
     premise_label,
     proxied_relative,
     says_not_known,
@@ -180,11 +192,14 @@ from onvizit_api import (
     premise_check,
     previsit_flow,
     research,
+    settings_store,
     severity_readback,
     side_replies,
     site_localise,
     staff_view,
     static_speech,
+    step_timing,
+    step_wiring,
     traces,
     voice_identity,
 )
@@ -206,7 +221,7 @@ from onvizit_api.engine_adapter import (
 )
 from onvizit_api.eventstore import StoredEvent
 from onvizit_api.ids import uuid7
-from onvizit_api.inference import LaneResult
+from onvizit_api.inference import INTERACTIVE_MARGIN_MS, LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
@@ -219,12 +234,15 @@ from onvizit_api.metrics import (
     DECISION_MODEL,
     FINISH_EARLY,
     INTAKE_RECORDINGS,
+    NARRATIVE_EXTRACTION,
     OPTIONAL_STEP_FAILED,
+    PREFETCH,
     RANK_PLAN,
     RANKER_FALLBACK,
     READBACK_DROPPED,
     RED_CORE,
     RED_TRIGGERS,
+    REPLY_EXTRACTION,
     REPLY_FACTS_DROPPED,
     SESSION_DURATION,
     SESSIONS_ACTIVE,
@@ -232,11 +250,11 @@ from onvizit_api.metrics import (
     SESSIONS_STARTED,
     SESSIONS_STARTED_TOTAL,
     SIGNATURES,
-    STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import DDX_STOP, DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
+from onvizit_api.reply_extractions import ReplyJob
 from onvizit_api.schemas import ConfirmedEntry
 from onvizit_api.vault import parse_text_ref, text_ref
 
@@ -256,13 +274,53 @@ RED_SCRIPT_PROXY = "red_script_proxy"
 #: Pack revision 22 (sign-off item SC2, sim review r24 S4): "*" is a reply to any other question; internal
 #: medicine's ``low_urine`` is told only when the reply names the urine ("çişi de az yapıyo").
 _ANY_QUESTION = "*"
+#: Sim review r31 F1: a reply that is only a yes, a no, a "don't know" or a number (folded): the rules read
+#: it in full, so the model is not asked.
+_BARE_REPLY = re.compile(
+    r"(?:evet|hayir|yok|var|bilmiyorum|bilmiyom|bilemiyorum|emin degilim|-?\d+(?:[.,]\d+)?)\s*[.!?]*"
+)
 _REPLY_RED_FLAGS = {
     ("urinary_retention", "uro_low_urine"): low_urine_said,
     (_ANY_QUESTION, "low_urine"): low_urine_named,
 }
+#: Site P0 2026-12-22 (a long complaint ended in ``no_body`` after ~30 s): the story words the model was
+#: already asked to read, per session (a hash only; this process only). The same words told again (the booth
+#: resends a turn whose answer it never got) are read by the rules at once, never sent to the model twice.
+_STORY_SENT: dict[uuid.UUID, set[str]] = {}
+#: Site P0 2026-12-22 (two booths, short complaints, ``no_body``): the visits with an extraction call in
+#: flight (one at a time per visit: a second is read by the rules), and the process-wide slots that share
+#: the model server between the kiosks (``extract_max_concurrent``; first come, first served), per loop.
+_EXTRACT_BUSY: set[uuid.UUID] = set()
+#: Site round 6 (2026-12-23): story readings cut at the request's budget go on in the background (inside
+#: the concurrency cap) and their facts are merged as the turn's late read when they arrive. ``(session,
+#: text ref)`` of the turns waiting for such a reading (the late read leaves them alone meanwhile), and the
+#: background tasks (kept referenced; :func:`drain_late` awaits them).
+_LATE_PENDING: set[tuple[uuid.UUID, str]] = set()
+_LATE_TASKS: set[asyncio.Task[Any]] = set()
+_EXTRACT_SLOTS: dict[tuple[int, int], asyncio.Semaphore] = {}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
+#: When the extraction lane last failed for a session, or the request's model budget cut its reading while the
+#: call still runs (Site P0: never asked again in the same request): the wait cut's background re-read waits
+#: the late read's pause then. A reading that ended at the lane's own deadline (slow, its call over) is read
+#: again in the background at once (decision 159).
+_LANE_FAILED: dict[uuid.UUID, float] = {}
+
+
+def _mark_lane_failed(session_id: uuid.UUID) -> None:
+    if len(_LANE_FAILED) > 10_000:
+        _LANE_FAILED.clear()
+    _LANE_FAILED[session_id] = time.monotonic()
+
+
+#: Site retest 2026-12-22 (finding 5): the model's failed late reads per story turn (session, text ref).
+#: A turn is read by the model at most twice in all (its own reading and one retry); once they are spent,
+#: the turn is logged as read with nothing (``skipped: "lane_unavailable"``), so no request waits on it.
+_LATE_TRIES: dict[tuple[uuid.UUID, str], int] = {}
+#: The words of the question-phase replies the model read in this process, per session (a hash only), so
+#: the same words are never sent twice.
+_REPLY_READ: dict[uuid.UUID, set[str]] = {}
 _LATE_RETRY_S = 60.0
 
 
@@ -367,6 +425,13 @@ class Loaded:
     state: Any
     # The planner already ran in this request (it runs once, when the narrative closes).
     planned: bool = False
+    # Site P0 2026-12-22: when this request began (monotonic seconds): its model calls share one budget,
+    # ``extract_request_deadline_s``, so the booth always gets its answer before its own 30 s.
+    started: float = field(default_factory=time.monotonic)
+    # This request is a story turn (POST /narrative): its story readings keep the extraction deadline (owner
+    # decision 159). In every other request a story reading (an owed turn's late read, a turn queued while
+    # the GPU warmed) is waited for no longer than ``model.interactive_budget_ms`` and merged when it comes.
+    story: bool = False
 
     @property
     def closed(self) -> bool:
@@ -375,6 +440,16 @@ class Loaded:
     @property
     def signed(self) -> bool:
         return any(e.type == "signed" for e in self.events)
+
+    @property
+    def renewal_pending(self) -> bool:
+        """A session resumed after a booth reset whose consent texts changed since: the consent screen
+        until the patient consents again (:meth:`BoothService.give_consent`)."""
+        last = {"consent_renewal_required": 0, "consent_renewed": 0}
+        for e in self.events:
+            if e.type in last:
+                last[e.type] = e.seq
+        return last["consent_renewal_required"] > last["consent_renewed"]
 
     def outstanding_question(self) -> str | None:
         """The last presented item while it is unanswered *and still eligible*. Finish-early, the
@@ -430,6 +505,12 @@ _TOLD_STAFF_TR = CHILD_TEMPLATES["staff"]["tr"]["complaint"].split("{value}")[0]
 
 #: Sim review r18 M3: list answers read from the patient's words that always wait in the end check.
 _END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
+
+
+#: Site retest P0 (C-FLOW, for C-MED's gate): the story a told red flag closed opens again after that
+#: flag's "no" only once no red-flag question is due (``narrative.story_reopen``). Off: the old M6 order
+#: (the story at once, the told chest pain and its red flags only after it).
+REOPEN_AFTER_RED_FLAGS = True
 
 
 class BoothService:
@@ -492,17 +573,77 @@ class BoothService:
         return loaded
 
     async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
-        event = await eventstore.append(db, loaded.session_id, type_, payload)
-        loaded.events.append(event)
-        rejected_before = len(get(loaded.state, "rejected_events") or [])
+        if loaded.renewal_pending and type_ not in eventstore.API_ONLY_EVENTS and type_ not in _RENEWAL_OPEN:
+            # Nothing of the interview goes on before the patient has consented to the texts shown now.
+            raise conflict("consent_renewal_required")
+        if type_ == "facts_extracted" and payload.get("facts"):
+            payload = self._admitted_facts(loaded, payload)
+        with step_wiring.write_step(type_):
+            event = await eventstore.append(db, loaded.session_id, type_, payload)
+            if loaded.events and event.seq != loaded.events[-1].seq + 1:
+                # Sim review r31 F1: a reply's late facts were added since this request read the log (under
+                # the lock :func:`eventstore.append` now holds): read it again, so the state is the log's.
+                loaded.events[:] = await eventstore.load(db, loaded.session_id)
+            else:
+                loaded.events.append(event)
+            rejected_before = len(get(loaded.state, "rejected_events") or [])
+            try:
+                loaded.state = self.replay(loaded.events)
+            except (ValueError, KeyError, TypeError) as exc:
+                logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
+                step_wiring.check_append(type_, payload, [{"reason": "replay_error"}])
+                raise conflict("invalid_transition") from exc
+            rejected = (get(loaded.state, "rejected_events") or [])[rejected_before:]
+            step_wiring.check_append(type_, payload, rejected)
+            if rejected:
+                logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
+                raise conflict("invalid_transition")
+
+    def _admitted_facts(self, loaded: Loaded, payload: dict[str, Any]) -> dict[str, Any]:
+        """The ``facts_extracted`` payload without the facts the engine refuses one by one (site
+        walkthrough 2026-12-22: one fact the engine refused, an item no story may tell, made it refuse
+        the event and cost the turn's other facts, at the time and again at the late read). The event
+        is tried on the log as it stands; each fact the engine drops is left out (a derived value it
+        drops: that value only), and only the reasons are logged. A refusal of the whole event (the
+        story closed, the end check begun) is left to :meth:`append` as before; so is a log the engine
+        cannot read. The facts kept are pending as any told fact (P2), and red flags among them are
+        asked directly (P6/P9), so nothing closes a red-flag check without the patient's answer."""
+        seq = (loaded.events[-1].seq if loaded.events else 0) + 1
+        trial = {**payload, "type": "facts_extracted", "seq": seq, "at": iso(utcnow())}
+        events = [e.as_engine_dict() for e in loaded.events if e.type not in eventstore.API_ONLY_EVENTS]
         try:
-            loaded.state = self.replay(loaded.events)
-        except (ValueError, KeyError, TypeError) as exc:
-            logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
-            raise conflict("invalid_transition") from exc
-        if len(get(loaded.state, "rejected_events") or []) > rejected_before:
-            logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
-            raise conflict("invalid_transition")
+            state = self.s.engine.replay([*events, trial])
+        except (ValueError, KeyError, TypeError):
+            return payload
+        refused = [
+            r
+            for r in get(state, "rejected_events") or []
+            if isinstance(r, dict) and r.get("seq") == seq and isinstance(r.get("fact"), int)
+        ]
+        if not refused:
+            return payload
+        facts = [dict(f) if isinstance(f, dict) else f for f in payload["facts"]]
+        gone: set[int] = set()
+        for r in refused:
+            n = r["fact"]
+            if not 0 <= n < len(facts):
+                continue
+            related = r.get("related")
+            if isinstance(related, list) and isinstance(facts[n], dict):
+                drop = {k for k in related if isinstance(k, int)}
+                facts[n]["related"] = [
+                    v for k, v in enumerate(facts[n].get("related") or []) if k not in drop
+                ]
+            else:
+                gone.add(n)
+        logger.info(
+            "engine_dropped_facts session_id=%s origin=%s reasons=%s kept=%d",
+            loaded.session_id,
+            payload.get("origin", "narrative"),
+            ",".join(sorted(str(r.get("reason")) for r in refused)),
+            len(facts) - len(gone),
+        )
+        return {**payload, "facts": [f for n, f in enumerate(facts) if n not in gone]}
 
     async def optional(
         self, db: AsyncSession | None, loaded: Loaded, step: str, default: Any, fn: Any, *args: Any, **kw: Any
@@ -514,12 +655,13 @@ class BoothService:
         message); ``default`` is returned and the booth goes on with the rules."""
         n = len(loaded.events)
         try:
-            if db is None:
-                result = fn(*args, **kw)
-                return await result if asyncio.iscoroutine(result) else result
-            async with db.begin_nested():
-                result = fn(*args, **kw)
-                return await result if asyncio.iscoroutine(result) else result
+            with step_wiring.optional_step(step):  # the step's error is recorded on its span
+                if db is None:
+                    result = fn(*args, **kw)
+                    return await result if asyncio.iscoroutine(result) else result
+                async with db.begin_nested():
+                    result = fn(*args, **kw)
+                    return await result if asyncio.iscoroutine(result) else result
         except Exception as exc:  # noqa: BLE001 - the optional step's failure is the point
             self._step_failed(loaded, step, exc)
             if db is not None:
@@ -627,6 +769,8 @@ class BoothService:
         await medlog.judge(db, run_id, lane, stage, output_ref, loaded.session_id)
 
     async def medlog_triage(self, db: AsyncSession, loaded: Loaded, before: dict[str, Any]) -> None:
+        if get(loaded.state, "staff_triage") is not None:
+            return  # the pod (flow 2): no level and no staff alert (owner decisions; 145)
         after = triage_of(loaded.state)
         if after == before:
             return
@@ -892,6 +1036,7 @@ class BoothService:
         if choice is None:
             return
         RANKER_FALLBACK.labels(reason="error").inc()
+        self.log_t0_order(loaded, choice, "static")
         await self.append(
             db, loaded, "question_presented", {"item_id": choice, "chosen_by": "static", "run_id": None}
         )
@@ -945,9 +1090,19 @@ class BoothService:
         if targeted is not None and targeted in await self.minor_capped(db, loaded):
             targeted = None  # sim review r15 M7: a capped discriminator never comes next, whatever lane
         allowed = (
-            decision is None and targeted is None and await self.ai_allowed(db, loaded.session_id, "ranker")
+            decision is None
+            and targeted is None
+            and await self.ai_allowed(db, loaded.session_id, "ranker")
+            # Off on the pod by design: never called, the deterministic order is used (no 5xx per step).
+            and await self.s.inference.lane_enabled("ranker")
         )
-        planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
+        # Issue #424 (the pod, model wired: "no flow, random questions"): a model lane only reorders the
+        # block the rules' order is in, and only while the block's questions so far were the model's; a
+        # block that fell back to the rules' order once (a cut at the interactive budget) keeps it.
+        model_ids = self.model_slice(loaded, candidates) if allowed else []
+        if allowed and not model_ids:
+            allowed, reason = False, "block_rules"
+        planned = self.planned_pick(loaded, eligible, model_ids) if allowed else None
         if targeted is not None:
             # The hidden differential's targeted question, after red flags, inside the slice (P3, P6).
             via, ranked = "ddx", targeted
@@ -957,11 +1112,13 @@ class BoothService:
         elif planned is not None:
             # A background plan for this step: deterministic pick, no model call (P4).
             via, (ranked, run_id, reasoning) = "ranker_plan", planned
+        elif allowed and (left_ms := await self._rank_left_ms(loaded)) == 0:
+            reason = "budget_spent"  # an extraction cut took the request's budget: the rules decide now
         elif allowed:
-            specs, context = self.rank_inputs(loaded, eligible, candidates)
-            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
+            specs, context = self.rank_inputs(loaded, eligible, model_ids)
+            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs, left_ms=left_ms)
             candidate = (res.body or {}).get("item_id")
-            valid = isinstance(candidate, str) and candidate in candidates
+            valid = isinstance(candidate, str) and candidate in model_ids
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
@@ -996,7 +1153,29 @@ class BoothService:
         if chosen_by == "ranker_plan" and reasoning is not None:
             # The plan's source and version only (P15); its hypotheses never leave the process.
             payload["ranker_reasoning"] = reasoning
+        self.log_t0_order(loaded, choice, chosen_by)
         await self.append(db, loaded, "question_presented", payload)
+
+    def log_t0_order(self, loaded: Loaded, choice: str, chosen_by: str) -> None:
+        """Site finding 2026-12-22 (item 4): when a T0 red flag is asked, the order the told complaint gave
+        the eligible T0 red flags, with the reason for each (``told``, ``named``, ``pack_order``) and its
+        score: item ids, codes and numbers only, never the patient's words. The order is a function of
+        the log (P15); this line only explains it."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+            if not (pack.items[choice].tier == "T0" and pack.items[choice].red_flag):
+                return
+            reasons = t0_order_of_state(pack, loaded.state)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return
+        if reasons:
+            logger.info(
+                "t0_order session_id=%s item=%s chosen_by=%s order=%s",
+                loaded.session_id,
+                choice,
+                chosen_by,
+                ",".join(r.as_log() for r in reasons),
+            )
 
     def site_open(self, loaded: Loaded) -> tuple[site_localise.SiteNote, list[str]]:
         """The site note and the signed location items still open: those of the symptoms waiting for a
@@ -1161,7 +1340,14 @@ class BoothService:
         (``item_covered``), and a confirmed answer that states another item gives a pending implied
         fact (``facts_extracted`` origin ``implied``, checked at the end, P2). Both are written into
         the log, so replay never reads a table (P15). Never a red flag or a triage input."""
-        if get(loaded.state, "screen") not in ("question", "confirm"):
+        screen = get(loaded.state, "screen")
+        if screen == "narrative" and get(loaded.state, "presented"):
+            # The story reopened for its follow prompt right after the last told red flag was answered
+            # (RB-22): the code covers that read the answers still apply ("no" to coughing blood covers
+            # its T2 variant), so an answered red flag is never asked again. No table rule runs here.
+            await self._told_derivations(db, loaded)
+            return
+        if screen not in ("question", "confirm"):
             return
         entry = self.s.decision.get(department_code(loaded.state))
         text = ""
@@ -1186,7 +1372,7 @@ class BoothService:
                 return
             for item_id, by in covers:
                 payload = {"item_id": item_id, "by": list(by), "rule": f"{table.ref}#covers"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
             for item_id, value, source in implied:
                 await self.append(
                     db,
@@ -1198,6 +1384,35 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _cover_item(self, db: AsyncSession, loaded: Loaded, payload: dict[str, Any]) -> None:
+        """An ``item_covered`` of the dedupe step, written only when the engine takes it (POD-EVAL on kit
+        3f, #271: ``engine_rejected_event type=item_covered``, then ``optional_step_failed step=dedupe``).
+        Since decision 203 a told fact can be settled as an answer in the same replay (``restated``), so a
+        cover computed beside it may name an item that is already answered, told or otherwise refused by
+        the engine. The event is tried on the log as it stands (as :meth:`_admitted_facts` does); a cover
+        the engine would refuse is moot and a no-op (its reason logged), never an error that stops the
+        step's other covers and implied facts."""
+        seq = (loaded.events[-1].seq if loaded.events else 0) + 1
+        trial = {**payload, "type": "item_covered", "seq": seq, "at": iso(utcnow())}
+        events = [e.as_engine_dict() for e in loaded.events if e.type not in eventstore.API_ONLY_EVENTS]
+        try:
+            state = self.s.engine.replay([*events, trial])
+        except (ValueError, KeyError, TypeError):
+            state = None
+        if state is not None:
+            refused = [
+                r for r in get(state, "rejected_events") or [] if isinstance(r, dict) and r.get("seq") == seq
+            ]
+            if refused:
+                logger.info(
+                    "dedupe_cover_moot session_id=%s rule=%s reason=%s",
+                    loaded.session_id,
+                    payload.get("rule"),
+                    refused[0].get("reason"),
+                )
+                return
+        await self.append(db, loaded, "item_covered", payload)
 
     async def _told_derivations(
         self, db: AsyncSession, loaded: Loaded, waived: frozenset[str] = frozenset()
@@ -1219,13 +1434,17 @@ class BoothService:
         # question; the one told or answered covers the other (``item_covered``, P15).
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
+        # Site retest 2026-12-22 (finding 4): the red flag answered "no" covers its optional variant.
+        for item_id, by in same_concept_covers(pack, loaded.state):
+            payload = {"item_id": item_id, "by": list(by), "rule": "code:same_concept"}
+            await self._cover_item(db, loaded, payload)
         # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
         if itch_covers(pack, loaded.state, True):
             itch_only = itch_only_story(await self.narrative_text(db, loaded))
             for item_id, by in itch_covers(pack, loaded.state, itch_only):
                 payload = {"item_id": item_id, "by": list(by), "rule": "code:itch_only"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         # Sim review r28 R1: only a signed decision-table ``implies`` row may fill a triage input.
@@ -1974,14 +2193,60 @@ class BoothService:
                     parts.append(value)
         return "\n".join(parts)
 
+    async def _rank_left_ms(self, loaded: Loaded) -> int | None:
+        """The pod smoke on kit 3f (ranker on, 20 s model): /answers took 4.2-4.4 s when an extraction cut
+        at the budget (about 3.2 s) was followed by the live ranker's own 800 ms. What the request's
+        interactive budget still leaves for the ranker, less the speech service's margin (None: no budget
+        applies, as in POST /narrative); 0 when under 100 ms are left (the ranker is not called)."""
+        budget_ms = await self._story_budget_ms(loaded)
+        if budget_ms is None:
+            return None
+        spent_ms = (time.monotonic() - loaded.started) * 1000
+        left = int(budget_ms - INTERACTIVE_MARGIN_MS - spent_ms)
+        return left if left >= 100 else 0
+
+    def compiled_pack(self, loaded: Loaded) -> Any:
+        """The session department's compiled pack, or None (no department, or an engine double)."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None
+        return pack if isinstance(getattr(pack, "items", None), Mapping) else None
+
+    def model_slice(self, loaded: Loaded, candidates: list[str]) -> list[str]:
+        """Issue #424: what a model lane (live ranker, rank plan) may pick now: the engine's slice inside
+        the current block, while that block's questions so far were all the model's
+        (``flow.model_slice``); empty: the rules' order decides. Without a compiled pack, the slice."""
+        pack = self.compiled_pack(loaded)
+        if pack is None:
+            return candidates
+        return [i for i in flow_order.model_slice(pack, loaded.state) if i in candidates]
+
     def planned_pick(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
     ) -> tuple[str, str, Any] | None:
         """(item, plan run id, reasoning) from the cached rank plan, when one applies to this step
-        and scores an item of the frontier slice; else None (the live ranker decides)."""
+        and scores an item of the frontier slice; else None (the live ranker decides).
+
+        Issue #424: a block's order comes from one plan. The first plan used in a block is pinned to it;
+        inside the block the pinned plan is used while it scores what is left (a newer plan never
+        re-plans the block mid-way, and a plan that missed a step never swaps the order back and forth);
+        only when it scores nothing left does a newer plan take the rest of the block."""
         if not self.s.settings.rank_planner:
             return None
-        plan = self.s.rank_plans.get(loaded.session_id)
+        planner = self.s.rank_plans
+        pack = self.compiled_pack(loaded)
+        block = flow_order.current_block(pack, loaded.state) if pack is not None else None
+        pinned = planner.pinned(loaded.session_id, block) if block is not None else None
+        if pinned is not None and flow_order.block_run(pack, loaded.state):
+            pick = plan_pick(pinned.scores, slice_ids)
+            if pick is not None:
+                RANK_PLAN.labels(outcome="pinned").inc()
+                return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            # The block's plan scores none of what is left (an answer opened new items): a newer plan
+            # that applies orders the rest of the block, still inside it.
+            RANK_PLAN.labels(outcome="mid_block").inc()
+        plan = planner.get(loaded.session_id)
         if plan is None:
             RANK_PLAN.labels(outcome="missing").inc()
             return None
@@ -1993,6 +2258,8 @@ class BoothService:
             RANK_PLAN.labels(outcome="no_pick").inc()
             return None
         RANK_PLAN.labels(outcome="used").inc()
+        if block is not None:
+            planner.pin(loaded.session_id, block, plan)
         return pick, plan.run_id, bounded_reasoning(plan.reasoning())
 
     async def start_rank_plan(self, db: AsyncSession, loaded: Loaded) -> None:
@@ -2007,6 +2274,8 @@ class BoothService:
             return
         if consent.AI_CROSS_BORDER not in await self.scopes(db, loaded.session_id):
             return
+        if not await self.s.inference.lane_enabled("ranker"):
+            return  # the rank plan is the ranker lane's: off with it
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return
@@ -2106,6 +2375,12 @@ class BoothService:
     async def finish(
         self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
     ) -> dict[str, Any]:
+        if get(loaded.state, "screen") != "question":
+            # Sim review r31 F1: the questions are over; a reply's reading still running is in the end check.
+            await self.settle_reply_extractions(db, loaded)
+        if get(loaded.state, "screen") not in ("question", "narrative"):
+            # Booth latency: so is a story turn's reading still running (``streamed``).
+            await self.settle_streamed_turns(db, loaded)
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
         # The model's late reading of the story and the told-answer dedupe only spare questions:
@@ -2126,11 +2401,17 @@ class BoothService:
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
+        reopen = (to_plain(get(loaded.state, "narrative")) or {}).get("story_reopen")
+        if REOPEN_AFTER_RED_FLAGS and reopen is not None and loaded.outstanding_question() is None:
+            # Site retest P0 (sim review r13 M6, in owner decision 111's order): the told red flag was
+            # answered "no" and no red-flag question is due any more; the story it closed opens again.
+            await self._reopen_story(db, loaded, str(reopen))
         waiting = (to_plain(get(loaded.state, "narrative")) or {}).get("follow_waiting")
         if waiting is not None and loaded.outstanding_question() is None:
             # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story
             # opens again for the background follow prompt (the engine decides which and refuses a second
-            # time).
+            # time). A reply's reading still running is applied first (sim review r31 F1).
+            await self.settle_reply_extractions(db, loaded)
             await self.append(db, loaded, "narrative_reopened", {"follow_prompt": int(waiting)})
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
@@ -2142,6 +2423,14 @@ class BoothService:
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
         await self.report_activity(db)
+        # Booth latency: what was made ahead for another answer is cancelled; the likely answers of the
+        # screen the patient reads now are played ahead (prefetch.py), outside this request.
+        seq = loaded.events[-1].seq if loaded.events else 0
+        self.s.prefetch.settle(loaded.session_id, seq)
+        if self.s.inference.prefetch is not None and not loaded.closed:
+            self.s.prefetch.spawn(self.lookahead(loaded.session_id, seq))
+        else:
+            self.s.prefetch.prune(loaded.session_id, seq)
         return await self.render_state(db, loaded, projection.progress_fraction)
 
     def warm_ai(self) -> None:
@@ -2195,6 +2484,8 @@ class BoothService:
         language = self.language_of(loaded)
         booked = loaded.events[0].payload.get("department_booked")
         screen = get(state, "screen") or "consent"
+        if loaded.renewal_pending:
+            screen = "consent"  # the consent texts changed since: asked again, then the interview goes on
         question = to_plain(get(state, "question"))
         # Sim review r23 M8: a told medicine list the lexicon reads exactly is put as one check.
         question = await self.optional(
@@ -2270,7 +2561,15 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept, voice_identity.pin_of(self, loaded))
+            "question": self.render_question(
+                question,
+                language,
+                dept,
+                voice_identity.pin_of(self, loaded),
+                asker=self.asker(dept, question.get("item_id"), await self.colleague_on(db, loaded))
+                if question
+                else "viva",
+            )
             | child["question"]
             if question
             else None,
@@ -2284,7 +2583,9 @@ class BoothService:
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(scopes),
-            "staff_call": last_staff_call(loaded),
+            # Whether the booth shows its research tick for this session (off for a test patient's session
+            # unless research.allow_test_patients is on), so the tick never does nothing.
+            "research_offered": await self.research_offered(loaded),
             "narrative": narrative,
             # GPU readiness: while "warming" at the opening narrative the booth waits (eta_s seconds).
             "ai": await self.ai_view(db, loaded, scopes),
@@ -2361,18 +2662,79 @@ class BoothService:
                     item["entries"] = rows
         return collected
 
+    async def colleague_on(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """The colleague is part of this booth: on the pod, with ``colleague.mode`` not ``off`` (owner
+        decision 177). The cloud product has no colleague: every signed question stays Viva's there."""
+        if self.s.settings.deployment != "onprem":
+            return False
+
+        async def mode() -> bool:
+            return (await settings_store.snapshot(db)).values.get("colleague.mode") != "off"
+
+        return bool(await self.optional(None, loaded, "colleague_mode", False, mode))
+
+    def asker(self, department: str | None, item_id: Any, colleague: bool = True) -> str:
+        """Who asks this signed question (owner decision 177, ``voices.asker``): Vida the department's
+        prepared follow-up questions, Viva every other; Viva too where there is no colleague."""
+        if not colleague:
+            return "viva"
+        try:
+            pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
+            item = pack.items[item_id]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return "viva"  # a booth question or a test double
+        return voices.asker(item, item_id in getattr(pack, "own_items", frozenset()))
+
+    def vela_clip(self, loaded: Loaded, text: str, language: str) -> str | None:
+        """Vela's own shipped clip of a text (owner decision 181: her cloud voice, her own clip key) on the
+        cloud profile, when the manifest has it and it was made with the voice pinned for her this session;
+        else None (live). On the pod she is the on-prem live voice only (decision 103): never a clip."""
+        if self.s.settings.deployment == "onprem" or not self.s.settings.clips_manifest:
+            return None
+        try:
+            sha = speaker_clip_sha256(normalise_clip_text(text, language), language, "vela")
+        except Exception:  # noqa: BLE001 - a text the normaliser refuses: spoken live
+            return None
+        if sha not in shipped_clips(self.s.settings.clips_manifest):
+            return None
+        decided, url = voice_identity.line(
+            self, voice_identity.pin_of(self, loaded), sha, language, intended="vela"
+        )
+        return url if decided.speaker == "vela" and decided.clip else None
+
+    def clip_of(self, q: Mapping[str, Any], language: str, asker: str) -> tuple[Any, str]:
+        """The clip key (and its language) of the asker's own clip of the question as worded: Viva's is the
+        engine's key; Vida's has a key of its own (``speaker_clip_sha256``, owner decision 177), so Viva's
+        clip of the same text stays hers. None when the text cannot be keyed: the line is then said live."""
+        if asker != "vida":
+            return q.get("clip_sha256"), language
+        lang = str(q.get("language") or language)
+        text = q.get("text_tr")
+        if not isinstance(text, str) or not text.strip():
+            return None, lang
+        try:
+            return speaker_clip_sha256(normalise_clip_text(text, lang), lang, "vida"), lang
+        except Exception:  # noqa: BLE001 - a text the normaliser refuses: spoken live
+            return None, lang
+
     def render_question(
-        self, q: dict[str, Any], language: str = "tr", department: str | None = None, pin: Any = None
+        self,
+        q: dict[str, Any],
+        language: str = "tr",
+        department: str | None = None,
+        pin: Any = None,
+        asker: str = "viva",
     ) -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language.
-        ``speaker`` (owner decision 103): Viva with her own cloud clip, else Vela (``clip_url`` is then
-        Vela's clip made with her pinned voice, or null and the line is spoken live)."""
+        ``speaker`` (owner decisions 103, 177): who asks it (``asker``: Viva, or Vida for the department's
+        prepared follow-up questions) with their own cloud clip of exactly this text, else Vela (``clip_url``
+        is then Vela's clip made with her pinned voice, or null and the line is spoken live)."""
         spoken, clip = voice_identity.line(
             self,
             pin or voice_identity.build_pin(self),
-            q.get("clip_sha256"),
-            language,
-            clip_url=q.get("clip_url"),
+            *self.clip_of(q, language, asker),
+            intended=asker,
+            clip_url=None if asker == "vida" else q.get("clip_url"),
         )
         # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
         # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
@@ -2396,6 +2758,9 @@ class BoothService:
             "tier": q.get("tier"),
             "clip_url": clip,
             "clip_sha256": q.get("clip_sha256"),
+            # Decision A: the Turkish clip key of the same wording, for the line video an en/ar/ru line
+            # borrows when it has none of its own (null in Turkish).
+            "video_key_tr": q.get("video_key_tr"),
             "speaker": spoken.speaker,
             "group_id": q.get("group_id"),
             "min": q.get("min"),
@@ -2408,6 +2773,9 @@ class BoothService:
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
             "recall_tr": recall["words"] if recall else None,
             "recall_hint_tr": recall["hint"] if recall else None,
+            # Pack revision 41 (owner decision 214): the counts a yes/no gate opens, asked on the same screen
+            # (``engine`` ``question["page"]``); absent: none.
+            "page": q.get("page"),
         }
 
     def why_section(self, department: str | None, item_id: Any) -> str | None:
@@ -2522,6 +2890,26 @@ class BoothService:
         values = await self.s.live.get()
         return bool(values["research.enabled"]), values["research.retention_days"]
 
+    async def research_for_tests(self) -> bool:
+        """Whether an acceptance test patient's session may be offered research
+        (``research.allow_test_patients``,
+        default on: the owner superseded the research part of decision 99 on 2026-12-24)."""
+        if self.s.live is None:
+            return True
+        return bool((await self.s.live.get()).get("research.allow_test_patients", True))
+
+    @staticmethod
+    def is_test_session(loaded: Loaded) -> bool:
+        """An acceptance test patient's session (owner decision 99): its start event says ``test``."""
+        return bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
+
+    async def research_offered(self, loaded: Loaded) -> bool:
+        """Whether this session is offered research at all: capture on, and not a test patient's session
+        unless ``research.allow_test_patients`` is on. The booth shows its research tick only then."""
+        if not (await self._research())[0]:
+            return False
+        return not self.is_test_session(loaded) or await self.research_for_tests()
+
     async def start(
         self,
         db: AsyncSession,
@@ -2584,6 +2972,8 @@ class BoothService:
 
     async def state(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
         loaded = await self.load(db, session_id)
+        if loaded.renewal_pending:
+            return await self.render_state(db, loaded)
         if not loaded.closed and get(loaded.state, "screen") == "narrative":
             # Polled while the booth waits for the AI: start or end the wait here.
             return await self.finish(db, loaded, triage_of(loaded.state), "narrative")
@@ -2602,7 +2992,8 @@ class BoothService:
         research_interest: bool = False,
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
-        self.require_screen(loaded, "consent")
+        if not loaded.renewal_pending:
+            self.require_screen(loaded, "consent")
         self.require_terms_language(loaded, terms_version)
         wanted = list(dict.fromkeys(scopes))
         unknown = [s for s in wanted if s not in consent.BOOTH_SCOPES]
@@ -2617,6 +3008,8 @@ class BoothService:
             )
         if any(not _HEX64.match(text_sha256.get(s, "")) for s in wanted):
             raise invalid("consent_text_hash_required")
+        if loaded.renewal_pending:
+            return await self._renew_consent(db, loaded, terms_version, wanted, text_sha256)
         triage_before, screen_before = triage_of(loaded.state), get(loaded.state, "screen")
         for scope in wanted:
             await consent.record(
@@ -2630,9 +3023,9 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        # An acceptance test patient's session (owner decision 99) is never offered research.
-        test = bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and not test and (await self._research())[0] else []
+        # Every patient is offered research while it is on (owner 2026-12-24, superseding decision 99's
+        # exclusion of test patients); ``research.allow_test_patients`` off leaves test sessions out.
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and await self.research_offered(loaded) else []
         await self.append(
             db,
             loaded,
@@ -2647,6 +3040,45 @@ class BoothService:
             # The department and what else the appointment gave are never asked.
             await self.s.previsit.enter_interview(self, db, loaded)
         return await self.finish(db, loaded, triage_before, screen_before)
+
+    async def _renew_consent(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        terms_version: str,
+        wanted: list[str],
+        text_sha256: dict[str, str],
+    ) -> dict[str, Any]:
+        """The consent asked again in a session resumed after a booth reset (its texts changed since):
+        the ledger gets the new grants, a scope granted before and not ticked now is withdrawn, and the
+        interview goes on where it stopped (the engine's state is untouched)."""
+        session_id = loaded.session_id
+        before = await self.scopes(db, session_id)
+        for scope in wanted:
+            await consent.record(
+                db,
+                session_id,
+                scope,
+                "granted",
+                actor="patient",
+                terms_version=terms_version,
+                text_sha256=text_sha256[scope],
+            )
+        dropped = [s for s in consent.BOOTH_SCOPES if s in before and s not in wanted]
+        for scope in dropped:
+            await consent.record(db, session_id, scope, "withdrawn", actor="patient")
+        await self.append(
+            db,
+            loaded,
+            "consent_renewed",
+            {"terms_version": terms_version, "text_sha256": {s: text_sha256[s] for s in wanted}},
+        )
+        if consent.VOICE in dropped:
+            await research.delete_session_intake(db, self.s.storage, session_id)
+            if get(loaded.state, "mode") == "voice":
+                await self.append(db, loaded, "mode_set", {"mode": "typed"})
+        projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        return await self.render_state(db, loaded, projection.progress_fraction)
 
     async def withdraw_consent(
         self, db: AsyncSession, session_id: uuid.UUID, scopes: list[str]
@@ -2706,6 +3138,7 @@ class BoothService:
         extracted after every turn and stay pending until the single batched check; the narrative
         ends on done, the signed turn limit or the signed time limit, whichever comes first."""
         loaded = await self.load_open(db, session_id)
+        loaded.story = True  # decision 159: the story's reading is waited for
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
@@ -2736,7 +3169,63 @@ class BoothService:
             # still warms: the rules read the turn at once and the model reads it once the GPU is
             # ready (reextract_story), instead of a lane call that cannot answer yet.
             model = not await self._warming_after_wait(db, loaded)
-            await self._extract_turn(db, loaded, text, ref, source, model=model)
+            # Owner decision 159: the turn waits for the model's reading (``model.story_reading`` = ``wait``,
+            # the default). With ``background`` the rules read the turn at once and, when they see no red flag
+            # in it, the model reads it while the booth goes on.
+            streamed = model and await self._streams_turn(db, loaded)
+            owed = STREAMED if streamed else AI_WARMING
+            red = await self._extract_turn(
+                db, loaded, text, ref, source, model=model and not streamed, owed=owed
+            )
+            if streamed and (red or await self._rules_red_flags(loaded, text)):
+                # Words the rules see a red flag in wait for the model's reading before the booth goes on,
+                # for ``ONVIZIT_NARRATIVE_WAIT_S`` at most (site run 2026-12-22: a long story's reading took
+                # 30 s and the booth's answer never came). The red flag the rules saw is asked first either
+                # way; a reading still running then lands as the turn's late read.
+                NARRATIVE_EXTRACTION.labels(mode="red_flag").inc()
+                job = await self.optional(
+                    db,
+                    loaded,
+                    "streamed_turn",
+                    None,
+                    self._start_streamed_turn,
+                    db,
+                    loaded,
+                    text,
+                    ref,
+                    source,
+                )
+                if job is not None:
+                    await self._wait_streamed(db, loaded, job)
+            elif streamed:
+                await self.optional(
+                    db,
+                    loaded,
+                    "streamed_turn",
+                    None,
+                    self._start_streamed_turn,
+                    db,
+                    loaded,
+                    text,
+                    ref,
+                    source,
+                )
+            elif model:
+                NARRATIVE_EXTRACTION.labels(mode="wait").inc()
+                if self._reading_failed(loaded, ref):
+                    await self._wait_cut(db, loaded, text, ref, source)
+        if (
+            R33_DECLINED_PATH
+            and text is not None
+            and get(loaded.state, "screen") == "narrative"
+            and department_code(loaded.state) in declined.DEPARTMENTS
+            and declined.declines_to_talk(text)
+        ):
+            # Pack revision 33 (signed, owner decision 160; on-site sim item 6): "Konuşmak istemiyorum" in
+            # psikiyatri ends the story; only the open red flags are asked (``declined.py``), and the staff
+            # are told.
+            await self.append(db, loaded, "finish_early_requested", {"reason": declined.REASON})
+            done = True
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
@@ -2770,6 +3259,13 @@ class BoothService:
     ) -> ItemTerms:
         """``item_terms_of`` with the red-flag item's alert cues from the department's decision table: a
         clause that says one is read as the flag affirmed, never a "no" (sim review r5, R5-C1)."""
+        if question and question.get("item_id") in ONSET_ITEMS and (dept := department_code(loaded.state)):
+            # Kit 3f.2e: the onset question names the complaint ("Ağrınız ne zaman başladı?"), shown only.
+            # The reader judges the premise on the pack's signed onset question, as before: "belim değil
+            # karnım dedim" stays a site correction, never read against a presupposed pain.
+            item = self.s.registry.pack(dept).items.get(question["item_id"])
+            if item is not None and item.text_tr:
+                question = {**question, "text_tr": item.text_tr}
         terms = item_terms_of(spec, question)
         entry = self.s.decision.get(department_code(loaded.state)) if terms.red_flag else None
         return table_terms(entry[0], terms) if entry is not None else terms
@@ -2965,7 +3461,7 @@ class BoothService:
         read once: a read that finds nothing is logged too; a lane failure is retried later."""
         if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
             return
-        if get(loaded.state, "final_check") or ai_waiting(loaded) or not owed_turns(loaded):
+        if get(loaded.state, "final_check") or ai_waiting(loaded) or not self._owed_now(loaded):
             return
         if time.monotonic() - _LATE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S:
             return
@@ -2977,25 +3473,46 @@ class BoothService:
         await lock_chain(db, f"events:{loaded.session_id}")
         loaded.events = await eventstore.load(db, loaded.session_id)
         loaded.state = self.replay(loaded.events)
-        for ref, source in owed_turns(loaded):
+        for ref, source in self._owed_now(loaded):
+            if (loaded.session_id, ref) in _LATE_PENDING:
+                continue  # its cut reading is still coming (site round 6): never a second call
             if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
                 return
             if get(loaded.state, "final_check"):
                 return
-            if not await self._late_turn(db, loaded, ref, source):
-                # The lane failed: the turn stays owed and is tried again after a pause.
+            read = await self._late_turn(db, loaded, ref, source)
+            if read and (loaded.session_id, ref) in _LATE_PENDING:
+                return  # cut at the budget, merged when it comes: one model call per request
+            if not read:
+                # The lane failed: the turn stays owed and is tried again after a pause, once in all
+                # with its own reading (site retest 2026-12-22, finding 5); then it is given up.
                 if len(_LATE_FAILED) > 10_000:
                     _LATE_FAILED.clear()
+                    _LATE_TRIES.clear()
+                key = (loaded.session_id, ref)
+                _LATE_TRIES[key] = _LATE_TRIES.get(key, 0) + 1
+                if _LATE_TRIES[key] >= late_tries_allowed(loaded, ref):
+                    await self._late_given_up(db, loaded, ref, source)
+                    continue
                 _LATE_FAILED[loaded.session_id] = time.monotonic()
+                _LANE_FAILED[loaded.session_id] = time.monotonic()
                 return
         _LATE_FAILED.pop(loaded.session_id, None)
+        _LANE_FAILED.pop(loaded.session_id, None)
 
-    async def _late_turn(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> bool:
-        """Read one owed story turn with the model (see :meth:`reextract_story`); False when the
-        extraction lane failed and nothing was logged."""
-        dept = department_code(loaded.state) or ""
-        if not dept:
-            return False
+    async def _late_given_up(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> None:
+        """The model could not read the owed turn ``ref`` in its tries: the turn is logged as read with
+        nothing (its rules facts stand), so it is no longer owed and no request waits on the model."""
+        _LATE_TRIES.pop((loaded.session_id, ref), None)
+        payload = {"run_id": None, "facts": [], "yellow_review": [], "skipped": "lane_unavailable"}
+        await self.append(
+            db, loaded, "facts_extracted", {**payload, "origin": "late", "text_ref": ref, "source": source}
+        )
+        AI_LATE_READS.labels(outcome="given_up").inc()
+
+    def _late_specs(self, loaded: Loaded, dept: str) -> list[dict[str, Any]]:
+        """The items a late reading of a story turn may still fill: eligible, and not answered, skipped,
+        asked or already told."""
         state = loaded.state
         taken = (
             set(to_plain(get(state, "answers")) or {})
@@ -3008,35 +3525,76 @@ class BoothService:
                 for f in e.payload.get("facts") or []
             }
         )
-        specs = [
+        return [
             c
             for c in catalogue(self.s.registry, dept, eligible_ids(state))
             if not c.get("derived_from") and c["item_id"] not in taken
         ]
+
+    async def _late_turn(
+        self, db: AsyncSession, loaded: Loaded, ref: str, source: Any, res: LaneResult | None = None
+    ) -> bool:
+        """Read one owed story turn with the model (see :meth:`reextract_story`); False when the
+        extraction lane failed and nothing was logged. ``res``: a streamed turn's reading, made while the
+        booth went on (:meth:`_start_streamed_turn`); its facts are kept for the items still open now."""
+        dept = department_code(loaded.state) or ""
+        if not dept:
+            return False
+        specs = self._late_specs(loaded, dept)
         facts: list[dict[str, Any]] = []
         yellow: list[Any] = []
         run_id: str | None = None
         if specs:
             text = await self._turn_text(db, ref)
-            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+            facts, yellow, run_id, skipped = await self._extract(
+                db, loaded, text, specs, ref, (ref, source), res=res
+            )
             if skipped is not None:
-                return False
-            validate = getattr(self.s.engine, "validate_answer", None)
-            by_id = {c["item_id"]: c for c in specs}
-            seen: set[str] = set()
-            kept: list[dict[str, Any]] = []
-            for f in facts:
-                item_id = f.get("item_id")
-                if item_id not in by_id or item_id in seen or f.get("value") == "not_understood":
-                    continue
-                if callable(validate) and not validate(state, item_id, f.get("value")):
-                    continue
-                if _cue_missing(f, text):
-                    continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
-                seen.add(item_id)
-                kept.append(f)
-            facts = self._plausible(loaded, dept, kept)
-            yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+                return skipped == "late_pending"  # cut: merged in the background, never tried again
+            facts, yellow = self._late_kept(loaded, dept, text, specs, facts, yellow)
+        await self._log_late(db, loaded, ref, source, run_id, facts, yellow, specs)
+        return True
+
+    def _late_kept(
+        self,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        yellow: list[Any],
+    ) -> tuple[list[dict[str, Any]], list[Any]]:
+        """The model's facts of a late read that may be told: items of ``specs`` only (nothing answered,
+        skipped, asked or told), each once, valid, with the cue a "yes" needs, plausible."""
+        validate = getattr(self.s.engine, "validate_answer", None)
+        by_id = {c["item_id"]: c for c in specs}
+        seen: set[str] = set()
+        kept: list[dict[str, Any]] = []
+        for f in facts:
+            item_id = f.get("item_id")
+            if item_id not in by_id or item_id in seen or f.get("value") == "not_understood":
+                continue
+            if callable(validate) and not validate(loaded.state, item_id, f.get("value")):
+                continue
+            if _cue_missing(f, text):
+                continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
+            seen.add(item_id)
+            kept.append(f)
+        yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+        return self._plausible(loaded, dept, kept), yellow
+
+    async def _log_late(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        ref: str,
+        source: Any,
+        run_id: str | None,
+        facts: list[dict[str, Any]],
+        yellow: list[Any],
+        specs: list[dict[str, Any]],
+    ) -> None:
+        """Log one late read of the story turn ``ref`` (``facts_extracted`` origin ``late``)."""
         await self.append(
             db,
             loaded,
@@ -3059,7 +3617,525 @@ class BoothService:
         ):
             logger.info("narrative_red_flag session_id=%s", loaded.session_id)
             await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
+
+    async def _merge_late(
+        self,
+        task: asyncio.Future[Any],
+        session_id: uuid.UUID,
+        ref: str,
+        source: Any,
+        text: str,
+        specs: list[dict[str, Any]],
+    ) -> None:
+        """Site round 6 (2026-12-23): a story reading cut at its request's budget arrives later: its facts
+        are merged into the visit as the turn's late read (P15), with its run (provenance), in a
+        transaction of its own under the session's chain lock. What still applies is kept, as for any
+        late read: nothing over an item answered, skipped, asked or told, so a red flag already handled
+        is neither asked again nor skipped; a red flag told "yes" is asked next (P6/P9). Once the end
+        check has begun, or the visit is closed, nothing is merged (logged). The lane failing in the
+        end leaves the turn owed to the one late read."""
+        try:
+            res = await task
+        except Exception:  # noqa: BLE001 - the lane failed: the turn stays owed
+            logger.info("extraction_late_failed session_id=%s", session_id)
+            return
+        if not getattr(res, "ok", False):
+            logger.info("extraction_late_failed session_id=%s", session_id)
+            return
+        sessionmaker = getattr(self.s, "sessionmaker", None)
+        if sessionmaker is None:
+            return
+        async with sessionmaker() as db, db.begin():
+            await lock_chain(db, f"events:{session_id}")
+            loaded = await self.load(db, session_id)
+            read = {
+                e.payload.get("text_ref")
+                for e in loaded.events
+                if e.type == "facts_extracted" and e.payload.get("origin") == "late"
+            }
+            if ref in read:
+                logger.info("extraction_late_dropped session_id=%s reason=already_read", session_id)
+                return
+            screen = get(loaded.state, "screen")
+            if loaded.closed or get(loaded.state, "final_check") or screen not in {"narrative", "question"}:
+                # Owner decision 207 (T2-VERIFY note 3): never dropped silently. What the reading found
+                # that the patient can no longer be asked goes to the row's staff lines for a check.
+                await self._late_after_end(db, loaded, ref, res, specs)
+                logger.info("extraction_late_dropped session_id=%s reason=moved_on", session_id)
+                return
+            run_id = str(res.run_id)
+            dept = department_code(loaded.state) or ""
+            taken = (
+                set(to_plain(get(loaded.state, "answers")) or {})
+                | set(to_plain(get(loaded.state, "skipped")) or [])
+                | {e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"}
+                | {
+                    f.get("item_id")
+                    for e in loaded.events
+                    if e.type == "facts_extracted"
+                    for f in e.payload.get("facts") or []
+                }
+            )
+            open_specs = [c for c in specs if c["item_id"] not in taken]
+            facts, yellow, valid = await self._accept_facts(
+                db,
+                session_id,
+                res.body or {},
+                [c["item_id"] for c in open_specs],
+                ref,
+                run_id,
+                text,
+                open_specs,
+            )
+            await self.medlog_lane(
+                db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
+            )
+            facts, yellow = self._late_kept(loaded, dept, text, open_specs, facts, yellow)
+            await self._log_late(db, loaded, ref, source, run_id, facts, yellow, open_specs)
+            stored = next(e for e in reversed(loaded.events) if e.type == "facts_extracted")
+            kept = len(stored.payload.get("facts") or [])
+            logger.info("extraction_late_merged session_id=%s kept=%d", session_id, kept)
+
+    def _owed_now(self, loaded: Loaded) -> list[tuple[str, Any]]:
+        """The owed story turns a late read may take now: not those the model is reading already
+        (``streamed``: their reading is applied when it answers, :meth:`_apply_streamed`)."""
+        running = {j.ref for j in self.s.streamed_turns.pending(loaded.session_id)}
+        return [(ref, source) for ref, source in owed_turns(loaded) if ref not in running]
+
+    # ------------------------------------------------------------------ booth latency: streamed story turns
+
+    async def story_reading(self) -> str:
+        """Owner decision 159: ``wait`` (the default) or ``background``, the admin setting
+        ``model.story_reading`` (the pod's runtime settings). Without them, or when they cannot be read:
+        ``wait``."""
+        if self.s.live is None:
+            return "wait"
+        try:
+            value = (await self.s.live.get()).get(STORY_READING)
+        except Exception as exc:  # noqa: BLE001 - the settings unreadable: the safe default
+            logger.warning("story_reading_unread error=%s", type(exc).__name__)
+            return "wait"
+        return "background" if value == "background" else "wait"
+
+    async def _streams_turn(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Booth latency (``model.story_reading`` = ``background``): whether this story turn may be read by
+        the model while the booth goes on. Whether it is depends on the rules' reading of its words
+        (:meth:`_rules_red_flags`, the red flag that closes the story)."""
+        if ai_waiting(loaded) or not await self._reads_in_background(db, loaded):
+            return False
+        return await self.story_reading() == "background"
+
+    async def _reads_in_background(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Can the model read a story turn of this session while the booth goes on (the pod's flow, a
+        department, the model ready and allowed)?"""
+        if previsit_flow.flow_of(loaded) != previsit_flow.FLOW:
+            return False  # the pod's flow only: the cloud product's staff alert reads the story at once
+        if not department_code(loaded.state) or (await self.s.ai.current()).state != READY:
+            return False
+        return await self.ai_allowed(db, loaded.session_id, "extraction")
+
+    @staticmethod
+    def _reading_failed(loaded: Loaded, ref: str) -> bool:
+        """Was the story turn ``ref`` logged with the rules' reading only because the model's reading did not
+        come (the extraction lane's deadline passed, or the lane failed)?"""
+        return any(
+            e.type == "facts_extracted"
+            and e.payload.get("text_ref") == ref
+            and e.payload.get("skipped") == "lane_unavailable"
+            and e.payload.get("origin", "narrative") == "narrative"
+            for e in loaded.events
+        )
+
+    async def _wait_cut(self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any) -> None:
+        """Owner decision 159: the story turn waited for the model's reading, at most the extraction lane's
+        deadline (``model.timeout_ms.extraction`` + 3 s), and it did not come. The booth goes on with the
+        rules' reading (a red flag they read closes the story as ever), a ``narrative_wait_cut`` line says so
+        (codes only, never the patient's words) and, on the pod, the model reads the turn again in the
+        background: its facts land as the turn's late read (:meth:`_apply_streamed`), a red flag among them
+        closing a story still open or asked as the next question, and no later answer waits for it
+        (elsewhere the late read of :meth:`reextract_story` takes the turn)."""
+        NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
+        # Site P0 2026-12-22 (a story turn is read by the model at most twice): the lane that just failed is
+        # not asked again at once; after its pause the late read of :meth:`reextract_story` takes the turn.
+        # A reading cut at its deadline (slow, not failed) is read again at once; a failed lane waits.
+        paused = time.monotonic() - _LANE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S
+        background = not paused and await self.optional(
+            db, loaded, "late_reading", False, self._reads_in_background, db, loaded
+        )
+        logger.warning(
+            "narrative_wait_cut session_id=%s mode=wait late_read=%s",
+            loaded.session_id,
+            "background" if background else "next_request",
+        )
+        if background:
+            await self.optional(
+                db, loaded, "streamed_turn", None, self._start_streamed_turn, db, loaded, text, ref, source
+            )
+
+    async def _rules_red_flags(self, loaded: Loaded, text: str) -> bool:
+        """Do the story's red-flag rules see one in ``text`` (the department's alert cues, read by code)?
+        Such words, like those whose rules' reading closed the story on a red flag, wait for the model's
+        reading before the booth goes on, as before. Unsure (the check failed): they wait too."""
+        try:
+            return bool(await self.red_flag_items(loaded, text))
+        except Exception as exc:  # noqa: BLE001 - unsure: the turn waits for the model, as before
+            self._step_failed(loaded, "streamed_red_check", exc)
+            return True
+
+    async def _start_streamed_turn(
+        self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any
+    ) -> ReplyJob | None:
+        """Start the model's reading of a streamed story turn; it is applied when it answers
+        (:meth:`_apply_streamed`), or by the request that ends the questions (:meth:`settle_streamed_turns`).
+        Until then the turn is owed to the model, as a turn told while the GPU warmed (R6-M1)."""
+        dept = department_code(loaded.state) or ""
+        seq = next(
+            (
+                e.seq
+                for e in reversed(loaded.events)
+                if e.type == "facts_extracted" and e.payload.get("text_ref") == ref
+            ),
+            None,
+        )
+        specs = self._late_specs(loaded, dept) if dept else []
+        if seq is None or not specs:
+            return None
+        idents = await self.known_identifiers(db, loaded)
+        call = self.s.inference.extract(
+            loaded.session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
+        )
+        task = asyncio.get_running_loop().create_task(call, context=step_timing.detached())
+        job = ReplyJob(loaded.session_id, seq, "", text, ref, str(source or "typed"), list(specs), task)
+        if not self.s.streamed_turns.start(job, self._apply_streamed):
+            return None
+        NARRATIVE_EXTRACTION.labels(mode="streamed").inc()
+        return job
+
+    async def _wait_streamed(self, db: AsyncSession, loaded: Loaded, job: ReplyJob) -> bool:
+        """Wait for a streamed turn's reading in this request, ``narrative_wait_s`` at most, and apply it
+        here when it came. False when it did not: it is applied when it answers, the booth goes on with
+        the rules' reading and a ``narrative_wait_cut`` line (closed codes only) says so."""
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(asyncio.gather(job.model, return_exceptions=True)),
+                self.s.settings.narrative_wait_s,
+            )
+        except TimeoutError:
+            NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
+            logger.warning(
+                "narrative_wait_cut session_id=%s wait_s=%s",
+                loaded.session_id,
+                self.s.settings.narrative_wait_s,
+            )
+            return False
+        if job.applied:
+            return False
+        job.applied = True
+        return bool(
+            await self.optional(
+                db, loaded, "streamed_late_facts", False, self._apply_streamed_job, db, loaded, job, "taken"
+            )
+        )
+
+    async def _apply_streamed(self, job: ReplyJob) -> None:
+        """The model read a streamed turn: its facts are added in a transaction of their own, under the
+        session's log lock, to the log as it is now; then, once the story has closed, the planner runs
+        (it waited for the model's reading) and the screen's likely answers are played ahead."""
+        async with self.s.sessionmaker() as db, db.begin():
+            await eventstore.lock(db, job.session_id)
+            if job.applied:
+                return
+            job.applied = True
+            loaded = await self.load(db, job.session_id)
+            applied = await self._apply_streamed_job(db, loaded, job, "applied")
+            closed = get(loaded.state, "screen") != "narrative"
+        if applied and closed:
+            await self._plan_after_streamed(job.session_id)
+        if applied and self.s.inference.prefetch is not None:
+            await self.lookahead(job.session_id)
+
+    async def settle_streamed_turns(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The questions end: a story turn's reading still running is waited for and applied in this
+        request, so its facts are in the end check; ``narrative_wait_s`` at most, then the end check
+        begins with what is in (the asked questions and the rules' reading)."""
+        jobs = self.s.streamed_turns.pending(loaded.session_id)
+        if not jobs:
+            return
+        last = await eventstore.lock(db, loaded.session_id)
+        if loaded.events and last != loaded.events[-1].seq:
+            loaded.events[:] = await eventstore.load(db, loaded.session_id)
+            loaded.state = self.replay(loaded.events)
+        for job in jobs:
+            if not job.applied:
+                await self._wait_streamed(db, loaded, job)
+
+    async def _apply_streamed_job(self, db: AsyncSession, loaded: Loaded, job: ReplyJob, how: str) -> bool:
+        """A streamed turn's reading on the log as it is now (:meth:`_late_turn`, the R6-M1 late read):
+        only for the items still open now. False when nothing was applied (the reading failed, or the
+        session moved past where facts are taken; the turn then stays owed to the model)."""
+        task = job.model
+        if not task.done() or task.cancelled() or task.exception() is not None:
+            NARRATIVE_EXTRACTION.labels(mode="failed").inc()
+            return False
+        if (
+            loaded.closed
+            or get(loaded.state, "final_check")
+            or get(loaded.state, "screen") not in {"narrative", "question", "confirm"}
+            or job.ref not in {ref for ref, _ in owed_turns(loaded)}
+        ):
+            NARRATIVE_EXTRACTION.labels(mode="stale").inc()
+            return False
+        if not await self._late_turn(db, loaded, job.ref, job.mode, res=task.result()):
+            NARRATIVE_EXTRACTION.labels(mode="failed").inc()
+            return False
+        await project(db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        NARRATIVE_EXTRACTION.labels(mode=how).inc()
         return True
+
+    async def _plan_after_streamed(self, session_id: uuid.UUID) -> None:
+        """The planner for a story that closed before the model's reading of a streamed turn was in: asked
+        outside the session's lock (the patient's answers never wait for it) and merged only when what it
+        was asked still holds (the same planned items and triage level)."""
+        async with self.s.sessionmaker() as db:
+            loaded = await self.load(db, session_id)
+            dept = department_code(loaded.state) or ""
+            if loaded.closed or not dept or get(loaded.state, "screen") != "question":
+                return
+            if not self._narrative_extracted(loaded) or not await self.ai_allowed(db, session_id, "planner"):
+                return
+            asked = self.plan_inputs(loaded, dept)
+        res = await self.s.inference.plan(session_id, dept, *asked)
+        async with self.s.sessionmaker() as db, db.begin():
+            await eventstore.lock(db, session_id)
+            loaded = await self.load(db, session_id)
+            if (
+                loaded.closed
+                or get(loaded.state, "final_check")
+                or get(loaded.state, "screen") != "question"
+                or self.plan_inputs(loaded, dept) != asked
+            ):
+                NARRATIVE_EXTRACTION.labels(mode="plan_stale").inc()
+                return
+            await self.optional(db, loaded, "planner", None, self._merge_plan, db, loaded, res)
+            await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+
+    # ------------------------------------------------------------------ booth latency: prefetch
+
+    async def lookahead(self, session_id: uuid.UUID, settled: int | None = None) -> None:
+        """Booth latency (prefetch.py): the screen's likely answers played through the engine on a copy of
+        the log, and the lane calls each future would make started ahead (background priority). Read only:
+        nothing is written. A future with a red flag or another triage level is never played ahead.
+        ``settled``: the event seq of the step just taken; the calls made for its other answers and not made
+        again here are cancelled at the end."""
+        try:
+            await self._lookahead(session_id)
+        finally:
+            if settled is not None:
+                self.s.prefetch.prune(session_id, settled)
+
+    async def _lookahead(self, session_id: uuid.UUID) -> None:
+        async with self.s.sessionmaker() as db:
+            async with db.begin():
+                # The session's log lock is free once the step that started this has committed (or rolled
+                # back): the futures start from the log the patient's screen shows.
+                await eventstore.lock(db, session_id)
+            loaded = await self.load(db, session_id)
+            if loaded.closed or not loaded.events or get(loaded.state, "red") is not None:
+                return
+            seq = loaded.events[-1].seq
+            level = triage_of(loaded.state)["level"]
+            for events in self._futures(loaded):
+                state = await asyncio.to_thread(self.replay, events)
+                future = Loaded(session_id, events, state)
+                if get(state, "red") is not None or triage_of(state)["level"] != level:
+                    continue
+                if get(state, "screen") == "confirm" and not get(state, "final_check"):
+                    # The likely answer to the end check is "all correct": its future too.
+                    events = events + self._decided_all(future)
+                    state = await asyncio.to_thread(self.replay, events)
+                    future = Loaded(session_id, events, state)
+                    if get(state, "red") is not None or triage_of(state)["level"] != level:
+                        continue
+                await self._prefetch_future(db, loaded, future, seq)
+            await self._warm_next_lines(db, loaded)
+
+    async def _warm_next_lines(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The next two questions in the engine's order, while the patient answers this one: each is played
+        on a copy of the log as presented (nothing written) and its line is made ready as the booth would
+        speak it (``speak``): its pre-rendered clip, or the live line, which the speech service then has
+        cached when the kiosk asks for it. Only what this session may speak (``session_speech``)."""
+        if get(loaded.state, "screen") != "question":
+            return
+        shown = (to_plain(get(loaded.state, "question")) or {}).get("item_id")
+        eligible = set(eligible_ids(loaded.state))
+        order = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible and c != shown]
+        language = self.language_of(loaded)
+        for item_id in order[:NEXT_LINES]:
+            events = self._ahead(loaded, [("question_presented", {"item_id": item_id, "chosen_by": "ahead"})])
+            state = await asyncio.to_thread(self.replay, events)
+            question = to_plain(get(state, "question")) or {}
+            text = question.get("text_tr")
+            if question.get("item_id") != item_id or not isinstance(text, str) or not text:
+                continue
+            rendered = self.render_question(question, language, department_code(state))
+            if rendered.get("clip_url"):
+                continue  # a pre-rendered clip: the kiosk fetches a file
+            try:
+                said, lang = await self.session_speech(db, loaded.session_id, text)
+                await self.speak(db, loaded.session_id, said, lang)
+                PREFETCH.labels(lane="tts", outcome="started").inc()
+            except Exception:  # noqa: BLE001 - not allowed or no voice: the kiosk asks when it needs it
+                PREFETCH.labels(lane="tts", outcome="failed").inc()
+
+    def _futures(self, loaded: Loaded) -> list[list[StoredEvent]]:
+        """The logs after the screen's likely answers: "that's all" to the story once it was read;
+        "no", "yes" (and "I don't know" where it is allowed) to a yes/no question, the first two options of
+        a single choice; of a checklist (revisions 31 and 32 end the questions with the history block's
+        checklists) its "none of these" (``none``), its "I don't know" where it is allowed, and its first
+        option alone, in that order (the last history checklist answered "Bilmiyorum" had no future, and
+        its end check's note and story were asked again once it was answered); "I don't know" to a single
+        choice that allows it, after its two options; "all correct" to the end check."""
+        state = loaded.state
+        screen = get(state, "screen")
+        if screen == "narrative":
+            if not self._narrative_extracted(loaded) or self.s.streamed_turns.pending(loaded.session_id):
+                return []
+            return [self._ahead(loaded, [("narrative_finished", {"reason": "patient_done"})])]
+        if screen == "confirm":
+            return [self._ahead(loaded, [])] if get(state, "pending_confirmations") else []
+        question = to_plain(get(state, "question")) or {}
+        if screen != "question" or not question.get("item_id"):
+            return []
+        if question.get("kind") == "yes_no":
+            values: list[Any] = ["no", "yes"] + (["unknown"] if question.get("allow_unknown") else [])
+        elif question.get("kind") == "single_choice":
+            values = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)][:2]
+        elif question.get("kind") == "multi_choice":
+            codes = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)]
+            # The likeliest first: "none of these", then "I don't know" where allowed, then the first option;
+            # the prefetch cap (``prefetch_max_inflight``) may drop the last future's calls.
+            values = [["none"]] if "none" in codes else []
+            values += ["unknown"] if question.get("allow_unknown") else []
+            values += [[c] for c in codes[:1] if c and c != "none"]
+        else:
+            return []
+        if question.get("kind") == "single_choice" and question.get("allow_unknown"):
+            values.append("unknown")
+        mode = get(state, "mode") or "typed"
+        return [
+            self._ahead(
+                loaded,
+                [
+                    (
+                        "answer_recorded",
+                        {
+                            "item_id": question["item_id"],
+                            "value": value,
+                            "skipped": False,
+                            "mode": mode,
+                            "client_ts": "prefetch",
+                        },
+                    )
+                ],
+            )
+            for value in values
+            if value is not None
+        ]
+
+    @staticmethod
+    def _ahead(loaded: Loaded, added: list[tuple[str, dict[str, Any]]]) -> list[StoredEvent]:
+        """``loaded``'s log with ``added`` after it, as events that are never stored."""
+        events = list(loaded.events)
+        last = events[-1]
+        for type_, payload in added:
+            events.append(
+                StoredEvent(
+                    last.session_id, events[-1].seq + 1, type_, payload, utcnow(), events[-1].hash, "ahead"
+                )
+            )
+        return events
+
+    def _decided_all(self, loaded: Loaded) -> list[StoredEvent]:
+        pending = to_plain(get(loaded.state, "pending_confirmations")) or []
+        added = [("fact_decided", {"fact_id": f["fact_id"], "decision": "confirm"}) for f in pending]
+        return self._ahead(loaded, added)[len(loaded.events) :]
+
+    async def _prefetch_future(self, db: AsyncSession, now: Loaded, future: Loaded, seq: int) -> None:
+        """Start the lane calls ``future`` makes: the planner when the story closes, the note and the story
+        when the questions are done."""
+        inference = self.s.inference
+        dept = department_code(future.state) or ""
+        if (
+            get(now.state, "screen") == "narrative"
+            and get(future.state, "screen") != "narrative"
+            and dept
+            and await self.ai_allowed(db, now.session_id, "planner")
+        ):
+            with inference.speculating(now.session_id, seq):
+                await inference.plan(now.session_id, dept, *self.plan_inputs(future, dept))
+        flow2 = self.s.previsit if previsit_flow.flow_of(future) == previsit_flow.FLOW else None
+        if flow2 is not None and flow2.finished(future):
+            await flow2.prefetch_texts(self, db, future, seq)
+
+    def late_alerts(
+        self, loaded: Loaded, body: Mapping[str, Any], specs: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The items a late story reading found that the visit does not hold: a red flag told "yes"
+        that the patient's answer does not say, or any fact of an item nobody answered, skipped or
+        told. Item ids, signed labels and the red-flag mark only; never the patient's words."""
+        by_id = {c["item_id"]: c for c in specs}
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        held = (
+            set(answers)
+            | set(to_plain(get(loaded.state, "skipped")) or [])
+            | {
+                f.get("item_id")
+                for e in loaded.events
+                if e.type == "facts_extracted"
+                for f in e.payload.get("facts") or []
+            }
+        )
+        validate = getattr(self.s.engine, "validate_answer", None)
+        out: dict[str, dict[str, Any]] = {}
+        for fact in body.get("facts") or []:
+            if not isinstance(fact, Mapping):
+                continue
+            item_id, value = str(fact.get("item_id") or ""), fact.get("value")
+            spec = by_id.get(item_id)
+            if spec is None or item_id in out:
+                continue
+            if callable(validate) and not validate(loaded.state, item_id, value):
+                continue
+            red = bool(spec.get("red_flag"))
+            found = answers.get(item_id)
+            said = found.get("value") if isinstance(found, dict) else found
+            if (red and str(value).lower() == "yes" and str(said).lower() != "yes") or item_id not in held:
+                out[item_id] = {
+                    "item_id": item_id,
+                    "label_tr": str(spec.get("label_tr") or item_id),
+                    "red_flag": red,
+                }
+        return list(out.values())
+
+    async def _late_after_end(
+        self, db: AsyncSession, loaded: Loaded, ref: str, res: Any, specs: list[dict[str, Any]]
+    ) -> None:
+        """A late story reading arrived after the end check began: what it found is kept for the staff
+        (``late_story_alert``) and the row is written again with it; the red column is never changed."""
+        items = self.late_alerts(loaded, res.body or {}, specs)
+        logger.warning(
+            "late_story_reading_after_end session_id=%s items=%d red_flags=%d",
+            loaded.session_id,
+            len(items),
+            sum(1 for i in items if i["red_flag"]),
+        )
+        if not items:
+            return
+        await self.append(
+            db, loaded, "late_story_alert", {"text_ref": ref, "run_id": str(res.run_id), "items": items}
+        )
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW:
+            await self.s.previsit.checkpoint(self, db, loaded)
 
     async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff override: stop waiting for the AI and go on with the deterministic fallback (audited)."""
@@ -3120,7 +4196,14 @@ class BoothService:
         return ref
 
     async def _extract_turn(
-        self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any, model: bool = True
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        ref: str,
+        source: Any,
+        model: bool = True,
+        owed: str = "ai_warming",
     ) -> bool:
         """Extraction lane plus the deterministic fills over one turn → its ``facts_extracted``.
         ``model=False`` (the GPU is warming): the fills only, ``skipped: "ai_warming"``; the model
@@ -3154,6 +4237,7 @@ class BoothService:
             ref,
             source,
             model,
+            owed,
         )
         if facts is None:
             # The rules-only reading: the told red flags and gating cues in the patient's words (no
@@ -3166,11 +4250,11 @@ class BoothService:
                 "run_id": None,
                 "facts": facts,
                 "yellow_review": [],
-                "skipped": "lane_unavailable" if model else AI_WARMING,
+                "skipped": "lane_unavailable" if model else owed,
                 "text_ref": ref,
                 "source": source,
             }
-            if not model and not ai_waiting(loaded):
+            if not model and owed == AI_WARMING and not ai_waiting(loaded):
                 payload["queued"] = True  # sim review r23: the time caps pause (see ``_read_turn``)
             if not await self.optional(
                 db, loaded, "rules_reading", False, self._append_true, db, loaded, "facts_extracted", payload
@@ -3239,19 +4323,29 @@ class BoothService:
         ref: str,
         source: Any,
         model: bool,
+        owed: str = "ai_warming",
     ) -> list[dict[str, Any]]:
         """The model's reading and the deterministic fills over one story turn, logged as its
         ``facts_extracted`` (P15); returns the turn's facts. Each enrichment step is optional (sim
-        review r11, C2): one that raises adds nothing and the others still read the turn."""
+        review r11, C2): one that raises adds nothing and the others still read the turn. Without the
+        model the turn is owed to it, ``skipped`` ``owed`` (``ai_warming``, or ``streamed``: the model reads
+        it while the booth goes on)."""
 
         async def opt(step: str, default: Any, fn: Any, *args: Any) -> Any:
             return await self.optional(db, loaded, step, default, fn, *args)
 
-        if model:
-            read = await opt("extraction", None, self._extract, db, loaded, text, specs, ref)
+        if model and self._story_first_sent(loaded, text):
+            read = await opt("extraction", None, self._extract, db, loaded, text, specs, ref, (ref, source))
             facts, yellow, run_id, skipped = read if read is not None else ([], [], None, "lane_unavailable")
+            if skipped == "late_pending":
+                skipped = "lane_unavailable"  # owed; the background reading is merged as its late read
+        elif model:
+            # Site P0 2026-12-22: the same words were sent already (their answer never reached the booth):
+            # the rules read them now, and the model never again (the earlier turn's reading, or its one
+            # late read, has them): ``repeated_words`` is not owed to the late read.
+            facts, yellow, run_id, skipped = [], [], None, "repeated_words"
         else:
-            facts, yellow, run_id, skipped = [], [], None, AI_WARMING
+            facts, yellow, run_id, skipped = [], [], None, owed
         facts = [
             f
             for f in facts
@@ -3395,7 +4489,9 @@ class BoothService:
         fact covers the onset, fill its bucket from the patient's words: pending facts for the
         batched check (P2), so the booth does not ask again what the patient already said. The
         derived unit and amount the same clause states ride on the onset fact as ``related`` and are
-        recorded only when the patient confirms it (pack revision 7, A4a). No model run."""
+        recorded only when the patient confirms it (pack revision 7, A4a). No model run. Site walkthrough
+        2026-12-22: when the model read the same start ("iki haftadır": ``weeks``), the number it left
+        out ("Başlayalı geçen hafta": 2) is still filled, so it is not asked again."""
         if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):
             return []
         earlier = (
@@ -3404,15 +4500,18 @@ class BoothService:
             if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
             for f in e.payload.get("facts") or []
         )
-        if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
+        if any(f.get("item_id") == ONSET_ITEM for f in earlier):
             return []
+        found = onset_facts_from_narrative(text)
+        model = {str(f.get("value")) for f in facts if f.get("item_id") == ONSET_ITEM}
+        if model and model != {str(v) for i, v, _s, _e in found if i == ONSET_ITEM}:
+            return []  # the model read another start, or the words say none the rules can read
         # Items derived from an answer (onset unit and amount, ``derived_from: onset``) are never
         # story facts of their own: they ride on the onset fact (README "Derived items").
         dept = department_code(loaded.state) or ""
         known = self.pack_items(dept, derived=False)
         derived = self.pack_items(dept) - known
         taken = {f.get("item_id") for f in facts}
-        found = onset_facts_from_narrative(text)
         out: list[dict[str, Any]] = []
         for item_id, value, start, end in found:
             if item_id not in known or item_id in taken:
@@ -3794,22 +4893,167 @@ class BoothService:
         ]
         return covered_by_items(words, others)
 
+    def _model_budget(self, loaded: Loaded) -> float | None:
+        """Site P0 2026-12-22: the seconds this request may still wait for a model (None: no budget set)."""
+        budget = float(getattr(self.s.settings, "extract_request_deadline_s", 0.0) or 0.0)
+        if budget <= 0:
+            return None
+        return budget - (time.monotonic() - loaded.started)
+
+    async def _story_budget_ms(self, loaded: Loaded) -> int | None:
+        """``model.interactive_budget_ms`` for a reading the patient waits on in a request other than a
+        story turn; None in POST /narrative (owner decision 159) or with a client that has no budget."""
+        if loaded.story:
+            return None
+        budget = getattr(self.s.inference, "interactive_budget_ms", None)
+        return int(await budget()) if callable(budget) else None
+
+    @staticmethod
+    def _story_first_sent(loaded: Loaded, text: str) -> bool:
+        """Site P0 2026-12-22: True the first time these story words go to the model in this visit (they
+        are marked sent); False when the same words were sent already (see :data:`_STORY_SENT`)."""
+        if len(_STORY_SENT) > 10_000:
+            _STORY_SENT.clear()
+        sent = _STORY_SENT.setdefault(loaded.session_id, set())
+        digest = sha256_hex(fold(" ".join(text.split())).encode())
+        if digest in sent:
+            return False
+        sent.add(digest)
+        return True
+
     async def _extract(
-        self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        ref: str,
+        late: tuple[str, Any] | None = None,
+        origin: str = "narrative",
+        res: LaneResult | None = None,
+        interactive: bool = False,
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
-        """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason)."""
+        """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason).
+        ``late`` (a story turn: its text ref and source): a reading cut at the request's budget goes on in
+        the background and is merged as the turn's late read (skipped ``late_pending``); any other reading
+        cut there goes on too, its answer unused, so the model server never sees a cancelled call.
+        ``res``: the lane's answer already in hand (a streamed story turn's reading): checked the same way
+        against ``specs``, without calling the lane again.
+        ``interactive`` (a reply the next question waits on): cut at ``model.interactive_budget_ms``
+        (``interactive_budget_cut``); the rules' reading stands then."""
         session_id = loaded.session_id
         if not await self.ai_allowed(db, session_id, "extraction"):
             return [], [], None, "no_ai_consent"
         if not specs:
             return [], [], None, "empty_catalogue"
-        dept = department_code(loaded.state) or ""
-        idents = await self.known_identifiers(db, loaded)
-        res = await self.s.inference.extract(
-            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
-        )
+        if res is None:
+            dept = department_code(loaded.state) or ""
+            idents = await self.known_identifiers(db, loaded)
+            deadline = self._model_budget(loaded)
+            if deadline is not None and deadline <= 0:
+                logger.warning("extraction_deadline session_id=%s deadline_s=0", session_id)
+                OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
+                _LATE_FAILED[session_id] = time.monotonic()
+                _mark_lane_failed(session_id)  # the budget is spent: not asked again in this request
+                return [], [], None, "lane_unavailable"
+            if session_id in _EXTRACT_BUSY:
+                # Site P0 2026-12-22: this visit already waits for the model (a parallel request): the rules
+                # read these words; never a second call of the same visit on the model server.
+                logger.warning("extraction_busy session_id=%s", session_id)
+                OPTIONAL_STEP_FAILED.labels(step="extraction_busy").inc()
+                return [], [], None, "lane_unavailable"
+            limit = int(getattr(self.s.settings, "extract_max_concurrent", 0) or 0)
+            language = self.language_of(loaded)
+
+            async def guarded() -> Any:
+                try:
+                    slots = _extract_slots(limit)
+                    if slots is None:
+                        return await self.s.inference.extract(
+                            session_id,
+                            anonymise(text, idents),
+                            dept,
+                            specs,
+                            idents,
+                            language,
+                            origin=origin,
+                            interactive=interactive,
+                        )
+                    async with slots:
+                        return await self.s.inference.extract(
+                            session_id,
+                            anonymise(text, idents),
+                            dept,
+                            specs,
+                            idents,
+                            language,
+                            origin=origin,
+                            interactive=interactive,
+                        )
+                finally:
+                    _EXTRACT_BUSY.discard(session_id)
+
+            # Kit 3c on the pod: outside POST /narrative a story reading (an owed turn's late read, a queued
+            # turn) blocked /confirmations and /answers for up to its 28 s; the patient waits for it, or for a
+            # reply's reading, no longer than the interactive budget; a story reading is merged when it comes
+            # (``late`` below), a reply's is left to the rules.
+            budget_ms = await self._story_budget_ms(loaded) if late is not None or interactive else None
+            wait = deadline
+            if budget_ms is not None:
+                # The budget counts from the start of the request (what it already spent is gone), less the
+                # margin the speech service is given too, so the booth has its answer within the budget.
+                spent = time.monotonic() - loaded.started
+                left = max(0.1, (budget_ms - INTERACTIVE_MARGIN_MS) / 1000 - spent)
+                wait = left if deadline is None else min(deadline, left)
+            _EXTRACT_BUSY.add(session_id)
+            # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
+            # transport may take a while to give up): the request answers in time whatever the model server
+            # does.
+            task = asyncio.ensure_future(guarded())
+            asked = time.monotonic()
+            done, _ = await asyncio.wait({task}, timeout=wait)
+            if not done and budget_ms is not None and wait is not None and wait < (deadline or float("inf")):
+                # Codes and numbers only, as the api's own cut line (inference.py).
+                logger.warning(
+                    "interactive_budget_cut lane=extraction path=/internal/extract"
+                    " budget_ms=%d latency_ms=%d",
+                    budget_ms,
+                    int((time.monotonic() - asked) * 1000),
+                )
+                OPTIONAL_STEP_FAILED.labels(step="interactive_budget").inc()
+            if not done:
+                # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
+                # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
+                # request goes on with the rules' reading (the complaint kept in the patient's own words) and
+                # never asks the model again (the late read waits its pause). Site round 6: the call is not
+                # cancelled; it finishes in the background and a story turn's facts are merged then.
+                logger.info("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
+                OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
+                _LATE_FAILED[session_id] = time.monotonic()
+                # Site P0: the request's model budget is spent and the call still runs in the background;
+                # the model is never asked again in this request (no background re-read either).
+                _mark_lane_failed(session_id)
+                if late is None:
+                    task.add_done_callback(_quiet)
+                    return [], [], None, "lane_unavailable"
+                key = (session_id, late[0])
+                _LATE_PENDING.add(key)
+                merge = asyncio.ensure_future(
+                    self._merge_late(task, session_id, late[0], late[1], text, specs)
+                )
+                _LATE_TASKS.add(merge)
+                merge.add_done_callback(_LATE_TASKS.discard)
+                merge.add_done_callback(lambda _t: _LATE_PENDING.discard(key))
+                merge.add_done_callback(_quiet)
+                return [], [], None, "late_pending"
+            res = task.result()
         run_id = str(res.run_id)
         if not res.ok:
+            _LATE_FAILED[session_id] = time.monotonic()  # no second call in this request (Site P0)
+            if res.outcome != "deadline":
+                # A lane that failed waits its pause; one that only ran past its own deadline (the call has
+                # ended: slow, not failed) is read again in the background at once (decision 159).
+                _mark_lane_failed(session_id)
             await self.medlog_lane(db, loaded, res, False, None)
             return [], [], run_id, "lane_unavailable"
         facts, yellow, valid = await self._accept_facts(
@@ -3821,13 +5065,25 @@ class BoothService:
         return facts, yellow, run_id, None
 
     async def _reply_facts(
-        self, db: AsyncSession, loaded: Loaded, answered: str, text: str, mode: str, any_item: bool = False
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        answered: str,
+        text: str,
+        mode: str,
+        any_item: bool = False,
+        model: str = "now",
+        edit: bool = False,
     ) -> None:
         """A question-phase reply that mentions other items fills them too: pending facts with
         source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
         batched check (P2). Red flags, the answered item and covered items are never offered.
         ``any_item`` (sim review r18 M9, an end-check edit's words): any item of the pack, not only the
-        session's active ones, so a finding named there is never lost."""
+        session's active ones, so a finding named there is never lost. ``model`` (sim review r31 F1,
+        :meth:`reply_model`): ``now`` reads the words with the model before the next question, ``skip``
+        with the rules only, ``later`` with the rules now and the model after the answer is stored.
+        ``edit`` (an end-check edit's words): read before the batch is decided and cut at the interactive
+        budget, as before owner decision 213, whose wait is the question phase's reply only."""
         validate = getattr(self.s.engine, "validate_answer", None)
         if not callable(validate) or get(loaded.state, "narrative") is None:
             return  # an engine without reply facts
@@ -3862,7 +5118,26 @@ class BoothService:
         if not specs:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
-        facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
+        REPLY_EXTRACTION.labels(mode=model).inc()
+        always = self.s.settings.reply_extraction == "always" and not edit
+        if model == "now" and self._reply_for_model(loaded, text, every_reply=always):
+            # Owner decision 213 (from decisions 159 and 209): a question-phase reply that names a red flag
+            # (r31 F1), and any reply with reply_extraction=always, is waited for until the model's reading
+            # arrives; the interactive budget (decision 207) does not cut it. Safety first, as for the story.
+            # An end-check edit's words are not such a reply: cut at the budget, the rules read them then.
+            facts, yellow, run_id, skipped_reason = await self._extract(
+                db, loaded, text, specs, ref, origin="reply", interactive=edit
+            )
+        elif model == "now":
+            facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
+        else:
+            # Sim review r31 F1: the rules read the words now; ``later``, the model reads them after the
+            # answer is stored (``_start_reply_extraction``), and the next question does not wait for it.
+            # Site retest 2026-12-22 (``_reply_for_model``): only words the model has not read yet, within
+            # the visit's reply-read budget.
+            facts, yellow, run_id, skipped_reason = [], [], None, "not_awaited"
+            if model == "later" and self._reply_for_model(loaded, text):
+                await self._start_reply_extraction(db, loaded, answered, text, specs, ref, mode)
         facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
         by_id = {c["item_id"]: c for c in specs}
         facts = self._in_answer_scope(loaded, dept, answered, text, facts, by_id)
@@ -3929,6 +5204,219 @@ class BoothService:
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
+
+    def _reply_for_model(self, loaded: Loaded, text: str, every_reply: bool = False) -> bool:
+        """Site retest 2026-12-22 (finding 5: a typed "hayır" to each question cost a 13.7 s model call):
+        is a question-phase reply sent to the extraction model? Never a bare yes, no, "bilmiyorum" or
+        number (``core_words``: it names no other item), never words the model already read in this
+        visit, and at most ``extract_max_reply_reads`` replies a visit. The rules read every reply.
+        ``every_reply`` (``reply_extraction=always``, owner decision 213: any reply is waited for): a bare
+        reply is sent too; the other limits hold."""
+        if not every_reply and not core_words(text):
+            return False
+        limit = getattr(self.s.settings, "extract_max_reply_reads", 8)
+        read = sum(
+            1
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin") == "reply" and e.payload.get("run_id")
+        )
+        seen = _REPLY_READ.setdefault(loaded.session_id, set())
+        digest = sha256_hex(fold(" ".join(text.split())).encode())
+        if max(read, len(seen)) >= limit or digest in seen:
+            return False
+        if len(_REPLY_READ) > 10_000:
+            _REPLY_READ.clear()
+            _REPLY_READ[loaded.session_id] = seen
+        seen.add(digest)
+        return True
+
+    def reply_model(
+        self, loaded: Loaded, item_id: str, question: Mapping[str, Any], residue: str | None, heard: str
+    ) -> str:
+        """Sim review r31 F1: how this answer waits for the model's reading of its words (``heard``).
+
+        ``skip``: the reader used every word (a closed answer: "hayır", "evet", "bilmiyorum", a number,
+        an option's words; ``residue`` is None), so the model has nothing to add; ``now``: the words name a
+        red flag of the department, so they are read before the next question (safety first); ``later``:
+        any other free text, read after the answer is stored. ``reply_extraction = always``: ``now``."""
+        if self.s.settings.reply_extraction == "always":
+            return "now"
+        if question.get("kind") != "free_text" and residue is None:
+            return "skip"
+        if _BARE_REPLY.fullmatch(fold(heard).strip()):
+            return "skip"
+        if self._names_red_flag(loaded, item_id, heard):
+            return "now"
+        return "later"
+
+    def _names_red_flag(self, loaded: Loaded, answered: str, text: str) -> bool:
+        """Do ``text``'s words name a red-flag item of the department (other than the one answered), or say
+        one of the reply red flags (``_REPLY_RED_FLAGS``)? Any mention counts, negated or not."""
+        if any(said(text) for said in _REPLY_RED_FLAGS.values()):
+            return True
+        dept = department_code(loaded.state)
+        if not dept:
+            return False
+        words = mention_tokens(text)
+        return any(
+            c.get("red_flag") and c["item_id"] != answered and term_score(item_terms_of(c), words) > 0
+            for c in catalogue(self.s.registry, dept, [])
+        )
+
+    async def _start_reply_extraction(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        answered: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        ref: str,
+        mode: str,
+    ) -> None:
+        """Sim review r31 F1: the model reads a reply's words while the patient goes on; its facts are
+        added when it answers (``_apply_later``), or by the request that ends the questions."""
+        session_id = loaded.session_id
+        if not specs or not await self.ai_allowed(db, session_id, "extraction"):
+            return
+        seq = next(
+            (
+                e.seq
+                for e in reversed(loaded.events)
+                if e.type == "answer_recorded" and e.payload.get("item_id") == answered
+            ),
+            None,
+        )
+        if seq is None:
+            return
+        dept = department_code(loaded.state) or ""
+        idents = await self.known_identifiers(db, loaded)
+        call = self.s.inference.extract(
+            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded), "reply"
+        )
+        job = ReplyJob(session_id, seq, answered, text, ref, mode, list(specs), asyncio.create_task(call))
+        self.s.reply_extractions.start(job, self._apply_later)
+
+    async def _apply_later(self, job: ReplyJob) -> None:
+        """The model answered: its facts are added in a transaction of their own, under the session's log
+        lock, to the log as it is now. Not when a request applied the job already."""
+        async with self.s.sessionmaker() as db, db.begin():
+            await eventstore.lock(db, job.session_id)
+            if job.applied:
+                return
+            job.applied = True
+            loaded = await self.load(db, job.session_id)
+            await self._apply_reply_job(db, loaded, job, "applied")
+
+    async def settle_reply_extractions(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The questions end (or the story opens again): a reply's reading still running is waited for and
+        applied in this request, so its facts are in the end check. The wait is the lane's own deadline."""
+        jobs = self.s.reply_extractions.pending(loaded.session_id)
+        if not jobs:
+            return
+        last = await eventstore.lock(db, loaded.session_id)
+        if loaded.events and last != loaded.events[-1].seq:
+            loaded.events[:] = await eventstore.load(db, loaded.session_id)
+            loaded.state = self.replay(loaded.events)
+        for job in jobs:
+            if job.applied:
+                continue
+            job.applied = True
+            try:
+                await asyncio.shield(job.model)
+            except Exception:  # noqa: BLE001 - a failed reading leaves the rules' facts, as before
+                REPLY_EXTRACTION.labels(mode="failed").inc()
+                continue
+            await self.optional(
+                db, loaded, "reply_late_facts", None, self._apply_reply_job, db, loaded, job, "taken"
+            )
+
+    async def _apply_reply_job(self, db: AsyncSession, loaded: Loaded, job: ReplyJob, how: str) -> None:
+        """A reply's model facts on the log as it is now: the same checks as a reading the answer waited
+        for, over the items still open now (not answered, asked, told or skipped since)."""
+        task = job.model
+        if not task.done() or task.cancelled() or task.exception() is not None:
+            REPLY_EXTRACTION.labels(mode="failed").inc()
+            return
+        res: LaneResult = task.result()
+        if not any(
+            e.seq == job.seq and e.type == "answer_recorded" and e.payload.get("item_id") == job.answered
+            for e in loaded.events
+        ):
+            REPLY_EXTRACTION.labels(mode="stale").inc()  # the answer was not stored
+            return
+        if not res.ok:
+            await self.medlog_lane(db, loaded, res, False, None)
+            REPLY_EXTRACTION.labels(mode="empty").inc()
+            return
+        session_id, state = loaded.session_id, loaded.state
+        facts, yellow, valid = await self._accept_facts(
+            db,
+            session_id,
+            res.body or {},
+            [c["item_id"] for c in job.specs],
+            job.ref,
+            str(res.run_id),
+            job.text,
+            job.specs,
+        )
+        await self.medlog_lane(
+            db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
+        )
+        dept = department_code(state)
+        validate = getattr(self.s.engine, "validate_answer", None)
+        if (
+            not dept
+            or not callable(validate)
+            or get(state, "red") is not None
+            or get(state, "final_check")
+            or get(state, "screen") not in {"question", "confirm"}
+        ):
+            REPLY_EXTRACTION.labels(mode="stale").inc()
+            return
+        answers = to_plain(get(state, "answers")) or {}
+        skipped = set(to_plain(get(state, "skipped")) or [])
+        waiting = {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
+        closed = set(answers) | skipped | waiting | {job.answered, loaded.outstanding_question()}
+        by_id = {c["item_id"]: c for c in job.specs if c["item_id"] not in closed}
+        facts = [f for f in facts if f["item_id"] in by_id and validate(state, f["item_id"], f["value"])]
+        facts = self._in_answer_scope(loaded, dept, job.answered, job.text, facts, by_id)
+        yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+        took = (
+            (answers.get(job.answered) or {}).get("value")
+            if isinstance(answers.get(job.answered), dict)
+            else None
+        )
+        facts = [
+            f
+            for f in facts
+            if not (
+                by_id[f["item_id"]].get("kind") in {"number", "scale"} and answered_number(f["value"], took)
+            )
+        ]
+        facts = self._plausible(loaded, dept, facts)
+        if any(not_positive(f["value"]) for f in facts):
+            story = await self.narrative_text(db, loaded)
+            facts = [
+                f
+                for f in facts
+                if not (not_positive(f["value"]) and told_positive(item_terms_of(by_id[f["item_id"]]), story))
+            ]
+        if not (facts or yellow):
+            REPLY_EXTRACTION.labels(mode="empty").inc()
+            return
+        payload: dict[str, Any] = {
+            "run_id": str(res.run_id),
+            "facts": facts,
+            "yellow_review": yellow,
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": job.answered,
+            "text_ref": job.ref,
+            "source": "voice" if job.mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
+        await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        REPLY_EXTRACTION.labels(mode=how).inc()
 
     def _reply_red_flags(
         self,
@@ -4312,17 +5800,53 @@ class BoothService:
                 yellow.append({"item_id": y["item_id"]})
         return facts, yellow, valid
 
-    async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
-        if not await self.ai_allowed(db, loaded.session_id, "planner"):
-            return
+    def plan_inputs(
+        self, loaded: Loaded, dept: str
+    ) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
+        """What the planner is asked (``/internal/plan``): the department's other items, the planned ones
+        and the triage level; signed labels and codes only, never the patient's words."""
         planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
+        # Issue #424: the planner adds only questions of the told complaint's modules (those of the told
+        # items, or that a trigger on a told item opens), never another complaint's; nothing told with a
+        # module: nothing to plan around, no call. Without a compiled pack, the whole catalogue.
+        pack = self.compiled_pack(loaded)
+        told = flow_order.told_items(loaded.state) if pack is not None else frozenset()
+        scope = flow_order.plan_scope(pack, told) if pack is not None else None
         specs = [
             c
             for c in catalogue(self.s.registry, dept, [])
-            if c["item_id"] not in planned and not c.get("derived_from")
+            if c["item_id"] not in planned
+            and not c.get("derived_from")
+            and (scope is None or c["item_id"] in scope)
         ]
-        context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
-        res = await self.s.inference.plan(loaded.session_id, dept, specs, planned, context)
+        context: dict[str, Any] = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        if scope is not None:
+            context["told_items"] = sorted(told)
+        return specs, planned, context
+
+    async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
+        if not await self.ai_allowed(db, loaded.session_id, "planner"):
+            return
+        specs, planned, context = self.plan_inputs(loaded, dept)
+        if not specs:
+            logger.info("planner_out_of_scope session_id=%s", loaded.session_id)
+            return
+        budget = self._model_budget(loaded)
+        task = asyncio.ensure_future(self.s.inference.plan(loaded.session_id, dept, specs, planned, context))
+        done, _ = await asyncio.wait({task}, timeout=None if budget is None else max(0.0, budget))
+        if not done:
+            # Site P0 2026-12-22: the request's model budget is spent (the story's reading took it): the
+            # planner only adds questions, so it is left out and the booth gets its answer in time.
+            task.cancel()
+            task.add_done_callback(_quiet)
+            logger.warning("planner_deadline session_id=%s", loaded.session_id)
+            OPTIONAL_STEP_FAILED.labels(step="planner_deadline").inc()
+            return
+        res = task.result()
+        await self._merge_plan(db, loaded, res)
+
+    async def _merge_plan(self, db: AsyncSession, loaded: Loaded, res: LaneResult) -> None:
+        """The planner's answer on the log: the items it adds that the engine accepts (only additions)."""
         add = [a for a in (res.body or {}).get("add_items") or [] if isinstance(a, str)]
         if not res.ok:
             await self.medlog_lane(db, loaded, res, False, None)
@@ -4330,6 +5854,12 @@ class BoothService:
         merged = self.s.engine.merge_plan(loaded.state, add)
         accepted = [a for a in (merged if isinstance(merged, list | tuple) else add) if isinstance(a, str)]
         accepted = [a for a in accepted if a in add]
+        # Issue #424: only the told complaint's modules are kept (a plan made ahead too).
+        pack = self.compiled_pack(loaded)
+        if pack is not None:
+            accepted = flow_order.keep_in_scope(
+                accepted, flow_order.plan_scope(pack, flow_order.told_items(loaded.state))
+            )
         await self.medlog_lane(
             db, loaded, res, len(accepted) == len(add), "items:" + ",".join(sorted(accepted))
         )
@@ -4383,7 +5913,7 @@ class BoothService:
             if isinstance(said, str) and list_capture.list_kind(str(fact.get("item_id"))) is None:
                 if self.item_spec(loaded, fact.get("item_id")).get("kind") != "free_text":
                     await self._reply_facts(
-                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True
+                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True, edit=True
                     )
                 elif fact.get("item_id") == COMPLAINT_ITEM:
                     # Sim review r23 m8 (P7: "… 3 kilo aldım" added to the complaint, "Kısa sürede kilo
@@ -4392,7 +5922,9 @@ class BoothService:
                     before_words = await self.s.vault.resolve_refs(db, fact.get("value"))
                     added = added_words(said, before_words if isinstance(before_words, str) else "")
                     if added:
-                        await self._reply_facts(db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True)
+                        await self._reply_facts(
+                            db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True, edit=True
+                        )
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
@@ -4816,6 +6348,11 @@ class BoothService:
             # Sim review r15 (M1, m4): so do a range ("üç dört ay") and numbers said for different times
             # ("şimdi bir şey yok, çıkarken olsa 6 7 olur"): the episode's numbers are never lost.
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
+        elif not skipped and item_id == "onset" and isinstance(text, str) and onset_range_said(text):
+            # C-TRAIN test_m3 (v1.0.0 hotfix): "4 5 ay oldu" to the onset question is stored as the signed
+            # bucket; the words go with it as a note (as a range said to a number, r15 M1), so the
+            # read-back repeats "4-5 ay önce" and staff see the patient's words.
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         elif (
             not skipped
             and isinstance(text, str)
@@ -4898,7 +6435,10 @@ class BoothService:
         # told item) is read with the answer's own words, as pending told facts (P2).
         heard = "\n".join(t.strip() for t in (earlier_text, said) if isinstance(t, str) and t.strip())
         if not skipped and heard and get(loaded.state, "red") is None:
-            await self._reply_facts(db, loaded, item_id, heard, mode)
+            # Sim review r31 F1: the answer waits for the model only where its reading can change what is
+            # asked next (``reply_model``).
+            how = self.reply_model(loaded, item_id, question, residue, heard)
+            await self._reply_facts(db, loaded, item_id, heard, mode, model=how)
         elif in_core and not skipped and stored == "yes" and isinstance(said, str):
             await self._core_told_list(db, loaded, item_id, said, mode)
         if in_core and not skipped and heard:
@@ -5230,6 +6770,11 @@ class BoothService:
             return
         narrative = to_plain(get(state, "narrative")) or {}
         if narrative.get("closed_reason") != "red_flag":
+            return
+        if REOPEN_AFTER_RED_FLAGS and narrative.get("story_reopen") is None:
+            # Site retest P0: the story opens again only once the engine says so: no red-flag question
+            # is due (what the same story told beside the denied flag, a chest pain and its red flags, is
+            # asked first). ``finish`` tries again after every answer.
             return
         if int(narrative.get("turns") or 0) >= int(narrative.get("max_turns") or 0):
             return
@@ -5627,39 +7172,6 @@ class BoothService:
         ANSWER_CORRECTIONS.inc()
         return await self.finish(db, loaded, *before)
 
-    async def call_staff(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
-        """The patient asks for a staff member: a non-RED staff alert on the RED path (session state
-        for the booth takeover, the ops safety view, a metric), rate limited per session."""
-        loaded = await self.load_open(db, session_id)
-        previous = last_staff_call(loaded)
-        now = utcnow()
-        if previous is not None:
-            elapsed = (now - datetime.fromisoformat(previous["at"].replace("Z", "+00:00"))).total_seconds()
-            if elapsed < self.s.settings.staff_call_interval_s:
-                STAFF_CALLS.labels(outcome="rate_limited").inc()
-                raise SafeError(
-                    "rate_limited",
-                    "Lütfen biraz bekleyip yeniden deneyin.",
-                    status_code=429,
-                    retryable=True,
-                )
-        event = await eventstore.append(
-            db, session_id, "staff_called", {"reason": reason, "screen": get(loaded.state, "screen")}
-        )
-        loaded.events.append(event)
-        STAFF_CALLS.labels(outcome="raised").inc()
-        await audit.write(
-            db,
-            audit.ADMIN,
-            actor_sub="booth",
-            actor_realm="booth",
-            action="staff.called",
-            target_type="session",
-            target_id=str(session_id),
-            details={"reason": reason, "seq": event.seq, "severity": "staff_call"},
-        )
-        return {"status": "accepted", "called_at": iso(event.at)}
-
     async def _validate_answer(
         self, db: AsyncSession, session_id: uuid.UUID, q: dict[str, Any], value: Any, skipped: bool
     ) -> Any:
@@ -5836,12 +7348,29 @@ class BoothService:
             and told_check is None
             and intent in (None, "why_asked")
             and not why
+            and dialogue.clarify(text)
+        ):
+            # Owner test 3f.2e: «ne soruyorsun?» at the allergies question was answered as a note for the
+            # doctor. A clarification request (topic ``clarify``) is the same question again in plain words
+            # (``not_understood``: its help text), before any model call; never a side line, never recorded.
+            intent, candidates, abstain, correction = "not_understood", [], None, None
+        if (
+            premise is None
+            and not list_yes
+            and told_check is None
+            and intent in (None, "why_asked")
+            and not why
         ):
             topic = dialogue.side_question(text)
             if topic is not None:
                 intent = "side_question"
-            elif intent is None and dialogue.off_topic(text):
+            elif intent is None and (dialogue.off_topic(text) or off_topic_narrative(terms, text)):
+                # On-site round 17: "dün bizim sokakta düğün vardı" is a narrative, never a "yes".
                 intent, topic = "off_topic", "off_topic"
+            elif abstain != "question" and (topic := dialogue.question_back(text)) is not None:
+                # On-site round 17: a question put back to the staff ("…, sizin sistemde yok mu?") is never
+                # answered by its "yok"; "felç mi bu?" keeps the reader's ``question`` abstention.
+                intent = "side_question"
             if topic is not None:
                 candidates, abstain, correction = [], None, None
                 if intent == "side_question":
@@ -6182,6 +7711,8 @@ class BoothService:
         rest = dialogue.answer_part(text)
         if not rest or rest == text.strip():
             return []
+        if not red_flag and not answer_beside_said(terms, rest):
+            return []  # on-site r17: "doktorum emekli oldu dediler, kim bakacak?" answers nothing
         got = understand(terms, rest, self.answered_terms(loaded, item_id), self.lexicons)
         if got.intent is not None or got.abstain is not None or got.corrects_item or not got.candidates:
             return []
@@ -6642,37 +8173,84 @@ class BoothService:
 
     async def readback_speech(self, db: AsyncSession, session_id: uuid.UUID) -> tuple[str, str]:
         """The text "Dinle" reads aloud: the patient's own read-back, built here (the client never chooses
-        what is sent). Speech is rendered by a provider abroad, so the AI / cross-border consent of this
-        session is required; without it nothing leaves the pod (owner decision on gap G3, 2026-12-14)."""
+        what is sent). In the cloud speech is rendered by a provider abroad, so the AI / cross-border
+        consent of this session is required; without it nothing is sent (owner decision on gap G3,
+        2026-12-14). On the pod the voice is the hospital's own and needs no such consent
+        (``consent.speech_needs_ai``)."""
         loaded = await self.load(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         self.require_screen(loaded, *SUMMARY_SCREENS)
-        await self.require_scope(db, session_id, consent.AI_CROSS_BORDER)
+        if consent.speech_needs_ai(self.s.settings):
+            await self.require_scope(db, session_id, consent.AI_CROSS_BORDER)
         summary = await self.summary(db, session_id, loaded)
         return str(summary["readback_text_tr"]), str(summary["language"])
 
     async def session_speech(self, db: AsyncSession, session_id: uuid.UUID, text: str) -> tuple[str, str]:
         """Other speech of a session (chat bubbles, the RED script fallback), in the session language.
-        With the AI / cross-border consent any text is spoken; without it only a signed static text
-        (owner decision on gap G14, 2026-12-14); otherwise 403 and nothing leaves the pod."""
+        In the cloud: with the AI / cross-border consent any text is spoken; without it only a signed static
+        text (owner decision on gap G14, 2026-12-14); otherwise 403 and nothing is sent. On the pod the voice
+        is the hospital's own, so any text is spoken without that consent (``consent.speech_needs_ai``)."""
         loaded = await self.load(db, session_id)
         language = self.language_of(loaded)
-        if consent.AI_CROSS_BORDER in await self.scopes(db, session_id):
+        if not consent.speech_needs_ai(self.s.settings) or consent.AI_CROSS_BORDER in await self.scopes(
+            db, session_id
+        ):
             return text, language
         if static_speech.is_static(self.s.settings, language, text):
             return static_speech.norm(text), language
         raise consent_required(consent.AI_CROSS_BORDER)
 
     async def speak(
-        self, db: AsyncSession, session_id: uuid.UUID, text: str, language: str
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        text: str,
+        language: str,
+        *,
+        speaker: str | None = None,
+        live: bool = False,
     ) -> dict[str, str]:
         """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
         the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
         speech by the session's live speaker. When Viva's cloud voice fails mid-session the line goes to
-        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays."""
-        pin = voice_identity.pin_of(self, await self.load(db, session_id))
+        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays.
+        ``live``: the booth could not play the stored clip (#425: a pod whose clip files are missing
+        answers every clip with 503), so the line is spoken live and the stored clip is not offered again.
+
+        ``speaker="vela"`` (owner addendum 2026-12-22, item 7): the booth has no playable pre-rendered clip
+        for the line (its own clip is missing on this pod, or the line is Vela's). Vela says it, live, with
+        the on-prem voice only: never a stored clip of the text, never the host's voice in her place.
+
+        Owner decision 202: a told confirmation (:meth:`told_confirmation`) is Vida's. On the pod, with the
+        colleague part of the booth, he says it live in his own male voice of the pod's text-to-speech (the
+        speech service keeps it, so a repeat plays at once); when he has no such voice it is Vela's, as
+        before."""
+        loaded = await self.load(db, session_id)
+        if (
+            self.s.settings.deployment == "onprem"
+            and self.told_confirmation(text, language)
+            and await self.colleague_on(db, loaded)
+        ):
+            url = await self.s.inference.tts(text, language, voices.TOLD_CONFIRM_SPEAKER)
+            if url is not None:
+                return {"clip_url": url, "speaker": voices.TOLD_CONFIRM_SPEAKER}
+        if speaker == "vela":
+            # Owner decision 181: her own shipped (cloud) clip of exactly this text, under her own key.
+            shipped = self.vela_clip(loaded, text, language)
+            if shipped is not None:
+                return {"clip_url": shipped, "speaker": "vela"}
+            url = await self.s.inference.tts(text, language, "vela")
+            if url is None:
+                raise SafeError(
+                    "voice_unavailable",
+                    "Sesli okuma şu anda kullanılamıyor.",
+                    status_code=503,
+                    retryable=True,
+                )
+            return {"clip_url": url, "speaker": "vela"}
+        pin = voice_identity.pin_of(self, loaded)
         decided = pin.resolve("viva", None)
-        if self.s.settings.clips_manifest or self.s.catalogue is not None:
+        if not live and (self.s.settings.clips_manifest or self.s.catalogue is not None):
             try:
                 sha = clip_sha256(normalise_clip_text(text, language), language)
             except (ValueError, KeyError):
@@ -6684,13 +8262,35 @@ class BoothService:
                 decided, url = voice_identity.line(self, pin, sha, language, clip_url=clip_url(sha))
                 if url is not None:
                     return {"clip_url": url, "speaker": decided.speaker}
-        for speaker in dict.fromkeys((decided.speaker, "vela")):
-            url = await self.s.inference.tts(text, language, speaker)
+        # Owner decision 183: on the pod a live line of the host is asked as hers first (no speaker named):
+        # the speech service answers with her shipped clip or her own female on-prem voice where there is
+        # one, else Vela, and says who.
+        first = "viva" if self.s.settings.deployment == "onprem" else decided.speaker
+        for speaker in dict.fromkeys((first, "vela")):
+            said = getattr(self.s.inference, "tts_said", None)
+            if said is not None:
+                url, who = await said(text, language, speaker)
+            else:
+                url, who = await self.s.inference.tts(text, language, speaker), speaker
             if url is not None:
-                return {"clip_url": url, "speaker": speaker}
+                return {"clip_url": url, "speaker": who}
         raise SafeError(
             "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
         )
+
+    def told_confirmation(self, text: str, language: str) -> bool:
+        """Owner decision 202: ``text`` is a told confirmation, the check of what the story already told: the
+        signed templates ``told_confirm`` ("Anlattığınıza göre: …: …. Doğru mu?", the told-list check too)
+        and ``told_confirm_absent``, or a pack item's own signed told line (``item:<id>:told``,
+        ``item:<id>:told_proxy``: "…söylediniz. Doğru anladım mı?") in the session language."""
+        directory = getattr(self.s.registry, "phrases_dir", None)
+        if directory is not None and is_told_confirm(directory, language, text):
+            return True
+        try:
+            key = clip_sha256(normalise_clip_text(text, language), language)
+        except (ValueError, KeyError):
+            return False
+        return key in told_line_keys(self.s.registry, language)
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
@@ -6881,7 +8481,10 @@ class BoothService:
             raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
-            db, loaded, "summary_approved", {"section_ids": section_ids, "document_hash": document_hash}
+            db,
+            loaded,
+            "summary_approved",
+            {"section_ids": section_ids, "document_hash": document_hash, "language": current["language"]},
         )
         return await self.finish(db, loaded, *before)
 
@@ -7152,7 +8755,11 @@ class BoothService:
                 code_hash=record_hash,
                 terms_version=terms_version,
             )
-            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded)))
+            db.add(
+                research.placeholder(
+                    research_id, record_hash, self.language_of(loaded), self.is_test_session(loaded)
+                )
+            )
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,
@@ -7231,18 +8838,29 @@ class BoothService:
         )
         triage = to_plain(get(loaded.state, "triage")) or {}
         level = triage.get("level") or triage_of(loaded.state)["level"]
+        staff_level = to_plain(get(loaded.state, "staff_triage"))
         shown: dict[str, Any] = {
             "level": level,
             "rules_fired": list(triage.get("rules_fired") or []),
             "yellow_review": list(triage.get("yellow_review") or []),
         }
-        red_flags = self.red_flag_status(loaded) if level == "GREEN" else "answered"
+        if isinstance(staff_level, dict):
+            # Owner decision 145 (the pod): the severity is red or non-red only, never a level.
+            shown = {
+                "clinical_severity": staff_level.get("clinical_severity") or "non_red",
+                "rules_fired": list(staff_level.get("rules_fired") or []),
+            }
+            handoff["level"] = None
+            handoff["clinical_severity"] = shown["clinical_severity"]
+        red_flags = self.red_flag_status(loaded) if level in ("GREEN", None) else "answered"
         if red_flags == "not_asked":
-            # Sim review r11 (C3): GREEN is the engine's default before anything is asked. A session
-            # whose department red flags were all left unasked (an empty or failed intake) is shown to
-            # staff as YELLOW (staff review), never GREEN; the engine's own level is unchanged.
-            shown |= {"level": "YELLOW", "red_flags_not_asked": True}
-            handoff["level"] = "YELLOW"
+            # Sim review r11 (C3): a session whose department red flags were all left unasked (an empty
+            # or failed intake) is marked for staff review: the cloud's staff-started flow shows it as
+            # YELLOW, never GREEN (the fail-safe stays). Owner decision 145: on the pod a mark, never a level.
+            shown["red_flags_not_asked"] = True
+            handoff["red_flags_not_asked"] = True
+            if not isinstance(staff_level, dict):
+                shown["level"] = handoff["level"] = "YELLOW"
         elif red_flags == "not_applicable":
             # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
@@ -7361,7 +8979,10 @@ class BoothService:
         if not loaded.closed:
             before = triage_of(loaded.state), get(loaded.state, "screen")
             if not _terminal_recorded(loaded):
-                record_terminal(loaded, "abandoned")
+                # The pod's pre-visit has no signature: one whose questions are done is complete.
+                record_terminal(
+                    loaded, "completed" if previsit_flow.PrevisitFlow.finished(loaded) else "abandoned"
+                )
             if self.s.previsit is not None:
                 await self.s.previsit.close(self, db, loaded)
             await self.append(db, loaded, "session_closed", {"reason": "done"})
@@ -7784,6 +9405,32 @@ def core_words(text: str) -> bool:
     return bool(said) and yes_no_reply(said) is None and not re.fullmatch(r"[\d\s.,]+", said)
 
 
+async def drain_late() -> None:
+    """Await the background merges of cut story readings (tests; a clean shutdown)."""
+    while _LATE_TASKS:
+        await asyncio.gather(*list(_LATE_TASKS), return_exceptions=True)
+
+
+def _extract_slots(limit: int) -> asyncio.Semaphore | None:
+    """Site P0 2026-12-22: the process-wide extraction slots of this event loop (None: no cap)."""
+    if limit <= 0:
+        return None
+    key = (id(asyncio.get_running_loop()), limit)
+    slots = _EXTRACT_SLOTS.get(key)
+    if slots is None:
+        if len(_EXTRACT_SLOTS) > 64:
+            _EXTRACT_SLOTS.clear()
+        slots = _EXTRACT_SLOTS[key] = asyncio.Semaphore(limit)
+    return slots
+
+
+def _quiet(task: asyncio.Future[Any]) -> None:
+    """Site P0 2026-12-22: read the outcome of an extraction call cut at its deadline, so its cancellation
+    or error is never reported as an unretrieved task exception (it carries no patient words)."""
+    if not task.cancelled():
+        task.exception()
+
+
 def ai_waiting(loaded: Loaded) -> bool:
     """An AI wait is open (started and not ended)."""
     for e in reversed(loaded.events):
@@ -7865,8 +9512,14 @@ def waited_s(loaded: Loaded) -> float:
 
 #: ``skipped`` of a story turn read by the deterministic fills only, while the GPU warmed (R6-M1).
 AI_WARMING = "ai_warming"
+#: Booth latency: a story turn the rules read at once while the model reads it as the booth goes on.
+STREAMED = "streamed"
+#: Owner decision 159: the admin setting that says how a story turn is read (``wait``, the default).
+STORY_READING = "model.story_reading"
+#: Booth latency: the lines of this many next questions are made ready while the patient answers.
+NEXT_LINES = 2
 #: Story turns the model still owes a reading: told while the GPU warmed, or with the lane down.
-_OWED = frozenset({AI_WARMING, "lane_unavailable"})
+_OWED = frozenset({AI_WARMING, STREAMED, "lane_unavailable"})
 
 
 def owed_turns(loaded: Loaded) -> list[tuple[str, Any]]:
@@ -7886,6 +9539,20 @@ def owed_turns(loaded: Loaded) -> list[tuple[str, Any]]:
         and e.payload.get("text_ref")
         and e.payload.get("text_ref") not in read
     ]
+
+
+def late_tries_allowed(loaded: Loaded, ref: str) -> int:
+    """Site retest 2026-12-22 (finding 5): the late reads a story turn may have: one when the model was
+    already asked at the time (the lane failed: ``skipped: "lane_unavailable"``), two when it was not (the
+    GPU was warming), so the model reads a turn at most twice in all."""
+    asked = any(
+        e.type == "facts_extracted"
+        and e.payload.get("text_ref") == ref
+        and e.payload.get("origin", "narrative") == "narrative"
+        and e.payload.get("skipped") == "lane_unavailable"
+        for e in loaded.events
+    )
+    return 1 if asked else 2
 
 
 def late_read_possible(loaded: Loaded) -> bool:
@@ -8011,6 +9678,33 @@ def told_absent_check(question: Mapping[str, Any]) -> bool:
 _PLAIN_ABSENT_CONFIRM = frozenset({"evet", "dogru", "dogrudur", "aynen", "tamam", "tamamdir"})
 
 
+_TOLD_KEYS: dict[tuple[int, str], frozenset[str]] = {}
+
+
+def told_line_keys(registry: Any, language: str) -> frozenset[str]:
+    """The clip keys of every pack item's own told line in ``language`` (owner decision 202; pack revision
+    38's ``text_told_tr`` / ``text_told_proxy_tr``), across the departments; read once per registry."""
+    key = (id(registry), language)
+    if key not in _TOLD_KEYS:
+        found: set[str] = set()
+        try:
+            codes = [d.code for d in registry.departments()]
+        except (AttributeError, TypeError):
+            codes = []
+        for code in codes:
+            try:
+                clips = (
+                    registry.pack(code).clips
+                    if language == "tr"
+                    else registry.localized(code, language).clips
+                )
+            except (AttributeError, KeyError, ValueError):
+                continue
+            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+        _TOLD_KEYS[key] = frozenset(found)
+    return _TOLD_KEYS[key]
+
+
 def told_check_confirmed(
     question: Mapping[str, Any],
     spec: Mapping[str, Any],
@@ -8134,6 +9828,10 @@ _INJURY_ITEM = "recent_injury"
 #: in revision 29 (decision 130, docs/review/signoff-r29.md item S1; content/packs/SIGNOFF.md). Escalation
 #: only.
 R29_TOLD_INJURY_KEPT = True
+#: Pack revision 33 (on-site sim item 6, ``onvizit_protocols.declined``): a psikiyatri patient who only says
+#: they do not want to talk gets the safety questions only. Signed by the owner in the clinician role on
+#: 2026-12-23 (decision 160; docs/review/signoff-r33.md, content/packs/SIGNOFF.md revision 33).
+R33_DECLINED_PATH = True
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives
@@ -8188,6 +9886,9 @@ def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
 
 
+#: What a session waiting for its consent again may still record: the end of the session (consent
+#: withdrawn, the patient left) and the answer mode.
+_RENEWAL_OPEN = frozenset({"session_closed", "mode_set"})
 #: The RED screens: the RED core (core questions while staff come) and the RED takeover.
 RED_SCREENS = frozenset({"red_core", "red"})
 #: Screens the patient's ``GET /summary`` answers on: the end check and after (sim review r11, C3).
@@ -8214,14 +9915,6 @@ def _answered_since(loaded: Loaded, presented: StoredEvent) -> bool:
         and e.payload.get("value") != "not_understood"
         for e in loaded.events
     )
-
-
-def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:
-    """The latest patient call for staff: ``{"at", "reason"}`` (None when never called)."""
-    for e in reversed(loaded.events):
-        if e.type == "staff_called":
-            return {"at": iso(e.at), "reason": e.payload.get("reason")}
-    return None
 
 
 def keeps_patient_words(text: str, own: Iterable[str]) -> bool:

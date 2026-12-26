@@ -30,6 +30,10 @@ metrics:
     type: counter
     labels: [reason]
     help: Extracted free-text values replaced by the normalised patient quote
+  - name: onvizit_inference_extraction_truncated_total
+    type: counter
+    labels: [action]
+    help: Extraction answers cut at their output token budget, by what was done (partial, retry, empty)
   - name: onvizit_inference_pii_redactions_total
     type: counter
     labels: []
@@ -54,6 +58,22 @@ metrics:
     type: counter
     labels: [outcome]
     help: STT relay sessions by outcome
+  - name: onvizit_inference_stt_hearing_total
+    type: counter
+    labels: [result, reason]
+    help: Hearing events (one per utterance) by verdict and its main reason
+  - name: onvizit_inference_stt_gate_dropped_seconds_total
+    type: counter
+    labels: []
+    help: Seconds of voice under the STT gate's level, never sent to the endpoint
+  - name: onvizit_inference_stt_gate_missed_total
+    type: counter
+    labels: []
+    help: Stretches of voice under the STT gate's level ended by a pause (utterances never transcribed)
+  - name: onvizit_inference_stt_relay_errors_total
+    type: counter
+    labels: [stage]
+    help: STT relay task failures other than the adapter's, by stage
   - name: onvizit_inference_icd_codes_total
     type: counter
     labels: [stage]
@@ -61,7 +81,7 @@ metrics:
   - name: onvizit_inference_model_requests_total
     type: counter
     labels: [lane, outcome]
-    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, queue_timeout, breaker_open, error)
+    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, queue_timeout, breaker_open, model_not_configured, model_not_allowed, error)
   - name: onvizit_inference_model_latency_seconds
     type: histogram
     labels: [lane, stage]

@@ -166,10 +166,101 @@ def test_the_health_summary_names_what_is_left_for_the_panel() -> None:
     assert "    not configured yet: speech to text (stand_in); set it in the admin panel" in lines
     assert not any("text to speech" in line for line in lines)
     assert "    FAILED: database (not_migrated)" in lines and not any("tls" in line for line in lines)
-    assert helper.health_ready(report)
+    # The gate: our own processes and data (N8). The database is ours, so its failure shuts it.
+    assert not helper.health_ready(report)
+    assert helper.health_why(report) == "own: database not_migrated"
+    report["checks"][-1]["status"] = "ok"
+    assert helper.health_ready(report), "outside services not set yet and an advisory tls do not gate"
     report["checks"][0]["status"] = "fail"
     assert not helper.health_ready(report)
     assert not helper.health_ready({"checks": []})
+
+
+def _report(phase: str, model: tuple[str, str], api: str = "ok") -> dict:
+    def check(name: str, status: str, code: str) -> dict:
+        return {"name": name, "status": status, "code": code, "required": True, "ms": 0, "detail": {}}
+
+    return {
+        "status": "fail",
+        "phase": phase,
+        "generated_at": "2026-12-23T01:02:03Z",
+        "checks": [
+            check("process.api", api, "ready" if api == "ok" else "unreachable"),
+            check("database", "ok", "reachable"),
+            check("keys", "ok", "usable"),
+            check("knowledge", "ok", "verified"),
+            check("content", "ok", "readable"),
+            check("endpoint.model", *model),
+            check("endpoint.stt", "ok", "reachable"),
+            check("endpoint.appointments", "fail", "not_configured"),
+        ],
+    }
+
+
+def test_an_outside_service_down_in_production_never_shuts_the_ready_gate(tmp_path: Path) -> None:
+    """N8: the hospital's model service refusing connections fails the production report, yet the gate
+    opens (our own processes and data are ready); the WARNING block names it, since when, and what the
+    booth does meanwhile. --require-external shuts the gate and says it is the outside service."""
+    report = _report("production", ("fail", "unreachable"))
+    assert helper.health_ready(report)
+    assert helper.health_why(report) == "none"
+    assert not helper.health_ready(report, require_external=True)
+    assert helper.health_why(report, require_external=True) == (
+        "external: endpoint.model unreachable, endpoint.appointments not_configured"
+    )
+    outages = tmp_path / "outside-services.json"
+    first = helper.track_outages(report, str(outages))
+    assert first == {"endpoint.model": {"since": "2026-12-23T01:02:03Z", "code": "unreachable"}}
+    later = {**report, "generated_at": "2026-12-23T09:00:00Z"}
+    assert helper.track_outages(later, str(outages))["endpoint.model"]["since"] == "2026-12-23T01:02:03Z"
+    block = helper.health_external(later, helper.track_outages(later, str(outages)))
+    text = "\n".join(block)
+    assert "WARNING: outside services that do not answer" in text
+    assert "never cause a rollback" in text and "--require-external" in text
+    assert (
+        "  - model (endpoint.model unreachable), not answering since at least 2026-12-23 01:02:03 UTC" in text
+    )
+    assert "    meanwhile: visits go on; the booth asks its questions in the fixed order" in text
+    assert "appointment" not in text, "a service not set yet is the summary's 'not configured yet' line"
+    lines = helper.health_summary(later)
+    assert (
+        lines[0]
+        == "    health: fail (production); our own processes and data are ready, see the WARNING below"
+    )
+    assert "    not configured yet: appointment service (not_configured); set it in the admin panel" in lines
+    assert not any("model" in line for line in lines), "an outage is not 'not configured yet'"
+    back = {**later, "checks": [{**c, "status": "ok"} if c["name"] == "endpoint.model" else c
+                                for c in later["checks"]]}  # fmt: skip
+    assert helper.track_outages(back, str(outages)) == {} and helper.health_external(back) == []
+    assert "192." not in outages.read_text() and "http" not in outages.read_text(), "names and times only"
+
+
+def test_an_own_process_not_ready_shuts_the_gate_and_is_named(tmp_path: Path) -> None:
+    report = _report("production", ("fail", "unreachable"), api="fail")
+    assert not helper.health_ready(report)
+    assert helper.health_why(report) == "own: process.api unreachable"
+
+
+def test_the_helper_gate_commands_read_standard_input(tmp_path: Path) -> None:
+    def run(command: str, doc: object, *extra: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [sys.executable, "-I", str(BUNDLE / "install_helper.py"), command, *extra],
+            input=json.dumps(doc) if not isinstance(doc, str) else doc,
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+
+    down = _report("production", ("fail", "unreachable"))
+    outages = str(tmp_path / "o.json")
+    assert run("health-ready", down, "--outages", outages).returncode == 0
+    assert run("health-ready", down, "--require-external").returncode == 1
+    assert run("health-ready", _report("production", ("ok", "reachable"), api="fail")).returncode == 1
+    assert run("health-why", down, "--require-external").stdout.startswith("external: endpoint.model")
+    assert (
+        "since at least 2026-12-23 01:02:03 UTC" in run("health-external", down, "--outages", outages).stdout
+    )
+    assert run("health-external", _report("production", ("ok", "reachable"))).stdout == ""
+    empty = run("health-why", "")
+    assert empty.returncode == 2 and empty.stdout.startswith("own: onvizitctl health gave no report")
 
 
 def test_the_installer_refuses_bad_options_before_anything(tmp_path: Path) -> None:
@@ -248,6 +339,164 @@ def hashlib_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _wrapper(prefix: Path, service_user: str, fake_body: str = "") -> Path:
+    """The machine's ``bin/onvizitctl`` as install.sh writes it, with a stand-in onvizitctl that prints its
+    arguments, its user and its standard input (``fake_body``: what it runs instead)."""
+    import re as _re
+
+    script = (BUNDLE / "install.sh").read_text(encoding="utf-8")
+    body = _re.search(r"\nwrite_command\(\) \{.*?\n\}\n", script, _re.S)
+    assert body is not None
+    fake = prefix / "current" / "venv" / "bin" / "onvizitctl"
+    fake.parent.mkdir(parents=True)
+    fake.write_text(
+        "#!/bin/sh\n"
+        + (
+            fake_body
+            or 'printf "user=%s\\n" "$(id -un)"\n'
+            'for a in "$@"; do printf "arg=%s\\n" "$a"; done\n'
+            'printf "stdin=%s\\n" "$(cat)"\n'
+        )
+    )
+    fake.chmod(0o755)
+    head = f"PREFIX={prefix}\nSERVICE_USER={service_user}\nSAFE_PATH=/usr/bin:/bin\n"
+    run = f"{head}{body.group(0)}\nwrite_command\n"
+    subprocess.run(["bash", "-c", run], check=True)  # noqa: S603, S607
+    return prefix / "bin" / "onvizitctl"
+
+
+@pytest.mark.parametrize("form", ["separate", "joined"])
+def test_the_wrapper_opens_a_from_file_itself_and_hands_it_on_stdin(tmp_path: Path, form: str) -> None:
+    import getpass
+
+    wrapper = _wrapper(tmp_path / "pod", getpass.getuser())
+    secret = tmp_path / "key.txt"
+    secret.write_text("the-value\n")
+    secret.chmod(0o600)
+    flag = ["--from-file", str(secret)] if form == "separate" else [f"--from-file={secret}"]
+    done = subprocess.run(  # noqa: S603
+        [str(wrapper), "secrets", "set", "appointments.api_key", *flag],
+        capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    lines = done.stdout.splitlines()
+    want = ["arg=--from-file", "arg=-"] if form == "separate" else ["arg=--from-file=-"]
+    assert lines[1:4] == ["arg=--config", f"arg={tmp_path}/pod/etc/onvizit.toml", "arg=secrets"]
+    assert lines[-1 - len(want) : -1] == want and lines[-1] == "stdin=the-value"
+    assert str(secret) not in done.stdout
+
+
+def test_the_wrapper_leaves_a_from_file_dash_and_other_arguments_alone(tmp_path: Path) -> None:
+    import getpass
+
+    wrapper = _wrapper(tmp_path / "pod", getpass.getuser())
+    done = subprocess.run(  # noqa: S603
+        [str(wrapper), "settings", "set", "stt.url", "--from-file", "-"],
+        capture_output=True, text=True, check=True, input="https://stt.pod.test/v1",
+    )  # fmt: skip
+    assert done.stdout.splitlines()[-3:] == ["arg=--from-file", "arg=-", "stdin=https://stt.pod.test/v1"]
+    missing = subprocess.run(  # noqa: S603
+        [str(wrapper), "secrets", "set", "x", "--from-file", str(tmp_path / "nope")],
+        capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    assert missing.returncode != 0 and "arg=" not in missing.stdout
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("os"), "geteuid")
+    or __import__("os").geteuid() != 0
+    or shutil.which("runuser") is None,
+    reason="needs root and runuser",
+)
+def test_root_s_own_0600_file_reaches_the_service_account(tmp_path: Path) -> None:
+    """On the pod: root runs `onvizitctl secrets set NAME --from-file /tmp/key` with a root-owned 0600
+    file; the command runs as the service account and still gets the value."""
+    import os
+    import tempfile
+
+    base = Path(tempfile.mkdtemp(prefix="onvizit-wrapper-"))
+    try:
+        base.chmod(0o755)
+        wrapper = _wrapper(base / "pod", "nobody")
+        for folder in (base / "pod", *(p for p in (base / "pod").rglob("*") if p.is_dir())):
+            folder.chmod(0o755)
+        secret = tmp_path / "root-only.txt"
+        secret.write_text("root-value\n")
+        secret.chmod(0o600)
+        assert os.stat(secret).st_uid == 0
+        done = subprocess.run(  # noqa: S603
+            [str(wrapper), "secrets", "set", "x", "--from-file", str(secret)],
+            capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+        lines = done.stdout.splitlines()
+        assert lines[0] == "user=nobody" and lines[-1] == "stdin=root-value"
+    finally:
+        shutil.rmtree(base)
+
+
+#: The stand-in prints the model variables in its environment, then those handed over on its descriptor.
+_ENV_FAKE = (
+    'for a in "$@"; do printf "arg=%s\\n" "$a"; done\n'
+    "env | grep '^ONVIZIT_LLM_' | sed 's/^/env:/'\n"
+    'if [ -n "$ONVIZIT_HANDED_ENV_FD" ]; then sed "s/^/handed:/" <&9; fi\n'
+)
+_LLM_ENV = {
+    "ONVIZIT_LLM_BASE_URL": "http://model.pod.test:8000/v1",
+    "ONVIZIT_LLM_MODEL": "a-test-name",
+    "ONVIZIT_LLM_API_KEY": "the-shell-key",
+    "ONVIZIT_LLM_ALLOWED_NAMES": "x",  # the allow list is the settings' alone: never handed over
+}
+
+
+def test_the_wrapper_keeps_the_shell_s_model_variables_for_the_service_account_s_own_run(
+    tmp_path: Path,
+) -> None:
+    """Run as the service account itself: the environment is not cleared, the variables reach the command."""
+    import getpass
+    import os
+
+    wrapper = _wrapper(tmp_path / "pod", getpass.getuser(), _ENV_FAKE)
+    done = subprocess.run(  # noqa: S603
+        [str(wrapper), "eval", "--lane", "all"],
+        capture_output=True, text=True, check=True, env={**os.environ, **_LLM_ENV},
+    )  # fmt: skip
+    assert "env:ONVIZIT_LLM_MODEL=a-test-name" in done.stdout.splitlines()
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("os"), "geteuid")
+    or __import__("os").geteuid() != 0
+    or shutil.which("runuser") is None,
+    reason="needs root and runuser",
+)
+def test_root_s_model_variables_reach_the_service_account_on_a_descriptor_never_an_argument() -> None:
+    """Site, kit 3c: root exported ONVIZIT_LLM_BASE_URL and ONVIZIT_LLM_MODEL and ran `onvizitctl eval
+    --lane all`; `runuser ... env -i` dropped them. They go over on descriptor 9 now (the key too), never
+    as arguments; the allow list and other variables do not."""
+    import os
+    import tempfile
+
+    base = Path(tempfile.mkdtemp(prefix="onvizit-wrapper-"))
+    try:
+        base.chmod(0o755)
+        wrapper = _wrapper(base / "pod", "nobody", _ENV_FAKE)
+        for folder in (base / "pod", *(p for p in (base / "pod").rglob("*") if p.is_dir())):
+            folder.chmod(0o755)
+        done = subprocess.run(  # noqa: S603
+            [str(wrapper), "eval", "--lane", "all"],
+            capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL,
+            env={**os.environ, **_LLM_ENV, "ONVIZIT_OTHER": "o"},
+        )  # fmt: skip
+        lines = done.stdout.splitlines()
+        handed = sorted(
+            line.removeprefix("handed:") for line in lines if line.startswith("handed:") and "=" in line
+        )
+        assert handed == sorted(f"{k}={v}" for k, v in _LLM_ENV.items() if k != "ONVIZIT_LLM_ALLOWED_NAMES")
+        assert not [line for line in lines if line.startswith("env:")]  # env -i: nothing else came along
+        assert not any("the-shell-key" in line for line in lines if line.startswith("arg="))
+    finally:
+        shutil.rmtree(base)
+
+
 def test_tls_puts_the_kiosk_ip_and_the_listen_address_in_the_certificate(tmp_path: Path) -> None:
     """Kiosks open the booth by IP and port (--public-booth-url https://<ip>:<port>, --bind <ip>): the
     certificate names both, issued by the kit CA, and a later new address re-issues it with the same CA."""
@@ -276,3 +525,24 @@ def test_tls_puts_the_kiosk_ip_and_the_listen_address_in_the_certificate(tmp_pat
     assert {"198.51.100.7", "198.51.100.8"} <= ips()
     assert (tmp_path / "tls/ca.crt").read_bytes() == ca
     assert helper.tls(cfg(scheme="http"), [])["tls"] == "plain_http"
+
+
+def test_every_patient_language_of_the_repository_is_in_the_bundle_knowledge(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    """Site N6: the booth offers a language only when its pack translations and booth texts are installed.
+    The build copies content/ whole; this check fails the build should a language's files go missing."""
+    repo = BUNDLE.parents[1]
+    tree = tmp_path / "tree"
+    shutil.copytree(repo / "content", tree / "knowledge" / "content")
+    assert tools.languages(tree) == (["tr", "en", "ar", "ru"], [])
+    assert tools.main(["languages", str(tree)]) == 0
+    assert capsys.readouterr().out.strip() == "tr,en,ar,ru"
+    (tree / "knowledge/content/packs/i18n/en/dahiliye.yaml").unlink()
+    (tree / "knowledge/content/phrases/ui_phrases_ru.yaml").unlink()
+    installed, missing = tools.languages(tree)
+    assert installed == ["tr", "ar"]
+    assert missing == [
+        "knowledge/content/packs/i18n/en/dahiliye.yaml",
+        "knowledge/content/phrases/ui_phrases_ru.yaml",
+    ]
+    assert tools.main(["languages", str(tree)]) == 1
+    assert "dahiliye.yaml" in capsys.readouterr().err

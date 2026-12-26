@@ -46,7 +46,11 @@
             "minLength": 1
           },
           "doctor": {
-            "type": "string",
+            "description": "null only where appointments.doctor_optional lets the service leave it out",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "date": {

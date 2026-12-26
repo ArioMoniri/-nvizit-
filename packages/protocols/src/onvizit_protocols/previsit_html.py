@@ -18,7 +18,9 @@ scrolling, and it shows, in this order:
 5. a one-line footer with the time it was written.
 
 A pre-visit stopped before its end (``_onvizit.completion``, RB-63) carries a small "Tamamlanmadı" mark
-under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON.
+under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON. A visit that ran
+without the model (``_onvizit.degraded.model``, site N7) gets a line above the reason, signed by owner
+decision 162 (``data-degraded="model"``); the reason is then the patient's own words.
 
 A long list shows its first entries and "+N daha". The red-flag answers (the red alert names them), the
 medicines and the other important items stay in ``content_json``, as does everything else (the form's
@@ -42,6 +44,7 @@ mark: there is no colour code and no level.
 
 from __future__ import annotations
 
+import re
 from base64 import b64encode
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
@@ -127,6 +130,13 @@ _CSS = (
     ".red h2::first-letter{text-transform:uppercase}"
     ".red li{font-size:15px;font-weight:650;line-height:1.35}"
     ".red .more{font-weight:450;color:rgba(255,255,255,.86)}"
+    # Owner decision 148: a red flag told, then denied: next to the severity, a non-red attention band
+    # (the ink, a warning sign), never red and never yellow
+    ".att{display:grid;grid-template-columns:24px 1fr;gap:0 10px;align-items:start;padding:10px 16px 11px;"
+    "background:var(--card);border-left:4px solid var(--ink);border-bottom:1px solid var(--line)}"
+    '.att::before{content:"\\26A0";grid-row:span 2;font-size:18px;line-height:24px;color:var(--ink)}'
+    ".att h2{margin:0;font-size:11.5px;color:var(--ink-2)}"
+    ".att li{font-size:15px;font-weight:650;line-height:1.35}"
     "main{display:grid;gap:14px;margin:14px 14px 0}main:empty{display:none}"
     # the questions: one white card, inset hairlines between them
     ".q ul{background:var(--card);border-radius:14px;padding:0 14px}"
@@ -188,6 +198,25 @@ def _entries(extras: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
     return [e for e in found if isinstance(e, Mapping)] if isinstance(found, Sequence) else []
 
 
+def _doctor_attention(extras: Mapping[str, Any]) -> str:
+    """K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines (``d_*`` rule ids) and (kit 3e.1) the
+    signed medicine checks (``medcheck_*``) the row carries, in the row's order, right after the
+    told-denied lines. Never red, never a level. Absent when none.
+
+    Form audit 2026-12-24 (C-FORM item 5): a line with no ``rule_id`` (a pack's signed pattern note, as
+    "Kafa içi basınç artışı bulguları: …", or the unanswered red-flag note of decision 145) is shown here
+    too, in the row's order: before, it never reached the card."""
+    lines = [
+        x
+        for x in _entries(extras, "staff_lines")
+        if str(x.get("rule_id") or "").startswith(("d_", "medcheck_")) or not str(x.get("rule_id") or "")
+    ]
+    if not lines:
+        return ""
+    items = "".join(f'<li data-rule="{_e(x.get("rule_id"))}">{_e(x.get("text_tr"))}</li>' for x in lines)
+    return f'<section class="att" data-block="doctor_attention"><h2>Dikkat</h2><ul>{items}</ul></section>'
+
+
 def _red(extras: Mapping[str, Any]) -> str:
     red = extras.get("red")
     if not (isinstance(red, Mapping) and red.get("value") is True):
@@ -200,6 +229,20 @@ def _red(extras: Mapping[str, Any]) -> str:
     )
     more = _more(len(sources) - RED_SHOWN, "li")
     return f'<section class="red" data-red="true"><h2>KIRMIZI BULGU</h2><ul>{items}{more}</ul></section>'
+
+
+def _attention(extras: Mapping[str, Any]) -> str:
+    """Owner decision 148: each red flag the story told and the patient then denied, in its signed staff
+    line, right after the severity (the red band, or its place on a non-red card). Absent when none."""
+    lines = [
+        x for x in _entries(extras, "staff_lines") if str(x.get("rule_id") or "").startswith("told_denied_")
+    ]
+    if not lines:
+        return ""
+    items = "".join(
+        f'<li data-item="{_e((x.get("item_ids") or [""])[0])}">{_e(x.get("text_tr"))}</li>' for x in lines
+    )
+    return f'<section class="att" data-block="told_denied"><h2>Dikkat</h2><ul>{items}</ul></section>'
 
 
 def _chip_item(found: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
@@ -241,6 +284,29 @@ def _field_values(content: Mapping[str, Any], field_map: FieldMap) -> dict[str, 
     return out
 
 
+def _hours_said(fields: Mapping[str, tuple[Any, Any]]) -> str:
+    """An onset in hours as the story states it ("3 saat önce", "bu sabah"), or "": the story field's
+    first clause the deterministic duration reader reads in hours."""
+    from .understand import parse_duration  # lazy: the renderer stays light for its other callers
+
+    for field, value in fields.values():
+        if field.source is None or field.source.rule != "story" or not isinstance(value, str):
+            continue
+        for clause in re.split(r"[.,;:\n]", value):
+            d = parse_duration(clause)
+            if d is None or d.unit != "hour":
+                continue
+            if d.amount == 0.5:
+                return "yarım saat önce"
+            if d.amount is not None and not d.is_range:
+                amount = int(d.amount) if d.amount == int(d.amount) else str(d.amount).replace(".", ",")
+                return f"{amount} saat önce"
+            quote = " ".join(w for w in d.quote.split() if not w.lower().startswith(("başla", "basla")))
+            if quote and len(quote.split()) <= 3:
+                return quote  # "bu sabah"
+    return ""
+
+
 def _reason(content: Mapping[str, Any], field_map: FieldMap, extras: Mapping[str, Any]) -> str:
     """Owner decision 119: why the patient came today. The chief complaint as the patient said it (the
     field the booth item ``chief_complaint`` filled, per ``_onvizit.sources``) and when it began (the
@@ -271,6 +337,10 @@ def _reason(content: Mapping[str, Any], field_map: FieldMap, extras: Mapping[str
     when = ""
     if onset.get("count") and onset.get("unit"):
         when = f"{onset['count']} {onset['unit'].lower()} önce"
+    if not when and onset.get("date") and (hours := _hours_said(fields)):
+        # Kit 3f.2e: the form has no hour unit (the map's "today": the date only); the staff still read
+        # the patient's own words: "Başlangıç: 3 saat önce (bugün) · 24.12.2026".
+        when = f"{hours} (bugün)"
     if onset.get("date"):
         when = f"{when} · {onset['date']}" if when else onset["date"]
     line = f'<p class="onset" data-reason="onset">Başlangıç: {_e(when)}</p>' if when else ""
@@ -323,6 +393,22 @@ def _completion(extras: Mapping[str, Any]) -> str:
     return f'<p class="inc" data-completion="incomplete">{INCOMPLETE}</p>'
 
 
+#: Site N7: the doctor's line for a visit that ran without the model. Signed by owner decision 162
+#: (2026-12-23); shown only while the switch is on, and the row says so either way
+#: (``_onvizit.degraded.model``).
+DEGRADED_MODEL_NOTICE = (
+    "Bu görüşme model olmadan tamamlandı: şikâyet özeti yok, hastanın kendi sözleri aşağıda."
+)
+DEGRADED_MODEL_NOTICE_SIGNED = True
+
+
+def _degraded(extras: Mapping[str, Any]) -> str:
+    found = extras.get("degraded")
+    if not (DEGRADED_MODEL_NOTICE_SIGNED and isinstance(found, Mapping) and found.get("model") is True):
+        return ""
+    return f'<p class="inc" data-degraded="model">{DEGRADED_MODEL_NOTICE}</p>'
+
+
 def _when(written_at: Any) -> str:
     """The time the row was written, as the doctor reads it: Türkiye time (UTC+3, no daylight saving).
     The exact timestamp stays in ``_onvizit.written_at``."""
@@ -361,7 +447,8 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
+        f"{_degraded(extras)}{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
+        f"{_attention(extras)}{_doctor_attention(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

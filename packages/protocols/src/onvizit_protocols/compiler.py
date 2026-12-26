@@ -20,6 +20,7 @@ from .dsl import (
     Module,
     OrderLast,
     PackSpec,
+    Page,
     Predicate,
     Protection,
     RedRule,
@@ -97,6 +98,9 @@ class CompiledPack:
     clips: Mapping[str, ClipText]
     #: Pack ids this department pack is built from (includes first, then itself).
     source_pack_ids: tuple[str, ...] = ()
+    #: The items written in the department pack itself, not in the common or differential packs it includes
+    #: (owner decision 177: Vida asks the department's prepared follow-up questions, ``voices.asker``).
+    own_items: frozenset[str] = frozenset()
     #: ``(before, after)`` → the yes/no items whose "yes" (answered or told) lifts that precedence row
     #: (``Precedence.unless_told``, pack revision 10).
     precedence_waivers: Mapping[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
@@ -115,6 +119,8 @@ class CompiledPack:
     self_opening: frozenset[str] = frozenset()
     #: Pack revision 18 (sign-off item 4): the staff-only "Doktor dikkatine" lines of every part.
     staff_lines: tuple[StaffLine, ...] = ()
+    #: Pack revision 41 (owner decision 214): the one-screen pages, by their gate item.
+    pages: Mapping[str, Page] = field(default_factory=dict)
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -154,6 +160,22 @@ def clip_sha256(spoken: str, language: str = "tr") -> str:
     every other language is domain-separated: sha256("<lang>:" + spoken)."""
     data = spoken if language == "tr" else f"{language}:{spoken}"
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+#: The characters whose own clips are keyed apart from Viva's (owner decisions 177, 181, 202).
+OWN_KEY_SPEAKERS = frozenset({"vida", "vela"})
+
+
+def speaker_clip_sha256(spoken: str, language: str = "tr", speaker: str = "viva") -> str:
+    """The clip key of a character's own clip of a text. Viva's is :func:`clip_sha256`. Vida's and Vela's
+    have keys of their own, so Viva's clip of the same text stays hers: sha256("<speaker>:" + the same
+    data), the data being ``spoken`` in Turkish and ``"<lang>:" + spoken`` in any other language
+    (``sha256("vida:" + spoken)``, ``sha256("vida:en:" + spoken)``). Owner decision 202: Vida's told
+    confirmations, generated live on the pod, are kept there under this key."""
+    if speaker not in OWN_KEY_SPEAKERS:
+        return clip_sha256(spoken, language)
+    data = spoken if language == "tr" else f"{language}:{spoken}"
+    return hashlib.sha256(f"{speaker}:{data}".encode()).hexdigest()
 
 
 def _clip(text: str) -> ClipText:
@@ -241,6 +263,12 @@ def _check_item(
             raise PackCompileError(f"{where}: red-flag items must be tier T0 or T1")
         if item.allow_skip:
             raise PackCompileError(f"{where}: red-flag items may not allow skip")
+    # Pack revision 33 (owner decision 152): a confirmation confirms a told "yes", so only a yes/no item has
+    # one, and a relative's confirmation only beside the patient's.
+    if (item.text_told_tr or item.text_told_proxy_tr) and item.kind != "yes_no":
+        raise PackCompileError(f"{where}: a told confirmation (text_told_tr) is only for yes/no items")
+    if item.text_told_proxy_tr and not item.text_told_tr:
+        raise PackCompileError(f"{where}: text_told_proxy_tr needs text_told_tr")
 
 
 def _check_derived(
@@ -517,6 +545,11 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:simple"] = _clip(item.text_simple_tr)
         for n, v in enumerate(item.text_variants or ()):
             clips[f"item:{item.id}:variant:{n}"] = _clip(v.text_tr)
+        if item.text_told_tr:
+            # Pack revision 33 (owner decision 152): the confirmation of a told "yes".
+            clips[f"item:{item.id}:told"] = _clip(item.text_told_tr)
+        if item.text_told_proxy_tr:
+            clips[f"item:{item.id}:told_proxy"] = _clip(item.text_told_proxy_tr)
         if item.text_proxy_tr:
             # Pack revision 19 (sign-off item 7): the relative's wording; pack revision 20 (sign-off item
             # 7): asked in a relative's session (``SessionEngine._text_key``).
@@ -525,6 +558,19 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:option:{o.code}"] = _clip(o.text_tr)
     for c in clarify_l:
         clips[f"clarify:{c.item_id}"] = _clip(c.text_tr)
+    pages = {pg.gate: pg for p in parts for pg in p.pages or ()}
+    for pg in pages.values():
+        gate = items.get(pg.gate)
+        if gate is None or gate.kind != "yes_no":
+            raise PackCompileError(f"{pid}: page '{pg.id}' gate '{pg.gate}' is not a yes/no item")
+        for i in pg.items:
+            if i not in items or items[i].kind != "number" or i not in pg.labels_tr:
+                raise PackCompileError(f"{pid}: page '{pg.id}' item '{i}' is not a labelled number item")
+        clips[f"page:{pg.id}:text"] = _clip(pg.text_tr)
+        for i in pg.items:
+            clips[f"page:{pg.id}:label:{i}"] = _clip(pg.labels_tr[i])
+        if pg.help_tr:
+            clips[f"page:{pg.id}:help"] = _clip(pg.help_tr)
     for s in scripts:
         clips[f"red:{s.id}"] = _clip(s.text_tr)
 
@@ -551,6 +597,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         variants={i.id: tuple(i.text_variants) for i in items_l if i.text_variants},
         self_opening=self_opening,
         staff_lines=tuple(staff_lines),
+        pages=pages,
         clarify={c.item_id: c.text_tr for c in clarify_l},
         red_rules=tuple(red_rules),
         yellow_rules=tuple(yellow_rules),
@@ -558,5 +605,6 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         hash=_canonical_hash(parts, spec),
         clips=clips,
         source_pack_ids=tuple(p.pack_id for p in parts),
+        own_items=frozenset(i.id for i in spec.items),
         _unsigned=_collect_unsigned(spec, parts),
     )

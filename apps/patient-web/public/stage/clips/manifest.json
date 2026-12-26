@@ -2,7 +2,8 @@
   "version": 1,
   "still": {
     "host": "/stage/viva.jpg",
-    "colleague": "/stage/colleague.jpg"
+    "colleague": "/stage/colleague.jpg",
+    "covered": "/stage/viva-covered.jpg"
   },
   "clips": {
     "idle": {
@@ -162,6 +163,128 @@
       "loop": null,
       "paced": false,
       "tier": "child"
+    },
+    "cover_eyes": {
+      "file": "/stage/clips/cover-eyes.mp4",
+      "duration": 1.52,
+      "loop": null,
+      "to": 1.2,
+      "rate": 1.2,
+      "paced": false
+    },
+    "uncover_eyes": {
+      "file": "/stage/clips/uncover-eyes.mp4",
+      "duration": 1.8,
+      "loop": null,
+      "to": 1.6,
+      "rate": 1.4,
+      "paced": false
+    },
+    "lean_in": {
+      "file": "/stage/clips/lean_in.mp4",
+      "duration": 1.52,
+      "loop": null,
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "cup_ear": {
+      "file": "/stage/clips/cup_ear.mp4",
+      "duration": 1.52,
+      "loop": null,
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "rest_wait": {
+      "file": "/stage/clips/rest-wait.mp4",
+      "duration": 5.8,
+      "loop": [
+        0,
+        5.8
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "rest_listen": {
+      "file": "/stage/clips/rest-listen.mp4",
+      "duration": 5.8,
+      "loop": [
+        0,
+        5.8
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "w_write": {
+      "file": "/stage/clips/w-write.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_shift": {
+      "file": "/stage/clips/w-shift.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_smile": {
+      "file": "/stage/clips/w-smile.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_tilt": {
+      "file": "/stage/clips/w-tilt.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_tap": {
+      "file": "/stage/clips/w-tap.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_lean": {
+      "file": "/stage/clips/l-lean.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_hmm": {
+      "file": "/stage/clips/l-hmm.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_jot": {
+      "file": "/stage/clips/l-jot.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_look": {
+      "file": "/stage/clips/l-look.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_see": {
+      "file": "/stage/clips/l-see.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
     }
   },
   "characters": {
@@ -390,6 +513,70 @@
           ]
         }
       }
+    },
+    "notepad_turn": {
+      "file": "/stage/clips/notepad-turn-portrait.mp4",
+      "size": [
+        1080,
+        1920
+      ],
+      "last_frame": "/stage/notepad-turn-portrait-last.webp",
+      "duration": 5.2,
+      "loop": null,
+      "paced": false,
+      "landscape": {
+        "file": "/stage/clips/notepad-turn-landscape.mp4",
+        "duration": 5.2,
+        "size": [
+          1920,
+          1080
+        ],
+        "last_frame": "/stage/notepad-turn-landscape-last.webp"
+      },
+      "last_page": [
+        0.1306,
+        0.2219,
+        0.7537,
+        0.6099
+      ],
+      "landscape_last_page": [
+        0.3005,
+        0.1231,
+        0.4089,
+        0.8769
+      ],
+      "background": "#f5f5f3"
+    },
+    "notepad_full": {
+      "file": "/stage/notepad-full-portrait.webp",
+      "duration": 0,
+      "loop": null,
+      "paced": false,
+      "still": true,
+      "size": [
+        2160,
+        3840
+      ],
+      "landscape": {
+        "file": "/stage/notepad-full-landscape.webp",
+        "size": [
+          3840,
+          2160
+        ]
+      },
+      "page": [
+        0.1403,
+        0.2,
+        0.7194,
+        0.6076
+      ],
+      "landscape_page": [
+        0.3438,
+        0.0949,
+        0.3128,
+        0.8171
+      ],
+      "background": "#f5f5f3"
     }
   }
 }

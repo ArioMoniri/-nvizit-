@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from onvizit_api import settings_registry as reg
@@ -147,8 +148,9 @@ def test_partial_saves_are_on_at_install():
 
 
 def test_strings_lists_and_objects():
-    assert _refused("model.name", "") == "out_of_bounds"
+    assert reg.validate("model.name", "") == ""  # no built-in name: empty = no model call at all
     assert _refused("model.name", "m" * 129) == "out_of_bounds"
+    assert _refused("model.name", "two words") == "out_of_bounds"
     assert _refused("database.name", "drop table;") == "out_of_bounds"
     assert reg.validate("appointments.field_map", {"patient.first_name": "a.b"}) == {
         "patient.first_name": "a.b"
@@ -197,6 +199,60 @@ def test_endpoint_addresses_stay_on_the_pod_network(key: str):
     assert _refused(key, "http://user:pw@127.0.0.1:1/", rules=False) == "out_of_bounds"  # no credentials
 
 
+@pytest.mark.parametrize("key", sorted(reg.URL_KEYS))
+def test_an_address_may_name_a_host_that_resolves_to_the_pod_network_only(key: str):
+    """The hospital's services are HTTPS names (a public wildcard certificate, a private address behind
+    it): a name is taken when every address it resolves to is loopback or private."""
+    from onvizit_obs import onnet
+
+    for good in (
+        "https://stt.pod.test/v1/audio/transcriptions",
+        "https://appointments.pod.test:8443/api",
+        "http://model.pod.test:8790",
+    ):
+        assert reg.validate(key, good, rules=False) == good
+        assert onnet.GUARD.required(good.split("/")[2].split(":")[0]), "its connections are checked"
+    for bad in (
+        "https://public.pod.test/v1",  # a public address
+        "https://moved.pod.test/v1",  # one private, one public: refused
+        "https://meta.pod.test/latest",  # link-local (a metadata service)
+        "https://unknown.pod.test/v1",  # does not resolve
+        "https://user:pw@stt.pod.test/v1",
+    ):
+        assert _refused(key, bad, rules=False) == "out_of_bounds", bad
+
+
+def test_a_stored_name_is_read_back_without_a_lookup_and_checked_when_connecting():
+    from onvizit_obs import onnet
+
+    assert reg.validate("stt.url", "https://public.pod.test/v1", rules=False, resolve=False)
+    assert onnet.GUARD.required("public.pod.test")
+    assert _refused("stt.url", "https://8.8.8.8/v1", rules=False, resolve=False) == "out_of_bounds"
+
+
+def test_network_allowed_hosts_takes_only_the_names_listed():
+    from onvizit_obs import onnet
+
+    onnet.GUARD.configure(allowed_hosts=["stt.pod.test", "meta.pod.test"])
+    assert reg.validate("stt.url", "https://STT.pod.test/v1", rules=False)
+    assert _refused("appointments.url", "https://appointments.pod.test/api", rules=False) == "out_of_bounds"
+    assert reg.validate("stt.url", "https://meta.pod.test/v1", rules=False), "listed: may be link-local"
+    onnet.GUARD.configure(allowed_hosts=["public.pod.test"])
+    assert _refused("stt.url", "https://public.pod.test/v1", rules=False) == "out_of_bounds", "never public"
+
+
+async def test_the_api_client_refuses_a_name_dns_moved_off_the_pod():
+    """The api's own outbound client (the appointment service, the de-identifier) checks a panel name on
+    every connection: a public answer is refused before anything is sent."""
+    from onvizit_obs import onnet
+
+    assert reg.validate("appointments.url", "https://appointments.pod.test/api", rules=False)
+    onnet.GUARD.configure(resolver=lambda host: ["203.0.113.7"])
+    async with httpx.AsyncClient(transport=onnet.OnNetTransport()) as client:
+        with pytest.raises(onnet.OffNetError):
+            await client.get("https://appointments.pod.test/api")
+
+
 def test_an_address_is_audited_by_host_only():
     assert reg.audit_value("model.base_url", "http://127.0.0.1:8790/v1/x?y=1") == "127.0.0.1:8790"
     assert reg.audit_value("stt.url", "") == ""
@@ -209,7 +265,8 @@ def test_an_address_is_audited_by_host_only():
 
 def test_host_and_colleague_keys_and_their_defaults():
     d = reg.defaults()
-    assert d["colleague.mode"] == "voice_only"
+    # Owner request 2026-12-23: video and voice for Viva and Vida (his figure only while he speaks).
+    assert d["colleague.mode"] == "video"
     assert reg.REGISTRY["colleague.mode"].schema["enum"] == ["video", "voice_only", "off"]
     assert d["voice.rate_default"] == 1.2
     assert d["mascot.clips_enabled"] is True
@@ -230,7 +287,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(reg.defaults())["host"]["intro_lines"][2].startswith("Bu da ekip arkadaşım Vida.")
     assert shown["host"]["intro_lines"] == values["host.intro_lines"][:2]
     assert shown["colleague"] == {
-        "mode": "voice_only",
+        "mode": "video",
         "name": "",
         "handover_line": values["colleague.handover_line"],
         "return_line": values["colleague.return_line"],
@@ -246,6 +303,9 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "rate_step": 0.1,
         "barge_in": True,
         "confirm_heard": True,  # RB-67: signed, on at install (owner decision 127)
+        "answer_max_s": 20,  # the safety net: no sound holds a spoken answer open longer
+        "heard_pick_ms": 1500,  # #429: a spoken option shown pressed before it is sent (owner decision 208)
+        "barge_level": 0.12,  # #443: the level at which the patient's voice stops hers (decision 210)
     }
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
     assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}
@@ -260,11 +320,11 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"celebrations.level": "off"})["celebrations"] == {"level": "off"}
     with pytest.raises(reg.SettingRefused):
         reg.validate("celebrations.level", "loud")
-    # Answer-tile picture movements: off until the owner approves them.
+    # Answer-tile picture movements: on by default (v1.0.0, the owner asked for them).
     sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
-    assert shown["stage"] == {"icon_animations": False} | sizes
-    animated = reg.presentation(values | {"stage.icon_animations": True})["stage"]
-    assert animated == {"icon_animations": True} | sizes
+    assert shown["stage"] == {"icon_animations": True} | sizes
+    animated = reg.presentation(values | {"stage.icon_animations": False})["stage"]
+    assert animated == {"icon_animations": False} | sizes
     # The patient's sizes (RB-68): the booth's starting point; one control moves the text and the pictures.
     larger = reg.presentation(values | {"stage.text_size_default": "larger"})["stage"]
     assert larger["text_size_default"] == "larger"
@@ -281,9 +341,14 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"reports.enabled": False})["reports"] == {"enabled": False}
     # Owner decisions 103, 104: the off-screen character's name for the booth's caption.
     assert shown["vela"] == {"name": "Vela"}
+    # The hearing hint and lines: signed (owner decision 162), on by default; the pod may turn them off.
+    assert shown["hearing"] == {"prompts": True}
+    assert reg.presentation(values | {"hearing.prompts": False})["hearing"] == {"prompts": False}
     assert set(shown) == {
+        "hearing",
         "reports",
         "host",
+        "languages",
         "colleague",
         "voice",
         "vela",
@@ -419,3 +484,153 @@ def test_the_cloud_video_inputs_are_live_settings_with_two_different_names():
         "media.video.cloud_sync_mode",
     ):
         assert reg.REGISTRY[key].applied_by == reg.INFERENCE and reg.REGISTRY[key].takes_effect == reg.LIVE
+
+
+# --- owner decision 164: each character's voice by the character's sex ----------------------------------
+
+
+def test_each_character_has_a_voice_setting_that_names_its_sex():
+    values = reg.defaults()
+    assert values["voices.viva.cloud_voice_id"] == "NNn9dv8zq2kUo7d3JSGG"
+    assert values["voices.vida.cloud_voice_id"] == "" and values["voices.vela.on_prem_voice"] == ""
+    assert values["voices.on_prem_sexes"] == {}
+    assert "female" in reg.REGISTRY["voices.viva.cloud_voice_id"].bounds
+    assert "male" in reg.REGISTRY["voices.vida.cloud_voice_id"].bounds
+    assert "female" in reg.REGISTRY["voices.vela.on_prem_voice"].bounds
+    for key, _, _ in reg.VOICE_KEYS:
+        assert reg.REGISTRY[key].page == "Settings › Voice" and reg.REGISTRY[key].takes_effect == reg.LIVE
+    # The defaults: Viva's voice is the female one; Vela's `tts.voice` ("default") has no known sex yet.
+    assert [(k, c.code) for k, c in reg.voice_checks(values)] == [("tts.voice", "voice_sex_unknown")]
+
+
+def test_a_male_on_prem_voice_for_viva_is_refused():
+    """Owner decisions 164 and 183: Viva's on-prem voice on the pod is checked by her sex, like her cloud
+    voice: a voice the pod lists as male (``voices.on_prem_sexes``) is refused when it is saved."""
+    current = reg.defaults() | {"voices.on_prem_sexes": {"erkek-1": "male", "kadin-1": "female"}}
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.viva.on_prem_voice", "erkek-1", current=current)
+    assert (refused.value.code, refused.value.key) == ("out_of_bounds", "voices.viva.on_prem_voice")
+    assert refused.value.message_tr.startswith("Viva kadın bir karakter")
+    assert reg.validate("voices.viva.on_prem_voice", "kadin-1", current=current) == "kadin-1"
+    assert reg.validate("voices.viva.on_prem_voice", "", current=current) == ""
+
+
+def test_a_voice_of_the_other_sex_is_refused_with_its_reason():
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.vida.cloud_voice_id", "NNn9dv8zq2kUo7d3JSGG")
+    assert (refused.value.code, refused.value.key) == ("out_of_bounds", "voices.vida.cloud_voice_id")
+    assert refused.value.message_tr.startswith("Vida erkek bir karakter")
+    assert reg.validate("voices.vida.cloud_voice_id", "unlistedMaleVoice") == "unlistedMaleVoice"
+    assert reg.validate("voices.vida.cloud_voice_id", "") == ""
+    # Vela is female (decision 172): a pod list that names her voice male is refused; a female one is kept.
+    current = {**reg.defaults(), "voices.vela.on_prem_voice": "tr-erkek"}
+    with pytest.raises(reg.SettingRefused) as vela:
+        reg.validate("voices.on_prem_sexes", {"tr-erkek": "male"}, current=current)
+    assert vela.value.message_tr.startswith("Vela kadın bir karakter")
+    assert reg.validate("voices.on_prem_sexes", {"tr-erkek": "female"}, current=current) == {
+        "tr-erkek": "female"
+    }
+    current = {**reg.defaults(), "voices.on_prem_sexes": {"tr-erkek": "male"}}
+    assert _refused("voices.vela.on_prem_voice", "tr-erkek", current=current) == "out_of_bounds"
+    assert (
+        _refused("tts.voice", "tr-erkek", current=current) == "out_of_bounds"
+    )  # Vela's voice while hers is empty
+    for bad in ({"x": "other"}, {"x": 1}, {f"v{i}": "male" for i in range(17)}, ["male"]):
+        assert _refused("voices.on_prem_sexes", bad) == "out_of_bounds"
+    assert _refused("voices.viva.cloud_voice_id", "has space") == "out_of_bounds"
+
+
+def test_the_rule_spans_keys_and_names_the_key_of_the_wrong_voice(monkeypatch):
+    from onvizit_protocols import voices
+
+    male = voices.Catalogue(cloud={"NNn9dv8zq2kUo7d3JSGG": "female", "m1": "male"})
+    monkeypatch.setattr(voices, "catalogue", lambda: male)
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.viva.cloud_voice_id", "m1")
+    assert "Viva kadın bir karakter" in refused.value.message_tr
+    values = {**reg.defaults(), "voices.viva.cloud_voice_id": "m1"}
+    with pytest.raises(reg.SettingRefused) as whole:
+        reg.check_rules(values)
+    assert whole.value.key == "voices.viva.cloud_voice_id" and whole.value.message_tr
+
+
+# --- the model guard (site P0 2026-12-23) ---------------------------------------------------------------
+
+
+def test_no_model_name_is_built_in_and_the_allow_list_is_optional():
+    values = reg.defaults()
+    assert values["model.name"] == "" and values["model.allowed_names"] == []
+    assert values["model.thinking"] == "off" and values["model.thinking_lanes"] == {}
+    assert values["model.extra_body"] == {}
+    assert values["model.interactive_budget_ms"] == 3500
+    # No list: any name may be saved.
+    assert reg.validate("model.name", "test-model-a", current=values) == "test-model-a"
+
+
+def test_with_an_allow_list_set_a_name_off_it_is_refused_with_its_own_code():
+    allowed = reg.defaults() | {"model.allowed_names": ["test-model-a"]}
+    assert reg.validate("model.name", "test-model-a", current=allowed) == "test-model-a"
+    assert _refused("model.name", "test-model-b", current=allowed) == "model_not_allowed"
+    assert reg.validate("model.name", "", current=allowed) == ""
+    # Narrowing the list below the name in use is allowed: the service then refuses to call it.
+    in_use = allowed | {"model.name": "test-model-a"}
+    assert reg.validate("model.allowed_names", ["test-model-b"], current=in_use) == ["test-model-b"]
+    assert _refused("model.allowed_names", ["two words"]) == "out_of_bounds"
+    assert _refused("model.allowed_names", [f"m{i}" for i in range(17)]) == "out_of_bounds"
+
+
+def test_thinking_lanes_and_output_budgets_name_lanes_only():
+    assert reg.validate("model.thinking", "on") == "on"
+    assert _refused("model.thinking", "maybe") == "out_of_bounds"
+    assert reg.validate("model.thinking_lanes", {"note": "on", "story": "on"}) == {
+        "note": "on",
+        "story": "on",
+    }
+    assert _refused("model.thinking_lanes", {"note": "yes"}) == "out_of_bounds"
+    assert _refused("model.thinking_lanes", {"nope": "on"}) == "out_of_bounds"
+    assert reg.validate("model.max_output", {"note": 3000}) == {"note": 3000}
+    assert _refused("model.max_output", {"note": 4}) == "out_of_bounds"
+    assert _refused("model.max_output", {"note": 1.5}) == "out_of_bounds"
+    assert _refused("model.max_output", {"nope": 100}) == "out_of_bounds"
+    assert set(reg.REGISTRY["model.max_output"].default) <= reg.MODEL_JOBS
+
+
+def test_the_extra_body_is_json_small_and_never_sets_the_model():
+    body = {"chat_template_kwargs": {"enable_thinking": False}, "top_k": 20}
+    assert reg.validate("model.extra_body", body) == body
+    for reserved in ("model", "messages", "instructions", "input", "stream", "prompt"):
+        assert _refused("model.extra_body", {reserved: "x"}) == "out_of_bounds", reserved
+    assert _refused("model.extra_body", {"pad": "x" * 5000}) == "out_of_bounds"
+    assert _refused("model.extra_body", {"bad": float("nan")}) == "out_of_bounds"
+    assert _refused("model.extra_body", ["not", "an", "object"]) == "out_of_bounds"
+
+
+def test_the_extra_body_is_audited_with_its_secrets_hidden():
+    body = {"api_key": "s3cr3t", "nested": {"Auth-Token": "t0k3n", "top_k": 20}, "top_p": 0.9}
+    shown = reg.audit_value("model.extra_body", body)
+    assert shown == {"api_key": "***", "nested": {"Auth-Token": "***", "top_k": 20}, "top_p": 0.9}
+    assert "s3cr3t" not in json.dumps(shown) and "t0k3n" not in json.dumps(shown)
+
+
+def test_the_output_budgets_and_lane_names_are_the_speech_services_own():
+    """``model.max_output`` is empty by default (each lane keeps its own sizing) and names the lanes of
+    services/inference ``model/base.py``."""
+    import ast
+
+    src = REPO / "services" / "inference" / "src" / "onvizit_inference" / "model"
+    guard = ast.parse((src / "guard.py").read_text(encoding="utf-8"))
+    base = ast.parse((src / "base.py").read_text(encoding="utf-8"))
+
+    def assigned(tree: ast.Module, name: str) -> Any:
+        for node in tree.body:
+            target = getattr(node, "target", None) or (getattr(node, "targets", None) or [None])[0]
+            if isinstance(target, ast.Name) and target.id == name:
+                return node.value
+        raise AssertionError(name)
+
+    assert reg.REGISTRY["model.max_output"].default == {}
+    assert "DEFAULT_MAX_TOKENS" not in {
+        getattr(t, "id", None) for n in guard.body for t in getattr(n, "targets", [])
+    }
+    jobs = ast.literal_eval(assigned(base, "JOBS").args[0])
+    assert set(jobs) - {"probe", "other"} == reg.MODEL_JOBS

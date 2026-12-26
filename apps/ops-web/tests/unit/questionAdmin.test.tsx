@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetAdminApi } from "@/lib/adminApi";
 import { problemTr, toggled, EMPTY_CHANGES } from "@/lib/questionAdmin";
-import { PANEL_PAGES } from "@/onprem/nav";
+import { movedTo, PANEL_PAGES } from "@/onprem/nav";
 import { QuestionAdminScreen } from "@/screens/questionAdmin/QuestionAdmin";
 
 /**
@@ -56,10 +56,11 @@ afterEach(() => {
 });
 
 describe("Soru yönetimi", () => {
-  it("is a page of the on-prem panel that every signed-in admin may read", () => {
-    const page = PANEL_PAGES.find((p) => p.id === "soru-yonetimi");
-    expect(page?.href).toBe("/soru-yonetimi/");
-    expect(page?.roles).toEqual([]);
+  it("lives in Sorular now (on-site spec C3): its old address opens the matching tab there", () => {
+    expect(PANEL_PAGES.find((p) => p.id === "soru-yonetimi")).toBeUndefined();
+    expect(PANEL_PAGES.find((p) => p.id === "sorular")?.roles).toEqual([]);
+    expect(movedTo("/soru-yonetimi/", "?view=clips")).toBe("/sorular/?sekme=medya");
+    expect(movedTo("/soru-yonetimi/", "?view=tree&department=dahiliye")).toBe("/sorular/?sekme=sorular&gorunum=agac&department=dahiliye");
   });
 
   it("says so without an admin session and asks nothing else", async () => {
@@ -172,7 +173,8 @@ describe("Soru yönetimi", () => {
     serve();
     render(<QuestionAdminScreen />);
     const card = await screen.findByRole("region", { name: "Soru yönetimi özeti" });
-    const tiles = within(card).getByRole("list", { name: "Soru yönetimi uyarıları" });
+    // The card stands at once with its placeholder (owner decision 190); the tiles come with the data.
+    const tiles = await within(card).findByRole("list", { name: "Soru yönetimi uyarıları" });
     expect(within(tiles).getByText("İmza bekleyen taslak").closest("li")?.textContent).toMatch(/^3/);
     expect(within(tiles).getByText("Protokol denetiminden geçmeyen").closest("li")?.className).toContain("is-hot");
     fireEvent.click(screen.getByRole("radio", { name: "Uyarılar" }));

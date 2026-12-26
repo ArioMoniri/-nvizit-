@@ -2,7 +2,8 @@
 
 The browser streams 16 kHz PCM16 frames; ``services/inference`` relays them to the STT provider,
 returns partial/final transcripts and writes the STT MEDLOG record itself. This endpoint only
-authenticates, enforces consent (voice recording and cross-border AI processing) and relays frames.
+authenticates, enforces consent (voice recording, and in the cloud cross-border AI processing) and relays
+frames.
 """
 
 from __future__ import annotations
@@ -70,7 +71,11 @@ async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
     async with svc.sessionmaker() as db:
         scopes = await consent.current_scopes(db, session_id)
         language = await session_language(db, session_id)
-    for scope in (consent.HEALTH_DATA, consent.VOICE, consent.AI_CROSS_BORDER):
+    # The AI consent only where speech goes abroad (the cloud); on the pod speech to text is the hospital's.
+    needed = (consent.HEALTH_DATA, consent.VOICE) + (
+        (consent.AI_CROSS_BORDER,) if consent.speech_needs_ai(svc.settings) else ()
+    )
+    for scope in needed:
         if scope not in scopes:
             CONSENT_DENIED.labels(scope=scope).inc()
             INFERENCE_CALLS.labels(lane="stt", outcome="consent").inc()

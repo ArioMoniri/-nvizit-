@@ -1,7 +1,9 @@
 """ElevenLabs behind the speech adapter contracts: text-to-speech (REST) and realtime speech-to-text
 (WebSocket). Used only where the internet exists; the on-prem pod uses ``http_tts`` / ``http_stt``.
 
-Text-to-speech: ``POST {base}/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`` with
+Text-to-speech: ``POST {base}/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`` (or
+``…/{voice_id}/with-timestamps``, the same audio as base64 JSON with the character ``alignment`` the booth's
+read-along lights letter by letter, ``voice/alignment.py``) with
 ``{"text", "model_id", "voice_settings", "seed"}`` and the ``xi-api-key`` header. With eleven_v4 the
 request also carries ``language_code`` (the booth language), and ``voice_settings`` holds only stability
 and similarity_boost: v4 has no style, speed or speaker-boost controls. Older models get every setting
@@ -150,15 +152,7 @@ class ElevenLabsTts:
     def has_key(self) -> bool:
         return bool(key_value(self._key))
 
-    async def synthesize(
-        self, text: str, voice: Voice, language: str = "tr", *, output_format: str = ""
-    ) -> bytes:
-        """``output_format`` overrides the voice's (a master at a higher quality, owner decision 110); it
-        is not part of the voice fingerprint, which names the playback copy."""
-        fmt = output_format or voice.output_format
-        key = key_value(self._key)
-        if not key:
-            raise TtsError("no_api_key")
+    def _body(self, text: str, voice: Voice, language: str) -> dict[str, object]:
         body: dict[str, object] = {
             "text": text,
             "model_id": voice.model_id,
@@ -168,21 +162,70 @@ class ElevenLabsTts:
             body["language_code"] = language
         if voice.seed is not None:
             body["seed"] = voice.seed
+        return body
+
+    async def _post(self, path: str, body: Mapping[str, object], fmt: str, accept: str) -> httpx.Response:
+        key = key_value(self._key)
+        if not key:
+            raise TtsError("no_api_key")
         try:
             resp = await self._client.post(
-                f"{self._base}/v1/text-to-speech/{voice.voice_id}",
+                f"{self._base}{path}",
                 params={"output_format": fmt},
                 json=body,
-                headers={"xi-api-key": key, "accept": "audio/mpeg" if fmt.startswith("mp3") else "audio/*"},
+                headers={"xi-api-key": key, "accept": accept},
                 timeout=30.0,
             )
         except httpx.HTTPError as exc:
             raise TtsError("unreachable") from exc
         if resp.status_code != 200:
             raise TtsError(f"http_{resp.status_code}")
+        return resp
+
+    async def synthesize(
+        self, text: str, voice: Voice, language: str = "tr", *, output_format: str = ""
+    ) -> bytes:
+        """``output_format`` overrides the voice's (a master at a higher quality, owner decision 110); it
+        is not part of the voice fingerprint, which names the playback copy."""
+        fmt = output_format or voice.output_format
+        accept = "audio/mpeg" if fmt.startswith("mp3") else "audio/*"
+        resp = await self._post(
+            f"/v1/text-to-speech/{voice.voice_id}", self._body(text, voice, language), fmt, accept
+        )
         if not resp.headers.get("content-type", "").startswith("audio/") or not resp.content:
             raise TtsError("not_audio")
         return resp.content
+
+    async def synthesize_timed(
+        self, text: str, voice: Voice, language: str = "tr", *, output_format: str = ""
+    ) -> tuple[bytes, dict[str, Any] | None]:
+        """The same audio as :meth:`synthesize`, from ``/with-timestamps``, with the provider's character
+        ``alignment`` of ``text`` (``voice/alignment.py``); None when the reply carries none."""
+        fmt = output_format or voice.output_format
+        path = f"/v1/text-to-speech/{voice.voice_id}/with-timestamps"
+        resp = await self._post(path, self._body(text, voice, language), fmt, "application/json")
+        try:
+            reply = resp.json()
+            audio = base64.b64decode(str(reply["audio_base64"]), validate=True)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise TtsError("not_audio") from exc
+        if not audio:
+            raise TtsError("not_audio")
+        alignment = reply.get("alignment") if isinstance(reply, dict) else None
+        return audio, alignment if isinstance(alignment, dict) else None
+
+    async def synthesize_best_timed(
+        self, text: str, voice: Voice, language: str, formats: Sequence[str]
+    ) -> tuple[bytes, str, dict[str, Any] | None]:
+        """:meth:`synthesize_best` with the provider's character alignment (see :meth:`synthesize_timed`)."""
+        for i, fmt in enumerate(formats):
+            try:
+                audio, alignment = await self.synthesize_timed(text, voice, language, output_format=fmt)
+                return audio, fmt, alignment
+            except TtsError as exc:
+                if i == len(formats) - 1 or exc.code not in _FORMAT_REFUSED:
+                    raise
+        raise TtsError("no_format")
 
     async def synthesize_best(
         self, text: str, voice: Voice, language: str, formats: Sequence[str]

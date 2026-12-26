@@ -1,0 +1,517 @@
+/*
+ * The booth's shared controls on the liquid-glass + squircle system (stage/GlassUi.tsx).
+ *
+ * Material (as stage/Glass.tsx and stage.css draw the floating layer): backdrop blur + saturation, a milky
+ * tint so text never sits on clear glass, a specular rim (a masked gradient ring, ::before) and an inner light
+ * (::after). Shape: continuous corners, the same superellipse as the Önvizit mark and the option icons
+ * (`--squircle-shape`, packages/ui tokens), where the browser draws `corner-shape`; a plain radius elsewhere.
+ * Every control is 56 px or taller, has a 3 px focus ring and text at 4.5:1 or more over its own fill.
+ *
+ * Cost: the blur covers the control's own box only; a dialog's backdrop is a plain scrim (a full-screen
+ * blur is the costliest thing a kiosk GPU can be asked for). Weak device (`.stg[data-power="low"]`),
+ * reduced transparency or more contrast: solid white with a hairline, no backdrop filter at all.
+ * Logical properties only (Arabic mirrors by itself).
+ */
+:root {
+  --gl-accent: var(--sg-accent, #1a66e0);
+  --gl-ink: #1d1d1f;
+  --gl-ink-2: rgba(29, 29, 31, 0.8);
+  --gl-shape: var(--squircle-shape, superellipse(1.6));
+  --gl-r-ctl: 1.125rem;
+  --gl-r-card: 1.5rem;
+  --gl-r-sheet: 2rem;
+  --gl-edge: 0 0 0 0.5px rgba(29, 29, 31, 0.12), 0 0.5px 1px rgba(29, 29, 31, 0.1), 0 0.5rem 2rem -0.4rem rgba(29, 29, 31, 0.16);
+  --gl-edge-deep: 0 0 0 0.5px rgba(29, 29, 31, 0.14), 0 1px 2px rgba(29, 29, 31, 0.08), 0 1.4rem 3.4rem -0.8rem rgba(29, 29, 31, 0.34);
+  --gl-rim: linear-gradient(135deg, #fff 0%, rgba(255, 255, 255, 0.75) 18%, rgba(255, 255, 255, 0.12) 42%, rgba(29, 29, 31, 0.14) 66%, rgba(29, 29, 31, 0.05) 82%, rgba(255, 255, 255, 0.95) 100%);
+}
+
+/* ── The glass surface (dialogs, sheets, notices) ── */
+.gl-surface {
+  position: relative;
+  isolation: isolate;
+  color: var(--gl-ink);
+  background: rgba(252, 252, 251, 0.86);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--gl-edge-deep);
+  border: 0;
+}
+.gl-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--gl-rim);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.gl-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(120% 90% at 16% -25%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0.1) 34%, rgba(255, 255, 255, 0) 58%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -1px 2px rgba(29, 29, 31, 0.07);
+}
+
+/* ── GlassButton ── */
+.gl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 3.5rem;
+  min-inline-size: 3.5rem;
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  border-radius: var(--gl-r-ctl);
+  font-weight: 650;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  font-family: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms linear,
+    box-shadow 180ms linear;
+}
+.gl-btn--wide {
+  inline-size: 100%;
+}
+.gl-btn__ico {
+  inline-size: 1.4em;
+  block-size: 1.4em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gl-btn--primary {
+  background: var(--gl-accent);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0.4rem 1rem -0.4rem rgba(26, 102, 224, 0.55);
+}
+.gl-btn--quiet {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  color: var(--gl-ink);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(29, 29, 31, 0.06),
+    var(--gl-edge);
+}
+.gl-btn--plain {
+  background: transparent;
+  color: var(--gl-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+.gl-btn:active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(0.965);
+  transition-duration: 90ms;
+}
+.gl-btn--plain:active:not(:disabled) {
+  background: rgba(29, 29, 31, 0.06);
+}
+/* Disabled: a solid quiet fill with readable text, never a see-through primary. */
+.gl-btn:disabled,
+.gl-btn[aria-disabled="true"] {
+  background: rgba(29, 29, 31, 0.08);
+  color: rgba(29, 29, 31, 0.72);
+  box-shadow: none;
+  cursor: default;
+}
+.gl-btn:focus-visible,
+.gl-chip:focus-visible {
+  outline: 0.1875rem solid var(--gl-accent);
+  outline-offset: 0.125rem;
+}
+
+/* ── SquircleChip ── */
+.gl-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-block-size: 3.5rem;
+  padding: 0.75rem 1.1rem;
+  border: 0;
+  border-radius: var(--gl-r-ctl);
+  background: rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  color: var(--gl-ink);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    var(--gl-edge);
+  transition:
+    background-color 180ms linear,
+    box-shadow 180ms linear,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.gl-chip.is-on {
+  background: #deeafc;
+  box-shadow:
+    inset 0 0 0 2px var(--gl-accent),
+    var(--gl-edge);
+}
+.gl-chip:active {
+  transform: scale(0.97);
+}
+
+/* ── GlassDialog / GlassSheet ── */
+dialog.gl-dialog {
+  position: fixed;
+  box-sizing: border-box;
+  inline-size: min(36rem, calc(100vw - 1.5rem));
+  max-block-size: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 1.75rem;
+  overflow: auto;
+  border: 0;
+  border-radius: var(--gl-r-sheet);
+  color: var(--gl-ink);
+  background: rgba(252, 252, 251, 0.9);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--gl-edge-deep);
+}
+dialog.gl-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+/* A plain scrim: the page behind is dimmed, not blurred (full-screen blur is too costly on a kiosk). */
+dialog.gl-dialog::backdrop {
+  background: rgba(29, 29, 31, 0.36);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+dialog.gl-dialog.gl-dialog--sheet {
+  inset-block: auto 0;
+  inset-inline: 0;
+  margin: auto auto 0.5rem;
+  inline-size: min(40rem, calc(100vw - 1rem));
+  max-inline-size: calc(100vw - 1rem);
+  border-radius: var(--gl-r-sheet);
+  padding: 1.75rem 1.75rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+.gl-dialog__title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-family: inherit;
+  letter-spacing: -0.02em;
+  color: var(--gl-ink);
+}
+.gl-dialog .pw-lead {
+  margin: 0;
+  color: var(--gl-ink-2);
+}
+/* The button pair of a dialog: two equal squircle buttons. */
+.gl-dialog .ov-btnpair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+}
+
+/* Buttons from @onvizit/ui inside a dialog or on the stage take the GlassButton look (one family). */
+.gl-dialog .ov-btn,
+.stg .ov-btn {
+  min-block-size: 3.5rem;
+  border-radius: var(--gl-r-ctl);
+  font-weight: 650;
+}
+.gl-dialog .ov-btn--primary:not(:disabled),
+.stg .ov-btn--primary:not(:disabled) {
+  background: var(--gl-accent);
+  border-color: var(--gl-accent);
+  color: #fff;
+}
+.gl-dialog :is(.ov-btn--quiet, .ov-btn--secondary, .ov-btn--ghost),
+.stg :is(.ov-btn--quiet, .ov-btn--secondary, .ov-btn--ghost) {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: transparent;
+  color: var(--gl-ink);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    var(--gl-edge);
+}
+.gl-dialog .ov-btn:disabled,
+.stg .ov-btn:disabled {
+  opacity: 1;
+  background: rgba(29, 29, 31, 0.08);
+  border-color: transparent;
+  color: rgba(29, 29, 31, 0.72);
+  box-shadow: none;
+}
+.gl-dialog .ov-btn:focus-visible,
+.stg .ov-btn:focus-visible {
+  /* the ring on the key's own shape (owner bug, bundle 4); the transparent outline shows in forced colours */
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 0.125rem #fff,
+    0 0 0 0.3125rem var(--gl-accent);
+}
+
+/* ── GlassNotice ── */
+.gl-notice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.85rem;
+  align-items: start;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 30rem;
+  padding: 1rem 1.1rem 1.1rem;
+  border-radius: var(--gl-r-card);
+  text-align: start;
+}
+.gl-notice__badge {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin-block-start: 0.05rem;
+  border-radius: 0.65rem;
+  background: #b42318;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.05rem;
+  line-height: 1;
+  font-family: inherit;
+}
+.gl-notice__text {
+  min-inline-size: 0;
+}
+.gl-notice__title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-family: inherit;
+  letter-spacing: -0.012em;
+  color: var(--gl-ink);
+  text-wrap: balance;
+}
+.gl-notice__body {
+  margin: 0.25rem 0 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--gl-ink-2);
+  text-wrap: pretty;
+}
+.gl-notice__hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--gl-ink-2);
+}
+.gl-notice__acts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.6rem;
+}
+.gl-notice__acts > .gl-btn {
+  flex: 1 1 9rem;
+}
+
+/* ── Squircles: the primitives, and the stage's own controls and surfaces that have corners ── */
+@supports (corner-shape: squircle) {
+  .gl-chip,
+  .gl-surface,
+  .gl-notice__badge,
+  dialog.gl-dialog,
+  .stg :is(.sg-opt, .sg-sheet, .sg-chip, .sg-field, .sg-report__opt, .sg-report__field) {
+    corner-shape: var(--gl-shape);
+  }
+}
+/* Owner bug (bundle 4, "blue color exceeds outline of button in all of the buttons"): a key's fill drawn with
+   squircle corners ran past its round outline, focus ring and shadow (the browser draws those round). Every key
+   and button, and the one-key dock that is itself the blue key, keeps plain round corners: fill, pressed fill,
+   outline, focus ring and shadow on one shape. */
+.gl-btn,
+.gl-dialog .ov-btn,
+.stg .ov-btn,
+.pw-shell .ov-btn,
+.pw-toast .ov-btn,
+.stg :is(.sg-key, .sg-alt, .sg-pick button, .sg-yes, .sg-no, .sg-dock) {
+  corner-shape: round;
+}
+
+/* ── Motion ── */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.gl-dialog[open] {
+    animation: gl-dialog-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  dialog.gl-dialog--sheet[open] {
+    animation-name: gl-sheet-in;
+  }
+}
+@keyframes gl-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes gl-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gl-btn,
+  .gl-chip {
+    transition: none;
+  }
+}
+
+/* ── Fallbacks: weak GPU, no backdrop filter, reduced transparency, more contrast, forced colours ── */
+.stg[data-power="low"] :is(.gl-surface, .gl-btn--quiet, .gl-chip, .ov-btn),
+.stg[data-power="low"] dialog.gl-dialog {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.stg[data-power="low"] :is(.gl-surface, .gl-btn--quiet, .gl-chip:not(.is-on)),
+.stg[data-power="low"] dialog.gl-dialog {
+  background: #fff;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .gl-surface,
+  dialog.gl-dialog,
+  .gl-btn--quiet,
+  .gl-chip:not(.is-on) {
+    background: #fff;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .gl-surface,
+  dialog.gl-dialog,
+  .gl-btn--quiet,
+  .gl-chip:not(.is-on) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(29, 29, 31, 0.5);
+  }
+  .gl-surface::before,
+  .gl-surface::after {
+    display: none;
+  }
+  .gl-notice__body,
+  .gl-notice__hint,
+  .gl-dialog .pw-lead {
+    color: var(--gl-ink);
+  }
+}
+@media (forced-colors: active) {
+  .gl-btn,
+  .gl-chip,
+  .gl-surface,
+  dialog.gl-dialog {
+    border: 1px solid CanvasText;
+  }
+  .gl-chip.is-on {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* ── The T.C. screen: the state card under the number, the kept number's last two digits ── */
+.sg-tcwait {
+  margin-block-start: 1rem;
+  max-inline-size: 28rem;
+  color: var(--gl-ink);
+}
+.stg .sg-tc i.is-d {
+  border-color: transparent;
+  font-weight: 650;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--gl-ink);
+}
+
+/* ── The microphone's state card, under her words ── */
+.stg .sg-micerr {
+  margin-block-start: 1rem;
+}
+/* ── A failed request's notice, under her words like the microphone's (owner bug, bundle 4) ── */
+.stg .sg-notice {
+  margin-block-start: 1rem;
+  max-inline-size: 30rem;
+  border-radius: var(--gl-r-card);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--gl-edge);
+}
+.stg .sg-notice .ov-inline-error {
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  gap: 0.75rem;
+}
+.stg .sg-notice .ov-btn {
+  white-space: nowrap;
+}
+/* A refusal takes the tray: the state card on the tray's glass (not a second glass on top). */
+.sg-dock[data-d="notice"] {
+  --dw: 27rem;
+}
+.sg-dock[data-d="notice"] > .sg-in {
+  padding: 0.75rem;
+}
+.sg-dock[data-d="notice"] .gl-notice {
+  max-inline-size: none;
+  padding: 0.5rem 0.5rem 0.25rem;
+}
+
+/* ── The calm screen (owner decision 168): the line, a small reference code, one large "Başa dön" ── */
+.sg-halt {
+  max-inline-size: 28rem;
+}
+.sg-halt__body {
+  font-size: var(--t-m);
+  color: var(--gl-ink);
+  margin-block-start: 0.6rem;
+}
+.sg-halt__code {
+  margin-block-start: 1.4rem;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-dock[data-d="halt"] {
+  --dw: 24rem;
+}
+.sg-dock[data-d="halt"] .sg-key {
+  min-block-size: 4.5rem;
+  font-size: 1.35rem;
+}

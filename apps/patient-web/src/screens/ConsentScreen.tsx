@@ -1,15 +1,17 @@
 "use client";
-import { useState } from "react";
+import { useState, type FocusEvent } from "react";
 import { Button, Checkbox, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { ConsentScope } from "@/lib/schemas";
 import { writeConsents } from "@/lib/consents";
 import { consentHashes, type ProcessingScope } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
+import { legalFor } from "@/i18n/legal";
 import { ScreenHead } from "@/components/Shell";
 import { ChecklistMark } from "@/components/AnswerChecklist";
 import { DONE_HOLD_MS, hold, StateButton, type StatePhase } from "@/components/StateButton";
 import type { ScreenProps } from "@/booth/types";
+import { OrbHalo } from "@onvizit/ui/brand";
 
 /**
  * P2 (patient half) — short aydınlatma metni as a checklist ("Tamamını oku" expands) and one explicit,
@@ -17,12 +19,17 @@ import type { ScreenProps } from "@/booth/types";
  * checklist shows exactly the hashed short lines (no extra words), so the consent hash is unchanged.
  * "Devam et" turns into "Kaydediliyor…" and then "✓ Hazırız" in place before the next screen.
  */
-export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenProps) {
+export default function ConsentScreen({ sessionId, state, booth, act, busy }: ScreenProps) {
   const { t, lang } = useI18n();
+  // The KVKK notice and the hints of the deployment the server says it is (never the patient's choice).
+  const legal = legalFor(t, booth.deployment).consent;
   const [health, setHealth] = useState(false);
   const [ai, setAi] = useState(false);
   const [voice, setVoice] = useState(false);
   const [research, setResearch] = useState(false);
+  // The research tick only where the server offers research for this session (owner choice B: a test patient's
+  // session only with research.allow_test_patients on), so it never does nothing.
+  const offerResearch = booth.features.research_enabled && state.research_offered !== false;
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<StatePhase>("idle");
   const reduced = usePrefersReducedMotion();
@@ -31,7 +38,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     const scopes: ConsentScope[] = ["health_data_processing"];
     if (ai) scopes.push("ai_processing_cross_border");
     if (voice) scopes.push("voice_recording");
-    if (research && booth.features.research_enabled) scopes.push("research");
+    if (research && offerResearch) scopes.push("research");
     writeConsents(scopes);
     const processing = scopes.filter((x): x is ProcessingScope => x !== "research");
     setPhase("busy");
@@ -40,7 +47,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         // Hash of the text in the language it was shown in; the version says which translation.
         terms_version: termsVersionFor(booth.terms_version, lang),
         scopes: processing,
-        text_sha256: await consentHashes(processing, t),
+        text_sha256: await consentHashes(processing, booth.deployment, t),
         // The research tick is not a consent (that is asked on its own screen after signing, P9);
         // it only tells the engine to ask. Sent only when ticked, so the body is unchanged otherwise.
         ...(scopes.includes("research") ? { research_interest: true } : {}),
@@ -56,21 +63,27 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     });
   };
 
+  // Walkthrough item 6: a box reached by the keyboard brings its whole card into view, clear of the sticky
+  // "Devam et" bar (the page's scroll padding keeps that room), not just the box at its top.
+  const reveal = (e: FocusEvent<HTMLInputElement>) => e.currentTarget.closest("label")?.scrollIntoView({ block: "nearest" });
+
   return (
-    <section className="pw-panel" aria-labelledby="consent-title">
+    <section className="pw-panel ob-halo-host" aria-labelledby="consent-title">
+      {/* Owner decision 156: an onboarding page, so the halo stands behind its card. */}
+      <OrbHalo className="ob-halo--panel" />
       <ScreenHead meta={t.consent.meta} title={t.consent.title} body={t.consent.intro} id="consent-title" />
       <div className="pw-terms glass-thick">
         <h2 className="pw-terms__title">{t.consent.textTitle}</h2>
         <div className="pw-terms__body" id="terms-body">
           <ul className="fin-checklist pw-terms__list">
-            {t.consent.short.map((p) => (
+            {legal.short.map((p) => (
               <li key={p} className="fin-checklist__row">
                 <ChecklistMark ok />
                 <span className="pw-terms__line">{p}</span>
               </li>
             ))}
           </ul>
-          {(open ? t.consent.text : []).map((p) => (
+          {(open ? legal.text : []).map((p) => (
             <p key={p}>{p}</p>
           ))}
         </div>
@@ -79,11 +92,11 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         </Button>
       </div>
       <div className="pw-stack">
-        <Checkbox className="pw-choice glass" checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={t.consent.scopeHealthHint} required />
-        <Checkbox className="pw-choice glass" checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={t.consent.scopeAiHint} />
-        <Checkbox className="pw-choice glass" checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={t.consent.scopeVoiceHint} />
-        {booth.features.research_enabled ? (
-          <Checkbox className="pw-choice glass" checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
+        <Checkbox className="pw-choice glass" onFocus={reveal} checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={legal.scopeHealthHint} required />
+        <Checkbox className="pw-choice glass" onFocus={reveal} checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={legal.scopeAiHint} />
+        <Checkbox className="pw-choice glass" onFocus={reveal} checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={legal.scopeVoiceHint} />
+        {offerResearch ? (
+          <Checkbox className="pw-choice glass" onFocus={reveal} checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
         ) : null}
       </div>
       <div className="pw-actions pw-actionbar glass-pill">

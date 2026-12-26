@@ -77,14 +77,14 @@ describe("research passage: the fixed text in every language", () => {
   it("the passage consent line has its own text, separate from the research text", async () => {
     for (const lang of LANGS) {
       const t = DICTS[lang];
-      expect(passageConsentText(t)).toContain(t.research.passageConsent);
-      expect(passageConsentText(t)).toContain(t.research.passageConsentHint);
-      expect(researchText(t)).not.toContain(t.research.passageConsent);
+      expect(passageConsentText("cloud", t)).toContain(t.research.passageConsent);
+      expect(passageConsentText("cloud", t)).toContain(t.legal.cloud.research.passageConsentHint);
+      expect(researchText("cloud", t)).not.toContain(t.research.passageConsent);
     }
-    expect(await sha256Hex(passageConsentText(tr))).not.toBe(await sha256Hex(researchText(tr)));
-    expect(passageConsentText(tr)).toMatch(/yapay bir sese/);
-    expect(passageConsentText(tr)).toMatch(/aynı kod/);
-    expect(passageConsentText(tr)).toMatch(/bakımınızı etkilemez/);
+    expect(await sha256Hex(passageConsentText("cloud", tr))).not.toBe(await sha256Hex(researchText("cloud", tr)));
+    expect(passageConsentText("cloud", tr)).toMatch(/yapay bir sese/);
+    expect(passageConsentText("cloud", tr)).toMatch(/aynı kod/);
+    expect(passageConsentText("cloud", tr)).toMatch(/bakımınızı etkilemez/);
   });
 });
 
@@ -96,13 +96,13 @@ describe("research screen: the read-aloud passage step", () => {
     const line = passageBox();
     expect(line).not.toBeChecked();
     expect(line).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: tr.research.consent }));
+    await userEvent.click(screen.getByRole("checkbox", { name: tr.legal.cloud.research.consent }));
     expect(line).toBeEnabled();
     expect(line).not.toBeChecked();
     await userEvent.click(line);
     expect(line).toBeChecked();
     // unticking research clears the passage line too
-    await userEvent.click(screen.getByRole("checkbox", { name: tr.research.consent }));
+    await userEvent.click(screen.getByRole("checkbox", { name: tr.legal.cloud.research.consent }));
     expect(line).not.toBeChecked();
     expect(line).toBeDisabled();
   });
@@ -110,13 +110,13 @@ describe("research screen: the read-aloud passage step", () => {
   it("joining without the passage line sends what it always did and shows the code", async () => {
     const calls = mockApi(await researchState(), { "/research": { withdrawal_code: "ABCD-EFGH-JKLM" } });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await userEvent.click(await screen.findByRole("checkbox", { name: tr.research.consent }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: tr.legal.cloud.research.consent }));
     await userEvent.click(screen.getByRole("button", { name: tr.research.join }));
     expect(await screen.findByText("ABCD-EFGH-JKLM")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: tr.research.passage.title })).toBeNull();
     expect(calls.find((c) => c.url.endsWith("/research"))?.body).toEqual({
       consent: true,
-      terms_version: "kvkk-aydinlatma-v1",
+      terms_version: "kvkk-aydinlatma-v2",
       text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
@@ -124,7 +124,7 @@ describe("research screen: the read-aloud passage step", () => {
   it("with the passage line: its own hash, then the passage in large type; Skip goes on to the code", async () => {
     const calls = mockApi(await researchState(), { "/research": { withdrawal_code: "ABCD-EFGH-JKLM" } });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await userEvent.click(await screen.findByRole("checkbox", { name: tr.research.consent }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: tr.legal.cloud.research.consent }));
     await userEvent.click(passageBox());
     await userEvent.click(screen.getByRole("button", { name: tr.research.join }));
 
@@ -132,10 +132,10 @@ describe("research screen: the read-aloud passage step", () => {
     const body = calls.find((c) => c.url.endsWith("/research"))?.body as Record<string, string>;
     expect(body).toEqual({
       consent: true,
-      terms_version: "kvkk-aydinlatma-v1",
-      text_sha256: await sha256Hex(researchText(tr)),
+      terms_version: "kvkk-aydinlatma-v2",
+      text_sha256: await sha256Hex(researchText("cloud", tr)),
       passage_consent: true,
-      passage_text_sha256: await sha256Hex(passageConsentText(tr)),
+      passage_text_sha256: await sha256Hex(passageConsentText("cloud", tr)),
     });
     const text = screen.getByRole("region", { name: tr.research.passage.textLabel });
     expect(text.querySelector(".pw-passage")).not.toBeNull();
@@ -155,7 +155,7 @@ describe("research screen: the read-aloud passage step", () => {
     });
     mockApi(await researchState(), { "/research": { withdrawal_code: "ABCD-EFGH-JKLM" } });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await userEvent.click(await screen.findByRole("checkbox", { name: tr.research.consent }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: tr.legal.cloud.research.consent }));
     await userEvent.click(passageBox());
     await userEvent.click(screen.getByRole("button", { name: tr.research.join }));
     await userEvent.click(await screen.findByRole("button", { name: tr.research.passage.start }));

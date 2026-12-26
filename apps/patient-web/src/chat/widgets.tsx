@@ -7,7 +7,7 @@ import type { Question } from "@/lib/schemas";
 import { isoDay } from "./spoken";
 
 /** 0–10 scale as one row of large numbered keys, calm green to red, words at 0, 5 and 10; the chosen key turns ink with a check. */
-export function ScaleRow({ label, onPick }: { label: string; onPick: (n: number) => void }) {
+export function ScaleRow({ label, onPick }: { /** Unnamed inside an answer group that is named already. */ label?: string; onPick: (n: number) => void }) {
   const { t } = useI18n();
   const [chosen, setChosen] = useState<number | null>(null);
   const words: Record<number, string> = { 0: t.chat.scaleLabels.low, 5: t.chat.scaleLabels.mid, 10: t.chat.scaleLabels.high };
@@ -42,7 +42,7 @@ export function ScaleRow({ label, onPick }: { label: string; onPick: (n: number)
 }
 
 /** Yes / No as two big cells (icon + word); the word is the name. "Bilmiyorum" stays on the escape row. */
-export function YesNoCells({ label, onPick }: { label: string; onPick: (v: "yes" | "no") => void }) {
+export function YesNoCells({ label, onPick }: { /** Unnamed inside an answer group that is named already. */ label?: string; onPick: (v: "yes" | "no") => void }) {
   const { t } = useI18n();
   const [chosen, setChosen] = useState<"yes" | "no" | null>(null);
   const cell = (v: "yes" | "no", word: string, icon: "check" | "close") => (
@@ -80,7 +80,7 @@ export function isOnset(q: Question): boolean {
  * so RTL flips), Enter/Space or a tap answers.
  */
 export function OnsetStrip({ q, onPick, today = new Date() }: { q: Question; onPick: (code: string, label: string) => void; today?: Date }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   // Nothing is chosen until the patient chooses (no preselected answer); the first cell takes the tab stop.
   const [sel, setSel] = useState<number | null>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -95,7 +95,7 @@ export function OnsetStrip({ q, onPick, today = new Date() }: { q: Question; onP
     refs.current[next]?.focus();
   };
   return (
-    <div className="chatx-onset" role="radiogroup" aria-label={q.text_tr}>
+    <div className="chatx-onset" role="radiogroup" aria-label={t.stage.field}>
       {q.options.map((o, i) => {
         const micro = o.code === "today" ? weekday : null;
         return (
@@ -150,6 +150,53 @@ export function Stepper({ q, onDone }: { q: Question; onDone: (n: number) => voi
       <button type="button" className="pw-stepper__btn" aria-label={t.chat.stepperMore} disabled={n >= max} onClick={() => setN(n + 1)}>
         +
       </button>
+      <button type="button" className="pw-chip pw-chip--primary" onClick={() => onDone(n)}>
+        <Icon name="check" size={22} />
+        {t.chat.done}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Pack revision 41 (owner decision 214, #445): the counts of a yes/no gate's page, one stepper row each, and one "Tamam" for all.
+ * `onDone` gets item id → number.
+ */
+export function PageCounts({
+  page,
+  onDone,
+}: {
+  page: { text_tr: string; help_tr: string | null; items: { item_id: string; label_tr: string; min?: number | null; max?: number | null }[] };
+  onDone: (counts: Record<string, number>) => void;
+}) {
+  const { t } = useI18n();
+  const [n, setN] = useState<Record<string, number>>(() => Object.fromEntries(page.items.map((i) => [i.item_id, i.min ?? 0])));
+  const id = useId();
+  return (
+    <div className="pw-pagecounts" role="group" aria-labelledby={id}>
+      <p id={id} className="pw-pagecounts__text">
+        {page.text_tr}
+      </p>
+      {page.items.map((i) => {
+        const v = n[i.item_id] ?? 0;
+        const min = i.min ?? 0;
+        const max = i.max ?? 99;
+        return (
+          <div key={i.item_id} className="pw-stepper" role="group" aria-label={i.label_tr}>
+            <span className="pw-pagecounts__label">{i.label_tr}</span>
+            <button type="button" className="pw-stepper__btn" aria-label={t.chat.stepperLess} disabled={v <= min} onClick={() => setN({ ...n, [i.item_id]: v - 1 })}>
+              −
+            </button>
+            <output className="pw-stepper__value" aria-live="polite">
+              {v}
+            </output>
+            <button type="button" className="pw-stepper__btn" aria-label={t.chat.stepperMore} disabled={v >= max} onClick={() => setN({ ...n, [i.item_id]: v + 1 })}>
+              +
+            </button>
+          </div>
+        );
+      })}
+      {page.help_tr ? <p className="pw-pagecounts__help">{page.help_tr}</p> : null}
       <button type="button" className="pw-chip pw-chip--primary" onClick={() => onDone(n)}>
         <Icon name="check" size={22} />
         {t.chat.done}

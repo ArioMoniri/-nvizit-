@@ -21,12 +21,15 @@ const POST_PATHS = new Set([
   "signature",
   "research",
   "research/passage",
+  // Research reading data (ids, hashes and counts only), after the patient joined with the withdrawal code.
+  "research/readalong",
   "red/acknowledge",
   "red/core/stop",
-  "staff-call",
   // RB-57: line timings and line reports (ids only; a note is de-identified by the api).
   "timings",
   "line-reports",
+  // Issue 396 (#353): one hearing prompt shown, its kind only (no audio, no words), for the panel's İzleme.
+  "hearing",
 ]);
 /** Free-text interpretation of one answer: `answers/{item_id}/interpret`. */
 const INTERPRET = /^answers\/[A-Za-z0-9_.-]+\/interpret$/;

@@ -420,3 +420,64 @@ def test_a_part_that_never_matches_its_sum_is_never_joined(tmp_path: Path) -> No
     assert result.returncode != 0 and f"could not download {MEDIA}.part-02 intact" in result.stderr
     assert result.stderr.count(f"{MEDIA}.part-02 arrived damaged") == 4
     assert not (tmp_path / "kit" / MEDIA).exists() and not (tmp_path / "kit" / f"{KIT}.tar").exists()
+
+
+OTHER = "onvizit-media-fedcba987654.tar"
+DELTA = "onvizit-media-delta-0123456789ab-fedcba987654.tar"
+
+
+def test_media_names_the_one_pack_the_kit_carries(tmp_path: Path) -> None:
+    """--media ID (the id the installer names on a mismatch) packs that pack only; a delta never installs."""
+    out = _downloads(tmp_path / "kit")
+    for name in (OTHER, DELTA):
+        (out / name).write_bytes(name.encode() * 32)
+        _write_sum(out, name)
+    env = {"PATH": os.environ["PATH"], "HOME": str(out), "LANG": "C.UTF-8"}
+
+    def move_kit(*extra: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            ["bash", str(MOVE_KIT), "--offline", "--bundle", "--out", str(out), *extra],  # noqa: S607
+            capture_output=True, text=True, timeout=120, check=False, env=env,
+        )  # fmt: skip
+
+    result = move_kit("--media", "fedcba987654")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pins clip manifest 0123456789ab" in result.stderr  # not the pack the install file pins
+    names = {Path(m.name).name for m in _members(out / f"{KIT}.tar")}
+    assert OTHER in names and MEDIA not in names and DELTA not in names, names
+    bad = move_kit("--media", "5f82")
+    assert bad.returncode == 2 and "12-character" in bad.stderr
+    both = move_kit("--media", "fedcba987654", "--no-media")
+    assert both.returncode == 2 and "exclude each other" in both.stderr
+
+
+def test_kit_install_takes_the_full_pack_not_a_delta(tmp_path: Path) -> None:
+    """An install file that pins no clip manifest: the one full pack in --out, never a delta beside it."""
+    out = _downloads(tmp_path / "kit")
+    (out / RUN).write_bytes(FAKE_HEADER.encode())  # no BUNDLE.env payload
+    _write_sum(out, RUN)
+    full = "onvizit-media-ffffffffffff.tar"  # sorts after "delta"
+    (out / MEDIA).rename(out / full)
+    (out / f"{MEDIA}.sha256").unlink()
+    _write_sum(out, full)
+    (out / DELTA).write_bytes(b"delta stand-in\n")
+    _write_sum(out, DELTA)
+    result = _move_kit(out)
+    assert result.returncode == 0, result.stdout + result.stderr
+    work = tmp_path / "server"
+    work.mkdir()
+    with tarfile.open(out / f"{KIT}.tar") as tar:
+        tar.extractall(work, filter="data")
+    assert not (work / KIT / DELTA).exists()
+    args = tmp_path / "args.txt"
+    ran = _kit_sh(work / KIT / "install.sh", env={**os.environ, "KIT_ARGS": str(args)})
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert args.read_text().splitlines() == ["--local-db", "--media", f"./{full}"]
+
+
+def test_media_id_at_the_tip_of_media_pack_is_downloaded_in_parts(tmp_path: Path) -> None:
+    remote, whole = _remote(tmp_path, plan=f"{MEDIA}.part-02 fail2\n")
+    result = _online(tmp_path, remote, "--media", MEDIA[len("onvizit-media-") : -len(".tar")])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "commits?sha=media/pack" not in (remote / "gh.log").read_text()  # the tip holds it
+    assert _kit_media(tmp_path) == whole

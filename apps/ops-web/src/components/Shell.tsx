@@ -50,11 +50,11 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
   const current = TABS.find((t) => t.id === active);
   return (
     <RefreshProvider>
-      <div className="ops-app ambient">
+      <div className="ops-app">
         <a className="ops-skip" href="#icerik-ana">
           İçeriğe geç
         </a>
-        <div className="ops-sidebar glass-chrome">
+        <div className="ops-sidebar">
           <nav className="ops-sidebar__nav" aria-label="İzleme merkezi bölümleri">
             {/* Full page loads, as the section links below and the previous GlassNav did. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -94,7 +94,7 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
           </nav>
         </div>
         <div className="ops-body">
-          <header className="ops-topbar glass-chrome">
+          <header className="ops-topbar ops-glass ops-glass--bar">
             <p className="ops-crumbs">
               <span className="ops-crumbs__root">İzleme merkezi</span>
               <span className="ops-crumbs__sep" aria-hidden="true">

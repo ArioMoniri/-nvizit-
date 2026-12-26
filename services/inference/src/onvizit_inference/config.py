@@ -105,9 +105,30 @@ class Settings:
     # LLM env fallback (used when the registry is unreachable or has no entry for a lane)
     llm_base_url: str = ""
     llm_api_key: str = ""
-    llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+    # The model name sent as ``model`` (``model.name`` in the panel). No built-in name: empty = no model call
+    # at all (the lanes take their rules path, as when the model is down).
+    llm_model: str = ""
+    # ``model.allowed_names``: when set, the only names a call may carry (ONVIZIT_LLM_ALLOWED_NAMES,
+    # comma-separated). Empty = no limit on the name (model/guard.py).
+    llm_allowed_names: tuple[str, ...] = ()
+    # ``model.thinking``: ``off`` (default) sends ``chat_template_kwargs.enable_thinking: false`` with every
+    # call.
+    llm_thinking: str = "off"
     llm_extra_allowed_hosts: tuple[str, ...] = ()
+    # ``[network] allowed_hosts`` of the bootstrap file (ONVIZIT_NETWORK_ALLOWED_HOSTS): when set, the only
+    # host names an endpoint address set in the panel may use (onvizit_obs.onnet). Empty: any name that
+    # resolves to the pod network only.
+    network_allowed_hosts: tuple[str, ...] = ()
     llm_timeout_ms: int = 20000
+    # Per-lane model call timeouts (``model.timeout_ms.planner`` / ``.extraction`` / ``.summary`` in the
+    # panel): sized for a model that takes about 6 s to answer, with room for a long prompt. The api waits
+    # 3 s longer than the lane, so the lane's own answer (a fallback) arrives first.
+    llm_timeout_ms_planner: int = 20000
+    llm_timeout_ms_extraction: int = 25000
+    llm_timeout_ms_summary: int = 45000
+    # How a chat_completions endpoint is asked for JSON (``model.json_mode``, llm.py): json_schema,
+    # json_object or off; a 400 steps an endpoint down by itself.
+    llm_json_mode: str = "json_schema"
     # Wire format of the env-fallback endpoint: openai_compatible (chat completions) or
     # openai_responses (POST …/responses with {model, instructions, input}; the on-prem endpoint).
     llm_provider: str = "openai_compatible"
@@ -136,6 +157,20 @@ class Settings:
     # how long it stays open.
     llm_breaker_failures: int = 0
     llm_breaker_open_s: int = 15
+    # Sim review r31 F6: 4xx answers of the model endpoint per lane; this many within the window puts the
+    # lane in the warning state (``onvizitctl health``, the panel) with one ERROR line per window.
+    llm_client_error_alert_after: int = 5
+    llm_client_error_window_s: int = 300
+    # Sim review r31 F2: output token budgets (``model.max_output.extraction`` / ``.summary``). A reply's
+    # extraction answer is a handful of facts (median 15 tokens on the pod's model); a runaway answer of
+    # 1,100–1,500 tokens took 20–70 s and caused every extraction timeout of the round.
+    llm_max_tokens_extraction: int = 256
+    llm_max_tokens_summary: int = 1500
+    # Sim review r31 F3: whether the doctor's note asks the model (``model.note.model_text``): ``on``,
+    # ``off`` (the signed template text, no model wait) or ``auto`` (the model while it keeps sentences:
+    # after NOTE_AUTO_SEEN notes on this process with under half of their model sentences kept, the next
+    # NOTE_AUTO_PAUSE notes are template only, then the model is tried again).
+    note_model_text: str = "on"
     # One usage row per model call to services/api (job, outcome, times, tokens; never text).
     llm_usage_rows: bool = False
     # ICD suggestion lane (lanes/icd.py). Defaults of the live settings icd.* that the caller sends
@@ -165,6 +200,9 @@ class Settings:
     # output format of each quality. The playback copy stays ``tts_output_format``.
     tts_quality: str = "studio"
     tts_quality_formats: str = "standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100"
+    # Ask the provider for each clip's letter timing (``/with-timestamps``, voice/alignment.py) and keep it
+    # next to the clip for the booth's read-along. Same audio, same price.
+    tts_timestamps: bool = True
     tts_seed: int = 20260101
     # Voice settings pinned on every synthesis (clipbuild and on-demand alike), so every line has the
     # same calm, even delivery instead of the voice's stored defaults. High stability = little
@@ -187,12 +225,23 @@ class Settings:
     stt_wire: str = "contract"  # [stt.wire] contract | multipart | raw (voice/adapters/http_stt.py)
     stt_timeout_ms: int = 8000  # [stt.timeout_ms]
     stt_silence_commit_ms: int = 700  # [stt.silence_commit_ms]
+    stt_gate_margin_db: float = 9.0  # [stt.gate_margin_db] the gate opens this far over the room's noise
+    hearing_interim_ms: int = 0  # [hearing.interim_ms] 0 = no interim transcripts (voice/stt.py)
     stt_api_key: str = ""  # [stt.api_key] only when the endpoint needs one
     tts_adapter: str = "elevenlabs"  # [tts.adapter]
     tts_url: str = ""  # [tts.url] full endpoint address; empty = not set
     tts_wire: str = "contract"  # [tts.wire] contract | audio_speech | template (voice/adapters/http_tts.py)
+    tts_strict_fields: bool = True  # [tts.strict_fields] audio_speech sends only the fields that were set
     tts_secondary_url: str = ""  # [tts.secondary_url] tried when ``tts.url`` fails; empty = none
     tts_voice: str = "default"  # [tts.voice] sent as ``voice``
+    #: Owner decision 183: Viva's own female voice of the on-prem text-to-speech
+    #: (``voices.viva.on_prem_voice``), for her live lines on the pod (the summary read-back, a host line with
+    #: no clip). Empty: none, and her live lines are Vela's there.
+    tts_voice_viva: str = ""
+    #: Owner decision 202: Vida's own male voice of the on-prem text-to-speech
+    #: (``voices.vida.on_prem_voice``), for his live told confirmations on the pod. Empty: the
+    #: service's default male voice (voice/vida.py).
+    tts_voice_vida: str = ""
     tts_format: str = "mp3"  # [tts.format] mp3 | wav
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
     tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
@@ -230,9 +279,15 @@ class Settings:
     s3_endpoint_url: str = ""
     s3_region: str = "eu-central-1"
     clip_url_prefix: str = "/api/v1/clips/"
+    # The clip manifest the pod's shipped clips (release or media pack) were checked against: who speaks each
+    # (owner decision 103). Empty: not on a pod, or not told.
+    clips_manifest: str = ""
     # Clips rendered on demand (session text) are deleted after this many days; static clips never.
     session_clip_retention_days: int = 30
     clip_purge_interval_s: float = 3600.0
+    # ONVIZIT_JOB_STATE_DIR: where each clip purge leaves its last run (var/run/jobs/session_clips.json,
+    # onvizit_obs.jobruns) for the ``retention.session_clips`` check of `onvizitctl health`. Empty: none.
+    job_state_dir: str = ""
     # Lambda Cloud GPU lifecycle
     lambda_api_key: str = ""
     lambda_base_url: str = "https://cloud.lambdalabs.com"
@@ -271,8 +326,15 @@ class Settings:
     # Extraction fan-out: a catalogue longer than this many items is read in parallel chunks of at
     # most this size against the same text (0 = one call, as in the cloud profile; on-prem 60).
     extract_fanout_items: int = 0
-    # Chunks that have not answered by then are left out (0 = each call's own timeout only).
+    # Chunks that have not answered by then are left out (0 = each call's own timeout only, which is
+    # ``model.timeout_ms.extraction``: the api waits that long plus 3 s, so nothing is cut before it).
+    # On-prem this was 7000: with a ~4 s model that serves a few calls at a time, the later chunks were
+    # cut at 7 s and the visit got a "partial" answer the api never saw as one.
     extract_fanout_deadline_ms: int = 0
+    # Booth latency (site run 2026-12-22: 21-25 s per call with several chunks at once, three cut at 25 s):
+    # at most this many chunks of one reading are asked at once; the rest wait their turn. On a busy two-slot
+    # server the parallel chunks only queue behind each other and every one of them comes late (0 = no cap).
+    extract_fanout_parallel: int = 2
     # Red check and context flags: the longest either lane waits for the model before it answers
     # with an empty result. Nobody at the booth waits for these.
     sweep_deadline_ms: int = 6000
@@ -306,7 +368,10 @@ class Settings:
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
+#: ``model.json_mode`` (llm.JSON_MODES; kept here so the settings need no import of the client).
+JSON_MODES = ("json_schema", "json_object", "off")
 DEPLOYMENTS = ("cloud", "onprem")
+NOTE_MODEL_TEXT = ("on", "off", "auto")
 SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
@@ -333,9 +398,16 @@ def load_settings() -> Settings:
         internal_tokens=_env_map("ONVIZIT_INTERNAL_TOKENS"),
         llm_base_url=_env("ONVIZIT_LLM_BASE_URL"),
         llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
-        llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
+        llm_model=_env("ONVIZIT_LLM_MODEL"),
+        llm_allowed_names=_env_list("ONVIZIT_LLM_ALLOWED_NAMES"),
+        llm_thinking=_env_choice("ONVIZIT_LLM_THINKING", "off", ("off", "on")),
         llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
+        network_allowed_hosts=_env_list("ONVIZIT_NETWORK_ALLOWED_HOSTS"),
         llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),
+        llm_timeout_ms_planner=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_PLANNER", 20000, 1000, 120000)),
+        llm_timeout_ms_extraction=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_EXTRACTION", 25000, 1000, 120000)),
+        llm_timeout_ms_summary=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_SUMMARY", 45000, 1000, 120000)),
+        llm_json_mode=_env_choice("ONVIZIT_LLM_JSON_MODE", "json_schema", JSON_MODES),
         llm_provider=_env_choice("ONVIZIT_LLM_PROVIDER", "openai_compatible", LLM_PROVIDERS),
         llm_max_parallel=int(_env_bounded("ONVIZIT_LLM_MAX_PARALLEL", 64, 1, LLM_MAX_PARALLEL_LIMIT)),
         llm_retries=int(_env_bounded("ONVIZIT_LLM_RETRIES", 1, 0, 5)),
@@ -358,6 +430,11 @@ def load_settings() -> Settings:
         ),
         llm_breaker_failures=int(_env_bounded("ONVIZIT_LLM_BREAKER_FAILURES", 5 if onprem else 0, 0, 50)),
         llm_breaker_open_s=int(_env_bounded("ONVIZIT_LLM_BREAKER_OPEN_S", 15, 1, 300)),
+        llm_client_error_alert_after=int(_env_bounded("ONVIZIT_LLM_CLIENT_ERROR_ALERT_AFTER", 5, 1, 1000)),
+        llm_client_error_window_s=int(_env_bounded("ONVIZIT_LLM_CLIENT_ERROR_WINDOW_S", 300, 10, 86400)),
+        llm_max_tokens_extraction=int(_env_bounded("ONVIZIT_LLM_MAX_TOKENS_EXTRACTION", 256, 64, 4096)),
+        llm_max_tokens_summary=int(_env_bounded("ONVIZIT_LLM_MAX_TOKENS_SUMMARY", 1500, 64, 4096)),
+        note_model_text=_env_choice("ONVIZIT_NOTE_MODEL_TEXT", "auto" if onprem else "on", NOTE_MODEL_TEXT),
         llm_usage_rows=_env_bool("ONVIZIT_LLM_USAGE_ROWS", onprem),
         ranker_enabled=_env_bool("ONVIZIT_RANKER_ENABLED", not onprem),
         icd_tables_dir=_env("ONVIZIT_ICD_TABLES_DIR"),
@@ -378,6 +455,7 @@ def load_settings() -> Settings:
         tts_quality_formats=_env(
             "ONVIZIT_TTS_QUALITY_FORMATS", "standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100"
         ),
+        tts_timestamps=_env_bool("ONVIZIT_TTS_TIMESTAMPS", True),
         tts_seed=_env_seed("ONVIZIT_TTS_SEED", 20260101),
         tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.5, 0.0, 1.0),
         tts_similarity_boost=_env_bounded("ONVIZIT_TTS_SIMILARITY_BOOST", 0.75, 0.0, 1.0),
@@ -392,12 +470,17 @@ def load_settings() -> Settings:
         stt_wire=_env_choice("ONVIZIT_STT_WIRE", "contract", ("contract", "multipart", "raw")),
         stt_timeout_ms=int(_env_bounded("ONVIZIT_STT_TIMEOUT_MS", 8000, 500, 30000)),
         stt_silence_commit_ms=int(_env_bounded("ONVIZIT_STT_SILENCE_COMMIT_MS", 700, 300, 2000)),
+        stt_gate_margin_db=float(_env_bounded("ONVIZIT_STT_GATE_MARGIN_DB", 9.0, 3.0, 30.0)),
+        hearing_interim_ms=int(_env_bounded("ONVIZIT_HEARING_INTERIM_MS", 0, 0, 10000)),
         stt_api_key=_env("ONVIZIT_STT_API_KEY"),
         tts_adapter=_env_choice("ONVIZIT_TTS_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),
         tts_url=_env("ONVIZIT_TTS_URL"),
         tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech", "template")),
+        tts_strict_fields=_env_bool("ONVIZIT_TTS_STRICT_FIELDS", True),
         tts_secondary_url=_env("ONVIZIT_TTS_SECONDARY_URL"),
         tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
+        tts_voice_viva=_env("ONVIZIT_TTS_VOICE_VIVA"),
+        tts_voice_vida=_env("ONVIZIT_TTS_VOICE_VIDA"),
         tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
         tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),
@@ -423,8 +506,10 @@ def load_settings() -> Settings:
         s3_endpoint_url=_env("ONVIZIT_S3_ENDPOINT_URL"),
         s3_region=_env("ONVIZIT_S3_REGION", "eu-central-1"),
         clip_url_prefix=_env("ONVIZIT_CLIP_URL_PREFIX", "/api/v1/clips/"),
+        clips_manifest=_env("ONVIZIT_CLIPS_MANIFEST"),
         session_clip_retention_days=int(_env_bounded("ONVIZIT_SESSION_CLIP_RETENTION_DAYS", 30, 1, 3650)),
         clip_purge_interval_s=_env_bounded("ONVIZIT_CLIP_PURGE_INTERVAL_S", 3600.0, 60.0, 86400.0),
+        job_state_dir=_env("ONVIZIT_JOB_STATE_DIR"),
         lambda_api_key=_env("LAMBDA_API_KEY"),
         lambda_base_url=_env("LAMBDA_BASE_URL", "https://cloud.lambdalabs.com"),
         gpu_instance_types=_env_list(
@@ -455,9 +540,8 @@ def load_settings() -> Settings:
         plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),
         extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
         extract_fanout_items=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_ITEMS", 60 if onprem else 0, 0, 500)),
-        extract_fanout_deadline_ms=int(
-            _env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 7000 if onprem else 0, 0, 60000)
-        ),
+        extract_fanout_deadline_ms=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 0, 0, 120000)),
+        extract_fanout_parallel=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_PARALLEL", 2, 0, 64)),
         sweep_deadline_ms=int(_env_bounded("ONVIZIT_SWEEP_DEADLINE_MS", 6000, 100, 60000)),
         openbao_addr=_env("ONVIZIT_OPENBAO_ADDR"),
         openbao_token_file=_env("ONVIZIT_OPENBAO_TOKEN_FILE"),

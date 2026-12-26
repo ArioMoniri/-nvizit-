@@ -18,6 +18,8 @@
     "on_existing": {
       "enum": [
         "restart",
+        "redo",
+        "resume",
         null
       ]
     },
@@ -34,6 +36,24 @@
         "voice",
         "typed"
       ]
+    },
+    "consent_sha256": {
+      "description": "SHA-256 of each consent text the booth shows now; a session given back after a reset asks its consent again when one differs or when this is left out.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "propertyNames": {
+        "enum": [
+          "health_data_processing",
+          "ai_processing_cross_border",
+          "voice_recording"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
     }
   },
   "required": [

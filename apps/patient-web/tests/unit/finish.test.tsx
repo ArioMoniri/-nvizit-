@@ -14,7 +14,6 @@ vi.mock("@/lib/reset", async (importOriginal) => {
 
 const { resetBooth } = await import("@/lib/reset");
 const { SessionRunner } = await import("@/booth/BoothApp");
-const { StaffCall } = await import("@/components/StaffCall");
 
 const booth = ctx as BoothContext;
 const sid = booth.session_id ?? "";
@@ -30,7 +29,7 @@ function mockApi(state: Record<string, unknown> | (() => Record<string, unknown>
     calls.push({ url, body: init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null });
     const key = Object.keys(extra).find((k) => url.endsWith(k));
     const body = key ? extra[key] : typeof state === "function" ? state() : state;
-    return new Response(JSON.stringify(body), { status: key === "/staff-call" ? 202 : 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
   return calls;
 }
@@ -46,54 +45,13 @@ describe("finish i18n group", () => {
   });
 });
 
-describe("StaffCall: confirm sheet, then a status pill", () => {
-  const accepted = { "/staff-call": { status: "accepted", called_at: "2026-12-10T09:00:00Z" } };
-
-  it("asks first; 'Vazgeç' calls nobody", async () => {
-    const calls = mockApi({}, accepted);
-    render(<StaffCall sessionId="s1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    const sheet = screen.getByRole("dialog", { name: tr.finish.staffConfirmTitle });
-    expect(calls).toHaveLength(0);
-    await userEvent.click(within(sheet).getByRole("button", { name: tr.common.cancel }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(calls).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
-  });
-
-  it("'Evet, çağır' alerts staff once and leaves a 'Görevli geliyor' pill", async () => {
-    const calls = mockApi({}, accepted);
-    render(<StaffCall sessionId="s1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    await userEvent.click(screen.getByRole("button", { name: tr.finish.staffConfirmYes }));
-    expect(calls.map((c) => c.url)).toEqual(["/api/v1/sessions/s1/staff-call"]);
-    expect(await screen.findByRole("dialog", { name: tr.common.callStaffTitle })).toHaveTextContent(tr.common.callStaffSent);
-    await userEvent.click(screen.getByRole("button", { name: tr.common.callStaffBack }));
-    const pill = screen.getByRole("button", { name: tr.finish.staffComing });
-    expect(pill).toHaveClass("fin-staffpill--coming");
-    // Tapping the pill again shows that staff already know; it does not call again by itself.
-    await userEvent.click(pill);
-    expect(screen.getByRole("dialog")).toHaveTextContent(tr.common.callStaffAlready);
-    expect(calls).toHaveLength(1);
-  });
-
-  it("the pill stays while the screen stays, and clears when the session moves on", () => {
-    const called = { at: "2026-12-10T09:00:00Z", reason: "patient_request" };
-    const { rerender } = render(<StaffCall sessionId="s1" called={called} screen="summary" />);
-    expect(screen.getByRole("button", { name: tr.finish.staffComing })).toBeInTheDocument();
-    rerender(<StaffCall sessionId="s1" called={called} screen="summary" />);
-    expect(screen.getByRole("button", { name: tr.finish.staffComing })).toBeInTheDocument();
-    rerender(<StaffCall sessionId="s1" called={called} screen="readback" />);
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
-  });
-});
-
 describe("Readback: checklist, confirm, then sign", () => {
   it("'Dinle' reads the summary aloud to a typed session too (TTS only, nothing recorded); 'Durdur' stops it", async () => {
     const play = vi.fn().mockResolvedValue(undefined);
     const pause = vi.fn();
     vi.stubGlobal("Audio", function FakeAudio(this: Record<string, unknown>) {
-      Object.assign(this, { play, pause, onended: null });
+      // An element's listeners, as every Audio has (the read-along waits for its metadata).
+      Object.assign(this, { play, pause, onended: null, addEventListener: () => undefined, removeEventListener: () => undefined });
     });
     const state = { ...(await stateFixture("readback")), consents: ["health_data_processing", "ai_processing_cross_border"] };
     const calls = mockApi(state, { "/summary": summary, "/summary/tts": { clip_url: "/clips/x.mp3" } });
@@ -146,19 +104,55 @@ describe("Readback: checklist, confirm, then sign", () => {
     expect(screen.getByRole("checkbox", { name: tr.readback.attestContent })).toBeChecked();
   });
 
-  it("'Düzeltmek istiyorum' offers a staff member (the summary is already approved) and edits nothing", async () => {
+  it("'Düzeltmek istiyorum' says it cannot change here (the summary is already approved), calls nobody and edits nothing", async () => {
     const st = await stateFixture("readback");
-    const calls = mockApi(() => st, { "/summary": summary, "/staff-call": { status: "accepted", called_at: "2026-12-10T09:00:00Z" } });
+    const calls = mockApi(() => st, { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
     await userEvent.click(screen.getByRole("button", { name: tr.finish.confirmFix }));
     expect(screen.getByText(tr.finish.fixBody)).toBeInTheDocument();
+    // The line signed in owner decision 162 (byte for byte): a correction goes to the doctor, nobody is called.
+    expect(screen.getByText("Özetinizde düzeltmek istediğiniz bir şey varsa muayenede doktorunuza söyleyebilirsiniz.")).toBeInTheDocument();
+    expect(screen.queryByText(/görevli gelsin/i)).toBeNull();
     expect(screen.getByRole("img", { name: tr.readback.signLabel })).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(screen.getByRole("button", { name: tr.finish.fixCall }));
-    await userEvent.click(screen.getByRole("button", { name: tr.finish.staffConfirmYes }));
-    expect(calls.filter((c) => c.url.endsWith("/staff-call"))).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
+    const before = calls.length;
+    await userEvent.click(screen.getByRole("button", { name: tr.finish.fixBack }));
+    expect(calls.slice(before).filter((c) => c.body !== null)).toHaveLength(0);
     expect(calls.some((c) => c.url.includes("/summary/edits"))).toBe(false);
   });
+});
+
+describe("the correction line (owner decisions 162 and 165)", () => {
+  const SIGNED = {
+    tr: "Özetinizde düzeltmek istediğiniz bir şey varsa muayenede doktorunuza söyleyebilirsiniz.",
+    en: "If there is something in your summary you would like to correct, you can tell your doctor at the examination.",
+    ar: "إذا كان في ملخصكم شيء تودّون تصحيحه، فيمكنكم إخبار طبيبكم به أثناء الفحص.",
+    ru: "Если в сводке есть что-то, что Вы хотите исправить, Вы можете сказать об этом врачу на приёме.",
+  } as const;
+
+  it("every language is signed, byte for byte; a language switched off shows nothing, never the Turkish", async () => {
+    const { FIX_DOCTOR_SIGNED, fixDoctorLine } = await import("@/screens/ReadbackScreen");
+    expect(FIX_DOCTOR_SIGNED).toEqual({ tr: true, en: true, ar: true, ru: true });
+    for (const lang of ["tr", "en", "ar", "ru"] as const) {
+      expect(DICTS[lang].finish.fixDoctor).toBe(SIGNED[lang]);
+      expect(fixDoctorLine(lang)).toBe(SIGNED[lang]);
+      // Unsigned text is refused.
+      expect(fixDoctorLine(lang, { ...FIX_DOCTOR_SIGNED, [lang]: false })).toBeNull();
+    }
+  });
+
+  for (const lang of ["en", "ar", "ru"] as const) {
+    it(`a patient in ${lang} sees the line signed for ${lang} (not the Turkish)`, async () => {
+      const st = { ...(await stateFixture("readback")), language: lang };
+      mockApi(() => st, { "/summary": summary });
+      render(<SessionRunner booth={booth} sessionId={sid} />);
+      await userEvent.click(await screen.findByRole("button", { name: DICTS[lang].finish.confirmFix }));
+      expect(screen.getByText(DICTS[lang].finish.fixBody)).toBeInTheDocument();
+      expect(screen.getByText(SIGNED[lang])).toBeInTheDocument();
+      expect(screen.queryByText(SIGNED.tr)).toBeNull();
+    });
+  }
 });
 
 describe("Summary", () => {

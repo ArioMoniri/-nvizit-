@@ -1,0 +1,3948 @@
+{
+ "schema": "explorer",
+ "views": [
+  {
+   "name": "acceptance_patient",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.acceptance_patient",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "label",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "tc_ref",
+     "type": "text",
+     "masked": true,
+     "note": "Anahtarlı özet (16 hane): aynı değer aynı özeti verir; değerin kendisi görünmez."
+    },
+    {
+     "name": "first_name_initial",
+     "type": "text",
+     "masked": true,
+     "note": "Yalnızca baş harf."
+    },
+    {
+     "name": "last_name_initial",
+     "type": "text",
+     "masked": true,
+     "note": "Yalnızca baş harf."
+    },
+    {
+     "name": "sex",
+     "type": "character varying(1)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "age_years",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department_code",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department_name",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "doctor_name",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "appointment_time",
+     "type": "time without time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "admin_sessions",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.admin_sessions",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "scope",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_seen_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "destroyed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "admin_users",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.admin_users",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "username",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "roles",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "must_change_password",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "password_expires_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "failed_count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "locked_until",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "disabled_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_login_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "alembic_version",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.alembic_version",
+   "columns": [
+    {
+     "name": "version_num",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "audit_checkpoint_timestamps",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.audit_checkpoint_timestamps",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "checkpoint_id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "tsa_host",
+     "type": "character varying(255)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "gen_time",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "serial",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "audit_checkpoints",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.audit_checkpoints",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "day",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "heads",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "digest",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "audit_log",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.audit_log",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "stream",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "actor_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "actor_realm",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "target_type",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "target_id",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "details",
+     "type": "text",
+     "masked": true,
+     "note": "On ve daha çok haneli sayılar (TC, telefon) # ile değiştirildi."
+    },
+    {
+     "name": "at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "prev_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "booth_cookies",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.booth_cookies",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_seen_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "destroyed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "booth_devices",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.booth_devices",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "label",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "enrolled_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "enrolled_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_seen_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "revoked_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "clip_kit",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.clip_kit",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "direction",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "file_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "request_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "lines",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "accepted",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "details",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "actor_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "actor_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "consent_ledger",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.consent_ledger",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "scope",
+     "type": "character varying(40)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "terms_version",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "text_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "actor",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "context_question",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.context_question",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "previsit_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "seq",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "question_id",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "parent_id",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "step",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "wording",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "answer_type",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "span_start",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "span_end",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "spans_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "span_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "context_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "question_text_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "text_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "state",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "status",
+     "type": "character varying(24)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "answer_text_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "why_count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "run_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "validator",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "frames_version",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "planned_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "asked_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "answered_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "conversation_trace",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.conversation_trace",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "group_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "opened_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "cursor",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "started_on",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "red",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "closed",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "end_reason",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "questions",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "replies",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "unread",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reasks",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "premise_denials",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "side_questions",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "model_calls",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "model_errors",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "conversation_trace_event",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.conversation_trace_event",
+   "columns": [
+    {
+     "name": "trace_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "seq",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "t_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "item_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "wording_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "speaker",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "data_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    }
+   ]
+  },
+  {
+   "name": "department_discovered",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_discovered",
+   "columns": [
+    {
+     "name": "match_key",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "code",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "name",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "first_seen",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_seen",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "suggested",
+     "type": "character varying(48)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "suggestion",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "state",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_form_activations",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_form_activations",
+   "columns": [
+    {
+     "name": "seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "service_code",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "version",
+     "type": "character varying(48)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reason",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "activated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "activated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_form_imports",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_form_imports",
+   "columns": [
+    {
+     "name": "seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "source_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "general_selectors",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "summary",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_form_routes",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_form_routes",
+   "columns": [
+    {
+     "name": "service_code",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "service_name",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(48)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "service_id",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "form_code",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_form_versions",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_form_versions",
+   "columns": [
+    {
+     "name": "seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "import_seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "service_code",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "version",
+     "type": "character varying(48)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "form_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "field_map",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "selectors",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "summary",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_route_aliases",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_route_aliases",
+   "columns": [
+    {
+     "name": "match_key",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "label",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(48)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "source",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_route_misses",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_route_misses",
+   "columns": [
+    {
+     "name": "match_key",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "seen_on",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "code",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "name",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "department_service_imports",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.department_service_imports",
+   "columns": [
+    {
+     "name": "seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "source_sha256",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "summary",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "eval_run",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.eval_run",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "lane",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "passed",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "metrics",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "telemetry",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "ran_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "events",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.events",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "seq",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "type",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "payload_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "prev_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "gpu_command",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.gpu_command",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "requested_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "applied_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "outcome",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "gpu_policy",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.gpu_policy",
+   "columns": [
+    {
+     "name": "id",
+     "type": "smallint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "schedule",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "idle_minutes",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "daily_cost_cap_cents",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "gpu_usage",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.gpu_usage",
+   "columns": [
+    {
+     "name": "report_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "day",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "runtime_s",
+     "type": "double precision",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "cost_cents",
+     "type": "double precision",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "instance_type",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reported_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "icd_table_activations",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.icd_table_activations",
+   "columns": [
+    {
+     "name": "seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "version",
+     "type": "character varying(40)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reason",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "activated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "activated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "icd_table_files",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.icd_table_files",
+   "columns": [
+    {
+     "name": "version_seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "name",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "content_bytes",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, boyutu (bayt)."
+    }
+   ]
+  },
+  {
+   "name": "icd_table_versions",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.icd_table_versions",
+   "columns": [
+    {
+     "name": "seq",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "base",
+     "type": "character varying(40)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "changed",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "manifest_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "summary",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "intake_recordings",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.intake_recordings",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "content_type",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "bytes",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(2)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "line_report",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.line_report",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "trace_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reported_on",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "category",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "item_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "wording_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "clip_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "live",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "speaker",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "note_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "handled_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "handled_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "lookup_ticket",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.lookup_ticket",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kiosk_id",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "tc_ref",
+     "type": "text",
+     "masked": true,
+     "note": "Anahtarlı özet (16 hane): aynı değer aynı özeti verir; değerin kendisi görünmez."
+    },
+    {
+     "name": "result_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "expires_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "media_asset",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.media_asset",
+   "columns": [
+    {
+     "name": "kind",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "clip_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "provider",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "fingerprint",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "bytes",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "duration_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "job_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "rendered_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "quality",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "master",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "audio_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "media_job",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.media_job",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "provider",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "paid",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "status",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "failure_reason",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "items",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "item_count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "done_count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "failed_count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "characters",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "requested_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "requested_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "finished_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "quality",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "upgrade",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "media_quote",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.media_quote",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "provider",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "paid",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "items",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "item_count",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "characters",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "requested_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "expires_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "used_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "quality",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "upgrade",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "medlog",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.medlog",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "run_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "stage",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "lane",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "model_id",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "model_version",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "input_ref",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "output_ref_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "schema_valid",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "latency_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "prev_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "medlog_pending_judgements",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.medlog_pending_judgements",
+   "columns": [
+    {
+     "name": "run_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "lane",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "stage",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "output_ref_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "model_line",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.model_line",
+   "columns": [
+    {
+     "name": "lane",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "provider",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "endpoint_host",
+     "type": "character varying(255)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "model",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "timeout_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "enabled",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reported_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "model_registry",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.model_registry",
+   "columns": [
+    {
+     "name": "lane",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "provider",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "endpoint",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "model",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "timeout_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "enabled",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "pack_promotions",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.pack_promotions",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "pack_hash",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "promoted_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "canary_percent",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "pending_actions",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.pending_actions",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "target",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "payload_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "requested_by",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "approved_by",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "status",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "expires_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "decided_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "pii_vault",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.pii_vault",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "kind",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "key_id",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "previsit_record",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.previsit_record",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "tc_ref",
+     "type": "text",
+     "masked": true,
+     "note": "Anahtarlı özet (16 hane): aynı değer aynı özeti verir; değerin kendisi görünmez."
+    },
+    {
+     "name": "appointment_id_ref",
+     "type": "text",
+     "masked": true,
+     "note": "Anahtarlı özet (16 hane): aynı değer aynı özeti verir; değerin kendisi görünmez."
+    },
+    {
+     "name": "identifiers_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "visit_date",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "appointment_time",
+     "type": "time without time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department_code",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "doctor",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "previous_context_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "previous_context_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "revision",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "content_json_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "html_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "patient_story_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "patient_story_approved_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "red",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "red_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "research_refs_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "written_on",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "written_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "is_test",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "completion",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "stopped_at_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    }
+   ]
+  },
+  {
+   "name": "previsit_revision",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.previsit_revision",
+   "columns": [
+    {
+     "name": "previsit_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "revision",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "change_kind",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "changed_parts",
+     "type": "text[]",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "content_json_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "html_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "patient_story_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    },
+    {
+     "name": "red",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "content_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "written_on",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "written_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "completion",
+     "type": "text",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "prompt_version",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.prompt_version",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "prompt_id",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "version",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "body",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "body_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "note",
+     "type": "character varying(200)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "status",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "activated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "activated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "question_overlay_draft",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.question_overlay_draft",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "item_key",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "signed_text_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "text",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "text_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "question_overlay_signoff",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.question_overlay_signoff",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "item_key",
+     "type": "character varying(160)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "signed_text_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "text",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "text_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "clip_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "approver_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "approver_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "decided_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "readback_texts",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.readback_texts",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "summary_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "text_ref",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "run_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "recordings",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.recordings",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "document_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "duration_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "transcript_match",
+     "type": "double precision",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "research_reading",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.research_reading",
+   "columns": [
+    {
+     "name": "research_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "read_on",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(8)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "sentences_total",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "words_total",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "sentences_read",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "words_read",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "duration_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "completion",
+     "type": "text",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "stopped_at_word",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "research_records",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.research_records",
+   "columns": [
+    {
+     "name": "research_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "date",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(2)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "code_hash_scheme",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "research_word_timing",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.research_word_timing",
+   "columns": [
+    {
+     "name": "research_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "n",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "source",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "duration_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "words_total",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "words_read",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "words_chars",
+     "type": "integer",
+     "masked": true,
+     "note": "İçerik değil, uzunluğu (karakter)."
+    }
+   ]
+  },
+  {
+   "name": "runtime_secret",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.runtime_secret",
+   "columns": [
+    {
+     "name": "name",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "fingerprint",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "version",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "runtime_settings",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.runtime_settings",
+   "columns": [
+    {
+     "name": "key",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "value",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "version",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "runtime_settings_history",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.runtime_settings_history",
+   "columns": [
+    {
+     "name": "version",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "key",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "old_value",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "new_value",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "forced",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "changed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "changed_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "session_projection",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.session_projection",
+   "columns": [
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "status",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "screen",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "booked_department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "mode",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "triage_level",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "red",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "answered",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "estimated_total",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "progress_fraction",
+     "type": "double precision",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "finish_early",
+     "type": "boolean",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "furthest_screen",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_event_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "completed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "signed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "closed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "resume_until",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "last_seq",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "language",
+     "type": "character varying(2)",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "signed_documents",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.signed_documents",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "session_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "document_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "payload_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "document_ref",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "key_id",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "signed_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "stats_reset",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.stats_reset",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "stats_group",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "reset_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "requested_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "approved_by",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action_id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "structure_draft",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.structure_draft",
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "base_pack_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "changes",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "revision_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "structure_signoff",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.structure_signoff",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "department",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "action",
+     "type": "character varying(16)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "base_pack_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "changes",
+     "type": "jsonb",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "approved_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "pack_hash",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "replaced_sha256",
+     "type": "character(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "author_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "signer_sub",
+     "type": "character varying(128)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "signer_role",
+     "type": "character varying(64)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "decided_at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    }
+   ]
+  },
+  {
+   "name": "usage_event",
+   "schema": "explorer",
+   "note": "Maskeli görünüm: public.usage_event",
+   "columns": [
+    {
+     "name": "id",
+     "type": "bigint",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "line",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "outcome",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "latency_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "characters",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "at",
+     "type": "timestamp with time zone",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "purpose",
+     "type": "character varying(32)",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "queue_ms",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "tokens_in",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    },
+    {
+     "name": "tokens_out",
+     "type": "integer",
+     "masked": false,
+     "note": null
+    }
+   ]
+  }
+ ],
+ "row_limit": 1000,
+ "timeout_s": 10.0,
+ "functions": [
+  "abs",
+  "age",
+  "array_agg",
+  "array_append",
+  "array_cat",
+  "array_dims",
+  "array_length",
+  "array_lower",
+  "array_position",
+  "array_positions",
+  "array_prepend",
+  "array_remove",
+  "array_replace",
+  "array_to_json",
+  "array_to_string",
+  "array_upper",
+  "avg",
+  "bit_length",
+  "bool_and",
+  "bool_or",
+  "btrim",
+  "cardinality",
+  "cbrt",
+  "ceil",
+  "ceiling",
+  "char_length",
+  "character_length",
+  "clock_timestamp",
+  "concat",
+  "concat_ws",
+  "corr",
+  "count",
+  "covar_pop",
+  "covar_samp",
+  "cume_dist",
+  "date",
+  "date_bin",
+  "date_part",
+  "date_trunc",
+  "dense_rank",
+  "div",
+  "encode",
+  "every",
+  "exp",
+  "first_value",
+  "floor",
+  "format",
+  "generate_series",
+  "generate_subscripts",
+  "initcap",
+  "isfinite",
+  "json_agg",
+  "json_array_elements",
+  "json_array_elements_text",
+  "json_array_length",
+  "json_build_array",
+  "json_build_object",
+  "json_each",
+  "json_each_text",
+  "json_extract_path",
+  "json_extract_path_text",
+  "json_object_agg",
+  "json_object_keys",
+  "json_strip_nulls",
+  "json_typeof",
+  "jsonb_agg",
+  "jsonb_array_elements",
+  "jsonb_array_elements_text",
+  "jsonb_array_length",
+  "jsonb_build_array",
+  "jsonb_build_object",
+  "jsonb_each",
+  "jsonb_each_text",
+  "jsonb_extract_path",
+  "jsonb_extract_path_text",
+  "jsonb_object_agg",
+  "jsonb_object_keys",
+  "jsonb_path_exists",
+  "jsonb_path_match",
+  "jsonb_path_query",
+  "jsonb_path_query_array",
+  "jsonb_path_query_first",
+  "jsonb_pretty",
+  "jsonb_strip_nulls",
+  "jsonb_typeof",
+  "justify_days",
+  "justify_hours",
+  "justify_interval",
+  "lag",
+  "last_value",
+  "lead",
+  "left",
+  "length",
+  "ln",
+  "log",
+  "log10",
+  "lower",
+  "ltrim",
+  "make_date",
+  "make_interval",
+  "make_time",
+  "make_timestamp",
+  "make_timestamptz",
+  "max",
+  "md5",
+  "min",
+  "mod",
+  "mode",
+  "now",
+  "nth_value",
+  "ntile",
+  "num_nonnulls",
+  "num_nulls",
+  "octet_length",
+  "percent_rank",
+  "percentile_cont",
+  "percentile_disc",
+  "pg_typeof",
+  "pi",
+  "power",
+  "quote_ident",
+  "quote_literal",
+  "quote_nullable",
+  "rank",
+  "regexp_count",
+  "regexp_instr",
+  "regexp_like",
+  "regexp_match",
+  "regexp_matches",
+  "regexp_replace",
+  "regexp_split_to_array",
+  "regexp_split_to_table",
+  "regexp_substr",
+  "replace",
+  "reverse",
+  "right",
+  "round",
+  "row_number",
+  "row_to_json",
+  "rtrim",
+  "sign",
+  "split_part",
+  "sqrt",
+  "starts_with",
+  "statement_timestamp",
+  "stddev",
+  "stddev_pop",
+  "stddev_samp",
+  "string_agg",
+  "string_to_array",
+  "strpos",
+  "sum",
+  "timezone",
+  "to_char",
+  "to_date",
+  "to_hex",
+  "to_json",
+  "to_jsonb",
+  "to_number",
+  "to_timestamp",
+  "transaction_timestamp",
+  "translate",
+  "trunc",
+  "unnest",
+  "upper",
+  "var_pop",
+  "var_samp",
+  "variance",
+  "width_bucket"
+ ]
+}

@@ -26,7 +26,7 @@ class MedlogRecord:
     output_ref: str
     schema_valid: bool
     latency_ms: int
-    outcome: str  # ok | invalid | timeout | error | degraded | short_circuit
+    outcome: str  # ok | invalid | rejected | partial | timeout | error | degraded | short_circuit
     session_id: str | None = None
 
 

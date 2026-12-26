@@ -236,7 +236,7 @@ async def test_an_answer_that_does_not_hold_makes_both_texts_fall_back(tamper: A
     assert out["note"]["mode"] == "template" and out["story"]["mode"] == "template"
     assert out["note"]["fact_polarity"] == out["story"]["fact_polarity"]
     assert "Nöbet" not in out["note"]["oyku"]
-    assert "Hayatının en şiddetli baş ağrısı olmadığını belirttiniz." in out["story"]["text"]
+    assert "Hayatının en şiddetli baş ağrısı yok." in out["story"]["text"]
 
 
 def test_usable_refuses_a_model_sentence_over_a_fixed_fact() -> None:
@@ -424,3 +424,20 @@ async def test_a_line_break_in_a_reply_does_not_reach_a_stored_text() -> None:
     assert "\n" not in out["story"]["text"] and "\t" not in out["story"]["text"]
     assert [line.split(":")[0] for line in out["note"]["oyku"].splitlines()].count("Özgeçmiş") <= 1
     assert all("\n" not in s["text"] for s in [*out["note"]["sentences"], *out["story"]["sentences"]])
+
+
+async def test_each_text_is_logged_with_why_it_was_not_used_and_never_its_text(caplog) -> None:
+    """api.log says per text whether the api took it and, when not, the JSON pointer and the check that
+    failed; and per lane call what it waited for and how it ended."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="onvizit.api")
+    await run(Inference(tamper=_break_a_hash))
+    lines = [r.getMessage() for r in caplog.records]
+    texts = [m for m in lines if m.startswith("model_text ")]
+    assert any("lane=note outcome=invalid" in m and "pointer=/sentences/0 keyword=line" in m for m in texts)
+    assert any("lane=story outcome=responded" in m and "pointer=- " in m for m in texts)
+    calls = [m for m in lines if m.startswith("inference_call ")]
+    assert {m.split()[1] for m in calls} == {"lane=note", "lane=story"}
+    assert all("deadline_ms=93000" in m and "outcome=responded" in m for m in calls)
+    assert "baş ağrısı" not in " ".join(lines) and "Hayatının" not in " ".join(lines)

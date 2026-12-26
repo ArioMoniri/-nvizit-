@@ -177,13 +177,24 @@ export function Glass({
     const out = outer.current;
     const inn = inner.current;
     if (!fit || !out || !inn) return;
+    // An empty shape (a tray with nothing in it yet) has no size to morph from: its first content takes its
+    // size at once; a morph from the empty shape moved everything in it after first paint (decision 190).
+    let wasEmpty = true;
     const apply = () => {
       const w = inn.offsetWidth;
       const h = inn.offsetHeight;
+      const empty = inn.childElementCount === 0;
+      const jump = wasEmpty && !empty;
+      wasEmpty = empty;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      if (jump) out.style.transition = "none";
       out.style.width = `${w}px`;
       out.style.height = `${h}px`;
       out.style.borderRadius = `${h <= 5.6 * rem ? h / 2 : 2 * rem}px`;
+      if (jump) {
+        void out.offsetWidth; // the size lands without the transition
+        out.style.removeProperty("transition");
+      }
       out.style.setProperty("--w", `${w}px`);
       sized.current?.({ w, h });
     };

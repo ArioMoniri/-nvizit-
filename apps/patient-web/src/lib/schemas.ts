@@ -1,5 +1,6 @@
 import { apiUrl } from "@onvizit/ui/runtime";
 import { z } from "./zod";
+import { DEPLOYMENTS } from "@/i18n/legal";
 
 /** Schemas mirror docs/contracts/api.md (API contract v1). */
 
@@ -65,18 +66,37 @@ export const Question = z.object({
   /** Owner decision 98: with no `why_tr`, the section of the booth's signed reason (copy `dialogue.why`). */
   why_section: z.enum(["safety", "details", "history", "medicines"]).nullable().catch(null).optional(),
   options: z.array(z.object({ code: z.string(), text_tr: z.string() })).default([]),
-  unit: z.object({ code: z.string(), text_tr: z.string() }).nullable().optional().default(null),
+  /** `forms`: the unit word by CLDR plural category in the session language ("день", "дня", "дней"). */
+  unit: z.object({ code: z.string(), text_tr: z.string(), forms: z.record(z.string(), z.string()).optional() }).nullable().optional().default(null),
   allow_skip: z.boolean().default(false),
   allow_unknown: z.boolean().default(true),
   tier: z.enum(["T0", "T1", "T2"]),
   clip_url: ClipUrl.nullable().optional().default(null),
   /** sha256 of the spoken text (other languages hash "<lang>:<spoken>"); null without a clip. */
   clip_sha256: z.string().nullable().optional(),
+  /**
+   * Decision A (#481): the Turkish clip key of the same wording (an en/ar/ru question). A line with no lip-sync
+   * video of its own borrows the Turkish line's video under its own voice. Null in Turkish.
+   */
+  video_key_tr: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional().catch(null),
   /** Who asks it (owner decisions 103, 104): `viva` with her own clip or live cloud voice, `vela` off screen. */
   speaker: Speaker.optional(),
   /** Language of the patient texts (the session language). */
   language: z.string().optional(),
   group_id: z.string().nullable().optional().default(null),
+  /**
+   * Pack revision 41 (owner decision 214, #445): the numbers a yes/no gate opens, asked on the same screen ("Çocuğunuz var mı?" with
+   * "Kaç kız, kaç erkek?"). Each number stays its own item: the booth answers the gate, then each number.
+   */
+  page: z
+    .object({
+      id: z.string(),
+      text_tr: z.string(),
+      help_tr: z.string().nullable().optional().default(null),
+      items: z.array(z.object({ item_id: z.string(), label_tr: z.string(), min: z.number().nullable().optional(), max: z.number().nullable().optional() })),
+    })
+    .nullable()
+    .optional(),
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),
@@ -91,6 +111,8 @@ export const Question = z.object({
   recall_hint_tr: z.string().nullable().catch(null).optional(),
   /** Sim review r27 D1: asked again after the patient denied its premise twice: offer the answer buttons. */
   offer_answers: z.boolean().optional().catch(undefined),
+  /** A body-place question (`pain_sites`, `skin_sites`) on the stage: the body map's control words (signed overlay). */
+  body_map: z.object({ ui: z.record(z.string(), z.string()) }).nullable().optional().catch(undefined),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
   /** RB-47: who the question is worded for (absent: the patient, as before). */
@@ -295,7 +317,7 @@ export const Interpretation = z.object({
     })),
   source: z.string().optional(),
   /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
-  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied", "side_question", "restated"]).nullable().catch(null).optional(),
+  intent: z.enum(["why_asked", "not_understood", "repeat", "stop", "off_topic", "premise_denied", "side_question", "restated"]).nullable().catch(null).optional(),
   /**
    * Owner decisions 98, 99: with `intent` `side_question` ("bu ciddi mi?") or `off_topic` ("Fenerbahçe maçı"),
    * the booth's reply: the signed line `phrase_id` (copy `dialogue`), or the pod's checked variation `text`
@@ -602,12 +624,6 @@ export const RedScript = z
   .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;
 
-/** The patient's latest "Görevli çağır" (`POST /staff-call`); shown as "called" in the header. */
-export const StaffCallInfo = z.object({ at: z.string(), reason: z.string() });
-export type StaffCallInfo = z.infer<typeof StaffCallInfo>;
-export const StaffCallAccepted = z.object({ status: z.literal("accepted"), called_at: z.string() });
-export type StaffCallAccepted = z.infer<typeof StaffCallAccepted>;
-
 /**
  * The model lane behind the interview (GPU): `warming` while it starts (the booth shows a calm hold and
  * the narrative is queued by the server), `unavailable` when the booth goes on without it. Absent on an
@@ -727,7 +743,9 @@ export const SessionState = z.object({
   can_finish_early: z.boolean().default(false),
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
-  staff_call: StaffCallInfo.nullable().optional().default(null),
+  /** Whether this session is offered research (off for a test patient's session unless the pod allows it);
+   * absent on an older api, which decides by the booth's research switch alone. */
+  research_offered: z.boolean().optional().catch(undefined),
   /** Absent on an older api (single-turn narrative). */
   narrative: NarrativeState.nullable().optional().catch(null),
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */
@@ -754,6 +772,8 @@ export const StartSessionResponse = z.object({
   session_id: z.string(),
   resume_until: z.string(),
   state: SessionState,
+  /** Site N6, the pod: the language asked for is not installed or offered on this server; the session is in Turkish. */
+  language_fallback: z.string().nullable().optional(),
 });
 export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 
@@ -815,6 +835,9 @@ export type ResearchResponse = z.infer<typeof ResearchResponse>;
 export const ResearchPassageResponse = z.object({ accepted: z.boolean() });
 export type ResearchPassageResponse = z.infer<typeof ResearchPassageResponse>;
 
+/** `POST /sessions/{id}/research/readalong`: how many readings were kept. */
+export const ResearchReadalongResponse = z.object({ stored: z.number() });
+
 export const DoneInfo = z.object({
   visit_time: z.string().nullable(),
   location_tr: z.string().nullable(),
@@ -832,6 +855,27 @@ export const SttMessage = z.object({
 });
 export type SttMessage = z.infer<typeof SttMessage>;
 
+/**
+ * The hearing service's verdict on one utterance (`{"type": "hearing"}`, sent after its final to a booth
+ * that asked for it; services/inference voice/hearing.py). Numbers and words only.
+ */
+export const SttHearing = z.object({
+  type: z.literal("hearing"),
+  stt_run_id: z.string(),
+  utterance: z.number().int(),
+  rms_dbfs: z.number(),
+  noise_dbfs: z.number(),
+  snr_db: z.number(),
+  clipping_pct: z.number(),
+  speech_ratio: z.number(),
+  speech_ms: z.number().optional(),
+  confidence: z.number().min(0).max(1).nullable(),
+  quality: z.enum(["good", "poor"]),
+  distance: z.enum(["far", "good", "close"]),
+  reason: z.enum(["ok", "clipped", "loud", "quiet", "noisy", "choppy", "low_confidence"]),
+});
+export type SttHearing = z.infer<typeof SttHearing>;
+
 /** A spoken line and who speaks it (owner decision 103); an answer without `speaker` is Viva's own voice. */
 export const TtsResponse = z.object({ clip_url: ClipUrl, speaker: Speaker.optional() });
 
@@ -846,6 +890,8 @@ export const ApiErrorBody = z.object({
     /** `value_out_of_range` (owner report 2026-12): the item's own bounds, as strings. */
     min: z.union([z.string(), z.number()]).optional(),
     max: z.union([z.string(), z.number()]).optional(),
+    /** The admin panel's reference code of a booth error ("Kiosk hataları"). */
+    reference: z.string().optional(),
   }),
 });
 
@@ -867,6 +913,11 @@ export const BoothContext = z.object({
   features: z.object({ research_enabled: z.boolean(), lean_confirm: z.boolean().optional() }),
   terms_version: z.string(),
   departments: z.array(Department).default([]),
+  /**
+   * The server's deployment profile (the BFF's ONVIZIT_DEPLOYMENT; on the pod, `GET /booth/presentation`).
+   * It picks the legal texts (src/i18n/legal.ts); an older BFF without it is the cloud product.
+   */
+  deployment: z.enum(DEPLOYMENTS).catch("cloud").default("cloud"),
 });
 export type BoothContext = z.infer<typeof BoothContext>;
 
@@ -898,6 +949,8 @@ export const StoryView = z.object({
   sentences: z.array(z.object({ n: z.number(), text: z.string(), fact_ids: z.array(z.string()) })),
   decision: z.enum(["approved", "not_approved"]).nullable(),
   can_decide: z.boolean(),
+  /** The questions the patient typed for the doctor, as stored, in the visit's language (owner decision). */
+  patient_questions: z.array(z.string()).catch([]).default([]),
 });
 export type StoryView = z.infer<typeof StoryView>;
 

@@ -212,3 +212,114 @@ signoff:
   at: '2026-12-21'
   decision: 125
 approved_sha256: af81ec82634cb2a89483322493f50dec84e57cfda407d03093fb241a01fa9616
+
+# Owner decision 144 (2026-12-22): the en/ar/ru prompts, signed by the clinician role on the AI drafts of
+# docs/review/signoff-r34-languages.md, each an AI translation to be reviewed by a native speaker. Their own
+# hash: the Turkish words above and their approved_sha256 are unchanged. dis_hekimligi, genel_cerrahi and
+# plastik_cerrahi were re-drafted after their Turkish changed (decision 125) and signed on their own, owner
+# decision 147 (2026-12-22), on the same AI-draft basis; approved_sha256 covers the words of 144 and 147.
+translations:
+  signoff: {role: clinician, at: '2026-12-22', decision: 144}
+  approved_sha256: 98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba
+  review: ai_draft_native_review_pending
+  departments:
+    beyin_cerrahisi:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say when it started, how severe it is and where the pain or numbness is."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا متى بدأ، ومدى شدته، وأين يوجد الألم أو التنميل."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, когда это началось, насколько это сильно и где боль или онемение."}
+    dahiliye:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say how long it has lasted and whether you have a fever, weight loss or tiredness."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا منذ متى يستمر، وهل لديكم حمى أو فقدان في الوزن أو تعب."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, как долго это продолжается и есть ли у Вас температура, потеря веса или усталость."}
+    dermatoloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say where the change in your skin is, what it looks like and whether it itches."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أين يوجد التغير في جلدكم، وكيف يبدو، وهل يسبب حكة."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, где изменение на коже, как оно выглядит и чешется ли оно."}
+    dis_hekimligi:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which tooth or which part of your mouth your complaint is in and how long it has lasted.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي سن أو في أي جزء من فمكم توجد شكواكم، ومنذ متى تستمر.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в каком зубе или в какой части рта Ваша жалоба и как долго она продолжается.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+    endokrinoloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you pass urine often or drink a lot of water, you can say that too."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كنتم تتبولون كثيرًا أو تشربون الكثير من الماء فيمكنكم ذكر ذلك أيضًا."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; если Вы часто мочитесь или много пьёте воды, скажите и об этом."}
+    enfeksiyon_hastaliklari:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say whether you have a fever and how long it has lasted."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا هل لديكم حمى، ومنذ متى يستمر ذلك."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, есть ли у Вас температура и как долго это продолжается."}
+    fiziksel_tip_rehabilitasyon:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say where the pain is, how long it has lasted and how it affects your daily activities."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أين يوجد الألم، ومنذ متى يستمر، وكيف يؤثر على أعمالكم اليومية."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, где боль, как долго она продолжается и как она влияет на Ваши повседневные дела."}
+    gastroenteroloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you have abdominal pain, nausea, diarrhoea or constipation, you can also say how long it has lasted."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كان لديكم ألم في البطن أو غثيان أو إسهال أو إمساك، فيمكنكم أيضًا أن تذكروا منذ متى يستمر."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; если есть боль в животе, тошнота, понос или запор, можете также сказать, как долго это продолжается."}
+    genel:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say when it started and how much it bothers you."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا متى بدأ، وإلى أي حد يزعجكم."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, когда это началось и насколько это Вас беспокоит."}
+    genel_cerrahi:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say where on your body your complaint is, when it started and how severe it is.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي جزء من جسمكم توجد شكواكم، ومتى بدأت، ومدى شدتها.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой части тела Ваша жалоба, когда она началась и насколько она сильная.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+    gogus_hastaliklari:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you have a cough, phlegm or shortness of breath, you can also say how long it has lasted."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كان لديكم سعال أو بلغم أو ضيق في التنفس، فيمكنكم أيضًا أن تذكروا منذ متى يستمر."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; если есть кашель, мокрота или одышка, можете также сказать, как долго это продолжается."}
+    goz_hastaliklari:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which eye it is in, how long it has lasted and whether your sight has changed."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي عين، ومنذ متى يستمر، وهل تغير نظركم."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в каком глазу, как долго это продолжается и изменилось ли Ваше зрение."}
+    hematoloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say how long it has lasted and how much it bothers you."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا منذ متى يستمر، وإلى أي حد يزعجكم."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, как долго это продолжается и насколько это Вас беспокоит."}
+    kadin_dogum:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can say anything about your periods, bleeding, pain or pregnancy, together with how long it has lasted."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم ذكر أي شيء يتعلق بالدورة الشهرية أو النزيف أو الألم أو الحمل، مع ذكر منذ متى يستمر."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете сказать обо всём, что связано с менструациями, кровотечением, болью или беременностью, и о том, как долго это продолжается."}
+    kalp_damar_cerrahisi:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say where the pain, swelling or change of colour is and when it started."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أين يوجد الألم أو التورم أو تغير اللون، ومتى بدأ."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, где боль, отёк или изменение цвета и когда это началось."}
+    kardiyoloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you have chest pain, palpitations or shortness of breath, you can also say when it comes and what you are doing when it does."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كان لديكم ألم في الصدر أو خفقان أو ضيق في التنفس، فيمكنكم أيضًا أن تذكروا متى يأتي وماذا تفعلون عندما يأتي."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; если есть боль в груди, сердцебиение или одышка, можете также сказать, когда это бывает и что Вы в это время делаете."}
+    kulak_burun_bogaz:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words about your complaint with your ear, nose, throat or voice and how long it has lasted."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم عن شكواكم المتعلقة بالأذن أو الأنف أو الحلق أو الصوت، ومنذ متى تستمر."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами о жалобе, связанной с ухом, носом, горлом или голосом, и о том, как долго она продолжается."}
+    nefroloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say how long it has lasted and whether there has been any change in your urine."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا منذ متى يستمر، وهل حدث أي تغير في البول."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, как долго это продолжается и есть ли изменения в моче."}
+    noroloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you have a headache, dizziness or numbness, you can also say how often it happens."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كان لديكم صداع أو دوخة أو تنميل، فيمكنكم أيضًا أن تذكروا كم مرة يحدث."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; если есть головная боль, головокружение или онемение, можете также сказать, как часто это бывает."}
+    ortopedi:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say exactly where the pain is, when it started and whether it began after a fall or a knock."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أين يوجد الألم بالضبط، ومتى بدأ، وهل بدأ بعد سقوط أو ارتطام."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, где именно боль, когда она началась и появилась ли она после падения или удара."}
+    plastik_cerrahi:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which area your complaint is in and how long it has lasted.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي منطقة توجد شكواكم، ومنذ متى تستمر.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой области Ваша жалоба и с какого времени она продолжается.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+    psikiyatri:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words, without hurrying; you can also say how long you have been feeling this way."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم دون استعجال؛ ويمكنكم أيضًا أن تذكروا منذ متى تشعرون بهذا."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами, не торопясь; можете также сказать, как давно Вы так себя чувствуете."}
+    romatoloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which of your joints hurt, how long it has lasted and how severe it is."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أي مفاصلكم تؤلمكم، ومنذ متى يستمر ذلك، ومدى شدته."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, какие суставы болят, как долго это продолжается и насколько сильно."}
+    tibbi_onkoloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can say when your last therapy was and what bothers you most right now."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أن تذكروا موعد آخر جلسة تلقيتموها، وما الذي يزعجكم أكثر الآن."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете сказать, когда была последняя терапия и что Вас сейчас больше всего беспокоит."}
+    uroloji:
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words about your urinary complaint, whether you have a fever and how long it has lasted."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم عن شكواكم المتعلقة بالتبول، وهل لديكم حمى، ومنذ متى تستمر."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами о жалобе, связанной с мочеиспусканием, есть ли у Вас температура и как долго это продолжается."}

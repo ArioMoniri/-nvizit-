@@ -8,7 +8,7 @@ import { safeReturnTo } from "@/server/returnTo";
 
 export function LoginCard({ reason, back }: { reason: string | undefined; back: string }) {
   return (
-    <main className="ops-login ambient" id="icerik-ana">
+    <main className="ops-login" id="icerik-ana">
       <Card variant="focal" padding="lg" className="ops-login__card glass-thick">
         {/* Owner decision 156: the Ö-orb logo (its orb turns), and the halo around this card. */}
         <OrbHalo className="ops-login__halo" />

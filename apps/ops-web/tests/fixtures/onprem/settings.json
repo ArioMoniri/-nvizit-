@@ -124,14 +124,91 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "1–128 chars, sent as `model`",
-      "default": "local-model",
+      "bounds": "≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no model call",
+      "default": "",
       "editable": true,
       "key": "model.name",
       "last_probe": null,
       "page": "Settings › Model",
       "takes_effect": "live",
       "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name`",
+      "default": [],
+      "editable": true,
+      "key": "model.allowed_names",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "list"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking`",
+      "default": "off",
+      "editable": true,
+      "key": "model.thinking",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "lane name → `off` or `on`, ahead of `model.thinking`",
+      "default": {},
+      "editable": true,
+      "key": "model.thinking_lanes",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt`",
+      "default": {},
+      "editable": true,
+      "key": "model.extra_body",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own)",
+      "default": {},
+      "editable": true,
+      "key": "model.max_output",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1000–30000; the longest a patient waits for a model call between answers",
+      "default": 3500,
+      "editable": true,
+      "key": "model.interactive_budget_ms",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207)",
+      "default": 6000,
+      "editable": true,
+      "key": "model.summary_budget_ms",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
     },
     {
       "applied_by": "inference",
@@ -176,6 +253,94 @@
       "page": "Settings › Model",
       "takes_effect": "live",
       "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 20000,
+      "editable": true,
+      "key": "model.timeout_ms.planner",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 25000,
+      "editable": true,
+      "key": "model.timeout_ms.extraction",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 45000,
+      "editable": true,
+      "key": "model.timeout_ms.summary",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `json_schema`, `json_object`, `off`",
+      "default": "json_schema",
+      "editable": true,
+      "key": "model.json_mode",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "64–4096",
+      "default": 256,
+      "editable": true,
+      "key": "model.max_output.extraction",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "64–4096",
+      "default": 1500,
+      "editable": true,
+      "key": "model.max_output.summary",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `on`, `off`, `auto`",
+      "default": "auto",
+      "editable": true,
+      "key": "model.note.model_text",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `wait`, `background`",
+      "default": "wait",
+      "editable": true,
+      "key": "model.story_reading",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
     },
     {
       "applied_by": "inference",
@@ -311,6 +476,105 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "3–30 dB over the room's noise floor; the gate stays between −60 and −36 dBFS",
+      "default": 9,
+      "editable": true,
+      "key": "stt.gate_margin_db",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "−70 to −20 dBFS; speech under it is too quiet (too far)",
+      "default": -34,
+      "editable": true,
+      "key": "hearing.quiet_dbfs",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "−20 to 0 dBFS; speech over it is too loud (too close)",
+      "default": -8,
+      "editable": true,
+      "key": "hearing.loud_dbfs",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–40 dB; speech less far over the room is heard poorly",
+      "default": 12,
+      "editable": true,
+      "key": "hearing.min_snr_db",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–20 %; more clipped samples is too close",
+      "default": 1,
+      "editable": true,
+      "key": "hearing.max_clipping_pct",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–1; a voice that is speech for less of its span keeps dropping out",
+      "default": 0.35,
+      "editable": true,
+      "key": "hearing.min_speech_ratio",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–1; a transcript the endpoint is less sure of is checked",
+      "default": 0.55,
+      "editable": true,
+      "key": "hearing.min_confidence",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–10000; 0 = no interim transcripts",
+      "default": 0,
+      "editable": true,
+      "key": "hearing.interim_ms",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false; the hearing hint and lines (signed, owner decision 162)",
+      "default": true,
+      "editable": true,
+      "key": "hearing.prompts",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `contract`, `multipart`, `raw`",
       "default": "contract",
       "editable": true,
@@ -432,6 +696,28 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines are Vela's)",
+      "default": "",
+      "editable": true,
+      "key": "voices.viva.on_prem_voice",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–64 chars, a male voice of the text-to-speech, sent as `voice`; empty = the service's default male voice",
+      "default": "",
+      "editable": true,
+      "key": "voices.vida.on_prem_voice",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `mp3`, `wav`",
       "default": "mp3",
       "editable": true,
@@ -473,6 +759,17 @@
       "page": "Settings › Text to speech",
       "takes_effect": "live",
       "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "true or false; with `audio_speech`, only `input`, `response_format` and the fields that are set",
+      "default": true,
+      "editable": true,
+      "key": "tts.strict_fields",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "boolean"
     },
     {
       "applied_by": "inference",
@@ -631,6 +928,50 @@
       "type": "string"
     },
     {
+      "applied_by": "inference",
+      "bounds": "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's",
+      "default": "NNn9dv8zq2kUo7d3JSGG",
+      "editable": true,
+      "key": "voices.viva.cloud_voice_id",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks)",
+      "default": "",
+      "editable": true,
+      "key": "voices.vida.cloud_voice_id",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
+      "default": "",
+      "editable": true,
+      "key": "voices.vela.on_prem_voice",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue",
+      "default": {},
+      "editable": true,
+      "key": "voices.on_prem_sexes",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
       "applied_by": "api",
       "bounds": "one of `fake`, `http`",
       "default": "fake",
@@ -687,6 +1028,94 @@
     },
     {
       "applied_by": "api",
+      "bounds": "one of `POST`, `GET`; the body is sent either way, the number never in the address",
+      "default": "POST",
+      "editable": true,
+      "key": "appointments.method",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "HTTP header name, 1–64 chars; carries `appointments.api_key`",
+      "default": "Authorization",
+      "editable": true,
+      "key": "appointments.auth_header",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "≤ 32 chars, letters, digits, `-` and `_`; put before the key with a space; empty = the key alone",
+      "default": "Bearer",
+      "editable": true,
+      "key": "appointments.auth_prefix",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "JSON object with `{tc}`, optionally `{date}` and `{date_fmt:<strftime>}`; ≤ 32 fields, ≤ 64 values, depth ≤ 4; empty = the canonical body",
+      "default": {},
+      "editable": true,
+      "key": "appointments.request_template",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `root`, `appointment` (patient fields inside each appointment, else at the root)",
+      "default": "root",
+      "editable": true,
+      "key": "appointments.patient_scope",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "≤ 8 entries: `iso`, `iso_datetime` or a strptime format with day, month and year; empty = `iso`, `%d.%m.%Y`",
+      "default": [],
+      "editable": true,
+      "key": "appointments.date_formats",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "list"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "appointments.doctor_optional",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "appointments.synthesize_id",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
       "bounds": "60–3600",
       "default": 600,
       "editable": true,
@@ -710,13 +1139,24 @@
     {
       "applied_by": "api",
       "bounds": "1–1000",
-      "default": 60,
+      "default": 300,
       "editable": true,
       "key": "lookup.rate_per_kiosk_per_hour",
       "last_probe": null,
       "page": "Settings › Limits",
       "takes_effect": "live",
       "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; ≤ 64 kiosks",
+      "default": {},
+      "editable": true,
+      "key": "lookup.kiosk_limits",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "object"
     },
     {
       "applied_by": "api",
@@ -929,6 +1369,17 @@
     },
     {
       "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "research.allow_test_patients",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
       "bounds": "1–3650, or null = not decided",
       "default": 3650,
       "editable": true,
@@ -1044,7 +1495,7 @@
     {
       "applied_by": "booth",
       "bounds": "one of `video`, `voice_only`, `off`",
-      "default": "voice_only",
+      "default": "video",
       "editable": true,
       "key": "colleague.mode",
       "last_probe": null,
@@ -1197,6 +1648,28 @@
     },
     {
       "applied_by": "api",
+      "bounds": "1–8 lines rendered at once per provider",
+      "default": 2,
+      "editable": true,
+      "key": "media.render.max_parallel",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "0–10000 ms between two render starts at one provider",
+      "default": 250,
+      "editable": true,
+      "key": "media.render.pace_ms",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
       "bounds": "one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV)",
       "default": "studio",
       "editable": true,
@@ -1227,6 +1700,28 @@
       "page": "Settings › Questions and media",
       "takes_effect": "live",
       "type": "list"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `non_red`, `red`",
+      "default": "non_red",
+      "editable": true,
+      "key": "triage.unknown_red_flag",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `non_red`, `red`",
+      "default": "non_red",
+      "editable": true,
+      "key": "triage.told_then_denied",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "enum"
     },
     {
       "applied_by": "api",
@@ -1352,7 +1847,7 @@
     {
       "applied_by": "booth",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "stage.icon_animations",
       "last_probe": null,
@@ -1395,7 +1890,7 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "language code (`tr`, `en-GB`); empty = the visit's language",
+      "bounds": "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
       "default": "",
       "editable": true,
       "key": "stt.language",
@@ -1439,7 +1934,7 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "language code (`tr`, `en-GB`); empty = the visit's language",
+      "bounds": "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
       "default": "",
       "editable": true,
       "key": "tts.language",
@@ -1447,6 +1942,39 @@
       "page": "Settings › Text to speech",
       "takes_effect": "live",
       "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `stt.language` when that is of its language)",
+      "default": {},
+      "editable": true,
+      "key": "stt.languages",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `tts.language` when that is of its language)",
+      "default": {},
+      "editable": true,
+      "key": "tts.languages",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is spoken with `tts.voice` and the speech probe notes it",
+      "default": {},
+      "editable": true,
+      "key": "tts.voices",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "object"
     },
     {
       "applied_by": "inference",
@@ -1469,6 +1997,39 @@
       "page": "Settings › Voice",
       "takes_effect": "live",
       "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times)",
+      "default": 20,
+      "editable": true,
+      "key": "voice.answer_max_s",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "500–5000 ms",
+      "default": 1500,
+      "editable": true,
+      "key": "voice.heard_pick_ms",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "0.03–0.6 (microphone level, 0..1)",
+      "default": 0.12,
+      "editable": true,
+      "key": "voice.barge_level",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "number"
     },
     {
       "applied_by": "booth",
@@ -1524,6 +2085,17 @@
       "page": "Settings › Features",
       "takes_effect": "live",
       "type": "boolean"
+    },
+    {
+      "applied_by": "backup",
+      "bounds": "absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, never a URL or a user name; empty = no copy off this server",
+      "default": "",
+      "editable": true,
+      "key": "backup.copy_to",
+      "last_probe": null,
+      "page": "Settings › Backups",
+      "takes_effect": "live",
+      "type": "string"
     }
   ],
   "limits": {
@@ -1553,12 +2125,54 @@
         "http"
       ]
     },
+    "appointments.auth_header": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "type": "string"
+    },
+    "appointments.auth_prefix": {
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "type": "string"
+    },
+    "appointments.date_formats": {
+      "items": {
+        "maxLength": 32,
+        "minLength": 2,
+        "type": "string"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
+    "appointments.doctor_optional": {
+      "type": "boolean"
+    },
     "appointments.field_map": {
       "additionalProperties": {
         "type": "string"
       },
       "maxProperties": 64,
       "type": "object"
+    },
+    "appointments.method": {
+      "enum": [
+        "POST",
+        "GET"
+      ]
+    },
+    "appointments.patient_scope": {
+      "enum": [
+        "root",
+        "appointment"
+      ]
+    },
+    "appointments.request_template": {
+      "maxProperties": 32,
+      "type": "object"
+    },
+    "appointments.synthesize_id": {
+      "type": "boolean"
     },
     "appointments.timeout_ms": {
       "maximum": 30000,
@@ -1572,6 +2186,11 @@
     "appointments.url": {
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "backup.copy_to": {
+      "maxLength": 512,
+      "pattern": "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$",
       "type": "string"
     },
     "booth.done_reset_s": {
@@ -1724,6 +2343,44 @@
         5
       ]
     },
+    "hearing.interim_ms": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "hearing.loud_dbfs": {
+      "maximum": 0,
+      "minimum": -20,
+      "type": "number"
+    },
+    "hearing.max_clipping_pct": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.min_confidence": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.min_snr_db": {
+      "maximum": 40,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.min_speech_ratio": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.prompts": {
+      "type": "boolean"
+    },
+    "hearing.quiet_dbfs": {
+      "maximum": -20,
+      "minimum": -70,
+      "type": "number"
+    },
     "host.intro_lines": {
       "items": {
         "maxLength": 400,
@@ -1765,6 +2422,19 @@
     "localisation.modes": {
       "type": "boolean"
     },
+    "lookup.kiosk_limits": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxProperties": 2,
+        "type": "object"
+      },
+      "maxProperties": 64,
+      "type": "object"
+    },
     "lookup.rate_global_per_min": {
       "maximum": 10000,
       "minimum": 1,
@@ -1803,6 +2473,16 @@
     },
     "media.daily_cap.voice_chars": {
       "maximum": 1000000,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "media.render.max_parallel": {
+      "maximum": 8,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "media.render.pace_ms": {
+      "maximum": 10000,
       "minimum": 0,
       "type": "integer"
     },
@@ -1860,6 +2540,16 @@
         "studio"
       ]
     },
+    "model.allowed_names": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[^\\s{}<>]*$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
     "model.api_style": {
       "enum": [
         "responses",
@@ -1892,6 +2582,41 @@
       "minimum": 1,
       "type": "integer"
     },
+    "model.extra_body": {
+      "maxProperties": 32,
+      "type": "object"
+    },
+    "model.interactive_budget_ms": {
+      "maximum": 30000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.json_mode": {
+      "enum": [
+        "json_schema",
+        "json_object",
+        "off"
+      ]
+    },
+    "model.max_output": {
+      "additionalProperties": {
+        "maximum": 16384,
+        "minimum": 8,
+        "type": "integer"
+      },
+      "maxProperties": 32,
+      "type": "object"
+    },
+    "model.max_output.extraction": {
+      "maximum": 4096,
+      "minimum": 64,
+      "type": "integer"
+    },
+    "model.max_output.summary": {
+      "maximum": 4096,
+      "minimum": 64,
+      "type": "integer"
+    },
     "model.max_parallel": {
       "maximum": 256,
       "minimum": 1,
@@ -1899,8 +2624,15 @@
     },
     "model.name": {
       "maxLength": 128,
-      "minLength": 1,
+      "pattern": "^[^\\s{}<>]*$",
       "type": "string"
+    },
+    "model.note.model_text": {
+      "enum": [
+        "on",
+        "off",
+        "auto"
+      ]
     },
     "model.queue_timeout_ms.background": {
       "maximum": 60000,
@@ -1922,7 +2654,39 @@
       "minimum": 0,
       "type": "integer"
     },
+    "model.story_reading": {
+      "enum": [
+        "wait",
+        "background"
+      ]
+    },
+    "model.summary_budget_ms": {
+      "maximum": 60000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.thinking": {
+      "enum": [
+        "off",
+        "on"
+      ]
+    },
+    "model.thinking_lanes": {
+      "additionalProperties": {
+        "enum": [
+          "off",
+          "on"
+        ]
+      },
+      "maxProperties": 32,
+      "type": "object"
+    },
     "model.timeout_ms.background": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.timeout_ms.extraction": {
       "maximum": 120000,
       "minimum": 1000,
       "type": "integer"
@@ -1930,6 +2694,16 @@
     "model.timeout_ms.interactive": {
       "maximum": 60000,
       "minimum": 500,
+      "type": "integer"
+    },
+    "model.timeout_ms.planner": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.timeout_ms.summary": {
+      "maximum": 120000,
+      "minimum": 1000,
       "type": "integer"
     },
     "model.tls_pin_sha256": {
@@ -1962,6 +2736,9 @@
       "type": "boolean"
     },
     "reports.enabled": {
+      "type": "boolean"
+    },
+    "research.allow_test_patients": {
       "type": "boolean"
     },
     "research.deid_mode": {
@@ -2044,10 +2821,31 @@
       "maxProperties": 16,
       "type": "object"
     },
+    "stt.gate_margin_db": {
+      "maximum": 30,
+      "minimum": 3,
+      "type": "number"
+    },
     "stt.language": {
       "maxLength": 12,
       "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
       "type": "string"
+    },
+    "stt.languages": {
+      "additionalProperties": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+        "type": "string"
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "type": "object"
     },
     "stt.mode": {
       "enum": [
@@ -2104,6 +2902,18 @@
       "minimum": 1,
       "type": "integer"
     },
+    "triage.told_then_denied": {
+      "enum": [
+        "non_red",
+        "red"
+      ]
+    },
+    "triage.unknown_red_flag": {
+      "enum": [
+        "non_red",
+        "red"
+      ]
+    },
     "tts.adapter": {
       "enum": [
         "fake",
@@ -2148,6 +2958,22 @@
       "maxLength": 12,
       "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
       "type": "string"
+    },
+    "tts.languages": {
+      "additionalProperties": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+        "type": "string"
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "type": "object"
     },
     "tts.live_deadline_ms": {
       "maximum": 10000,
@@ -2195,6 +3021,9 @@
       "minimum": 0,
       "type": "number"
     },
+    "tts.strict_fields": {
+      "type": "boolean"
+    },
     "tts.timeout_ms": {
       "maximum": 30000,
       "minimum": 500,
@@ -2213,6 +3042,22 @@
       "maxLength": 64,
       "minLength": 1,
       "type": "string"
+    },
+    "tts.voices": {
+      "additionalProperties": {
+        "pattern": "^[^\\s{}<>]{1,64}$",
+        "type": "string"
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "type": "object"
     },
     "tts.wire": {
       "enum": [
@@ -2233,11 +3078,26 @@
       "pattern": "^[^{}<>\\r\\n]*$",
       "type": "string"
     },
+    "voice.answer_max_s": {
+      "maximum": 120,
+      "minimum": 5,
+      "type": "integer"
+    },
     "voice.barge_in": {
       "type": "boolean"
     },
+    "voice.barge_level": {
+      "maximum": 0.6,
+      "minimum": 0.03,
+      "type": "number"
+    },
     "voice.confirm_heard": {
       "type": "boolean"
+    },
+    "voice.heard_pick_ms": {
+      "maximum": 5000,
+      "minimum": 500,
+      "type": "integer"
     },
     "voice.rate_default": {
       "maximum": 2.0,
@@ -2258,6 +3118,41 @@
       "maximum": 0.25,
       "minimum": 0.05,
       "type": "number"
+    },
+    "voices.on_prem_sexes": {
+      "additionalProperties": {
+        "enum": [
+          "female",
+          "male"
+        ]
+      },
+      "maxProperties": 16,
+      "type": "object"
+    },
+    "voices.vela.on_prem_voice": {
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "type": "string"
+    },
+    "voices.vida.cloud_voice_id": {
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "type": "string"
+    },
+    "voices.vida.on_prem_voice": {
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "type": "string"
+    },
+    "voices.viva.cloud_voice_id": {
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "type": "string"
+    },
+    "voices.viva.on_prem_voice": {
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "type": "string"
     }
   },
   "values": {
@@ -2266,10 +3161,19 @@
     "access.public_host": "",
     "access.scheme": "https",
     "appointments.adapter": "fake",
+    "appointments.auth_header": "Authorization",
+    "appointments.auth_prefix": "Bearer",
+    "appointments.date_formats": [],
+    "appointments.doctor_optional": false,
     "appointments.field_map": {},
+    "appointments.method": "POST",
+    "appointments.patient_scope": "root",
+    "appointments.request_template": {},
+    "appointments.synthesize_id": false,
     "appointments.timeout_ms": 5000,
     "appointments.tls_pin_sha256": "",
     "appointments.url": "",
+    "backup.copy_to": "",
     "booth.done_reset_s": 45,
     "booth.idle_s": 120,
     "booth.idle_warn_s": 30,
@@ -2280,7 +3184,7 @@
     "child.playful_max_age": 12,
     "child.voice_rate": 1.0,
     "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
-    "colleague.mode": "voice_only",
+    "colleague.mode": "video",
     "colleague.name": "Vida",
     "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
     "context.disclosure": "named",
@@ -2299,6 +3203,14 @@
     "followup.enabled": false,
     "followup.max_per_session": 3,
     "guard.judge_votes": 3,
+    "hearing.interim_ms": 0,
+    "hearing.loud_dbfs": -8,
+    "hearing.max_clipping_pct": 1,
+    "hearing.min_confidence": 0.55,
+    "hearing.min_snr_db": 12,
+    "hearing.min_speech_ratio": 0.35,
+    "hearing.prompts": true,
+    "hearing.quiet_dbfs": -34,
     "host.intro_lines": [
       "Merhaba, hoş geldiniz! Ben Viva.",
       "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
@@ -2312,8 +3224,9 @@
     "localisation.ddx": true,
     "localisation.enabled": true,
     "localisation.modes": true,
+    "lookup.kiosk_limits": {},
     "lookup.rate_global_per_min": 120,
-    "lookup.rate_per_kiosk_per_hour": 60,
+    "lookup.rate_per_kiosk_per_hour": 300,
     "lookup.rate_per_kiosk_per_min": 5,
     "lookup.ticket_ttl_s": 600,
     "mascot.clips_enabled": true,
@@ -2321,6 +3234,8 @@
     "mascot.generator_url": "",
     "media.daily_cap.video_items": 20,
     "media.daily_cap.voice_chars": 5000,
+    "media.render.max_parallel": 2,
+    "media.render.pace_ms": 250,
     "media.video.cloud_audio_input": "audio_url",
     "media.video.cloud_model": "",
     "media.video.cloud_sync_mode": "bounce",
@@ -2329,20 +3244,35 @@
     "media.video.quality": "original",
     "media.voice.provider": "auto",
     "media.voice.quality": "studio",
+    "model.allowed_names": [],
     "model.api_style": "responses",
     "model.auth_header": "Authorization",
     "model.background_reserve": 16,
     "model.base_url": "http://127.0.0.1:8790",
     "model.breaker.failures": 5,
     "model.breaker.open_s": 15,
+    "model.extra_body": {},
+    "model.interactive_budget_ms": 3500,
+    "model.json_mode": "json_schema",
+    "model.max_output": {},
+    "model.max_output.extraction": 256,
+    "model.max_output.summary": 1500,
     "model.max_parallel": 64,
-    "model.name": "local-model",
+    "model.name": "",
+    "model.note.model_text": "auto",
     "model.queue_timeout_ms.background": 30000,
     "model.queue_timeout_ms.interactive": 1500,
     "model.retries.background": 2,
     "model.retries.interactive": 1,
+    "model.story_reading": "wait",
+    "model.summary_budget_ms": 6000,
+    "model.thinking": "off",
+    "model.thinking_lanes": {},
     "model.timeout_ms.background": 20000,
+    "model.timeout_ms.extraction": 25000,
     "model.timeout_ms.interactive": 8000,
+    "model.timeout_ms.planner": 20000,
+    "model.timeout_ms.summary": 45000,
     "model.tls_pin_sha256": "",
     "options.icons": true,
     "pen_sound.enabled": true,
@@ -2351,11 +3281,12 @@
     "previsit.save_incomplete": true,
     "readback.lean_confirm": false,
     "reports.enabled": true,
+    "research.allow_test_patients": true,
     "research.deid_mode": "off",
     "research.deid_url": "",
     "research.enabled": false,
     "research.retention_days": 3650,
-    "stage.icon_animations": false,
+    "stage.icon_animations": true,
     "stage.icon_size_default": "normal",
     "stage.text_size_default": "normal",
     "stt.adapter": "fake",
@@ -2364,7 +3295,9 @@
     "stt.content_type": "",
     "stt.file_field": "file",
     "stt.form_fields": {},
+    "stt.gate_margin_db": 9,
     "stt.language": "",
+    "stt.languages": {},
     "stt.mode": "buffered",
     "stt.model": "",
     "stt.response_format": "",
@@ -2376,6 +3309,8 @@
     "stt.wire": "contract",
     "traces.enabled": true,
     "traces.retention_days": 90,
+    "triage.told_then_denied": "non_red",
+    "triage.unknown_red_flag": "non_red",
     "tts.adapter": "fake",
     "tts.audio_path": "",
     "tts.auth_header": "Authorization",
@@ -2385,6 +3320,7 @@
     "tts.file_root": "",
     "tts.format": "mp3",
     "tts.language": "",
+    "tts.languages": {},
     "tts.live_deadline_ms": 2500,
     "tts.model": "",
     "tts.response": "auto",
@@ -2392,19 +3328,30 @@
     "tts.secondary_body_template": {},
     "tts.secondary_url": "",
     "tts.speed": 0,
+    "tts.strict_fields": true,
     "tts.timeout_ms": 4000,
     "tts.tls_pin_sha256": "",
     "tts.url": "",
     "tts.voice": "default",
+    "tts.voices": {},
     "tts.wire": "contract",
     "ui.mode": "stage",
     "vela.name": "Vela",
+    "voice.answer_max_s": 20,
     "voice.barge_in": true,
+    "voice.barge_level": 0.12,
     "voice.confirm_heard": true,
+    "voice.heard_pick_ms": 1500,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,
-    "voice.rate_step": 0.1
+    "voice.rate_step": 0.1,
+    "voices.on_prem_sexes": {},
+    "voices.vela.on_prem_voice": "",
+    "voices.vida.cloud_voice_id": "",
+    "voices.vida.on_prem_voice": "",
+    "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "voices.viva.on_prem_voice": ""
   },
   "version": 0
 }

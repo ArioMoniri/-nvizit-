@@ -16,6 +16,14 @@ html:has(.stg) {
   font-size: 16px;
   overflow: clip;
 }
+/* 3f.2 (owner, #271 item 4b): the small «1.20 « − + »» row over Viva's video is the overlay of a browser
+   extension (Video Speed Controller: the playback rate, rewind, slower, faster, forward), injected over every
+   <video> when the pod's Chrome profile has it. The booth never shows it to a patient; the kiosk should run a
+   profile without extensions. */
+vsc-controller,
+.vsc-controller {
+  display: none !important;
+}
 @media (min-aspect-ratio: 1/1) {
   html:has(.stg) {
     font-size: min(1.5vw, 2.28vh);
@@ -23,7 +31,9 @@ html:has(.stg) {
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 700px) {
   html:has(.stg) {
-    font-size: 3.1vw;
+    /* walkthrough item 8: a portrait screen that is not tall (768 × 1024) scales by its height too, or the
+       keypad ran over the prompt and under the host (the portrait kiosk, 1080 × 1920, is unchanged) */
+    font-size: min(3.1vw, 1.75vh);
   }
 }
 
@@ -102,7 +112,9 @@ html:has(.stg) {
 .stg :where(p, h1, h2, h3, ol, ul) {
   margin: 0;
 }
-.stg :where(button) {
+/* #447: the stage's own buttons only: a design-system button (.ov-btn: the banner's retry, a dialog's
+   answers) keeps its shape, background and padding. */
+.stg :where(button:not(.ov-btn)) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
@@ -233,7 +245,8 @@ html:has(.stg) {
     --my: calc(100vh - 44vh * 0.84);
   }
   .stg[data-stage="done"] {
-    --as: 86vh;
+    /* (on a square screen her torso would reach into the words' column: at most 74vw) */
+    --as: min(86vh, 74vw);
     --ax: 27vw;
     --ay: calc(100vh - var(--as) * 0.97);
     --sl: 50vw;
@@ -261,17 +274,28 @@ html:has(.stg) {
   transform-origin: 50% 100%;
   opacity: calc(0.6 + var(--lv) * 0.4);
 }
-/* she stands in the page: the clip's white multiplies into the page, so there is no box at any size */
+/* she stands in the page, so there is no box at any size. 3f.1: the clip's white is brought to the page's own
+   tone by a filter, not by blending (a multiply by the flat page, #f5f5f3, is a scale to 96 %; Safari
+   colour-manages video apart from the page and may not blend a video layer, which left a white box there):
+   near-white first goes to white (1.04, clamped), then the whole figure scales to the page (0.9608 = 245/255). */
 .sg-actor {
   position: absolute;
   inset-inline-start: calc(var(--x) - var(--s) / 2);
   top: var(--y);
   width: var(--s);
   height: var(--s);
-  mix-blend-mode: multiply;
+  filter: brightness(1.04) brightness(0.9608);
   pointer-events: none;
-  -webkit-mask: linear-gradient(#000 86%, transparent 99%);
-  mask: linear-gradient(#000 86%, transparent 99%);
+  /* 3f.1: and every edge of the clip feathers into the page (figures stay inside 14 %..86 % across and below
+     4 % down in every clip), so whatever small tone the browser gives the video, no edge shows */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  mask-composite: intersect;
   transition:
     inset-inline-start var(--d-stage) var(--sp-smooth),
     top var(--d-stage) var(--sp-smooth),
@@ -287,15 +311,39 @@ html:has(.stg) {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  filter: brightness(1.03);
   transition: opacity 140ms linear;
 }
 .sg-actor > .is-on {
   opacity: 1;
 }
+/* her rest pose (owner: no nod without an event): her still, breathing a little */
+.sg-actor[data-rest] > img:not(.sg-detail) {
+  transform-origin: 50% 100%;
+  animation: sg-rest-breath 5.2s ease-in-out infinite;
+}
+@keyframes sg-rest-breath {
+  50% {
+    scale: 1.006;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-actor[data-rest] > img {
+    animation: none;
+  }
+}
 /* the clip before stays whole under the new one while that one fades in */
 .sg-actor > .is-under {
   transition: none;
+}
+/* 3f.1: her clip feathers wider than his (her figure stays inside 21 %..79 % across and below 8 % down in all
+   her clips; his shoulders reach 14 %): with the video not blended, its white fades out as a soft light, not a box */
+.sg-actor.sg-viva {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(transparent, #000 7%, #000 86%, transparent 99%);
+  mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(transparent, #000 7%, #000 86%, transparent 99%);
 }
 .sg-viva,
 .sg-col {
@@ -323,6 +371,16 @@ html:has(.stg) {
     width var(--d-morph) var(--e-emph),
     height var(--d-morph) var(--e-emph),
     opacity var(--d-move) linear;
+}
+/* The words come first (stage/place.ts wordsFirst): on a screen too short for both, she fades out where she
+   stands and the words take the room; she comes back with the next layout that has room for her. */
+.stg[data-peek="gone"] > .sg-viva:not(.sg-rest),
+.stg[data-peek="gone"] > .sg-col {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--d-quick, 160ms) linear,
+    visibility 0s linear var(--d-quick, 160ms);
 }
 /* video hand-over (a setting): she steps to the corner first, then he fades in where she stood */
 .sg-col {
@@ -356,6 +414,30 @@ html:has(.stg) {
   overflow-y: auto;
   scrollbar-width: none;
 }
+/* walkthrough item 10: the patient's own words, as recorded, quietly above her next words (two lines at most) */
+.sg-echo {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+  font-size: var(--t-s);
+  line-height: 1.3;
+  color: var(--ink-2);
+  animation: sg-rise var(--d-move) var(--e-emph) both;
+}
+.sg-echo__who {
+  flex: none;
+  font-weight: 650;
+}
+.sg-echo__t {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .sg-say__turn.is-long .sg-line {
   font-size: calc(var(--t-d) * 0.84);
 }
@@ -364,7 +446,7 @@ html:has(.stg) {
 }
 /* a pull-up sheet is open: her words collapse to one line above it */
 @media (max-aspect-ratio: 1/1) {
-  .stg[data-sheet] .sg-say :is(.sg-pre, .sg-won, .sg-who, .pw-redcore) {
+  .stg[data-sheet] .sg-say :is(.sg-pre, .sg-won, .sg-who, .pw-redcore, .sg-echo) {
     display: none;
   }
   .stg[data-sheet] .sg-say .sg-line {
@@ -380,7 +462,8 @@ html:has(.stg) {
   text-wrap: balance;
 }
 .sg-line .sg-w {
-  color: var(--ink-3);
+  /* the words still to be said: dimmed, yet 4.5:1 on the page (WCAG 1.4.3; her long lines are not "large") */
+  color: rgba(29, 29, 31, 0.64);
   transition: color 160ms linear;
 }
 .sg-line .sg-w.is-on {
@@ -526,6 +609,28 @@ html:has(.stg) {
   animation-delay: calc(var(--i, 0) * var(--stagger) + 80ms);
 }
 /* T.C. number */
+/* The patient's language on the T.C. page: four squircle chips, the chosen one in ink. */
+.sg-langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+.sg-langs button {
+  min-height: 3rem;
+  padding-inline: 1.1rem;
+  border: 1px solid color-mix(in oklab, currentColor 18%, transparent);
+  border-radius: 1.1rem;
+  background: color-mix(in oklab, white 55%, transparent);
+  font: inherit;
+  font-size: 1.05rem;
+  color: inherit;
+}
+.sg-langs button[aria-checked="true"] {
+  background: var(--ink, #1d2a3a);
+  color: white;
+  border-color: transparent;
+}
 .sg-tc {
   display: flex;
   gap: 0.42rem;
@@ -878,6 +983,29 @@ html:has(.stg) {
   position: relative;
   flex: none;
 }
+/* walkthrough item 8: on a phone the capsule gives way to its round controls (nothing runs off a 360 px
+   screen); the wider screens below also leave the logo its room */
+.sg-top {
+  /* what the round controls take (3.75 rem each with its gap);
+     the report slot is one more round control */
+  --t-hist: 3.75rem;
+  --bar-max: calc(100vw - 1.5rem - var(--t-hist) - var(--t-rp, 0px));
+}
+.sg-top:has(.sg-hist ~ .sg-hist) {
+  --t-hist: 7.5rem;
+}
+.sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
+  --t-hist: 11.25rem;
+}
+.sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
+  --t-hist: 15rem;
+}
+.sg-top:has(> .rp-slot) {
+  --t-rp: 3.75rem;
+}
+.sg-top > .sg-bar .sg-in {
+  max-width: var(--bar-max);
+}
 .sg-bar {
   overflow: hidden;
 }
@@ -885,7 +1013,8 @@ html:has(.stg) {
    logo): its name ends in an ellipsis, the round controls and the logo keep their places. The capsule's
    glass follows its inner's measured size (Glass fit), so the limit is on the inner, from the screen. */
 .sg-bar button {
-  min-width: 0;
+  /* it gives way down to one round target (52 px), never less */
+  min-width: 3.25rem;
   max-width: 100%;
 }
 .sg-bar .nm {
@@ -897,17 +1026,19 @@ html:has(.stg) {
    of it (the portrait kiosk's top band ran under it); one round control, or two with the report control */
 @media (min-width: 700px) {
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 3.75rem);
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - var(--t-hist) - var(--t-rp, 0px));
   }
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
+    max-width: var(--bar-max);
   }
-  /* the size key (RB-68) makes three, the microphone four */
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 11.25rem);
-  }
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 15rem);
+}
+
+/* #440/#442: on a phone the capsule left no room for the round controls (they sat off the screen): the
+   same cap as above, without the logo (a phone hides it), so the tools and the report control stay in reach.
+   The room the controls take is counted once, above (--t-hist, --t-rp). */
+@media (max-width: 699px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
+    --bar-max: calc(100vw - 1.5rem - var(--t-hist) - var(--t-rp, 0px));
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
@@ -1042,6 +1173,12 @@ html:has(.stg) {
   overflow: hidden;
 }
 .sg-dock > .sg-in {
+  /* The content stands on the shape's centre, not its start edge: while the shape morphs to a wider form
+     (the keypad into a state card) the new content overflows it evenly on both sides, clipped by the glass,
+     so it never runs past the screen's edge mid-morph. Physical left: the same in both directions. */
+  inset-inline-start: auto;
+  left: 50%;
+  translate: -50% 0;
   padding: 0.5rem;
   display: grid;
   gap: 0.5rem;
@@ -1101,6 +1238,17 @@ html:has(.stg) {
 }
 .sg-row > .sg-grow {
   flex: 1;
+  min-width: 0;
+}
+/* 3f.2 (owner, #271 item 4a): a choice of two or three keys ("Evet, anlatayım" / "Bu kadar, başka yok") uses the
+   tray's whole width: side by side when every label fits on one line, else each key on a full row of its own */
+.sg-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sg-keys > .sg-key {
+  flex: 1 1 max-content;
   min-width: 0;
 }
 /* keypad: flat keys on the page, no tray (glass needs content behind it; here there is none) */
@@ -1166,15 +1314,19 @@ html:has(.stg) {
   border-radius: 0;
 }
 .sg-alt {
+  /* One button system (owner, 2026-12-24): the second key is as wide as the tray above it (its measured width,
+     --dkw; 19rem at least), the same height and radius, centred under it; filled primary above, outlined here. */
+  --aw: max(19rem, var(--dkw, 0px));
   position: absolute;
   z-index: 4;
   inset-inline-start: 50%;
-  width: 19rem;
+  width: var(--aw);
   max-width: calc(100vw - 1.5rem);
-  margin-inline-start: max(-9.5rem, calc(-50vw + 0.75rem));
+  margin-inline-start: max(calc(var(--aw) / -2), calc(-50vw + 0.75rem));
   bottom: 1.1rem;
   height: 3.5rem;
   border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px rgba(26, 102, 224, 0.55);
   font-weight: 600;
   color: var(--ink);
   text-align: center;
@@ -1193,7 +1345,7 @@ html:has(.stg) {
 .stg[data-stage="call"] .sg-alt,
 .stg[data-stage="hv"] .sg-alt {
   background: #fff;
-  box-shadow: var(--edge);
+  box-shadow: inset 0 0 0 1.5px rgba(26, 102, 224, 0.55), var(--edge);
 }
 @media (min-aspect-ratio: 1/1) {
   .sg-alt {
@@ -1225,6 +1377,10 @@ html:has(.stg) {
 .sg-dock[data-d="listen"] {
   --dw: 22.875rem;
 }
+/* the keys tray has a width of its own (it had none: on the landscape kiosk it shrank to its narrowest key) */
+.sg-dock[data-d="keys"] {
+  --dw: 22.875rem;
+}
 .sg-live {
   flex: 1;
   min-width: 0;
@@ -1235,21 +1391,146 @@ html:has(.stg) {
   font-weight: 600;
   min-height: 3.5rem;
 }
+/* #473: the live level, seven rounded bars in a soft pill, in the place and size of the old row (2.2rem
+   high, the row's free width), so nothing on the stage moves. They rise with the microphone (--lv, set on
+   the stage by the view) by transform only; in the accent while a voice is heard, in ink at rest. */
 .sg-bars {
   flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  /* the row may be narrow (a phone): the gaps and the padding give way first (a share of the pill), then the
+     bars narrow, so the pill never needs more width than the old row's bars did */
+  gap: max(0.12rem, min(0.32rem, 3%));
   height: 2.2rem;
-  min-width: 0;
+  /* about the old bars' own width (the phone's row has no more to give) */
+  min-width: 2.6rem;
+  padding: 0 max(0.1rem, min(0.9rem, 7%));
+  border-radius: 999px;
+  background: rgba(29, 29, 31, 0.05);
   overflow: hidden;
+  transition: background-color var(--d-quick) linear;
 }
 .sg-bars i {
-  width: 0.17rem;
-  height: calc(0.5rem + var(--lv) * var(--k, 1) * 1.7rem);
+  flex: 0 1 0.42rem;
+  min-width: 0.24rem;
+  height: 1.7rem;
   border-radius: 1rem;
-  background: var(--ink);
-  transition: height 90ms linear;
+  background: rgba(29, 29, 31, 0.4);
+  transform: scaleY(calc(0.34 + 0.66 * min(1, var(--lv, 0) * var(--k, 1) * 1.15)));
+  transition:
+    transform 90ms linear,
+    background-color var(--d-quick) linear;
+}
+.sg-live[data-speech] .sg-bars {
+  background: color-mix(in srgb, var(--sg-accent) 10%, transparent);
+}
+.sg-live[data-speech] .sg-bars i {
+  background: var(--sg-accent);
+}
+/* the voice meter (lib/vad.ts): "Dinliyorum…" only while a voice is heard */
+.sg-live__t {
+  white-space: nowrap;
+}
+.sg-live[data-speech] .sg-live__t::after {
+  content: "…";
+}
+/* how well the last answer was heard: a round mark, a tick or an exclamation (never colour alone), named */
+.sg-qmark {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+}
+.sg-qmark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sg-qmark circle {
+  stroke: none;
+}
+.sg-qmark path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-qmark[data-q="good"] circle {
+  fill: #1f7a46;
+}
+.sg-qmark[data-q="poor"] circle {
+  fill: #a35a00;
+}
+/* on the round microphone control (relative in the top band): a small mark at its edge, outside its one cell */
+.sg-hist > .sg-qmark--badge {
+  position: absolute;
+  inset-block-start: -0.15rem;
+  inset-inline-end: -0.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  pointer-events: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.15rem #fff;
+}
+/* what was heard, shown before it is sent (owner request 2026-12-24): read-only, wraps, «Düzenle» beside it */
+.sg-field--held {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-block-size: 3rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sg-held__edit {
+  flex: none;
+  min-inline-size: 6rem;
+  min-block-size: 3rem;
+}
+/* the «!» mark is a button with its reason (owner request 2026-12-24): a 44 px target over the small dot */
+.sg-hist > .sg-qmark--tap {
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sg-qmark--tap::before {
+  content: "";
+  position: absolute;
+  inset: -0.85rem;
+}
+.sg-qmark--tap:focus-visible {
+  outline: 0.2rem solid var(--sg-accent, #a35a00);
+  outline-offset: 0.15rem;
+}
+.sg-qmark-tip {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 5;
+  inline-size: max-content;
+  max-inline-size: min(18rem, 70vw);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff8ee;
+  color: #4a2a00;
+  border: 1px solid #a35a00;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  white-space: normal;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 14%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-bars i {
+    transition: none;
+  }
+}
+/* she leans in to hear: the line she says about it stands above the question, in her quieter type */
+.sg-aside {
+  font-weight: 650;
 }
 /* Evet / Hayır: same size, same weight (both filled); different by shape + icon + colour */
 .sg-dock[data-d="yn"] {
@@ -1459,13 +1740,15 @@ html:has(.stg) {
     --dl: var(--sl);
   }
   .sg-dock:is([data-d="card"], [data-d="opts"]) > .sg-in {
-    width: min(var(--dw), calc(100vw - var(--sl) - 1.25rem));
+    width: min(var(--dw, 22.875rem), calc(100vw - var(--sl) - 1.25rem));
   }
   .stg[data-stage="call"]:not([data-kb]) .sg-dock:not([data-d="keypad"]) > .sg-in {
-    width: max(min(var(--dw), calc(100vw - var(--sl) - 1.25rem)), var(--sw));
+    /* 3f.2 (owner, #271 item 4a): every var() here has its fallback; the keys tray sets no --dw, and one
+       var() without a fallback made the whole width invalid, so the tray shrank to a ~150 px column */
+    width: max(min(var(--dw, 22.875rem), calc(100vw - var(--sl) - 1.25rem)), var(--sw, 0px));
   }
   .stg[data-stage="hv"] .sg-dock:not([data-d="keypad"]) > .sg-in {
-    width: min(max(var(--dw), var(--sw)), calc(var(--mx) - var(--ms) * 0.32 - var(--sl) - 1rem));
+    width: min(max(var(--dw, 22.875rem), var(--sw, 0px)), calc(var(--mx) - var(--ms) * 0.32 - var(--sl) - 1rem));
   }
   .sg-dock[data-d="card"] .sg-card {
     max-height: 50vh;
@@ -1512,6 +1795,29 @@ html:has(.stg) {
 }
 .sg-card .chatx-facts__row + .chatx-facts__row {
   border-top: 1px solid rgba(29, 29, 31, 0.1);
+}
+/* The facts check (C-VERIFY-3F, phone): the list scrolls inside the card, "Evet, hepsi doğru" stays under it,
+   always in view (it was at the foot of the card's own scroll, hidden on the phone). */
+.sg-card:has(> .chatx-facts) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sg-card > .chatx-facts {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-card > .chatx-facts > .chatx-facts__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sg-card > .chatx-facts > .ov-btnpair {
+  flex: none;
+  padding-top: 0.75rem;
 }
 /* typing: a docked sheet. On the kiosk the same sheet carries the on-screen keyboard; she steps aside, whole */
 .sg-dock[data-d="type"] {
@@ -1568,13 +1874,16 @@ html:has(.stg) {
 }
 @media (min-aspect-ratio: 1/1) {
   .sg-dock.is-kb {
-    --dw: 57vw;
+    /* wide enough for 48 px keys (thirteen to a row, with their gaps): a square or narrow landscape screen
+       (960 × 960) gives the sheet more of its width, and she stands clear of it (stage/place.ts) */
+    --kbw: max(57vw, min(46rem, 100vw - 2.5rem));
+    --dw: var(--kbw);
     inset-inline-start: var(--dl);
     bottom: 1.25rem;
     border-radius: var(--r-sheet) !important;
   }
   .sg-dock.is-kb > .sg-in {
-    width: 57vw;
+    width: var(--kbw);
     padding: 0.8rem;
   }
 }
@@ -1588,6 +1897,52 @@ html:has(.stg) {
   margin: 1rem 0 0;
   background: var(--key-q);
   box-shadow: none;
+}
+/* #425's inline "Dinle" (verify 3f; on the train her words and it share the live region .sg-say__live, so
+   these rules hold for any wrapper inside .sg-say): it stands under her words' region, which gives it its room (its
+   3.5rem and its 1rem margin), so it is never scrolled away and her figure is placed under it. Her words
+   rise 0.6rem into place and her figure steps clear a frame after a new line: it waits, unseen, until
+   both have settled, then fades in. */
+.stg {
+  --listen-h: 3.5rem;
+  --listen-gap: 1rem;
+}
+/* a phone: a compact "Dinle" (still a 48 px target), so her words keep a line beside a tall tray */
+@media (max-width: 699px) {
+  .stg {
+    --listen-h: 3rem;
+    --listen-gap: 0.4rem;
+  }
+}
+.sg-say .sg-alt.sg-alt--inline.sg-listen {
+  height: var(--listen-h);
+  margin-top: var(--listen-gap);
+}
+/* what stands under her words' region (the "Dinle", the way out beside the keyboard) takes its room from
+   the region, so the whole column ends where the layout measured room for it (never over a tray) */
+.sg-say:has(.sg-listen) {
+  --under-l: calc(var(--listen-h) + var(--listen-gap));
+}
+.sg-say:has(.sg-alt--inline:not(.sg-listen)) {
+  --under-w: 4.5rem;
+}
+.sg-say:has(.sg-alt--inline) .sg-say__turn {
+  max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
+}
+/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say .sg-listen {
+    display: none;
+  }
+}
+.sg-say .sg-listen {
+  animation: sg-listen-in 180ms linear calc(var(--d-move) + 60ms) both;
+}
+@keyframes sg-listen-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 .sg-osk {
   display: grid;
@@ -1901,14 +2256,6 @@ html:has(.stg) {
   text-overflow: ellipsis;
   max-width: 16rem;
 }
-.sg-toast {
-  position: absolute;
-  inset-inline: 0.75rem;
-  top: 4.5rem;
-  z-index: 9;
-  display: grid;
-  justify-items: center;
-}
 
 /* the stage before the call: hide the journey */
 .stg[data-stage="pip"] .sg-top,
@@ -1944,11 +2291,12 @@ html:has(.stg) {
     transition: none !important;
   }
 }
+/* A weak device (few cores or little memory; reduced motion has its own @media above) keeps the answer keys'
+   entrance (--d-move, --stagger): it is only opacity and transform, cheap everywhere (kit 3f.2, owner: the
+   answer options appeared plain). The heavier morphs and stage moves stay short. */
 .stg[data-power="low"] {
-  --d-move: 120ms;
   --d-morph: 120ms;
   --d-stage: 160ms;
-  --stagger: 0ms;
   --sp-soft: linear;
   --sp-smooth: linear;
 }
@@ -2022,6 +2370,35 @@ html:has(.stg) {
 }
 .sg-cele i[data-tone="2"] {
   background: rgba(29, 29, 31, 0.12);
+}
+/* the finish (data-origin page): the one celebration of the visit, so it is seen: larger motes in the
+   booth's green and blue, a little brighter and longer, still rising and fading, no paper, no bounce */
+.sg-cele[data-origin="page"] i {
+  width: calc(var(--size) * 1.6);
+  height: calc(var(--size) * 1.6);
+  background: rgba(11, 122, 92, 0.8);
+  animation-name: sg-mote-fin;
+  animation-duration: calc(var(--time) * 1.25);
+}
+.sg-cele[data-origin="page"] i[data-tone="1"] {
+  background: rgba(37, 99, 235, 0.7);
+  box-shadow: none;
+}
+.sg-cele[data-origin="page"] i[data-tone="2"] {
+  background: rgba(245, 180, 60, 0.85);
+}
+@keyframes sg-mote-fin {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) * 1.4), calc(var(--dy) * 1.3)) scale(1);
+  }
 }
 @keyframes sg-mote {
   0% {
@@ -2241,7 +2618,10 @@ html:has(.stg) {
 .sg-story {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* scrolled, its first line is never cut at the top edge: room above it, and a soft fade over that room */
+  padding: 0.6rem 0 0;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 0.75rem);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 0.75rem);
   display: grid;
   gap: 0.6rem;
   max-height: 46vh;
@@ -2264,6 +2644,7 @@ html:has(.stg) {
   flex: 1 1 16rem;
 }
 .sg-storyfix {
+  align-self: center;
   min-height: 44px;
   min-width: 44px;
   padding: 0 1rem;
@@ -3031,62 +3412,7 @@ html:has(.stg) {
   }
 }
 
-/* RB-57: "report a problem" with the line just spoken. The control is one more round button of the top band;
-   the sheet lists the four kinds as large rows; the thank-you is a quiet line that fades by itself. */
-.sg-flag > button svg {
-  opacity: 0.8;
-}
-.sg-report {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.6rem;
-  margin-block: 0.75rem;
-}
-.sg-report__opt {
-  min-height: 3.5rem;
-  padding: 0.6rem 1rem;
-  border-radius: 1rem;
-  text-align: start;
-  font: 600 1.05rem/1.35 var(--font-sans, system-ui);
-  color: var(--c-text, inherit);
-  background: var(--c-surface, rgba(255, 255, 255, 0.7));
-  box-shadow: inset 0 0 0 1px var(--c-hairline-strong, rgba(0, 0, 0, 0.12));
-}
-.sg-report__opt.is-on {
-  box-shadow: inset 0 0 0 2px var(--c-blue, #2563eb);
-  background: var(--c-blue-bg, rgba(37, 99, 235, 0.08));
-}
-.sg-report__note {
-  display: block;
-  margin-block: 0.25rem;
-  font: 500 0.95rem/1.4 var(--font-sans, system-ui);
-}
-.sg-report__field {
-  width: 100%;
-  min-height: 3.5rem;
-  margin-block-end: 0.75rem;
-  padding: 0.6rem 0.8rem;
-  border-radius: 0.9rem;
-  font: 500 1.05rem/1.4 var(--font-sans, system-ui);
-}
-.sg-report__thanks {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0.75rem;
-  margin: 0 auto;
-  width: max-content;
-  max-width: calc(100vw - 2rem);
-  padding: 0.45rem 1rem;
-  border-radius: 999px;
-  font: 500 0.95rem/1.4 var(--font-sans, system-ui);
-  background: var(--c-surface, rgba(255, 255, 255, 0.85));
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--d-quick, 0.2s) linear;
-}
-.sg-report__thanks[data-shown] {
-  opacity: 1;
-}
+/* RB-57: the "Sorun bildir" entry and sheet are styled in report.css. */
 
 /* RB-67: "what we heard": the transcript in the answer field, named by one quiet line above it */
 .sg-heardnote {
@@ -3098,4 +3424,283 @@ html:has(.stg) {
 /* RB-67: `options.icons` off: an answer tile shows its name only */
 .stg[data-icons="off"] .sg-opt .sg-gl {
   display: none;
+}
+
+/* ───────── walkthrough item 8: the first screens, fluid in portrait ─────────
+   The T.C. number, the appointments and the verification are one column on a portrait screen of any size:
+   the host, her words (with the number's dashes) and the keypad or the key each have a grid row of their own,
+   so nothing lies over anything. She takes the room that is left (never more than at rest) and shrinks, to
+   nothing on a very short screen, rather than stand behind the keys; the page scrolls before it overlaps. */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-stage="pip"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    justify-items: center;
+    row-gap: clamp(0.75rem, 2.2vh, 1.75rem);
+    padding: max(4.25rem, 6vh) clamp(1rem, 5vw, 3rem) clamp(1rem, 3vh, 2.5rem);
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+  .stg[data-stage="pip"] > .sg-rest {
+    display: none;
+  }
+  .stg[data-stage="pip"] > .sg-viva {
+    grid-row: 1;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    max-height: 26rem;
+    aspect-ratio: 1;
+    align-self: end;
+    transition: none;
+  }
+  .stg[data-stage="pip"] > .sg-say {
+    grid-row: 2;
+    position: relative;
+    inset: auto;
+    width: min(100%, 32rem);
+  }
+  .stg[data-stage="pip"] > .sg-dock {
+    grid-row: 3;
+    position: relative;
+    inset: auto;
+    margin: 0;
+  }
+  .stg[data-stage="pip"] > .sg-alt {
+    grid-row: 4;
+    position: relative;
+    inset: auto;
+    margin: 0;
+  }
+  .stg[data-stage="pip"] .sg-dock[data-d="keypad"] .sg-key {
+    min-height: clamp(2.9rem, 7vh, 4.3rem);
+  }
+  .stg[data-stage="pip"] .sg-content {
+    margin-top: clamp(0.6rem, 1.6vh, 1.4rem);
+  }
+}
+
+/* owner screenshot (b, d): two equal answers and the keyboard key on one grid; a very narrow screen stacks
+   them, the keyboard key beside the second (never a row of its own) */
+.sg-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.sg-pair--kb {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+.sg-pair > .sg-key:not(.sg-key--sq) {
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+/* (a viewport query, not a container query: the tray's width follows its keys on the landscape kiosk) */
+@media (max-width: 339px) {
+  .sg-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* the first answer on its own row, the second beside the keyboard key (named areas, not a span) */
+  .sg-pair--kb {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "first first" "second key";
+  }
+  .sg-pair--kb > :nth-child(1) {
+    grid-area: first;
+  }
+  .sg-pair--kb > :nth-child(2) {
+    grid-area: second;
+  }
+  .sg-pair--kb > :nth-child(3) {
+    grid-area: key;
+  }
+}
+
+/* the first screens: she stands still (no clip: her idle loop nods to nothing), breathing a little */
+.stg[data-stage="pip"] .sg-viva > img {
+  transform-origin: 50% 100%;
+  animation: sg-breath 5.2s ease-in-out infinite;
+}
+@keyframes sg-breath {
+  50% {
+    transform: scale(1.006);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-stage="pip"] .sg-viva > img {
+    animation: none;
+  }
+}
+
+/* Reduced motion: the tray's morph, her words' and her own glide do not run; the new size and place are
+   there at once and only colours and opacity fade (the entrances are already a single frame). */
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-glass,
+  .stg .sg-say,
+  .stg .sg-actor {
+    transition-property: opacity, background-color, color, box-shadow !important;
+  }
+}
+
+/* Pack revision 41 (owner decision 214, #445): the children counts on one screen, styled inside their own
+   container only (no other chip or stepper on the stage changes). One label column of one width so the counts
+   line up, 64 × 64 − / + keys with 8px gaps, and "Tamam" as the stage's primary key. On a narrow screen the
+   label sits above its − n + row, so nothing overflows the card, which grows in height. */
+.stg .pw-pagecounts {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+.stg .pw-pagecounts__text {
+  font-size: var(--t-d);
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stg .pw-pagecounts .pw-stepper {
+  display: grid;
+  /* the value column holds two digits at the value's size (the counts go up to 15) */
+  grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.stg .pw-pagecounts__label {
+  font-size: var(--t-d);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stg .pw-pagecounts .pw-stepper__btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--key);
+  color: var(--ink);
+  box-shadow: var(--edge);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: transform var(--d-quick) var(--e-out);
+}
+.stg .pw-pagecounts .pw-stepper__btn:active:not(:disabled) {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+.stg .pw-pagecounts .pw-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.stg .pw-pagecounts .pw-stepper__value {
+  text-align: center;
+  font-size: var(--t-xl);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.stg .pw-pagecounts__help {
+  font-size: var(--t-b);
+  color: var(--ink-3);
+}
+.stg .pw-pagecounts > .pw-chip--primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 64px;
+  min-width: 64px;
+  padding: 0 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sg-accent);
+  color: #fff;
+  font-weight: 650;
+  transition: transform var(--d-quick) var(--e-out);
+}
+.stg .pw-pagecounts > .pw-chip--primary:active {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+/* the counters' card grows to hold them (the dock's card caps it at 40–52vh for long lists) */
+.sg-dock[data-d="card"] .sg-card:has(> .pw-pagecounts),
+.sg-card:has(> .pw-pagecounts) {
+  max-height: none;
+}
+@media (max-width: 480px) {
+  .stg .pw-pagecounts .pw-stepper {
+    grid-template-columns: 64px calc(var(--t-xl) * 1.5) 64px;
+    row-gap: 4px;
+  }
+  .stg .pw-pagecounts__label {
+    /* the label above the row's three columns (− n +) */
+    grid-column: 1 / 4;
+  }
+}
+/* Kit 3f.1: the T.C. number's field lies over its slots, unseen (the slots show the digits): it takes typing
+   and paste, and on a tablet its keyboard's suggestion bar. 16 px, so iOS never zooms into it. */
+.sg-tc-wrap {
+  position: relative;
+}
+.sg-tc-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  opacity: 0.01;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+/* No ring of its own (owner, 2026-12-24: a long blue bar over the slots): the focus shows as the blue
+   underline of the slot that takes the next digit, which the slots already draw. */
+.sg-tc-field:focus,
+.sg-tc-field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* 3f.2 (on-site finding 16, #271): the 0–10 scale in the tray. Eleven keys in one row came out 41 px wide in a
+   landscape tray, below the 44 px a tap needs, so a tap near a key's edge could miss it. The tray's own width
+   decides: one row while every key keeps 3rem, else two rows (6 + 5), as on a phone. */
+.sg-dock[data-d="card"] .sg-card {
+  container-type: inline-size;
+  container-name: sg-card;
+}
+@container sg-card (max-width: 39rem) {
+  .sg-dock .pw-scale {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* The scale's keys on the stage: the button reset above took their border, fill and centring, so each showed as
+   a bare digit at the start of a wide box, and a tap aimed at the digit could fall off the key. Their own shape
+   (booth.css), scoped to the stage the way the page counters are. */
+.stg .pw-scale__key {
+  border: 2px solid hsl(var(--hue) 55% 42%);
+  background: hsl(var(--hue) 70% 92%);
+  color: hsl(var(--hue) 70% 18%);
+  border-radius: var(--r-key);
+  min-height: 3.5rem;
+  font-weight: 800;
+  font-size: 1.4rem;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }

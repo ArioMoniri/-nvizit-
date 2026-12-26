@@ -29,6 +29,7 @@ import calendar
 import dataclasses
 import math
 import re
+import unicodedata
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -700,6 +701,35 @@ def _fill_facts(field: Field, source: Source, ctx: _Context) -> _Cell:
     return _Cell(text, item if text else "")
 
 
+# Kit 3f.2e (owner check): «başım ağrıyor, Dün başladı, artarak devam etti» put the onset and the course
+# in the complaint field; they belong to the story (and the onset fields). A later clause about when it
+# started or how it went is dropped from the complaint; the first clause is always kept.
+_COURSE = re.compile(
+    r"(?:basla|devam|seyr|artarak|azalarak|giderek|beri\b|\bonce\b|gundur|haftadir|aydir|yildir|"
+    r"sabahtan|aksamdan|dun\b|bugun\b|gecen\b)"
+)
+_CLAUSE = re.compile(r"\s*[,;.]\s*")
+
+
+def _ascii(text: str) -> str:
+    folded = unicodedata.normalize("NFKD", _fold(text))
+    return "".join(ch for ch in folded if not unicodedata.combining(ch)).replace("ı", "i")
+
+
+def complaint_only(text: str) -> str:
+    """The complaint without trailing onset or course clauses («başım ağrıyor, dün başladı, artarak devam
+    etti» → «başım ağrıyor»). A single clause («Üç gündür göğüs ağrısı») is kept as written."""
+    clauses = [c for c in _CLAUSE.split(text.strip()) if c]
+    if len(clauses) < 2:
+        return text.strip()
+    kept = [clauses[0]]
+    for clause in clauses[1:]:
+        if _COURSE.search(_ascii(clause)):
+            break
+        kept.append(clause)
+    return ", ".join(kept)
+
+
 def _fill(field: Field, ctx: _Context) -> _Cell:
     source = field.source
     if source is None:
@@ -707,7 +737,8 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
         return _Cell(text[: field.max_length or OTHER_TEXT_MAX].rstrip(), item)
     answer = ctx.answers.get(source.item)
     if source.rule == "complaint":
-        return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
+        text = complaint_only(ctx.complaint)
+        return _Cell(text[: field.max_length], source.item, ctx.placed_status)
     if source.rule in ("story", "section"):
         return _Cell("")  # placed from the finished story text (:func:`_place_sections`)
     if source.rule == "facts":
@@ -828,6 +859,49 @@ def _followup_sentences(
     return out
 
 
+#: Form audit 2026-12-24 (C-FORM item 4): the items whose "yes" makes the complaint a pain (as
+#: ``told_derivations._PAIN_COMPLAINTS``).
+_PAIN_YES_ITEMS = ("pain_present", "headache_present", "chest_pain_present", "abdominal_pain")
+
+
+#: C-MED ruling 2026-12-24: the confirmed statuses a severity may have to be copied into the pain score.
+_CONFIRMED = ("answered", "told_confirmed")
+#: Pain word stems (folded) of the opening complaint: the complaint is the pain.
+_PAIN_WORDS = ("agri", "aci", "sanci", "sizla", "zonkl")
+
+
+def _complaint_is_pain(complaint: str) -> bool:
+    """C-MED ruling 2026-12-24: the opening complaint names a pain ("başım ağrıyor", "kalçam çok acıyor")."""
+    from .understand import tokens
+
+    return any(w.startswith(_PAIN_WORDS) for w in tokens(complaint))
+
+
+def _pain_score_from_severity(
+    answers: Mapping[str, Any], how: Mapping[str, str], complaint: str = ""
+) -> tuple[Mapping[str, Any], Mapping[str, str]]:
+    """Form audit 2026-12-24 (C-FORM item 4): the 0-10 pain score (``4229_LS``) left empty while the
+    patient gave the complaint's 0-10 severity ("Şiddetini 10 üzerinden 5 olarak veriyor") and the
+    opening complaint is the pain and the severity is confirmed (C-MED ruling 2026-12-24): the form writes
+    that number, with the severity's own status. Form only: the
+    answers the triage reads are not changed. A pain score of its own, "bilmiyorum", or a severity that
+    is no whole number 0-10, or no pain: nothing."""
+    severity = answers.get("severity")
+    if (
+        answers.get("pain_score") not in (None, "")
+        or isinstance(severity, bool)
+        or not isinstance(severity, int | float)
+        or severity != int(severity)
+        or not 0 <= severity <= 10
+        or not any(answers.get(i) == "yes" for i in _PAIN_YES_ITEMS)
+        or how.get("severity", "answered") not in _CONFIRMED
+        or not _complaint_is_pain(complaint)
+    ):
+        return answers, how
+    statuses = {**how, "pain_score": how.get("severity", "answered")}
+    return {**answers, "pain_score": int(severity)}, statuses
+
+
 def build_form(
     answers: Mapping[str, Any],
     *,
@@ -862,6 +936,7 @@ def build_form(
     if field_map.diagnosis.kind == "popup" and icd_version not in field_map.diagnosis.versions:
         raise ValueError("icd_version is not one the form knows")
     how = statuses or {}
+    answers, how = _pain_score_from_severity(answers, how, complaint)
     onset = _resolve_onset(answers, field_map, visit_date)
     ctx = _Context(
         answers, visit_date, complaint, placed_status, onset, {}, other_texts or {}, sentences, regions or {}

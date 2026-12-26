@@ -17,6 +17,7 @@ import asyncio
 import contextlib
 import dataclasses
 import errno
+import http.cookiejar
 import ipaddress
 import logging
 import os
@@ -200,6 +201,27 @@ def tunnel_settings(settings: GatewaySettings) -> GatewaySettings:
     return dataclasses.replace(settings, scheme="http", hsts_max_age=0, allowed_cidrs=())
 
 
+_TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$")
+
+
+def _noted(request: Request, response: Response) -> Response:
+    """A page the export does not have is the step tracer's ``gateway.static`` failing its
+    ``gateway.route_known`` check (onvizit_obs.verifiers): one line with the booth's trace id, so
+    ``onvizitctl trace explain`` and the log agree on where a booth address broke."""
+    if response.status_code == 404:
+        found = _TRACEPARENT.match(request.headers.get("traceparent", "").strip().lower())
+        logger.warning(
+            "step_check_failed step=gateway.static check=gateway.route_known trace_id=%s",
+            found.group(1) if found else "none",
+        )
+    return response
+
+
+def _no_cookies() -> http.cookiejar.CookieJar:
+    """A cookie jar that stores nothing: the gateway passes cookies through, it never holds them."""
+    return http.cookiejar.CookieJar(policy=http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
+
+
 def create_app(
     settings: GatewaySettings,
     *,
@@ -227,6 +249,9 @@ def create_app(
             limits=limits,
             trust_env=False,
             follow_redirects=False,
+            # One client serves every booth: it must never keep an upstream Set-Cookie, or a later request
+            # that arrives without a cookie would be sent with another patient's.
+            cookies=_no_cookies(),
         ) as client:
             app.state.client = client
             yield
@@ -264,8 +289,8 @@ def create_app(
         request.scope[KIND] = "static"
         for url, folder in mounts:
             if path.startswith(url + "/"):
-                return static.serve(request, folder, path[len(url) :], not_found_page=False)
-        return static.serve(request, settings.web_root, path)
+                return _noted(request, static.serve(request, folder, path[len(url) :], not_found_page=False))
+        return _noted(request, static.serve(request, settings.web_root, path))
 
     async def socket_relay(websocket: WebSocket) -> None:
         path = websocket.scope["path"]

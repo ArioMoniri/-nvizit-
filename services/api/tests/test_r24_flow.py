@@ -59,6 +59,9 @@ P2 = [
 R2 = {
     # Pack revision 22 (sign-off item SC6): a RED rule reads the injury, so the told fall is asked too.
     "recent_injury": "evet dedim ya banyoda kaydim dustum",
+    # Pack revision 33 (owner decision 160, on-site round 4): `r_fall_hip_cannot_bear` reads the site, so
+    # the told hip ("sag kalcam cok agriyo") is checked at once (P10); the patient confirms it in their words.
+    "pain_location": "evet dedim ya sag kalcam",
     "fall_head_strike": "evet dedim ya kafamin arkasini kuvete vurdum",
     "current_medicines": "evet coumadin iciyorum her aksam",
     "medicine_list": "dedim ya coumadin, baska bisey yok",
@@ -74,7 +77,9 @@ R2 = {
 async def _at_gate(client, staff_headers) -> tuple[str, dict[str, Any]]:
     sid, state = await _story(client, staff_headers, "ortopedi", P2)
     state, first = await replay(client, sid, state, R2, stop="current_medicines")
-    assert first == ["recent_injury", "fall_head_strike"], first
+    # Pack revision 33 (decision 160): the told hip site, a RED-rule input of `r_fall_hip_cannot_bear`, is
+    # checked between the injury and the head strike.
+    assert first == ["recent_injury", "pain_location", "fall_head_strike"], first
     q = state["question"]
     assert q["item_id"] == "current_medicines" and q["confirm_tr"] == LIST_CHECK, q
     return sid, state
@@ -165,7 +170,7 @@ async def test_f4_p3_the_red_core_closing_reply_is_in_the_staff_red_text_verbati
         s = await staff(client, sid, staff_headers)
         # No new clinical rule: the staff lines are those of the confirmed answers, as before.
         assert s["handoff"]["prompts"] == [
-            {"code": "yellow_note", "text_tr": "Kurtarıcı inhaler sık ve yanıtsız"}
+            {"code": "rule_note", "text_tr": "Kurtarıcı inhaler sık ve yanıtsız"}
         ]
 
 
@@ -187,14 +192,15 @@ async def test_f4_p2_facts_told_in_the_red_core_reach_staff_as_told_not_confirme
         # The same line in the staff RED text (the core reply came after the takeover began).
         assert head[0]["text_tr"] in state["red"]["staff_text_tr"], state["red"]["staff_text_tr"]
         # Staff lines read confirmed answers (SC6, revision 22): the confirmed fall on a blood thinner and
-        # the head strike; no line on the told headache. The round-24 reader (S5) reads the told right hip
-        # ("sag kalcam cok agriyo hic basamiyorum"), so SC6's hip line holds with it, marked unconfirmed (the
-        # revision-22 record's P2 example).
+        # the head strike; no line on the told headache. Pack revision 33 (decision 160, on-site round 4):
+        # the told hip is checked and confirmed before the core, so with "hic basamiyorum" confirmed in the
+        # core the signed RED rule `r_fall_hip_cannot_bear` holds too (its staff note first), and SC6's hip
+        # line reads a confirmed site (no longer "doğrulanmadı: Ağrının yeri").
         assert [p["text_tr"] for p in s["handoff"]["prompts"]] == [
+            "Düşme ya da darbe sonrası kalça ağrısı ve hiç basamama: kalça kırığı açısından değerlendirin",
             "Kan sulandırıcı kullanırken yaralanma: kanama açısından değerlendirin",
             "Doktor dikkatine: Antikoagülan + başa darbe",
-            "Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin"
-            " (doğrulanmadı: Ağrının yeri)",
+            "Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin",
         ]
 
 

@@ -156,51 +156,8 @@ export function TreeView({ tree, search, language, languages, onSearch, onLangua
         );
       })}
 
-      <Card as="section" aria-label="Ek soru kuralları" className="ops-card glass-thick qa-group">
-        <CardHeader label="Ek soru kuralları" icon="arrow-right" tone="neutral" meta={`${fmtNumber(t.triggers.length)} kural`} />
-        <ul className="qa-rules">
-          {t.triggers.map((x) => (
-            <li key={x.trigger_id} className={x.state === "off" ? "qa-rule is-off" : "qa-rule"}>
-              <div className="qa-rule__head">
-                <code>{x.trigger_id}</code>
-                <StatusBadge status={x.state === "signed" ? "neutral" : "waiting"} label={TRIGGER_STATE_TR[x.state]} size="sm" />
-                {x.lock ? <StatusBadge status="alarm" label={lockTr(x.lock)} size="sm" /> : null}
-              </div>
-              <p className="ops-sub">Koşul: {conditionTr(x.when)}</p>
-              <p className="ops-sub">Açtığı sorular: {x.opens.length ? x.opens.map((id) => labels.get(id) ?? id).join(", ") : "yok"}</p>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card as="section" aria-label="Karar kuralları" className="ops-card glass-thick qa-group">
-        <CardHeader label="Karar kuralları" icon="alert" tone="neutral" meta="Salt okunur" />
-        <p className="ops-sub">RED kuralları ve betikleri panelden kapatılamaz ve değiştirilemez; değişiklik yeni bir imzalı paket revizyonu gerektirir.</p>
-        <h3 className="qa-subhead">RED kuralları</h3>
-        <ul className="qa-rules">
-          {t.rules.red.map((r) => (
-            <li key={r.rule_id} className="qa-rule qa-rule--red">
-              <div className="qa-rule__head">
-                <code>{r.rule_id}</code>
-                <StatusBadge status="alarm" label="Kilitli" size="sm" />
-              </div>
-              <p className="ops-sub">Koşul: {conditionTr(r.when)}</p>
-              <p className="ops-sub">
-                Betik <code>{r.script_id}</code>: <q>{r.script_text}</q>
-              </p>
-            </li>
-          ))}
-        </ul>
-        <h3 className="qa-subhead">YELLOW kuralları</h3>
-        <ul className="qa-rules">
-          {t.rules.yellow.map((r) => (
-            <li key={r.rule_id} className="qa-rule">
-              <code>{r.rule_id}</code>
-              <p className="ops-sub">Koşul: {conditionTr(r.when)}</p>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <FollowupRulesCard t={t} />
+      <RedRulesCard t={t} />
     </div>
   );
 }
@@ -299,5 +256,62 @@ function LineNode({ line }: { line: TreeLine }) {
         {line.signoff ? ` · ${line.signoff.action === "approve" ? "imzalayan" : "geri alan"}: ${roleLabel(line.signoff.role)}, ${fmtDateTime(line.signoff.at)}` : " · imzalı paket metni"}
       </p>
     </li>
+  );
+}
+
+/** "Ek bilgi kuralları": each follow-up rule, its condition and the questions it opens. */
+export function FollowupRulesCard({ t }: { t: Tree }) {
+  const labels = new Map(t.items.map((i) => [i.item_id, i.label]));
+  return (
+    <Card as="section" aria-label="Ek soru kuralları" className="ops-card glass-thick qa-group">
+      <CardHeader label="Ek soru kuralları" icon="arrow-right" tone="neutral" meta={`${fmtNumber(t.triggers.length)} kural`} />
+      <ul className="qa-rules">
+        {t.triggers.map((x) => (
+          <li key={x.trigger_id} className={x.state === "off" ? "qa-rule is-off" : "qa-rule"}>
+            <div className="qa-rule__head">
+              <code>{x.trigger_id}</code>
+              <StatusBadge status={x.state === "signed" ? "neutral" : "waiting"} label={TRIGGER_STATE_TR[x.state]} size="sm" />
+              {x.lock ? <StatusBadge status="alarm" label={lockTr(x.lock)} size="sm" /> : null}
+            </div>
+            <p className="ops-sub">Koşul: {conditionTr(x.when)}</p>
+            <p className="ops-sub">Açtığı sorular: {x.opens.length ? x.opens.map((id) => labels.get(id) ?? id).join(", ") : "yok"}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** "Kırmızı kurallar": the RED rules and their scripts (locked: a new signed pack revision changes them), and the other signed rules with their staff lines (never a level, owner 2026-12-22). */
+export function RedRulesCard({ t }: { t: Tree }) {
+  return (
+    <Card as="section" aria-label="Karar kuralları" className="ops-card glass-thick qa-group">
+      <CardHeader label="Karar kuralları" icon="alert" tone="neutral" meta="Salt okunur" />
+      <p className="ops-sub">KIRMIZI kuralları ve betikleri panelden kapatılamaz ve değiştirilemez; değişiklik yeni bir imzalı paket revizyonu gerektirir.</p>
+      <h3 className="qa-subhead">KIRMIZI kuralları</h3>
+      <ul className="qa-rules">
+        {t.rules.red.map((r) => (
+          <li key={r.rule_id} className="qa-rule qa-rule--red">
+            <div className="qa-rule__head">
+              <code>{r.rule_id}</code>
+              <StatusBadge status="alarm" label="Kilitli" size="sm" />
+            </div>
+            <p className="ops-sub">Koşul: {conditionTr(r.when)}</p>
+            <p className="ops-sub">
+              Betik <code>{r.script_id}</code>: <q>{r.script_text}</q>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <h3 className="qa-subhead">Ek bilgi kuralları (kırmızı değil)</h3>
+      <ul className="qa-rules">
+        {t.rules.non_red.map((r) => (
+          <li key={r.rule_id} className="qa-rule">
+            <code>{r.name}</code>
+            <p className="ops-sub">Koşul: {conditionTr(r.when)}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

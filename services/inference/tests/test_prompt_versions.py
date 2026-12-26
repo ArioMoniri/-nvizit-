@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from onvizit_inference import prompts
 
-ACTIVE = {"extraction": 3, "ranker": 2, "summary": 2}
-PREVIOUS = {"extraction": 2, "ranker": 1, "summary": 1}
+ACTIVE = {"extraction": 3, "ranker": 2, "summary": 2, "note": 2}
+PREVIOUS = {"extraction": 2, "ranker": 1, "summary": 1, "note": 1}
 
 
 @pytest.fixture(autouse=True)

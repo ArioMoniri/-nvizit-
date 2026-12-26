@@ -2,10 +2,15 @@
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: c3f36c5ff11bdc83e8d03740653659149cf87d79d803f3b10cf5f1288b6b1b9c
+source_sha256: fabbd92f358c7a3c3686932009fe7c9c4d0bebe87950e66bb15808d2d4be6ae0
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: جراحة العظام والكسور
@@ -44,6 +49,8 @@ items:
   limb_cold_numb:
     label: برودة أو فقدان إحساس في الطرف المصاب
     text: هل الذراع أو الساق المصابة باردة أو شاحبة أو فاقدة للإحساس؟
+    told: "ذكرتم أن الذراع أو الساق المصابة باردة أو شاحبة أو فقدت الإحساس. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن ذراع المريض أو ساقه المصابة باردة أو شاحبة أو فقدت الإحساس. هل هذا صحيح؟"
   cannot_bear_weight:
     label: استخدام الجزء المصاب
     text: هل تستطيعون الوقوف على الساق المصابة أو استخدام الذراع المصابة؟
@@ -55,11 +62,14 @@ items:
   bladder_bowel_change:
     label: مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر
     text: مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟
+    told: "ذكرتم أنه مع ألم أسفل الظهر بدأت لديكم مشكلة جديدة في التحكم في البول أو البراز. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أنه مع ألم أسفل الظهر بدأت لدى المريض مشكلة جديدة في التحكم في البول أو البراز. هل هذا صحيح؟"
     clarify: منذ أن بدأ ألم الظهر، هل وجدتم صعوبة في حبس البول أو البراز؟
     simple: مع ألم الظهر، هل بدأت مشكلة جديدة في حبس البول أو البراز؟
   saddle_anaesthesia:
     label: خدر في منطقة العجان
     text: هل يوجد خدر جديد بين الفخذين أو في المنطقة التي تجلسون عليها؟
+    told: "ذكرتم أن لديكم خدرًا جديدًا بين الفخذين أو في المنطقة التي تجلسون عليها. هل هذا صحيح؟"
   leg_weakness:
     label: ضعف في الساق
     text: هل تشعرون بضعف في ساقيكم؟
@@ -69,6 +79,7 @@ items:
   weakness_progressive:
     label: ضعف متزايد في الساق
     text: هل يزداد الضعف في ساقكم سوءًا؟
+    told: "ذكرتم أن الضعف في ساقكم يزداد تدريجيًا. هل هذا صحيح؟"
   fever:
     label: حمى مع ألم أسفل الظهر
     text: هل لديكم حرارة مع ألم أسفل الظهر، أو أُصبتم بالحمى في الأيام الأخيرة؟
@@ -144,14 +155,17 @@ items:
     label: "الإغماء عند الضربة على الرأس"
     text: "عندما ضُرب رأسكم، هل أُغمي عليكم ولو لوقت قصير؟"
     proxy: "عندما ضُرب رأس المريض، هل أُغمي عليه ولو لوقت قصير؟"
+    told: "ذكرتم أنكم أُغمي عليكم ولو لفترة قصيرة عندما ارتطم رأسكم. هل هذا صحيح؟"
   head_injury_drowsy:
     label: "نعاس شديد أو تشوّش بعد الضربة على الرأس"
     text: "بعد أن ضُرب رأسكم، هل شعرتم بنعاس شديد أو تشوّش؟"
     proxy: "بعد أن ضُرب رأس المريض، هل ظهر عليه نعاس شديد أو تشوّش؟"
+    told: "ذكرتم أنه بعد ارتطام رأسكم حدث لديكم نعاس شديد أو تشوش. هل هذا صحيح؟"
   head_injury_vomiting:
     label: "التقيؤ بعد الضربة على الرأس"
     text: "بعد أن ضُرب رأسكم، هل تقيأتم؟"
     proxy: "بعد أن ضُرب رأس المريض، هل تقيأ؟"
+    told: "ذكرتم أنكم تقيأتم بعد ارتطام رأسكم. هل هذا صحيح؟"
   head_injury_headache:
     label: "صداع بعد الضربة على الرأس"
     text: "بعد أن ضُرب رأسكم، هل أصابكم صداع؟"
@@ -161,5 +175,17 @@ items:
     text: "منذ كم ساعة تقريبًا ضُرب رأسكم؟"
     proxy: "منذ كم ساعة تقريبًا ضُرب رأس المريض؟"
     unit: "ساعة"
+  rising_pain_after_injury:
+    label: "ألم شديد جدًا يتزايد بعد الإصابة"
+    text: "هل يوجد في الذراع أو الساق المصابة ألم شديد جدًا يزداد باستمرار رغم المسكنات؟"
+    proxy: "هل يوجد في ذراع المريض أو ساقه المصابة ألم شديد جدًا يزداد باستمرار رغم المسكنات؟"
+    told: "ذكرتم أن في الذراع أو الساق المصابة ألمًا شديدًا جدًا يزداد باستمرار رغم المسكنات. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن في ذراع المريض أو ساقه المصابة ألمًا شديدًا جدًا يزداد باستمرار رغم المسكنات. هل هذا صحيح؟"
+  open_fracture:
+    label: "جرح مفتوح يظهر فيه العظم"
+    text: "هل يبرز العظم إلى الخارج في مكان الإصابة، أو يوجد جرح مفتوح يصل إلى العظم؟"
+    proxy: "هل يبرز العظم إلى الخارج في مكان إصابة المريض، أو يوجد جرح مفتوح يصل إلى العظم؟"
+    told: "ذكرتم أن العظم يبرز إلى الخارج في مكان الإصابة، أو أن هناك جرحًا مفتوحًا يصل إلى العظم. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن العظم يبرز إلى الخارج في مكان إصابة المريض، أو أن هناك جرحًا مفتوحًا يصل إلى العظم. هل هذا صحيح؟"
 red_scripts:
   s_red_ortho: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

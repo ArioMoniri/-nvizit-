@@ -35,6 +35,7 @@ SESSION_POST = [
     "signature",
     "research",
     "research/passage",
+    "research/readalong",
     "answers/q_onset/interpret",
     "answers/q_meds/clarify",
 ]

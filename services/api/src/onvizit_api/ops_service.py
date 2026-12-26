@@ -107,12 +107,16 @@ async def red_events(db: AsyncSession, range_: str) -> list[dict[str, Any]]:
     rows = (
         await db.execute(
             select(SessionProjection.department, func.count())
-            .where(SessionProjection.red.is_(True), SessionProjection.started_at >= since(range_))
+            .where(
+                (SessionProjection.red.is_(True)) | (SessionProjection.clinical_severity == "red"),
+                SessionProjection.started_at >= since(range_),
+            )
             .group_by(SessionProjection.department)
             .order_by(SessionProjection.department)
         )
     ).all()
-    return [{"department": d, "sessions": c} for d, c in rows]
+    # Owner decision 145: the severity is red or non-red only; these are the red ones.
+    return [{"department": d, "sessions": c, "clinicalSeverity": "red"} for d, c in rows]
 
 
 async def medlog_stats(db: AsyncSession, range_: str, lane: str | None, run_id: uuid.UUID | None) -> Any:
@@ -437,7 +441,8 @@ async def fatigue_view(db: AsyncSession, start: datetime, end: datetime) -> dict
     where: list[dict[str, Any]] = []
     for dimension, key_of in (
         ("department", lambda p: p.department or "none"),
-        ("triage", lambda p: p.triage_level or "none"),
+        # The pod has no triage level, only the clinical severity (red / non_red, migration 0027).
+        ("triage", lambda p: p.triage_level or p.clinical_severity or "none"),
     ):
         groups: dict[str, list[SessionProjection]] = {}
         for p in rows:
@@ -517,26 +522,6 @@ async def safety_view(
                 "time_to_staff_alert_ms": int((ack - r.created_at).total_seconds() * 1000) if ack else None,
             }
         )
-    # Patient calls for staff ride the same safety view at a lower severity than RED.
-    calls = (
-        await db.execute(
-            select(Event)
-            .where(Event.type == "staff_called", Event.at >= today_start, Event.at < end)
-            .order_by(Event.at)
-        )
-    ).scalars()
-    staff_calls = []
-    for c in calls:
-        proj = await db.get(SessionProjection, c.session_id)
-        staff_calls.append(
-            {
-                "session_id": str(c.session_id),
-                "at": iso(c.at),
-                "department": proj.department if proj else None,
-                "severity": "staff_call",
-                "reason": (c.payload or {}).get("reason"),
-            }
-        )
     # Pack revision 13 (sim review r12 M9): a red flag the story told, not yet confirmed by the patient
     # (staff-only pre-alert; triage unchanged until the patient confirms).
     flagged = (
@@ -569,7 +554,6 @@ async def safety_view(
         )
     return {
         "red_events_today": events,
-        "staff_calls_today": staff_calls,
         "story_red_flags_today": story_flags,
         "under_triage": [],
         "agreement": [],

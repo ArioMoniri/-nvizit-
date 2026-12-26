@@ -1,0 +1,199 @@
+/*
+ * Pages that reflow from 360 to 2560 px (owner item 14, point 3). The app shell (sidebar, top bar) is
+ * ops.css; this file is the page content: cards and grids that reflow by the width they are given
+ * (container queries), wide content that scrolls inside its card, never the page, and 44 px targets.
+ * Values come from tokens.css.
+ */
+
+/* An element hidden by its `hidden` attribute stays hidden, whatever display a class gives it. */
+.ops-app [hidden] { display: none !important; }
+
+/* ---------- The page column: nothing in it may be wider than the column ---------- */
+.ops-main { min-width: 0; container-type: inline-size; container-name: page; }
+.ops-main :is(.onp-page, .ops-grid, .ops-grid__main, .ops-grid__side, .ops-card, .ov-card) { min-width: 0; }
+.ops-main :is(pre, code, .onp-key, .onp-mono) { overflow-wrap: anywhere; }
+.ops-main pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
+.ops-main :is(img, video, iframe, canvas, svg) { max-width: 100%; }
+.ops-main :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
+/* A table's scroller is the containing block of what is positioned inside it (screen-reader-only text is
+ * absolutely positioned): otherwise that text escapes the scroller and widens the page. */
+.ops-main .ops-table-scroll { position: relative; max-width: 100%; overflow-x: auto; }
+/* Wide pages use the room: the on-prem pages grow with the screen up to a readable measure. */
+.onp-page { max-width: min(100%, 1600px); }
+@container page (min-width: 1800px) { .onp-page { max-width: 1760px; } }
+
+/* Key/value lists stack on a narrow card. */
+@container page (max-width: 520px) {
+  .ops-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .ops-kv dd { margin-bottom: var(--ops-sp-2); }
+}
+
+/* Page header: title and controls wrap instead of pushing past the edge. */
+.ops-app .ops-header .ov-page-header__row { flex-wrap: wrap; gap: var(--ops-sp-3); min-width: 0; }
+.ops-app .ops-header .ov-page-header__title { overflow-wrap: anywhere; }
+@container page (max-width: 560px) {
+  .ops-app .ops-header { padding: var(--ops-sp-5) 0 var(--ops-sp-4); }
+  .ops-app .ops-header .ov-page-header__title { font-size: 24px; }
+}
+
+/* Filter forms of the on-prem lists: one column on a phone, then as many as fit. */
+.onp-filters__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+.onp-filters__grid :is(input, select) { width: 100%; min-height: var(--ops-h-md); }
+
+/* Row actions: wrap, keep their 44 px hit area, never overlap. */
+.onp-rowactions, .onp-report-actions, .ops-table .ops-actions { display: flex; flex-wrap: wrap; gap: var(--ops-sp-2); align-items: center; }
+.ops-main .onp-link { display: inline-flex; align-items: center; min-height: var(--ops-h-md); }
+.ops-main .ops-table input[type="checkbox"] { flex: none; }
+
+/* Two-column forms (test patients, first sign-in) become one column on a narrow card. */
+@container page (max-width: 640px) {
+  .onp-tp, .onp-enrol, .ops-catalogue, .ops-catalogue__media, .ops-catalogue__toolbar, .qa-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .qa-layout > .ops-catalogue__departments { position: static; max-height: none; }
+  .ops-catalogue__list { max-height: 40vh; }
+}
+
+/* Charts and their legends never overflow their card. */
+.ops-main .ov-chart { max-width: 100%; overflow: hidden; }
+
+/* ---------- Ayarlar: a left sub-navigation beside the fields; a strip above them on a narrow page ---------- */
+.onp-settings {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+  gap: var(--ops-gap);
+  align-items: start;
+}
+.onp-subnav { position: sticky; top: calc(var(--ops-topbar-h) + var(--ops-sp-4)); max-height: calc(100vh - var(--ops-topbar-h) - var(--ops-sp-8)); overflow-y: auto; min-width: 0; }
+.onp-subnav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.onp-subnav__link {
+  display: grid;
+  gap: 2px;
+  min-height: var(--ops-h-md);
+  box-sizing: border-box;
+  padding: var(--ops-sp-2) var(--ops-sp-3);
+  border-radius: var(--ops-r-md);
+  color: var(--ops-n-900);
+  text-decoration: none;
+}
+.onp-subnav__link:hover { background: var(--ops-n-50); }
+.onp-subnav__link[aria-current="true"] { background: var(--ops-n-0); box-shadow: var(--ops-elev-1); }
+.onp-subnav__link[aria-current="true"] .onp-subnav__label { color: var(--ops-brand-fg); }
+.onp-subnav__link:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+.onp-subnav__label { font: var(--ops-t-label); }
+.onp-subnav__meta { font: var(--ops-t-caption); font-weight: 500; color: var(--ops-n-700); }
+.onp-settings__main { display: grid; gap: var(--ops-gap); min-width: 0; }
+.onp-settings__extras { display: grid; gap: var(--ops-gap); }
+.onp-settings__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ops-sp-1) var(--ops-sp-4);
+  padding: var(--ops-sp-4);
+  border-radius: var(--ops-r-lg);
+  background: var(--ops-n-0);
+  box-shadow: var(--ops-elev-1);
+}
+.onp-settings__search { grid-column: 1 / -1; font: var(--ops-t-label); }
+.onp-settings__tools input[type="search"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: var(--ops-h-md);
+  padding: 0 var(--ops-sp-3);
+  border: 1px solid var(--ops-n-300);
+  border-radius: var(--ops-r-md);
+  background: var(--ops-n-0);
+  font: var(--ops-t-body);
+}
+.onp-settings__tools input[type="search"]:focus-visible { outline: none; border-color: var(--ops-focus); box-shadow: var(--ops-focus-field); }
+.onp-settings__tools .onp-hint { grid-column: 1 / -1; }
+.onp-settings__changed { display: flex; align-items: center; gap: var(--ops-sp-2); min-height: var(--ops-h-md); font: var(--ops-t-label); }
+.onp-settings__changed input { width: 20px; height: 20px; margin: 0; }
+.onp-settings__count { margin: 0; font: var(--ops-t-small); color: var(--ops-n-700); text-align: end; }
+.onp-scope-title { margin: 0; font: var(--ops-t-heading); }
+.onp-scope-title:focus, .onp-group__title:focus { outline: none; }
+.onp-scope-title:focus-visible, .onp-group__title:focus-visible { outline: var(--ops-focus-outline); outline-offset: 4px; border-radius: var(--ops-r-xs); }
+
+/* Settings that apply at a restart: set apart in an amber-edged box with its own heading. */
+.onp-restart {
+  display: grid;
+  gap: var(--ops-sp-2);
+  margin-top: var(--ops-sp-5);
+  padding: var(--ops-sp-4) var(--ops-sp-4) var(--ops-sp-4) var(--ops-sp-5);
+  border-radius: var(--ops-r-md);
+  background: color-mix(in srgb, var(--ops-warning-bg) 55%, var(--ops-n-0));
+  box-shadow: inset 4px 0 0 var(--ops-warning), inset 0 0 0 1px color-mix(in srgb, var(--ops-warning) 30%, transparent);
+}
+.onp-fields[hidden] + .onp-restart { margin-top: 0; }
+.onp-restart__title { margin: 0; font: var(--ops-t-subheading); color: var(--ops-warning-fg); }
+.onp-restart .onp-fields { margin-top: var(--ops-sp-2); }
+@media (forced-colors: active) { .onp-restart { border: 2px solid CanvasText; } }
+
+/* The page column, not the window: the sidebar may take part of the width. */
+@container page (max-width: 760px) {
+  .onp-settings { grid-template-columns: minmax(0, 1fr); }
+  .onp-subnav { position: static; max-height: none; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: var(--ops-sp-1); }
+  .onp-subnav ul { display: flex; gap: var(--ops-sp-2); width: max-content; }
+  .onp-subnav__link { background: var(--ops-n-0); box-shadow: inset 0 0 0 1px var(--ops-n-200); white-space: nowrap; }
+  .onp-settings__tools { grid-template-columns: minmax(0, 1fr); }
+  .onp-settings__count { text-align: start; }
+}
+
+/* A setting's head: name and key on the left, badges wrap below on a narrow card. */
+.onp-field__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ops-sp-2) var(--ops-sp-3); min-width: 0; }
+.onp-field__name { min-width: 0; }
+.onp-field__badges { display: flex; flex-wrap: wrap; gap: var(--ops-sp-2); }
+
+/* The narrowest phones (under 400 px): the language switch and the sign-out button tighten so the top bar
+ * fits the window (both keep a 44 px hit area). */
+@media (max-width: 399px) {
+  .ops-logout .onp-lang { margin-right: 0; }
+  .onp-lang__btn { padding: 0 6px; }
+  .ops-logout__btn.ops-btn--sm { padding-inline: var(--ops-sp-2); }
+}
+
+/* The page name in the top bar gives way (ellipsis) before anything is pushed past the window. */
+.ops-topbar > :first-child { flex: 1 1 auto; min-width: 0; }
+.ops-crumbs { flex: 0 1 auto; min-width: 0; }
+.ops-crumbs__here { min-width: 0; }
+
+/* On a narrow page a long button label wraps inside the button instead of pushing past the card. */
+@container page (max-width: 560px) {
+  .ops-main .ops-btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; padding-block: var(--ops-sp-1); }
+  .ops-main .ops-btn__label { overflow: visible; }
+}
+/* In the drawer layout the account's name and roles are hidden: what is left of the right side keeps its width. */
+@media (max-width: 767px) { .ops-topbar > .ops-logout { flex: none; } }
+
+/* A segmented control wider than a narrow page wraps onto a second line instead of pushing past the edge. */
+@container page (max-width: 560px) {
+  .ops-main .ops-seg { flex-wrap: wrap; height: auto; min-height: var(--ops-h-ctl, 32px); max-width: 100%; }
+}
+
+/* The drawer layout (< 768 px) has one column: the sidebar is off-canvas, so no column is kept for it.
+ * (Stronger than the redesign's two-column grid, which comes later in the cascade.) */
+@media (max-width: 767px) {
+  .ops-app.onp-app { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* A touch screen (a phone or a tablet): every control is a 44 px target (src/layout/breakpoints.ts
+   LAYOUT.touchTarget), as the data table's rows already are; a mouse keeps the panel's 32 px density.
+   (!important: the density rules of each control are more specific, and must not win on a touch screen.) */
+@media (pointer: coarse) {
+  :is(.ops-app, .ops-login) :is(.ops-btn, .ov-btn, .ops-input, .ov-input, select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), .ops-seg__opt, .ov-seg__opt, .ops-tabs__tab, .ops-linkbtn, .onp-iconbtn, .ops-sidebar__link, .onp-nav__toggle, .onp-account__btn, .ops-catalogue__dept, .dt-sort, .dt-open, .onp-subnav__link, .onp-menuitem, .qa-banner a, .onp-link:not(p *, li *), .cx-filter, .cx-row__btn, .sqlx-tab, .gs-trigger, .onp-report-view, .onp-report-actions .onp-link, summary) {
+    min-height: 44px !important;
+  }
+  :is(.ops-app, .ops-login) :is(.onp-iconbtn, .dt-open, .dt-sort, .ops-btn, .ops-seg__opt, .ov-seg__opt, .ops-linkbtn, .onp-link:not(p *, li *), .onp-account__btn) {
+    min-width: 44px !important;
+  }
+  :is(.ops-app, .ops-login) :is(.onp-link:not(p *, li *), .onp-report-view, summary) {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* A phone's top bar keeps one row: the test badge stays in the band under it (the band says the same), and
+   the crumbs end in an ellipsis, so the bar never grows over the page's first line. */
+@media (max-width: 767px) {
+  .ops-topbar .onp-test-badge { display: none; }
+  .ops-topbar .ops-crumbs { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .ops-topbar .ops-crumbs__here { overflow: hidden; text-overflow: ellipsis; }
+}

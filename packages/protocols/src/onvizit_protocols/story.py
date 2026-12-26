@@ -21,10 +21,13 @@ Every answered item appears somewhere: a template where one fits, otherwise the 
 "<label>: <value>." sentence. Free text and list entries keep the patient's own words. Nothing here names
 a diagnosis or a differential: labels and options are the signed pack text of the questions asked.
 
-``voice="patient"`` is second person ("belirttiniz"): the patient reads and signs it. ``voice="staff"`` is
-the matching third-person note ("Hasta … tarif ediyor") for the staff view; only it states, at the end and
-marked as such, the facts the patient told but has not confirmed (P2). The patient's brief never carries
-an unconfirmed fact (sim review r8 F2): the summary and read-back screens come only once none is pending.
+``voice="patient"`` is second person: the patient reads and signs it. Owner request 2026-12-24: its lines
+state the facts plainly ("Göğüs ağrısı var.", "Ateş yok."), and the read-back closes once with
+:data:`READBACK_CLOSING` ("Bunları belirttiniz. Doğru mu?") instead of "… belirttiniz" on every line.
+``voice="staff"`` is the matching third-person note ("Hasta … tarif ediyor") for the staff view; only it
+states, at the end and marked as such, the facts the patient told but has not confirmed (P2). The patient's
+brief never carries an unconfirmed fact (sim review r8 F2): the summary and read-back screens come only once
+none is pending.
 
 The templates are patient-facing text, signed with their translations (content/phrases/SIGNOFF.md,
 "Story brief templates", 2026-12-12). The staff voice is Turkish (staff read Turkish); its English entry is
@@ -47,6 +50,7 @@ __all__ = [
     "BRIEF_COMPLAINT_MAX",
     "BRIEF_FINDINGS_MAX",
     "CATEGORY",
+    "ago",
     "CHILD_COMMON",
     "CHILD_TEMPLATES",
     "MED_CLAUSES",
@@ -69,6 +73,7 @@ __all__ = [
     "story_text",
     "template_sentences",
     "tidy_story_text",
+    "onset_range_said",
     "with_onset_range",
 ]
 
@@ -211,6 +216,26 @@ AGO = {
     "ar": {"gun": "قبل {n} يوم", "hafta": "قبل {n} أسبوع", "ay": "قبل {n} شهر", "yil": "قبل {n} سنة"},
     "ru": {"gun": "{n} дн. назад", "hafta": "{n} нед. назад", "ay": "{n} мес. назад", "yil": "{n} г. назад"},
 }
+#: The signed unit word in each ``AGO`` line that agrees with its number (``plurals.unit_word``); Russian
+#: abbreviates ("дн.") and Turkish never inflects.
+_AGO_WORD = {
+    "en": {"gun": "days", "hafta": "weeks", "ay": "months", "yil": "years"},
+    "ar": {"gun": "يوم", "hafta": "أسبوع", "ay": "شهر", "yil": "سنة"},
+}
+
+
+def ago(language: str, unit: str, n: Any, shown: str | None = None) -> str:
+    """ "N <unit> ago" in ``language`` with the unit word agreeing with ``n`` ("1 day ago", "قبل 3 أيام");
+    ``shown`` is the number as said (a range "4-5"), the plural follows ``n``."""
+    from .plurals import unit_word
+
+    text = AGO[language][unit].format(n=shown if shown is not None else _number(n, language))
+    base = _AGO_WORD.get(language, {}).get(unit)
+    if base and isinstance(n, int | float) and not isinstance(n, bool):
+        text = text.replace(base, unit_word(base, n, language, after_preposition=True), 1)
+    return text
+
+
 #: The onset number asked when the onset answer gave a bucket only, with its unit code (sim review r13
 #: m11: read in the onset sentence, not as a line of its own).
 _ONSET_COUNTS = {"onset_days_count": "gun", "onset_weeks_count": "hafta", "onset_months_count": "ay"}
@@ -224,41 +249,41 @@ _PATIENT_TR = {
     "severity_peak": "En kötü anında şiddetini {max} üzerinden {value} olarak verdiniz.",
     "pain_score": "Ağrınızı {max} üzerinden {value} olarak puanladınız.",
     "pain_now": "Şu anda ağrınız var.",
-    "pain_sites": "Ağrının yeri olarak şunları gösterdiniz: {value}.",
+    "pain_sites": "Ağrının yeri: {value}.",
     "pain_qualities": "Ağrınızı şöyle tarif ettiniz: {value}.",
     "pain_frequency": "Ağrınız {value}.",
     "medicines": "Düzenli olarak şu ilaçları kullanıyorsunuz: {value}.",
     # Pack revision 15 (sign-off item 17): medicines not said to be taken regularly.
-    "medicines_said": "Kullandığınızı söylediğiniz ilaçlar: {value}.",
-    "allergies": "Şunlara alerjiniz olduğunu söylediniz: {value}.",
-    "chronic_list": "Uzun süreli hastalık olarak şunları belirttiniz: {value}.",
-    "surgery_list": "Daha önce şu ameliyatları geçirdiğinizi belirttiniz: {value}.",
-    "family": "Ailenizde şunlar olduğunu belirttiniz: {value}.",
+    "medicines_said": "Kullandığınız ilaçlar: {value}.",
+    "allergies": "Alerjileriniz: {value}.",
+    "chronic_list": "Uzun süreli hastalıklar: {value}.",
+    "surgery_list": "Geçirilmiş ameliyatlar: {value}.",
+    "family": "Ailede: {value}.",
     "age": "{value} yaşındasınız.",
-    "antipyretic_yes": "Ateş düşürücü verdiğinizi belirttiniz.",
-    "antipyretic_no": "Ateş düşürücü vermediğinizi belirttiniz.",
-    "contraception_yes": "Hormonlu doğum kontrolü kullandığınızı belirttiniz.",
-    "contraception_no": "Hormonlu doğum kontrolü kullanmadığınızı belirttiniz.",
-    "chemo_yes": "Son bir ayda kemoterapi aldığınızı belirttiniz.",
-    "chemo_no": "Son bir ayda kemoterapi almadığınızı belirttiniz.",
-    "yes": "{value} olduğunu belirttiniz.",
-    "yes_also": "Ayrıca {value} olduğunu belirttiniz.",
-    "no": "{value} olmadığını belirttiniz.",
-    "unknown": "Şu konularda bilmediğinizi söylediniz: {value}.",
+    "antipyretic_yes": "Ateş düşürücü verildi.",
+    "antipyretic_no": "Ateş düşürücü verilmedi.",
+    "contraception_yes": "Hormonlu doğum kontrolü kullanıyorsunuz.",
+    "contraception_no": "Hormonlu doğum kontrolü kullanmıyorsunuz.",
+    "chemo_yes": "Son bir ayda kemoterapi aldınız.",
+    "chemo_no": "Son bir ayda kemoterapi almadınız.",
+    "yes": "{value} var.",
+    "yes_also": "Ayrıca {value} var.",
+    "no": "{value} yok.",
+    "unknown": "Bilmiyorum: {value}.",
     "fact": "{label}: {value}.",
-    "sex": "Cinsiyet olarak {value} belirttiniz.",
-    "sex_declined": "Cinsiyetinizi belirtmek istemediğinizi söylediniz.",
-    "smoking_current": "Sigara içtiğinizi belirttiniz.",
-    "smoking_former": "Eskiden sigara içtiğinizi belirttiniz.",
-    "smoking_never": "Hiç sigara içmediğinizi belirttiniz.",
-    "smoking_amount": "Toplam {years} yıl, günde yaklaşık {per_day} sigara içtiğinizi söylediniz.",
-    "smoking_years": "Toplam {value} yıl sigara içtiğinizi söylediniz.",
-    "smoking_per_day": "Günde yaklaşık {value} sigara içtiğinizi söylediniz.",
-    "cp_trigger": "Göğüs ağrınızın daha çok ne zaman geldiğini şöyle belirttiniz: {value}.",
+    "sex": "Cinsiyet: {value}.",
+    "sex_declined": "Cinsiyet: belirtilmedi.",
+    "smoking_current": "Sigara içiyorsunuz.",
+    "smoking_former": "Eskiden sigara içiyordunuz.",
+    "smoking_never": "Hiç sigara içmediniz.",
+    "smoking_amount": "Toplam {years} yıl, günde yaklaşık {per_day} sigara.",
+    "smoking_years": "Toplam {value} yıl sigara.",
+    "smoking_per_day": "Günde yaklaşık {value} sigara.",
+    "cp_trigger": "Göğüs ağrınızın daha çok geldiği zaman: {value}.",
     "cp_character": "Göğüs ağrınızı şöyle tarif ettiniz: {value}.",
-    "fever_max": "Ateşinizin en yüksek {value} derece olduğunu söylediniz.",
-    "fever_days": "Ateşinizin {value} gündür sürdüğünü söylediniz.",
-    "analgesic_days": "Ayda {value} gün ağrı kesici aldığınızı söylediniz.",
+    "fever_max": "En yüksek ateşiniz: {value} derece.",
+    "fever_days": "{value} gündür ateş.",
+    "analgesic_days": "Ayda {value} gün ağrı kesici.",
     "obstetric": "Gebelik öykünüzü şöyle verdiniz: {value}.",
     "ob_gravida": "gebelik {value}",
     "ob_parite": "doğum {value}",
@@ -274,40 +299,40 @@ _PATIENT_EN = {
     "severity_peak": "At its worst, you rated it {value} out of {max}.",
     "pain_score": "You scored your pain {value} out of {max}.",
     "pain_now": "You have pain right now.",
-    "pain_sites": "You showed where the pain is: {value}.",
+    "pain_sites": "Where the pain is: {value}.",
     "pain_qualities": "You described your pain like this: {value}.",
     "pain_frequency": "How often the pain comes: {value}.",
     "medicines": "You take these medicines regularly: {value}.",
-    "medicines_said": "The medicines you said you use: {value}.",
-    "allergies": "You said you are allergic to: {value}.",
-    "chronic_list": "You listed these long-term conditions: {value}.",
-    "surgery_list": "You said you have had these operations: {value}.",
-    "family": "You said your family has had: {value}.",
+    "medicines_said": "Your medicines: {value}.",
+    "allergies": "Your allergies: {value}.",
+    "chronic_list": "Long-term conditions: {value}.",
+    "surgery_list": "Past operations: {value}.",
+    "family": "In your family: {value}.",
     "age": "You are {value} years old.",
-    "antipyretic_yes": "You said a fever reducer was given.",
-    "antipyretic_no": "You said no fever reducer was given.",
-    "contraception_yes": "You said you use hormonal contraception.",
-    "contraception_no": "You said you do not use hormonal contraception.",
-    "chemo_yes": "You said you have had chemotherapy in the last month.",
-    "chemo_no": "You said you have not had chemotherapy in the last month.",
-    "yes": "You mentioned: {value}.",
-    "yes_also": "You also mentioned: {value}.",
-    "no": "You said you do not have: {value}.",
-    "unknown": "You said you did not know about: {value}.",
+    "antipyretic_yes": "A fever reducer was given.",
+    "antipyretic_no": "No fever reducer was given.",
+    "contraception_yes": "You use hormonal contraception.",
+    "contraception_no": "You do not use hormonal contraception.",
+    "chemo_yes": "Chemotherapy in the last month.",
+    "chemo_no": "No chemotherapy in the last month.",
+    "yes": "Present: {value}.",
+    "yes_also": "Also present: {value}.",
+    "no": "Not present: {value}.",
+    "unknown": "Not known: {value}.",
     "fact": "{label}: {value}.",
-    "sex": "You gave your sex as {value}.",
-    "sex_declined": "You said you prefer not to state your sex.",
-    "smoking_current": "You said you smoke.",
-    "smoking_former": "You said you used to smoke.",
-    "smoking_never": "You said you have never smoked.",
-    "smoking_amount": "You said you smoked for {years} years in total, about {per_day} cigarettes a day.",
-    "smoking_years": "You said you smoked for {value} years in total.",
-    "smoking_per_day": "You gave about {value} cigarettes a day.",
-    "cp_trigger": "You said your chest pain mostly comes: {value}.",
+    "sex": "Sex: {value}.",
+    "sex_declined": "Sex: not stated.",
+    "smoking_current": "You smoke.",
+    "smoking_former": "You used to smoke.",
+    "smoking_never": "You have never smoked.",
+    "smoking_amount": "{years} years of smoking in total, about {per_day} cigarettes a day.",
+    "smoking_years": "{value} years of smoking in total.",
+    "smoking_per_day": "About {value} cigarettes a day.",
+    "cp_trigger": "When your chest pain mostly comes: {value}.",
     "cp_character": "You described your chest pain as: {value}.",
-    "fever_max": "You said your highest temperature was {value} degrees.",
-    "fever_days": "You said your fever has lasted {value} days.",
-    "analgesic_days": "You said you take painkillers on {value} days a month.",
+    "fever_max": "Your highest temperature: {value} degrees.",
+    "fever_days": "Fever for {value} days.",
+    "analgesic_days": "Painkillers on {value} days a month.",
     "obstetric": "Your pregnancy history: {value}.",
     "ob_gravida": "pregnancies {value}",
     "ob_parite": "births {value}",
@@ -323,40 +348,40 @@ _PATIENT_AR = {
     "severity_peak": "وفي أسوأ حالاتها قيّمتموها بـ {value} من {max}.",
     "pain_score": "قيّمتم ألمكم بـ {value} من {max}.",
     "pain_now": "لديكم ألم الآن.",
-    "pain_sites": "أشرتم إلى مكان الألم: {value}.",
+    "pain_sites": "مكان الألم: {value}.",
     "pain_qualities": "وصفتم ألمكم هكذا: {value}.",
     "pain_frequency": "عن تكرار الألم: {value}.",
     "medicines": "تستخدمون هذه الأدوية بانتظام: {value}.",
-    "medicines_said": "الأدوية التي ذكرتم أنكم تستخدمونها: {value}.",
-    "allergies": "ذكرتم أن لديكم حساسية من: {value}.",
-    "chronic_list": "ذكرتم هذه الحالات المزمنة: {value}.",
-    "surgery_list": "ذكرتم أنكم أجريتم هذه العمليات: {value}.",
-    "family": "ذكرتم أن في عائلتكم: {value}.",
+    "medicines_said": "الأدوية التي تستخدمونها: {value}.",
+    "allergies": "الحساسية لديكم: {value}.",
+    "chronic_list": "الحالات المزمنة: {value}.",
+    "surgery_list": "العمليات السابقة: {value}.",
+    "family": "في العائلة: {value}.",
     "age": "عمركم {value} سنة.",
-    "antipyretic_yes": "ذكرتم أنه أُعطي خافض للحرارة.",
-    "antipyretic_no": "ذكرتم أنه لم يُعطَ خافض للحرارة.",
-    "contraception_yes": "ذكرتم أنكم تستخدمون وسيلة منع حمل هرمونية.",
-    "contraception_no": "ذكرتم أنكم لا تستخدمون وسيلة منع حمل هرمونية.",
-    "chemo_yes": "ذكرتم أنكم تلقيتم علاجًا كيميائيًا خلال الشهر الماضي.",
-    "chemo_no": "ذكرتم أنكم لم تتلقوا علاجًا كيميائيًا خلال الشهر الماضي.",
-    "yes": "ذكرتم: {value}.",
-    "yes_also": "وذكرتم أيضًا: {value}.",
-    "no": "ذكرتم عدم وجود: {value}.",
-    "unknown": "ذكرتم أنكم لا تعرفون: {value}.",
+    "antipyretic_yes": "أُعطي خافض للحرارة.",
+    "antipyretic_no": "لم يُعطَ خافض للحرارة.",
+    "contraception_yes": "تستخدمون وسيلة منع حمل هرمونية.",
+    "contraception_no": "لا تستخدمون وسيلة منع حمل هرمونية.",
+    "chemo_yes": "تلقيتم علاجًا كيميائيًا خلال الشهر الماضي.",
+    "chemo_no": "لم تتلقوا علاجًا كيميائيًا خلال الشهر الماضي.",
+    "yes": "يوجد: {value}.",
+    "yes_also": "ويوجد أيضًا: {value}.",
+    "no": "لا يوجد: {value}.",
+    "unknown": "غير معروف: {value}.",
     "fact": "{label}: {value}.",
-    "sex": "ذكرتم أن جنسكم: {value}.",
-    "sex_declined": "قلتم إنكم تفضّلون عدم ذكر الجنس.",
-    "smoking_current": "ذكرتم أنكم تدخّنون.",
-    "smoking_former": "ذكرتم أنكم كنتم تدخّنون سابقًا.",
-    "smoking_never": "ذكرتم أنكم لم تدخّنوا أبدًا.",
-    "smoking_amount": "قلتم إنكم دخّنتم {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم.",
-    "smoking_years": "قلتم إنكم دخّنتم {value} سنة في المجموع.",
-    "smoking_per_day": "قلتم نحو {value} سيجارة في اليوم.",
-    "cp_trigger": "ذكرتم متى يأتي ألم الصدر غالبًا: {value}.",
+    "sex": "الجنس: {value}.",
+    "sex_declined": "الجنس: لم يُذكر.",
+    "smoking_current": "تدخّنون.",
+    "smoking_former": "كنتم تدخّنون سابقًا.",
+    "smoking_never": "لم تدخّنوا أبدًا.",
+    "smoking_amount": "التدخين {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم.",
+    "smoking_years": "التدخين {value} سنة في المجموع.",
+    "smoking_per_day": "نحو {value} سيجارة في اليوم.",
+    "cp_trigger": "متى يأتي ألم الصدر غالبًا: {value}.",
     "cp_character": "وصفتم ألم الصدر هكذا: {value}.",
-    "fever_max": "قلتم إن أعلى حرارة كانت {value} درجة.",
-    "fever_days": "قلتم إن الحمّى مستمرة منذ {value} يوم.",
-    "analgesic_days": "قلتم إنكم تتناولون مسكّنًا للألم {value} يومًا في الشهر.",
+    "fever_max": "أعلى حرارة: {value} درجة.",
+    "fever_days": "حمّى منذ {value} يوم.",
+    "analgesic_days": "مسكّن للألم {value} يومًا في الشهر.",
     "obstetric": "تاريخ الحمل لديكم: {value}.",
     "ob_gravida": "الحمل {value}",
     "ob_parite": "الولادات {value}",
@@ -372,40 +397,40 @@ _PATIENT_RU = {
     "severity_peak": "В худший момент Вы оценили её на {value} из {max}.",
     "pain_score": "Вы оценили боль на {value} из {max}.",
     "pain_now": "Сейчас у Вас есть боль.",
-    "pain_sites": "Вы показали, где болит: {value}.",
+    "pain_sites": "Где болит: {value}.",
     "pain_qualities": "Вы описали боль так: {value}.",
     "pain_frequency": "Как часто бывает боль: {value}.",
     "medicines": "Вы регулярно принимаете эти лекарства: {value}.",
-    "medicines_said": "Лекарства, которые Вы, по Вашим словам, принимаете: {value}.",
-    "allergies": "Вы сказали, что у Вас аллергия на: {value}.",
-    "chronic_list": "Вы назвали эти хронические заболевания: {value}.",
-    "surgery_list": "Вы сказали, что перенесли эти операции: {value}.",
-    "family": "Вы сказали, что в семье были: {value}.",
+    "medicines_said": "Ваши лекарства: {value}.",
+    "allergies": "Ваши аллергии: {value}.",
+    "chronic_list": "Хронические заболевания: {value}.",
+    "surgery_list": "Перенесённые операции: {value}.",
+    "family": "В семье: {value}.",
     "age": "Ваш возраст: {value}.",
-    "antipyretic_yes": "Вы сказали, что жаропонижающее давали.",
-    "antipyretic_no": "Вы сказали, что жаропонижающее не давали.",
-    "contraception_yes": "Вы сказали, что используете гормональную контрацепцию.",
-    "contraception_no": "Вы сказали, что не используете гормональную контрацепцию.",
-    "chemo_yes": "Вы сказали, что в последний месяц получали химиотерапию.",
-    "chemo_no": "Вы сказали, что в последний месяц не получали химиотерапию.",
-    "yes": "Вы отметили: {value}.",
-    "yes_also": "Вы также отметили: {value}.",
-    "no": "Вы указали, что отсутствуют: {value}.",
-    "unknown": "Вы сказали, что не знаете: {value}.",
+    "antipyretic_yes": "Жаропонижающее давали.",
+    "antipyretic_no": "Жаропонижающее не давали.",
+    "contraception_yes": "Вы используете гормональную контрацепцию.",
+    "contraception_no": "Вы не используете гормональную контрацепцию.",
+    "chemo_yes": "В последний месяц была химиотерапия.",
+    "chemo_no": "В последний месяц химиотерапии не было.",
+    "yes": "Есть: {value}.",
+    "yes_also": "Также есть: {value}.",
+    "no": "Нет: {value}.",
+    "unknown": "Не знаю: {value}.",
     "fact": "{label}: {value}.",
-    "sex": "Вы указали пол: {value}.",
-    "sex_declined": "Вы сказали, что предпочитаете не указывать пол.",
-    "smoking_current": "Вы сказали, что курите.",
-    "smoking_former": "Вы сказали, что раньше курили.",
-    "smoking_never": "Вы сказали, что никогда не курили.",
-    "smoking_amount": "Вы сказали, что курили всего лет: {years}, сигарет в день: около {per_day}.",
-    "smoking_years": "Вы сказали, сколько лет курили всего: {value}.",
-    "smoking_per_day": "Вы сказали, сколько сигарет в день: около {value}.",
-    "cp_trigger": "Вы сказали, когда чаще всего возникает боль в груди: {value}.",
+    "sex": "Пол: {value}.",
+    "sex_declined": "Пол: не указан.",
+    "smoking_current": "Вы курите.",
+    "smoking_former": "Раньше вы курили.",
+    "smoking_never": "Вы никогда не курили.",
+    "smoking_amount": "Курение всего лет: {years}, сигарет в день: около {per_day}.",
+    "smoking_years": "Курение всего лет: {value}.",
+    "smoking_per_day": "Сигарет в день: около {value}.",
+    "cp_trigger": "Когда чаще всего возникает боль в груди: {value}.",
     "cp_character": "Вы описали боль в груди так: {value}.",
-    "fever_max": "Вы указали самую высокую температуру (в градусах): {value}.",
-    "fever_days": "Вы указали, сколько дней держится температура: {value}.",
-    "analgesic_days": "Вы указали, сколько дней в месяц принимаете обезболивающие: {value}.",
+    "fever_max": "Самая высокая температура (в градусах): {value}.",
+    "fever_days": "Температура держится дней: {value}.",
+    "analgesic_days": "Обезболивающие дней в месяц: {value}.",
     "obstetric": "Беременности и роды: {value}.",
     "ob_gravida": "беременностей {value}",
     "ob_parite": "родов {value}",
@@ -526,14 +551,14 @@ _CHILD_PATIENT_TR = {
     "pain_qualities": "Çocuğunuzun ağrısını şöyle tarif ettiniz: {value}.",
     "pain_frequency": "Çocuğunuzun ağrısı {value}.",
     "medicines": "Çocuğunuz düzenli olarak şu ilaçları kullanıyor: {value}.",
-    "medicines_said": "Çocuğunuzun kullandığını söylediğiniz ilaçlar: {value}.",
-    "allergies": "Çocuğunuzun şunlara alerjisi olduğunu söylediniz: {value}.",
-    "chronic_list": "Çocuğunuzun uzun süreli hastalıkları olarak şunları belirttiniz: {value}.",
-    "surgery_list": "Çocuğunuzun daha önce şu ameliyatları geçirdiğini belirttiniz: {value}.",
+    "medicines_said": "Çocuğunuzun kullandığı ilaçlar: {value}.",
+    "allergies": "Çocuğunuzun alerjileri: {value}.",
+    "chronic_list": "Çocuğunuzun uzun süreli hastalıkları: {value}.",
+    "surgery_list": "Çocuğunuzun geçirdiği ameliyatlar: {value}.",
     "age": "Çocuğunuz {value} yaşında.",
-    "sex": "Çocuğunuzun cinsiyeti olarak {value} belirttiniz.",
-    "sex_declined": "Çocuğunuzun cinsiyetini belirtmek istemediğinizi söylediniz.",
-    "fever_max": "Çocuğunuzun ateşinin en yüksek {value} derece olduğunu söylediniz.",
+    "sex": "Çocuğunuzun cinsiyeti: {value}.",
+    "sex_declined": "Çocuğunuzun cinsiyeti: belirtilmedi.",
+    "fever_max": "Çocuğunuzun en yüksek ateşi: {value} derece.",
 }
 _CHILD_PATIENT_EN = {
     "complaint": "You described your child's complaint like this: {value}.",
@@ -544,14 +569,14 @@ _CHILD_PATIENT_EN = {
     "pain_qualities": "You described your child's pain like this: {value}.",
     "pain_frequency": "How often your child's pain comes: {value}.",
     "medicines": "Your child takes these medicines regularly: {value}.",
-    "medicines_said": "The medicines you said your child uses: {value}.",
-    "allergies": "You said your child is allergic to: {value}.",
-    "chronic_list": "You listed these long-term conditions of your child: {value}.",
-    "surgery_list": "You said your child has had these operations: {value}.",
+    "medicines_said": "Your child's medicines: {value}.",
+    "allergies": "Your child's allergies: {value}.",
+    "chronic_list": "Your child's long-term conditions: {value}.",
+    "surgery_list": "Your child's past operations: {value}.",
     "age": "Your child is {value} years old.",
-    "sex": "You gave your child's sex as {value}.",
-    "sex_declined": "You said you prefer not to state your child's sex.",
-    "fever_max": "You said your child's highest temperature was {value} degrees.",
+    "sex": "Your child's sex: {value}.",
+    "sex_declined": "Your child's sex: not stated.",
+    "fever_max": "Your child's highest temperature: {value} degrees.",
 }
 _CHILD_PATIENT_AR = {
     "complaint": "وصفتم شكوى طفلكم هكذا: {value}.",
@@ -562,14 +587,14 @@ _CHILD_PATIENT_AR = {
     "pain_qualities": "وصفتم ألم طفلكم هكذا: {value}.",
     "pain_frequency": "عن تكرار ألم طفلكم: {value}.",
     "medicines": "يستخدم طفلكم هذه الأدوية بانتظام: {value}.",
-    "medicines_said": "الأدوية التي ذكرتم أن طفلكم يستخدمها: {value}.",
-    "allergies": "ذكرتم أن لدى طفلكم حساسية من: {value}.",
-    "chronic_list": "ذكرتم هذه الحالات المزمنة لدى طفلكم: {value}.",
-    "surgery_list": "ذكرتم أن طفلكم أجرى هذه العمليات: {value}.",
+    "medicines_said": "الأدوية التي يستخدمها طفلكم: {value}.",
+    "allergies": "الحساسية لدى طفلكم: {value}.",
+    "chronic_list": "الحالات المزمنة لدى طفلكم: {value}.",
+    "surgery_list": "العمليات التي أجراها طفلكم: {value}.",
     "age": "عمر طفلكم {value} سنة.",
-    "sex": "ذكرتم أن جنس طفلكم: {value}.",
-    "sex_declined": "قلتم إنكم تفضّلون عدم ذكر جنس طفلكم.",
-    "fever_max": "قلتم إن أعلى حرارة لطفلكم كانت {value} درجة.",
+    "sex": "جنس طفلكم: {value}.",
+    "sex_declined": "جنس طفلكم: لم يُذكر.",
+    "fever_max": "أعلى حرارة لطفلكم: {value} درجة.",
 }
 _CHILD_PATIENT_RU = {
     "complaint": "Вы описали жалобу ребёнка так: {value}.",
@@ -580,14 +605,14 @@ _CHILD_PATIENT_RU = {
     "pain_qualities": "Вы описали боль ребёнка так: {value}.",
     "pain_frequency": "Как часто бывает боль у ребёнка: {value}.",
     "medicines": "Ребёнок регулярно принимает эти лекарства: {value}.",
-    "medicines_said": "Лекарства, которые, по Вашим словам, принимает ребёнок: {value}.",
-    "allergies": "Вы сказали, что у ребёнка аллергия на: {value}.",
-    "chronic_list": "Вы назвали эти хронические заболевания ребёнка: {value}.",
-    "surgery_list": "Вы сказали, что ребёнок перенёс эти операции: {value}.",
+    "medicines_said": "Лекарства ребёнка: {value}.",
+    "allergies": "Аллергии ребёнка: {value}.",
+    "chronic_list": "Хронические заболевания ребёнка: {value}.",
+    "surgery_list": "Операции, перенесённые ребёнком: {value}.",
     "age": "Возраст ребёнка: {value}.",
-    "sex": "Вы указали пол ребёнка: {value}.",
-    "sex_declined": "Вы сказали, что предпочитаете не указывать пол ребёнка.",
-    "fever_max": "Вы указали самую высокую температуру ребёнка (в градусах): {value}.",
+    "sex": "Пол ребёнка: {value}.",
+    "sex_declined": "Пол ребёнка: не указан.",
+    "fever_max": "Самая высокая температура ребёнка (в градусах): {value}.",
 }
 #: ``CHILD_TEMPLATES[voice][language][key]``: the child-pack overrides of :data:`TEMPLATES`.
 CHILD_TEMPLATES: Mapping[str, Mapping[str, Mapping[str, str]]] = {
@@ -853,6 +878,32 @@ def _number(v: Any, language: str) -> str:
     return str(v).replace(".", ",") if language in _DECIMAL_COMMA else str(v)
 
 
+#: Owner request 2026-12-24: the patient's read-back lists the facts plainly and says once, at the end, that
+#: the patient stated them (one closing line, no facts, so no «Düzelt»). Patient voice only.
+READBACK_CLOSING = {
+    "tr": "Bunları belirttiniz. Doğru mu?",
+    "en": "You stated these. Is that correct?",
+    "ar": "هذا ما ذكرتموه. هل هو صحيح؟",
+    "ru": "Это то, что вы указали. Всё верно?",
+}
+
+
+#: C-MED (#271): a relative answering for an adult patient hears it said for the patient.
+READBACK_CLOSING_RELATIVE = {
+    "tr": "Hasta için bunları belirttiniz. Doğru mu?",
+    "en": "You stated these for the patient. Is that correct?",
+    "ar": "هذا ما ذكرتموه عن المريض. هل هو صحيح؟",
+    "ru": "Это то, что вы указали о пациенте. Всё верно?",
+}
+
+
+def readback_closing(language: str, *, relative: bool = False) -> str:
+    """The closing line of the patient's read-back in ``language`` (Turkish when not signed); ``relative``
+    when a relative answered for an adult patient."""
+    table = READBACK_CLOSING_RELATIVE if relative else READBACK_CLOSING
+    return table.get(language, table["tr"])
+
+
 def _lower_first(text: str, language: str) -> str:
     """Pack text read inside a sentence: first letter lower case, unless the word is an acronym."""
     if not text or (len(text) > 1 and text[1].isupper()):
@@ -988,6 +1039,7 @@ def with_onset_range(
     """Sim review r17 m3: the read-back's onset "5 ay önce" as "4-5 ay önce" when the onset count's own
     reply gave that range (``range_said`` over the row's note, its evidence resolved to the patient's
     words). Display only; the recorded number is unchanged."""
+    rows = list(rows)
     for r in rows:
         unit = _ONSET_COUNTS.get(str(r.get("item_id")))
         if unit is None or unit not in AGO.get(language, {}):
@@ -996,10 +1048,109 @@ def with_onset_range(
         said = range_said(r, n)
         if said is None:
             continue
-        ranged = AGO[language][unit].format(n=said)
+        ranged = ago(language, unit, n, said)
         if ranged not in text:
-            text = text.replace(AGO[language][unit].format(n=_number(n, language)), ranged, 1)
+            text = text.replace(ago(language, unit, n), ranged, 1)
+    return _with_told_onset_range(text, rows, answers, language)
+
+
+#: Days of one onset unit, as ``summary._onset_bucket`` counts them.
+_UNIT_DAYS = {"gun": 1, "hafta": 7, "ay": 30, "yil": 365}
+_DURATION_UNIT = {"day": "gun", "week": "hafta", "month": "ay", "year": "yil"}
+
+
+def onset_range_said(text: str) -> tuple[int, int, str] | None:
+    """C-TRAIN test_m3 (v1.0.0 hotfix): the onset range the patient said ("4 5 aydır", "4-5 ay oldu",
+    "4 ile 5 ay önce") as (low, high, unit code): two close whole numbers of one unit. None otherwise."""
+    from .understand import parse_duration
+
+    d = parse_duration(text)
+    unit = _DURATION_UNIT.get(d.unit) if d is not None else None
+    if d is None or unit is None or not d.is_range or d.amount is None or d.amount_high is None:
+        return None
+    low, high = d.amount, d.amount_high
+    if not (float(low).is_integer() and float(high).is_integer() and 0 < high - low <= 2 and low >= 1):
+        return None
+    return int(low), int(high), unit
+
+
+def _onset_texts(row: Mapping[str, Any]) -> list[str]:
+    """The patient's own words behind the onset row: its note (the answer's words) and its story span."""
+    out: list[str] = []
+    for ev in row.get("evidence") or []:
+        if not isinstance(ev, Mapping) or not isinstance(ev.get("ref"), str):
+            continue
+        if ev.get("kind") == "note":
+            out.append(ev["ref"])
+        elif ev.get("kind") == "narrative_span":
+            turn, _, span = ev["ref"].rpartition("#")
+            start, _, end = span.partition("-")
+            if start.isdigit() and end.isdigit() and int(start) < int(end) <= len(turn):
+                out.append(turn[int(start) : int(end)])
+    return out
+
+
+def _with_told_onset_range(
+    text: str, rows: Iterable[Mapping[str, Any]], answers: Mapping[str, Any], language: str
+) -> str:
+    """C-TRAIN test_m3 (v1.0.0 hotfix): the onset said as a range ("4 5 aydır") is kept as the signed
+    bucket ("Birkaç ay önce ya da daha da önce", no single number to store); the read-back repeats the
+    range as told ("4-5 ay önce") when it falls in that bucket. Display only: the stored answer, the
+    record and the form keep the bucket."""
+    from .summary import _onset_bucket
+
+    if language not in AGO:
+        return text
+    code = (answers.get("onset") or {}).get("value")
+    for r in list(rows):
+        if (
+            r.get("item_id") != "onset"
+            or r.get("status") != "answered"
+            or not isinstance(r.get("value_tr"), str)
+        ):
+            continue
+        # The row may already carry the patient's words after the label ("… önce (4 5 ay oldu)").
+        bucket = r["value_tr"].split(" (", 1)[0]
+        for said in _onset_texts(r):
+            found = onset_range_said(said)
+            if found is None:
+                continue
+            low, high, unit = found
+            if code != _onset_bucket(high * _UNIT_DAYS[unit]) or code != _onset_bucket(
+                low * _UNIT_DAYS[unit]
+            ):
+                continue
+            ranged = ago(language, unit, high, f"{low}-{high}")
+            # Only the onset sentence itself ("Şikâyetiniz … başladı."), never the same words elsewhere
+            # (the patient's own quoted complaint "birkaç gün önce başladı" is never rewritten).
+            for template in _ONSET_SENTENCES:
+                before, _, after = template.partition("{value}")
+                for shown in (bucket[:1].lower() + bucket[1:], bucket):
+                    sentence = f"{before}{shown}{after}"
+                    if shown and sentence in text:
+                        return text.replace(sentence, f"{before}{ranged}{after}", 1)
     return text
+
+
+#: Every onset sentence the read-back may say (patient, staff and child voices, each language).
+_ONSET_SENTENCES = tuple(
+    dict.fromkeys(
+        t["onset"]
+        for t in (
+            _PATIENT_TR,
+            _PATIENT_EN,
+            _PATIENT_AR,
+            _PATIENT_RU,
+            _STAFF_TR,
+            _STAFF_EN,
+            _CHILD_PATIENT_TR,
+            _CHILD_PATIENT_EN,
+            _CHILD_PATIENT_AR,
+            _CHILD_PATIENT_RU,
+        )
+        if isinstance(t.get("onset"), str) and "{value}" in t["onset"]
+    )
+)
 
 
 def _onset_of(
@@ -1039,10 +1190,18 @@ def _onset_of(
             continue
         same = amount_now == n and value_of("onset_unit") == unit
         if not same and amount_now is None and unit in AGO.get(lang, {}):
-            onset_text = AGO[lang][unit].format(n=range_said(answers.get(count_id), n) or _number(n, lang))
+            onset_text = ago(lang, unit, n, range_said(answers.get(count_id), n))
             same = True
         if same:
             skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))
+    if onset_text is not None or any(number_of_answer(c) is not None for c in _ONSET_COUNTS):
+        # Form audit 2026-12-24 (C-FORM item 6): once the onset is known, an onset count left unknown is
+        # no "bilmediğini söylüyor" ("dün" and "doesn't know the days" in one story).
+        skip.update(
+            i
+            for i in (*_ONSET_COUNTS, "onset_amount", "onset_unit")
+            if by_id.get(i, {}).get("status") == "unknown"
+        )
     return onset_text, skip
 
 
@@ -1057,6 +1216,7 @@ def story_text(
     told: Mapping[str, str] | None = None,
     lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     said: Mapping[str, str] | None = None,
+    contradicted: Mapping[str, Any] | None = None,
 ) -> str:
     """The story brief from the summary rows (``item_id``, ``label_tr``, ``value_tr``, ``status``, in the
     summary's language) and the confirmed answers (their codes and numbers).
@@ -1082,10 +1242,14 @@ def story_text(
         else (lambda i: {o.code: o.text_tr for o in pack.items[i].options})
     )
 
+    # C-MED ruling 8020546853 (staff voice): an answer that contradicts what the story told is not read as a
+    # bare "no" ("Yakın zamanda yaralanma olmadığını belirtti"); the contradiction is stated instead (below).
+    against = {i: v for i, v in (contradicted or {}).items() if voice == "staff" and i in pack.items}
     shown = [
         r
         for r in rows
-        if r.get("status") in {"answered", "unknown"}
+        if str(r.get("item_id")) not in against
+        and r.get("status") in {"answered", "unknown"}
         and str(r.get("item_id")) in pack.items
         and r.get("label_tr")
         and r.get("value_tr") is not None
@@ -1270,7 +1434,28 @@ def story_text(
         pairs = [f"{labels[i]}: {_clause(told[i])}" for i in pack.item_order if i in told and i in labels]
         if pairs:
             out.append(say("told", value="; ".join(pairs)))
+    if against:
+        for i in pack.item_order:
+            if i in against:
+                answer = (answers.get(i) or {}).get("value")
+                label = (localized.labels.get(i) if localized is not None else None) or pack.items[i].label_tr
+                out.append(contradiction_text(label, against[i], answer, options_of(i)))
     return " ".join(out)
+
+
+#: C-MED ruling 8020546853 (staff voice, Turkish; wording for the owner's revision-30 sign-off): a told fact
+#: the patient's answer then contradicted.
+CONTRADICTION_TR = "Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi."
+_YES_NO_TR = {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"}
+
+
+def contradiction_text(label: str, told: Any, answer: Any, options: Mapping[str, str]) -> str:
+    def shown(v: Any) -> str:
+        if isinstance(v, list):
+            return ", ".join(shown(x) for x in v)
+        return str(_YES_NO_TR.get(v) or options.get(v) or v)
+
+    return CONTRADICTION_TR.format(label=label, told=shown(told), answer=shown(answer))
 
 
 # --------------------------------------------------------------------------- fact-cited sentences

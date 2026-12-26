@@ -354,9 +354,16 @@ async def test_an_existing_filled_row_is_reported_and_the_service_is_called_once
         "written_at": (NOON - dt.timedelta(minutes=20)).isoformat(),
         "revision": 1,
         "parts": ["complaint", "story"],  # parts that hold something; never their content
+        "state": "complete",  # owner rules of 24 Dec 2026: the booth says done, finish or redo
     }
     assert second["existing"] is None  # a row with identifiers or context only is not "existing"
-    assert third["existing"] == {"status": "in_progress", "written_at": None, "revision": 0, "parts": []}
+    assert third["existing"] == {
+        "status": "in_progress",
+        "written_at": None,
+        "revision": 0,
+        "parts": [],
+        "state": "open",  # owner rules of 24 Dec 2026: the booth goes on with it
+    }
     assert booth.stub.lookups_for(case.person.tc) == 1
     (audit,) = await _audit(raw_dsn)
     assert audit["details"] == {"outcome": "found", "appointments": 3, "existing": 2}
@@ -395,7 +402,10 @@ async def test_the_per_kiosk_limit_is_reached_and_released(booth_factory, raw_ds
     assert (await booth.lookup(IdentityGenerator(seed=6).tc())).status_code == 404  # counts as well
     limited = await booth.lookup(tc)
     assert limited.status_code == 429
-    assert limited.json() == {
+    # The admin panel's reference code (tests/test_kiosk_errors.py); the rest of the answer is unchanged.
+    answer = limited.json()
+    assert re.fullmatch(r"B-[0-9A-HJKMNP-TV-Z]{4}", answer["error"].pop("reference"))
+    assert answer == {
         "error": {
             "code": "lookup_rate_limited",
             "message_tr": "Çok fazla deneme yapıldı. Lütfen biraz bekleyip yeniden deneyin.",
@@ -424,6 +434,62 @@ async def test_another_kiosk_is_not_held_back(booth_factory):
         assert (await wire.post(URL, json={"tc": tc}, headers=one)).status_code == 200
         assert (await wire.post(URL, json={"tc": tc}, headers=one)).status_code == 429
         assert (await wire.post(URL, json={"tc": tc}, headers=two)).status_code == 200
+
+
+async def _set(app: Any, key: str, value: Any) -> None:
+    from onvizit_api import settings_store
+    from onvizit_api.auth import Principal
+
+    who = Principal(sub="op", realm="ops", roles=frozenset({"platform_operator"}))
+    async with app.state.services.sessionmaker() as db, db.begin():
+        version = (await settings_store.snapshot(db)).version
+        await settings_store.put(db, key, value, expected_version=version, actor=who)
+
+
+async def test_a_busy_kiosk_gets_its_own_limit_from_the_panel_and_the_others_keep_theirs(booth_factory):
+    """Owner ask (round 1): 60 an hour per kiosk may be too low for a busy polyclinic kiosk at 08:30. The
+    panel sets a kiosk's own limits (``lookup.kiosk_limits``); the limit stays on, the defaults stand."""
+    booth = booth_factory()
+    tc = booth.case("single").person.tc
+    busy, quiet = {"x-forwarded-for": "192.0.2.10"}, {"x-forwarded-for": "192.0.2.11"}
+    wire = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=booth.app, client=("127.0.0.1", 5000)),
+        base_url="https://testserver",
+    )
+    await _set(booth.app, "lookup.kiosk_limits", {"addr:192.0.2.10": {"per_min": 7, "per_hour": 8}})
+    async with wire:
+        for n in range(7):
+            assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 200, n
+        assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 429  # its own 7/min
+        for _ in range(5):  # the default 5 a minute for every other kiosk
+            assert (await wire.post(URL, json={"tc": tc}, headers=quiet)).status_code == 200
+        assert (await wire.post(URL, json={"tc": tc}, headers=quiet)).status_code == 429
+        booth.clock.advance(61)
+        assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 200  # 8 in the hour
+        assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 429
+        # The limit for every kiosk, changed in the panel, applies at once (it was never read before).
+        await _set(booth.app, "lookup.rate_per_kiosk_per_min", 6)
+        assert (await wire.post(URL, json={"tc": tc}, headers=quiet)).status_code == 200
+
+
+def test_a_kiosk_s_own_limits_are_bounded_and_never_switch_the_limit_off():
+    from onvizit_api import settings_registry as reg
+
+    good = {"addr:10.0.0.21": {"per_min": 10, "per_hour": 200}, "device:0193d2c4-7a10": {"per_hour": 1000}}
+    assert reg.validate("lookup.kiosk_limits", good) == good
+    for bad in (
+        {"addr:10.0.0.21": {"per_min": 0}},
+        {"addr:10.0.0.21": {"per_min": 61}},
+        {"addr:10.0.0.21": {"per_hour": 1001}},
+        {"addr:10.0.0.21": {}},
+        {"addr:10.0.0.21": {"per_day": 5}},
+        {"addr:10.0.0.21": {"per_min": True}},
+        {"10.0.0.21": {"per_min": 5}},
+        {"addr:10.0.0.21": {"per_min": None}},
+    ):
+        with pytest.raises(reg.SettingRefused):
+            reg.validate("lookup.kiosk_limits", bad)
+    assert reg.defaults()["lookup.kiosk_limits"] == {}
 
 
 async def test_kiosks_on_the_ssh_tunnel_are_told_apart_by_their_label(booth_factory):
@@ -635,15 +701,39 @@ async def test_the_health_profile_names_the_adapter_and_its_last_outcome(booth, 
         got = (await c.get("/healthz/profile")).json()
         return {k: v for k, v in got.items() if k.startswith("appointments")}
 
-    assert await profile(client) == {"appointments": "not_configured", "appointments_last": "none"}
-    assert await profile(booth.client) == {"appointments": "http", "appointments_last": "none"}
+    none = {"appointments_last": "none", "appointments_fault": "none", "appointments_warning": "none"}
+    assert await profile(client) == {"appointments": "not_configured", **none}
+    assert await profile(booth.client) == {"appointments": "http", **none}
     await booth.lookup(booth.case("single").person.tc)
     # the stand-in server marks its answers: the pod is not on the real service yet
-    assert await profile(booth.client) == {"appointments": "fake", "appointments_last": "found"}
-    booth.stub.faults.error_status = 403
-    booth.stub.faults.set("error", times=1)
-    await booth.lookup(booth.case("single").person.tc)
-    assert (await profile(booth.client))["appointments_last"] == "unauthorized"
+    assert await profile(booth.client) == {
+        "appointments": "fake",
+        "appointments_last": "found",
+        "appointments_fault": "none",
+        "appointments_warning": "none",
+    }
+    # A refused key, a refused request (body template, method) and an unreadable answer are each a
+    # configuration fault of their own; the next good answer clears it.
+    from onvizit_api.booth_lookup import RateLimiter
+
+    async def after(behaviour: str, status: int = 503) -> dict[str, str]:
+        booth.service.limiter = RateLimiter()  # more lookups than one kiosk may make in a minute
+        booth.stub.faults.error_status = status
+        booth.stub.faults.set(behaviour, times=1)
+        await booth.lookup(booth.case("single").person.tc)
+        return await profile(booth.client)
+
+    for status, last, fault in (
+        (403, "unauthorized", "auth"),
+        (401, "unauthorized", "auth"),
+        (422, "request_rejected", "request"),
+        (400, "request_rejected", "request"),
+    ):
+        got = await after("error", status)
+        assert (got["appointments_last"], got["appointments_fault"]) == (last, fault), status
+    got = await after("malformed")
+    assert (got["appointments_last"], got["appointments_fault"]) == ("bad_response", "response")
+    assert (await after("ok"))["appointments_fault"] == "none"
     assert "stub.invalid" not in (await booth.client.get("/healthz/profile")).text
 
 
@@ -696,3 +786,24 @@ async def test_lookups_are_counted_by_outcome_only(booth):
     assert [_count(after, o) - _count(before, o) for o in outcomes] == [1, 1, 1, 1, 1]
     labels = set(re.findall(r"onvizit_api_appointment_lookups_total{([^}]*)}", after))
     assert all(re.fullmatch(r'outcome="[a-z_]+"', label) for label in labels)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# a clock minutes off (the on-site pod was 634 s behind)
+# ---------------------------------------------------------------------------------------------------------
+
+
+async def test_the_day_follows_the_corrected_clock_near_midnight(booth):
+    """This machine says 23:55 of the day before; the offset in use (634 s) says 00:05 of the visit day."""
+    from types import SimpleNamespace
+
+    from onvizit_api.clock_sync import corrected_now
+
+    booth.clock.at = dt.datetime.combine(DAY - dt.timedelta(days=1), dt.time(23, 55), tzinfo=TZ)
+    case = booth.case("single")
+    assert (await booth.lookup(case.person.tc)).status_code == 404  # this clock alone: the wrong day
+    booth.service.limiter = RateLimiter()
+    booth.service.now = lambda: corrected_now(SimpleNamespace(clock_offset_s=634), booth.clock)
+    r = await booth.lookup(case.person.tc)
+    assert r.status_code == 200, r.text
+    assert r.json()["appointments"][0]["date"] == DAY.isoformat()

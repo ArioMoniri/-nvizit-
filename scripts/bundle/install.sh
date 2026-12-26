@@ -18,6 +18,8 @@
 # Run it again with the same bundle and nothing changes. Speech, appointment, model and voice/video
 # provider addresses and keys are not asked here: they are entered later in the admin panel.
 # `./install.sh --help` lists every option; docs/ops/install.md is the operator guide.
+# Started as "sh install.sh" (dash on Debian and Ubuntu): run again under bash before any bash-only line.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -Eeuo pipefail
 umask 022
 
@@ -62,6 +64,7 @@ BIND=""
 CRON_RUNNING=""
 NO_BACKUP=0
 HEALTH_TIMEOUT=240
+REQUIRE_EXTERNAL=0
 MEDIA_PACK=""
 MEDIA_CHANGED=0
 REMOVE_KIT=0
@@ -131,6 +134,9 @@ Other:
   --remove-kit              after a healthy install or upgrade, delete the .run file, the media pack, their
                             .sha256 files and an onvizit-kit-<v> folder and .tar they came in (never
                             anything under the prefix); a failed run deletes nothing
+  --require-external        also wait on the hospital's outside services (model, speech to text, text to
+                            speech, appointments): one that does not answer then blocks the switch and causes
+                            a rollback. Off by default: they are reported in a WARNING block, never waited on
   --non-interactive, -y     never prompt; fail when something is missing
   --help
 EOF
@@ -199,6 +205,7 @@ parse_args() {
       --public-admin-url) need_value "$@"; PUBLIC_ADMIN_URL="$2"; shift ;;
       --bind) need_value "$@"; BIND="$2"; shift ;;
       --no-backup) NO_BACKUP=1 ;;
+      --require-external) REQUIRE_EXTERNAL=1 ;;
       --non-interactive | -y) INTERACTIVE=0 ;;
       --help | -h) usage; exit 0 ;;
       --prefix) need_value "$@"; PREFIX="$2"; shift ;;
@@ -366,6 +373,27 @@ verify_bundle() {
     say "    signature: present, not checked (give --verify-key PUBLIC_KEY to check it)"
   fi
   say "    Önvizit $VERSION: every file matches SHA256SUMS"
+  media_pairing
+}
+
+bundle_manifest_sha() { # bundle_manifest_sha DIR: the clip manifest sha256 a release was built from (BUNDLE.json, as onvizitctl reads it)
+  sed -n 's/.*"clip_manifest_sha256": *"\([0-9a-f]\{64\}\)".*/\1/p' "$1/BUNDLE.json" 2>/dev/null | head -n 1 || true
+}
+
+media_pack_hint() { # media_pack_hint SHA: the pack this kit pairs with and how to fetch it
+  printf 'this kit expects media pack onvizit-media-%s.tar; download it with scripts/ops/move-kit.sh --media %s' \
+    "${1:0:12}" "${1:0:12}"
+}
+
+media_pairing() { # warn before anything changes when --media names a pack made for another clip manifest
+  [[ -n "$MEDIA_PACK" ]] || return 0
+  local want have
+  want=$(bundle_manifest_sha "$BUNDLE_DIR")
+  # Only the pack's MEDIA.json is read here; every hash in the pack is checked at the import.
+  have=$({ tar -xOf "$MEDIA_PACK" --wildcards '*/MEDIA.json' 2>/dev/null || true; } |
+    sed -n 's/.*"clip_manifest_sha256": *"\([0-9a-f]\{64\}\)".*/\1/p' | head -n 1)
+  [[ "$want" =~ ^[0-9a-f]{64}$ && -n "$have" && "$have" != "$want" ]] || return 0
+  warn "the media pack $(basename "$MEDIA_PACK") is for clip manifest ${have:0:12}, this kit's clip manifest is ${want:0:12}, so the pack will be refused; $(media_pack_hint "$want")"
 }
 
 # ── 2. defaults and the existing installation ───────────────────────────────────────────────────────
@@ -752,14 +780,42 @@ if [ "\${1:-}" = release ]; then
     '$PREFIX/current/venv/bin/onvizitctl' --config '$PREFIX/etc/onvizit.toml' "\$@"
 fi
 ctl='$PREFIX/current/venv/bin/onvizitctl'
+# A file named by --from-file (secrets set, settings set) is opened here, by whoever runs this (root
+# included), and handed over on standard input as "--from-file -": the command itself runs as the service
+# account, which cannot read root's 0600 file.
+n=\$#
+while [ "\$n" -gt 0 ]; do
+  a=\$1
+  shift
+  n=\$((n - 1))
+  case \$a in
+    --from-file=*)
+      if [ "\${a#--from-file=}" != - ]; then exec <"\${a#--from-file=}" || exit 2; a=--from-file=-; fi ;;
+    --from-file)
+      if [ "\$n" -gt 0 ] && [ "\$1" != - ]; then
+        exec <"\$1" || exit 2
+        shift
+        n=\$((n - 1))
+        set -- "\$@" "\$a"
+        a=-
+      fi ;;
+  esac
+  set -- "\$@" "\$a"
+done
 # Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
 # \`kiosk\` stays root's: it edits the authorized_keys of the account the kiosks' SSH tunnels log in as.
 if [ "\$(id -u)" = 0 ] && [ "\${1:-}" = kiosk ]; then
   exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 fi
+# env -i clears this shell's environment: the model endpoint an operator names here for one
+# \`onvizitctl eval\` (ONVIZIT_LLM_*) goes over as NAME=value lines on descriptor 9, never on a command line.
 if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
+  handed=\$(env | grep -E '^ONVIZIT_LLM_(BASE_URL|MODEL|API_KEY|PROVIDER|THINKING)=' || :)
+  exec 9<<ONVIZIT_HANDED_ENV
+\$handed
+ONVIZIT_HANDED_ENV
   exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\
-    ONVIZIT_INVOKED_AS_ROOT=1 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+    ONVIZIT_INVOKED_AS_ROOT=1 ONVIZIT_HANDED_ENV_FD=9 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 fi
 exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 EOF
@@ -860,6 +916,11 @@ migrate() {
   local release=$1
   step "Database tables (migrations)"
   logged ctl_of "$release" migrate || die "$EXIT_DATABASE" "the migrations failed (see the log)"
+  # The SQL explorer's own login on the bundled database (its password in the secrets file); a pod on its
+  # operator's PostgreSQL gets it from db-create or from scripts/sql/explorer_role.sql.
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    logged ctl_of "$release" db explorer-login || warn "the SQL explorer's database login could not be made; the explorer page stays unavailable (see the log)"
+  fi
   helper_or_die "$release" db-owner --config "$PREFIX/etc/onvizit.toml" >/dev/null
   say "    schema at $(bundle_value SCHEMA_HEAD "$PREFIX/$release/BUNDLE.env"); the pod's login owns the tables"
 }
@@ -941,14 +1002,33 @@ stop_services() {
   return 0
 }
 
-wait_for_health() {
+gate() { # gate COMMAND ...: the install helper of the release this installer came with, fed the last report.
+  # The same rule judges the new release and a switch back to an older one, whatever that one's helper says.
+  local release=$VERSION
+  [[ -n "$release" && -x "$PREFIX/$release/venv/bin/python" && -f "$PREFIX/$release/installer/install_helper.py" ]] ||
+    release=current
+  printf '%s' "$HEALTH_JSON" | "$PREFIX/$release/venv/bin/python" -I "$PREFIX/$release/installer/install_helper.py" "$@"
+}
+
+# The ready gate waits on our own processes and data alone (process.*, secrets, database, database.owner,
+# keys, content, knowledge: onvizit_ctl.health.ready_gate). The hospital's outside services (endpoint.model,
+# .stt, .tts, .appointments) are reported at the end and never block the switch nor cause a rollback,
+# unless --require-external. `onvizitctl health` itself exits 1 whenever a required check fails, an
+# outside endpoint in the production phase included, so the gate reads the report, never that exit code.
+HEALTH_JSON=""
+OUTAGES_FILE=""
+wait_for_health() { # wait_for_health [own]: own = never wait on the outside services (the switch back)
   step "Waiting for the services to answer"
-  local deadline=$((SECONDS + HEALTH_TIMEOUT)) out=""
+  local deadline=$((SECONDS + HEALTH_TIMEOUT)) out="" args=(health-ready)
+  [[ -n "$OUTAGES_FILE" ]] || OUTAGES_FILE=$PREFIX/var/outside-services.json
+  args+=(--outages "$OUTAGES_FILE")
+  [[ $REQUIRE_EXTERNAL -eq 1 && "${1:-}" != own ]] && args+=(--require-external)
+  HEALTH_JSON=""
   while ((SECONDS < deadline)); do
-    if out=$(ctl health --json 2>/dev/null) &&
-      printf '%s' "$out" | "$PREFIX/current/venv/bin/python" -I "$PREFIX/current/installer/install_helper.py" health-ready; then
+    out=$(ctl health --json 2>/dev/null) || true
+    if [[ -n "$out" ]]; then
       HEALTH_JSON=$out
-      return 0
+      if gate "${args[@]}"; then return 0; fi
     fi
     sleep 2
   done
@@ -956,9 +1036,32 @@ wait_for_health() {
   return 1
 }
 
-HEALTH_JSON=""
+health_why() { # health_why [own]: "own: <checks>", "external: <endpoints>" or "none", from the last report
+  local args=(health-why)
+  [[ $REQUIRE_EXTERNAL -eq 1 && "${1:-}" != own ]] && args+=(--require-external)
+  gate "${args[@]}" 2>/dev/null || true
+}
+
 report_health() {
-  printf '%s' "$HEALTH_JSON" | "$PREFIX/current/venv/bin/python" -I "$PREFIX/current/installer/install_helper.py" health-summary
+  gate health-summary
+}
+
+report_external() { # the WARNING block, last thing printed: outside services that do not answer
+  local block
+  [[ -n "$HEALTH_JSON" ]] || return 0
+  block=$(gate health-external --outages "${OUTAGES_FILE:-$PREFIX/var/outside-services.json}" 2>/dev/null) || return 0
+  [[ -n "$block" ]] || return 0
+  printf '%s\n' "$block" >&2
+  log_line "$block"
+}
+
+not_ready() { # not_ready RELEASE WHY: the plain sentence for a release whose gate stayed shut
+  local why=$2
+  case "$why" in
+    external:*) printf '%s' "$1's own processes and data are ready, but --require-external was given and an outside service fails: ${why#external: }" ;;
+    own:*) printf '%s' "$1 is not ready: ${why#own: }" ;;
+    *) printf '%s' "$1 is not ready (no health report)" ;;
+  esac
 }
 
 # ── 8. access, certificate, first admin ─────────────────────────────────────────────────────────────
@@ -1214,13 +1317,14 @@ do_install() {
   COMMITTED=1
   link_command
   start_services "$changed"
-  wait_for_health || die "$EXIT_HEALTH" "the services did not become ready within $HEALTH_TIMEOUT s"
+  wait_for_health || die "$EXIT_HEALTH" "the services did not become ready within $HEALTH_TIMEOUT s: $(not_ready "$VERSION" "$(health_why)"); see onvizitctl health"
   report_health
   install_boot_hook
   record_state
   remove_kit
   print_links
   first_admin
+  report_external
 }
 
 import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHANGED=1 when it changed)
@@ -1240,6 +1344,12 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
   # Read here and passed on standard input: the service account need not be able to open the file.
   if ! out=$(ctl media import - <"$MEDIA_PACK" 2>&1); then
     log_line "$out"
+    local want
+    want=$(bundle_manifest_sha "$PREFIX/current")
+    # Made for another clip manifest (not damaged): name the pack that fits and how to fetch it.
+    if [[ "$out" == *"installed release needs"* && "$want" =~ ^[0-9a-f]{64}$ ]]; then
+      warn "the media pack $(basename "$MEDIA_PACK") does not fit this release: $(media_pack_hint "$want")"
+    fi
     [[ "$1" == die ]] && die "$EXIT_BUNDLE" "the media pack was refused: ${out#onvizitctl: }"
     warn "the media pack was refused (${out#onvizitctl: }); the booth uses text-to-speech until one fits: onvizitctl media import FILE"
     return 0
@@ -1273,7 +1383,9 @@ backup_database() { # backup_database NAME RELEASE CONFIG: `onvizitctl db backup
   step "Database backup before the migrations"
   # The bundled database: the bundle's pg_dump; the operator's: the machine's (refused when missing).
   local out
-  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" 2>&1) || {
+  # Read back before anything changes (pg_restore --list must list table data): a dump that cannot be
+  # restored is no backup.
+  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" --verify 2>&1) || {
     log_line "$out"
     die "$EXIT_DATABASE" "the database backup failed; nothing was changed: ${out#onvizitctl: } (or run with --no-backup after taking a backup yourself)"
   }
@@ -1314,6 +1426,10 @@ do_upgrade() {
     start_services 0
     die "$EXIT_DATABASE" "the migrations of $VERSION failed; $installed was started again"
   fi
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    logged as_svc "$PREFIX/$VERSION/venv/bin/onvizitctl" --config "$tmp" db explorer-login ||
+      warn "the SQL explorer's database login could not be made; the explorer page stays unavailable (see the log)"
+  fi
   local_db_down
   rm -f "$tmp"
   COMMITTED=1
@@ -1326,7 +1442,12 @@ do_upgrade() {
   import_media warn
   start_services 1
   if ! wait_for_health; then
-    warn "$VERSION did not become ready: switching back to $installed"
+    local why back
+    why=$(not_ready "$VERSION" "$(health_why)")
+    case "$why" in
+      *"--require-external"*) warn "$why. Switching back to $installed only because of that outside service" ;;
+      *) warn "$why. Switching back to $installed" ;;
+    esac
     switch_link current "$installed"
     # The rollback target stays the release that ran before; the failed one is kept, nothing is pruned.
     if [[ -n "$before_previous" && -f "$PREFIX/$before_previous/.complete" ]]; then
@@ -1337,10 +1458,16 @@ do_upgrade() {
     write_command
     start_services 1
     if [[ "$revision" != "$head" ]]; then
-      die "$EXIT_HEALTH" "$VERSION failed and its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump (onvizitctl stop; onvizitctl db restore FILE --yes) before relying on $installed"
+      die "$EXIT_HEALTH" "$why; its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump (onvizitctl stop; onvizitctl db restore FILE --yes) before relying on $installed"
     fi
-    wait_for_health || die "$EXIT_HEALTH" "$installed did not come back either; see onvizitctl health"
-    die "$EXIT_HEALTH" "$VERSION did not become ready; $installed runs again"
+    # The switch back waits on $installed's own processes and data only, whatever --require-external says.
+    if ! wait_for_health own; then
+      back=$(health_why own)
+      die "$EXIT_HEALTH" "$why; after the switch back, $(not_ready "$installed" "$back"); see onvizitctl health"
+    fi
+    report_health
+    report_external
+    die "$EXIT_HEALTH" "$why; $installed runs again (its own processes and data are ready)"
   fi
   report_health
   prune_releases
@@ -1348,6 +1475,7 @@ do_upgrade() {
   record_state
   remove_kit
   print_links
+  report_external
 }
 
 prune_releases() { # after a healthy upgrade: the current release and one previous one stay, the rest goes
@@ -1429,10 +1557,11 @@ do_rollback() {
   switch_link current "$previous"
   switch_link previous "$installed"
   start_services 1
-  wait_for_health || die "$EXIT_HEALTH" "$previous did not become ready; see onvizitctl health"
+  wait_for_health || die "$EXIT_HEALTH" "$(not_ready "$previous" "$(health_why)"); see onvizitctl health"
   report_health
   record_state
   print_links
+  report_external
 }
 
 do_uninstall() {
@@ -1446,7 +1575,7 @@ do_uninstall() {
   step "Stopping the services"
   if [[ "$SERVICE_MANAGER" == systemd ]]; then
     systemctl disable --now onvizit.target >>"$LOG" 2>&1 || true
-    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR/onvizit.target"
+    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR"/onvizit-*.timer "$SYSTEMD_DIR/onvizit.target"
     systemctl daemon-reload || true
   elif [[ -x "$PREFIX/current/venv/bin/onvizitctl" ]]; then
     stop_services

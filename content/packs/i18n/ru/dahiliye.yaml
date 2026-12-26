@@ -6,10 +6,20 @@
 # copied from gogus_hastaliklari with their signed translations; no new translated text.
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the relative's line of `fever_present` (AI draft,
 # native review pending).
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# Re-pinned to pack revision 43 (owner approval of 2026-12-24 on C-MED's urine proposal, #271; SIGNOFF.md row 43): the
+# urine screen `urine_change_screen` and the module titles `urine_detail` and `nocturia_detail` (the
+# titles reuse the signed labels), signed by the owner in the clinician role on the AI-draft basis of decision 144 (AI
+# translation, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: b52ceeb36ecbeab84db8214f6e1bf23a7c3a008c61274d1cc249234d2672eb79
+source_sha256: fe5ea0ad86511e1ababcfb51a0814eba938b87bf29443fb29770e8bb062cfe78
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Терапия (внутренние болезни)
@@ -26,10 +36,14 @@ modules:
   hyperglycaemia: Признаки, связанные с сахаром
   weight_loss_detail: Потеря веса без причины
   cough_told: Кашель
+  urine_detail: "Изменения при мочеиспускании (частота, ночью, жжение)"
+  nocturia_detail: "Ночные подъёмы в туалет"
 items:
   blood_vomit_stool:
     label: Кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул
     text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
+    told: "Вы сказали, что видели кровь в рвоте или кровь либо чёрный цвет кала. Это так?"
+    told_proxy: "Вы сказали, что у пациента была кровь в рвоте или кровь либо чёрный цвет кала. Это так?"
     clarify: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный стул?
     simple: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный кал?
   cough_present:
@@ -51,9 +65,13 @@ items:
     label: "Очень мало мочи"
     text: "За последние сутки Вы мочитесь намного меньше обычного?"
     proxy: "За последние сутки пациент мочится намного меньше обычного?"
+    told: "Вы сказали, что за последние сутки мочились намного меньше обычного. Это так?"
+    told_proxy: "Вы сказали, что за последние сутки пациент мочился намного меньше обычного. Это так?"
   abd_sudden_severe:
     label: Внезапная и очень сильная боль в животе
     text: Боль в животе началась внезапно и она очень сильная?
+    told: "Вы сказали, что боль в животе началась внезапно и она очень сильная. Это так?"
+    told_proxy: "Вы сказали, что боль в животе у пациента началась внезапно и она очень сильная. Это так?"
     clarify: Боль в животе началась внезапно и она очень сильная?
   digestive_symptoms:
     label: Жалобы со стороны желудка и кишечника
@@ -74,6 +92,10 @@ items:
   fatigue:
     label: Слабость
     text: В последнее время Вы чувствуете себя более уставшим, чем обычно?
+  urine_change_screen:
+    label: "Изменения при мочеиспускании (частота, ночью, жжение)"
+    text: "Были ли у Вас в последнее время изменения при мочеиспускании? Например, мочеиспускание гораздо чаще обычного, ночные подъёмы в туалет или жжение."
+    proxy: "Были ли у пациента в последнее время изменения при мочеиспускании? Например, мочеиспускание гораздо чаще обычного, ночные подъёмы в туалет или жжение."
   urination_change:
     label: Изменения при мочеиспускании
     text: Бывает ли жжение при мочеиспускании?
@@ -90,6 +112,8 @@ items:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
     proxy: "В последние дни у пациента была сильная сонливость или спутанность мыслей?"
+    told: "Вы сказали, что в последние дни чувствовали сильную сонливость или спутанность мыслей. Это так?"
+    told_proxy: "Вы сказали, что в последние дни у пациента была сильная сонливость или спутанность мыслей. Это так?"
     simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
     clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:

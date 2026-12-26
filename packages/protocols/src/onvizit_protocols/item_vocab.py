@@ -111,6 +111,14 @@ _LEG_SWELLING: tuple[tuple[str, ...], ...] = (
     ("ayakkabi", "sigam"),
 )
 
+#: Site round 5 (2026-12-23): chest pain said of the heart ("kalbimin üstünde sıkışma oluyor", "kalp ağrısı"):
+#: the heart with a pressing, aching, burning or heavy word (folded word starts, one clause).
+_HEART_CHEST: tuple[tuple[str, ...], ...] = tuple(
+    (heart, word) for heart in ("kalb", "kalp") for word in ("sikis", "agri", "bask", "yan", "agirl")
+)
+#: Site test 2026-12-22, finding 3: coughing blood in the patient's words (folded word starts, one clause).
+_COUGHING_BLOOD: tuple[tuple[str, ...], ...] = (("kan", "balgam"), ("kan", "tukur"), ("oksur", "kan"))
+
 # Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
 # and the eval catalogues). All stems of one entry must occur.
 ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
@@ -123,10 +131,16 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "cp_cold_sweat": (("terl",), ("terlem",)),
     "chest_pain_exertional": (("merdiven",), ("yuru",), ("efor",), ("yokus",), ("kos",), ("hareket",)),
     "hemoptysis": (("kan", "balgam"), ("kan", "tukur"), ("kanli",)),
+    # Site test 2026-12-22, finding 3: the signed coughing-blood red flag ("Öksürükle kan gelmesi") said as
+    # blood in the sputum ("balgamımda kan var", "kanlı balgam"), spat ("kan tükürüyorum") or with the
+    # cough ("öksürünce kan geliyor"). The model's told "yes" was dropped for naming no term of the label.
+    "coughing_blood": _COUGHING_BLOOD,
     "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
-    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",)),
-    "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
+    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",), *_HEART_CHEST),
+    # The evaluation catalogues' chest-pain item, the same words as ``chest_pain_present`` (its cue stems
+    # below are a subset of these).
+    "chest_pain": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",), *_HEART_CHEST),
     # Pack revision 11 ("follow the complaint"): abdominal pain told in any department; a fever told
     # with a headache ("başım çatlıyor, ateşim de var") is the headache set's own fever question.
     "ha_fever": (("ates",),),
@@ -273,7 +287,9 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # Pack revision 12 (sim review r11b M6): the dermatology itch item ("kaşıntı var", "kaşınıyor";
     # "geceleri kaşınıyor" is the night itch). Only dermatoloji has the item.
     "skin_itch": (("kasin",),),
-    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",)),
+    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), *_HEART_CHEST),
+    # The evaluation catalogues' chest-pain item (evals/datasets/catalogues.yaml), read the same way.
+    "chest_pain": (("gogs",), ("gogus",), ("bagr",), ("bogr",), *_HEART_CHEST),
     "smoking": (("sigara",),),
     "leg_weakness": tuple((limb, "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")),
     "leg_numbness": tuple((limb, "uyus") for limb in ("bacak", "bacag", "ayak", "ayag")),
@@ -340,6 +356,9 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # name (``narrative_fill.CUE_RED_FLAGS``): its fact stays urgent and is asked directly, as a check.
     "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
     "leg_swelling": _LEG_SWELLING,
+    # Site test 2026-12-22, finding 3: coughing blood told in the story is a told red flag
+    # (``narrative_fill.CUE_RED_FLAGS``): asked directly and first as a check, never an answer (P2).
+    "coughing_blood": _COUGHING_BLOOD,
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside

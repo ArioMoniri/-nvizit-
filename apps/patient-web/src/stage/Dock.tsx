@@ -69,6 +69,7 @@ export function Options({
   onPick,
   label,
   animate = false,
+  multi = false,
   item,
   typing,
   trailing,
@@ -81,6 +82,8 @@ export function Options({
   label: string;
   /** `stage.icon_animations`: a tapped picture makes its short movement (optionIcons.ts), never with reduced motion. */
   animate?: boolean;
+  /** A many-choice question: each tap counts at once (its tile moves alongside). */
+  multi?: boolean;
   /** The question's item id: a series of pictures (the drinking days, the smoking answers) holds only there. */
   item?: string;
   /** "Yazarak yanıtla": a key with its picture and name in the row under the grid. */
@@ -92,17 +95,35 @@ export function Options({
   const reduced = usePrefersReducedMotion();
   const textLv = useTextLevel();
   const iconLv = useIconLevel();
-  // the answer waits for the picture's movement (≤ 400 ms), so a one-choice answer still shows it
-  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
+  // The tap movement (a clip, or a short motion) never costs a tap (v1.0.1): on a many-choice the tap counts at
+  // once and its tile moves alongside (several may move together); on a one-choice the tapped tile shows as chosen
+  // at once and the answer waits for its movement, a tap on another tile in that time takes over (the newest tap
+  // wins, its own movement then plays), and a second tap on the same tile answers at once.
+  const pending = useRef<{ code: string; o: Option; timer: ReturnType<typeof setTimeout>; pic: HTMLElement } | null>(null);
+  const [pendingCode, setPendingCode] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      if (pending.current) clearTimeout(pending.current.timer);
+    },
+    [],
+  );
   const moving = animate && !reduced;
-  const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
-    const pic = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
-    if (!moving || !pic || !icon) return onPick(o);
-    if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
+  const stop = (pic: HTMLElement) => {
+    const video = pic.querySelector("video");
+    if (video) {
+      video.onended = null;
+      try {
+        video.pause();
+      } catch {
+        /* a video element that cannot pause (tests) */
+      }
+    }
+    delete pic.dataset.anim;
+  };
+  /** Starts the tile's movement; returns how long it runs (ms). */
+  const play = (o: Option, tile: HTMLElement, pic: HTMLElement, icon: string): number => {
     const video = pic.querySelector("video");
     const selected = tile.getAttribute("aria-pressed") === "true";
-    let ms: number;
     if (video && !(selected && iconClip(icon)?.after)) {
       // the tap clip (iconClips.ts): over the still, from its first frame, gone when it ends on the still again
       video.currentTime = 0;
@@ -110,17 +131,53 @@ export function Options({
       void video.play()?.catch(() => undefined);
       // a clip that ends on its own still hides when done; one that ends elsewhere stays on its last frame
       video.onended = iconClip(icon)?.after ? null : () => delete pic.dataset.anim;
-      ms = CLIP_MS;
-    } else if (video) {
-      delete pic.dataset.anim;
-      ms = 120; // deselecting a clip that ends elsewhere: the selected after-frame crossfades back to the still
-    } else {
-      ms = playMotion(pic, motionFor(o.code, icon));
+      return CLIP_MS;
     }
-    wait.current = setTimeout(() => {
-      wait.current = null;
-      onPick(o);
-    }, ms);
+    if (video) {
+      delete pic.dataset.anim;
+      return 120; // deselecting a clip that ends elsewhere: the selected after-frame crossfades back to the still
+    }
+    return playMotion(pic, motionFor(o.code, icon));
+  };
+  const commit = () => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    setPendingCode(null);
+    onPick(p.o);
+  };
+  /** Drops a waiting one-choice answer (its movement stopped), without answering. */
+  const drop = () => {
+    const p = pending.current;
+    if (!p) return;
+    stop(p.pic);
+    clearTimeout(p.timer);
+    pending.current = null;
+    setPendingCode(null);
+  };
+  // another question (or another set of answers) never receives the waiting answer of the last one
+  const setKey = options.map((o) => o.code).join("|") + "/" + label;
+  useEffect(() => drop, [setKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
+    const pic = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
+    if (!moving || !pic || !icon) {
+      drop(); // a tap on a tile without a movement while another waits: the newest tap wins
+      return onPick(o);
+    }
+    if (multi) {
+      // a many-choice: the tap counts now; the movement plays when the tile becomes chosen, and stops when unchosen
+      const selected = tile.getAttribute("aria-pressed") === "true";
+      if (selected && !iconClip(icon)?.after) stop(pic);
+      else play(o, tile, pic, icon);
+      return onPick(o);
+    }
+    const p = pending.current;
+    if (p && p.code === o.code) return commit(); // the same tile again: answer now, the rest of the movement skipped
+    drop();
+    const ms = play(o, tile, pic, icon);
+    pending.current = { code: o.code, o, pic, timer: setTimeout(commit, ms) };
+    setPendingCode(o.code);
   };
   // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
   // its other cards a neutral mark at the same size: "none", "other", "I do not know", else the name's first
@@ -147,7 +204,7 @@ export function Options({
   };
   useLayoutEffect(() => {
     const run = (force = false) => {
-      const r = measureFit(scroll.current, grid.current, foot.current, { count, key: keyOf }, force ? null : last.current);
+      const r = measureFit(scroll.current, grid.current, foot.current, { count, key: keyOf }, force ? null : last.current, last.current);
       if (!r) return;
       last.current = r.stamp;
       setFit((f) => (f.cols === r.fit.cols && f.ratio === r.fit.ratio && f.box === r.fit.box && f.brk === r.fit.brk && f.lbs === r.fit.lbs && f.pf === r.fit.pf ? f : r.fit));
@@ -235,9 +292,9 @@ export function Options({
       type="button"
       className={quiet ? "sg-opt sg-opt--quiet" : "sg-opt"}
       style={i(n)}
-      aria-pressed={picked.includes(o.code)}
+      aria-pressed={pendingCode !== null && !quiet ? pendingCode === o.code : picked.includes(o.code)}
       disabled={disabled}
-      onClick={(e) => (quiet ? onPick(o) : pick(o, e.currentTarget, icon))}
+      onClick={(e) => (quiet ? (drop(), onPick(o)) : pick(o, e.currentTarget, icon))}
     >
       <span className="sg-well">{icon ? picture(icon) : mark(o, quiet)}</span>
       <span className="sg-lb">
@@ -322,7 +379,7 @@ const MIN_LBS = 0.88;
  * `pictureFloor`), else whole rows only and the bar. Null when nothing changed
  * since `since` (the same cards, width and room).
  */
-function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: HTMLDivElement | null, p: { count: number; key: string }, since: string | null): { fit: Fit; more: boolean; stamp: string } | null {
+function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: HTMLDivElement | null, p: { count: number; key: string }, since: string | null, prev: string = ""): { fit: Fit; more: boolean; stamp: string } | null {
   if (!sc || !g || typeof window === "undefined") return null;
   const landscape = window.matchMedia?.("(min-aspect-ratio: 1/1)").matches ?? window.innerWidth >= window.innerHeight;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -337,6 +394,9 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   const steps = [0, 1, 2].map((n) => `${own.getPropertyValue(`--opt-ref${n}`)}:${own.getPropertyValue(`--opt-free${n}`)}`).join(",");
   const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}/${Math.round(ref)}/${steps}`;
   if (stamp === since) return null;
+  // the same question measured again (the stage's room changed): the rows the patient scrolled to stay in
+  // view; lifting the height limit to measure would clamp the box back to its first row
+  const keep = prev.startsWith(`${p.key}/`) ? sc.scrollTop : 0;
   g.dataset.fit = "";
   sc.style.maxHeight = "none";
   const cols = columnsFor(landscape, g.clientWidth, rem, tz);
@@ -444,27 +504,104 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   if (at.all > avail + 1 && at.card > 0) box = rowsBox(wholeRows(avail - bar, at.card, gap), at.card, gap, pad);
   delete g.dataset.fit;
   sc.style.maxHeight = box === null ? "none" : `${box}px`;
+  if (keep > 0) sc.scrollTop = keep;
   const more = sc.scrollHeight > sc.clientHeight + 4 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 4;
   return { fit: { cols, ratio, box, brk, lbs, pf }, more, stamp };
 }
 
-/** The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted line). */
-export function Listening({ label, live }: { label: string; live: boolean }) {
+/** The live voice meter of the listening bar: the level, whether a voice is heard, and the quality dot. */
+export interface VoiceMeter {
+  /** 0..1, the microphone's level now. */
+  level: number;
+  /** The voice activity detector hears speech (lib/vad.ts): the bars follow the voice, "Dinliyorum…". */
+  speech: boolean;
+  /** The last utterance's verdict (the server's, else the booth's own), or null before the first one. */
+  quality: "good" | "poor" | null;
+  /** Names the meter and the dot for assistive technology. */
+  label: string;
+  qualityLabel: string;
+}
+
+/** Each bar's share of the level (a voice rises in the middle first), seven rounded bars. */
+const BAR_SHAPE = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45] as const;
+
+/**
+ * How well the last answer was heard (#473): a round mark that differs by shape as well as by colour (a tick
+ * for good, an exclamation for poor), named for assistive technology with the signed words of the meter.
+ * Nothing before the first answer.
+ */
+export function QualityMark({ q, label, className = "" }: { q: "good" | "poor" | null; label: string; className?: string }) {
+  if (!q) return null;
   return (
-    <div className="sg-live sg-grow" role="status" data-live={live || undefined}>
-      <span>{label}</span>
-      <span className="sg-bars" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, n) => (
-          <i
-            key={n}
-            style={
-              {
-                "--k": live ? 0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1)) : 0,
-              } as CSSProperties
-            }
-          />
+    <i className={`sg-qmark ${className}`} data-q={q} role="img" aria-label={label}>
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <circle cx="10" cy="10" r="9" />
+        {q === "good" ? <path d="m6 10.4 2.7 2.7L14.2 7.4" /> : <path d="M10 5.6v5.4M10 14.3v.1" />}
+      </svg>
+    </i>
+  );
+}
+
+/** How long the reason for the «!» mark stays in view on its own after it appears or changes. */
+export const MIC_REASON_MS = 6000;
+
+/**
+ * The microphone's mark (owner request 2026-12-24): good, a quiet check; poor, the «!» never without its
+ * reason. The reason shows by the microphone when it appears or changes (MIC_REASON_MS), and again on a tap
+ * of the mark (a 44 px target over the small dot); the mark is named by its reason for a screen reader.
+ */
+export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | "poor" | null; goodLabel: string; reason: string | null; className?: string }) {
+  const [open, setOpen] = useState(false);
+  // The reason opens (and its timer restarts) each time it appears or changes, and closes when it goes: a reset
+  // keyed on the prop, kept as an effect so the shown/hidden timing stays exactly as signed (v1.0.0).
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!reason) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    const id = setTimeout(() => setOpen(false), MIC_REASON_MS);
+    return () => clearTimeout(id);
+  }, [reason]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  if (!q) return null;
+  if (q === "good" || !reason) return <QualityMark className={className} q={q} label={goodLabel} />;
+  return (
+    <>
+      <button type="button" className={`sg-qmark sg-qmark--tap ${className}`} data-q="poor" data-testid="mic-mark" aria-label={reason} aria-expanded={open} title={reason} onClick={() => setOpen((x) => !x)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="10" r="9" />
+          <path d="M10 5.6v5.4M10 14.3v.1" />
+        </svg>
+      </button>
+      {open ? (
+        <span className="sg-qmark-tip" role="status" data-testid="mic-reason">
+          {reason}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The patient has the floor: "Dinliyorum" with its live level (#473): seven rounded bars in a soft pill, in
+ * the stage's accent while a voice is heard (ink at rest), rising with the microphone (the stage's own --lv,
+ * by transform: 60 fps on the kiosk). The word gets its ellipsis only while a voice is heard; the mark says
+ * how well the last answer was heard; the label is the distance hint when there is one. It takes the old
+ * row's place and size exactly, so nothing on the stage moves.
+ */
+export function Listening({ label, live, meter }: { label: string; live: boolean; meter?: VoiceMeter }) {
+  const gain = meter && live ? (meter.speech ? 0.35 + 0.65 * Math.min(1, meter.level * 2.2) : 0.3) : 1;
+  return (
+    <div className="sg-live sg-grow" role="status" data-live={live || undefined} data-speech={(live && meter?.speech) || undefined}>
+      <span className="sg-live__t">{label}</span>
+      <span className="sg-bars" aria-hidden="true" data-testid="voice-meter">
+        {BAR_SHAPE.map((k, n) => (
+          <i key={n} style={{ "--k": live ? k * gain : 0 } as CSSProperties} />
         ))}
       </span>
+      {meter && live ? <QualityMark q={meter.quality} label={meter.qualityLabel} /> : null}
     </div>
   );
 }
@@ -538,6 +675,9 @@ export function TypeTray({
   focusKey,
   sendLabel,
   voiceLabel,
+  autoFocus = true,
+  onFieldTap,
+  review,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -552,18 +692,50 @@ export function TypeTray({
   /** The send and microphone keys' names when the field holds what was heard (RB-67). */
   sendLabel?: string;
   voiceLabel?: string;
+  /** #429: false where the field stands under the options: no keyboard comes up until the field is touched. */
+  autoFocus?: boolean;
+  /** The patient touched the field (to type in it). */
+  onFieldTap?: () => void;
+  /** Owner request 2026-12-24: what was heard is shown, not edited: no field, no keyboard, the focus on this
+   * key; only a tap on it opens the field (with the caret at the words' end). */
+  review?: { label: string; onEdit: () => void };
 }) {
   const { t } = useI18n();
   const s = t.stage;
   const own = useRef<HTMLInputElement | null>(null);
+  const edit = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    if (review) {
+      edit.current?.focus({ preventScroll: true });
+      return;
+    }
     const el = own.current;
-    if (!el) return;
+    if (!el || !autoFocus) return;
     el.focus({ preventScroll: true });
     // Words already in the field (a correction): the caret goes to their end.
     const end = el.value.length;
     el.setSelectionRange(end, end);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus on a new key only
   }, [focusKey]);
+  if (review)
+    return (
+      <div className="sg-row sg-held">
+        {onVoice ? (
+          <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
+            <Ico name="mic" />
+          </button>
+        ) : null}
+        <p className="sg-field sg-field--held" data-testid="held-words">
+          {value}
+        </p>
+        <button ref={edit} type="button" className="sg-key sg-key--quiet sg-held__edit" data-testid="held-edit" onClick={review.onEdit}>
+          {review.label}
+        </button>
+        <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
+          <Ico name="up" />
+        </button>
+      </div>
+    );
   return (
     <>
       <div className="sg-row">
@@ -581,6 +753,7 @@ export function TypeTray({
           placeholder={s.fieldHint}
           autoComplete="off"
           inputMode={osk ? "none" : undefined}
+          onPointerDown={onFieldTap}
           enterKeyHint="send"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -609,24 +782,52 @@ export function TypeTray({
   );
 }
 
-/** The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). */
+/**
+ * The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). A physical
+ * keyboard works too (walkthrough item 9, for staff testing and accessibility): digits (the number row or
+ * the numpad), Backspace erases, Enter sends. Enter on a focused key presses that key, as a button does.
+ */
 export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
+  const live = useRef({ onDigit, onErase, onGo, canGo, busy });
+  useEffect(() => {
+    live.current = { onDigit, onErase, onGo, canGo, busy };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      // Another field or an open dialog owns the keys.
+      if (el?.closest("input, textarea, select, [contenteditable='true'], dialog[open]")) return;
+      const k = live.current;
+      if (/^[0-9]$/.test(e.key)) k.onDigit(e.key);
+      else if (e.key === "Backspace") k.onErase();
+      else if (e.key === "Enter" && !el?.closest("button")) {
+        if (k.canGo && !k.busy) k.onGo();
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // A tap or click never leaves the focus on a key: Enter on a physical keyboard then looks the number up,
+  // rather than pressing the key last tapped (#429, verifier F2). Tab still reaches every key.
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
   return (
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (
-        <button key={d} type="button" className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
+        <button key={d} type="button" onMouseDown={keepFocus} className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
           {d}
         </button>
       ))}
-      <button type="button" className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
         <Ico name="del" />
       </button>
-      <button type="button" className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
         0
       </button>
-      <button type="button" className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
         <Ico name="go" />
       </button>
     </>

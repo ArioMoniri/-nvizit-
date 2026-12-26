@@ -1,14 +1,14 @@
 """Read-only view of the pre-visit rows for the admin panel (on-prem profile): what the booth wrote to
 ``previsit_record`` and ``previsit_revision`` (migration 0008), so an operator can check it without SQL.
 
-Nothing here writes to those tables, and nothing here exports: the owner's service reads the rows with
-SQL. An opened row carries ``checks``: what the write path checks before a write (the history chain, the
-form JSON against its signed map, the page's content hash, red and the approval against the columns, the
-ICD block), run again on what is stored now, as codes and field paths only. The list shows no identity
-beyond the last two digits of the TC number and the initials; the full TC and name are given for one row at
-a time, on request, a limited number of times. Every list, open, revision and reveal is one admin audit
-row (who, with which roles, which row, which action) and never any content.
-Nothing from a row is logged or counted in a metric.
+Nothing here writes to those tables (a reopening is an audit row only), and nothing here exports: the
+owner's service reads the rows with SQL. An opened row carries ``checks``: what the write path checks before
+a write (the history chain, the form JSON against its signed map, the page's content hash, red and the
+approval against the columns, the ICD block), run again on what is stored now, as codes and field paths
+only. The list shows no identity beyond the last two digits of the TC number and the initials; the full TC
+and name are given for one row at a time, on request, a limited number of times. Every list, open, revision,
+reveal and reopening is one admin audit row (who, with which roles, which row, which action) and never any
+content. Nothing from a row is logged or counted in a metric.
 
 The content is read defensively: a row written by an older or newer booth may lack a block (the ICD
 suggestions arrive with a later change), and a missing block is shown as missing, not as an error.
@@ -35,6 +35,9 @@ from onvizit_api.models import PrevisitRecord, PrevisitRevision
 
 #: Who may see the rows: the pod's operator, the records viewer and the auditor (the rows hold health data).
 VIEWERS = ("platform_operator", "records_viewer", "auditor")
+#: Who may reopen a completed pre-visit so the patient can do it again: the pod's operator and the
+#: clinical admin role (one pre-visit per appointment, on-site request 2026-12-23).
+REOPENERS = ("platform_operator", "clinical_approver")
 STATUSES = ("empty", "in_progress", "filled")
 PAGE_DEFAULT, PAGE_MAX = 25, 100
 #: Identity reveals one account may make in a window.
@@ -193,6 +196,7 @@ def _summary(row: PrevisitRecord) -> dict[str, Any]:
         "department_code": row.department_code,
         "status": row.status,
         "red": bool(row.red),
+        "clinicalSeverity": "red" if row.red else (row.clinical_severity or "non_red"),
         "revision": row.revision,
         "updated_at": iso(row.updated_at),
         "story_approved": row.patient_story_approved_at is not None,
@@ -313,6 +317,13 @@ async def _row(db: AsyncSession, record_id: str) -> PrevisitRecord:
     return row
 
 
+def _model_note(content: Any) -> dict[str, Any] | None:
+    found = _onvizit(content).get("model_note")
+    if not isinstance(found, Mapping) or found.get("origin") != "model":
+        return None
+    return {k: str(found.get(k) or "") for k in ("label_tr", "complaint", "oyku")}
+
+
 def _map_of(content: Any, field_map: Callable[[str], FieldMap | None]) -> FieldMap | None:
     try:
         return field_map(str(_dict(content).get("form_map_version") or ""))
@@ -410,6 +421,9 @@ async def open_row(
             "rule_ids": red_rule_ids(row.content_json),
         },
         "icd": icd_block(row.content_json),
+        # Owner decision 207: the model's note added after the patient approved the template texts,
+        # marked as model-written (None when there is none).
+        "model_note": _model_note(row.content_json),
         "structure": structure(row.content_json, _map_of(row.content_json, field_map)),
         "checks": checks(row, chain, field_map),
         "revisions": [
@@ -420,6 +434,9 @@ async def open_row(
                 "written_at": iso(r.written_at),
                 "red": bool(r.red),
                 "content_sha256": r.content_sha256,
+                # Owner rule (24 Dec 2026): only the newest revision is the pre-visit; an earlier one
+                # (a redo superseded it) is kept for audit and never shown as current.
+                "superseded": r.revision != row.revision,
             }
             for r in revisions
         ],
@@ -460,3 +477,22 @@ async def reveal(db: AsyncSession, who: Principal, record_id: str) -> dict[str, 
         return value if isinstance(value, str) else ""
 
     return {"id": str(row.id), "tc": row.tc, "first_name": text("first_name"), "last_name": text("last_name")}
+
+
+async def reopen(db: AsyncSession, who: Principal, record_id: str, reason: str) -> dict[str, Any]:
+    """Let the patient do this completed pre-visit again, once: the booth then offers to start over and the
+    next session writes a ``restart`` revision. The admin audit row names who, with which roles, and the
+    reason code. 409 ``not_reopenable`` for a row with no completed pre-visit or one already reopened."""
+    if reason not in store.REOPEN_REASONS:
+        raise SafeError("invalid_field", "Geçersiz alan: reason.", status_code=422, ids={"field": "reason"})
+    row = await _row(db, record_id)
+    if _erased(row):
+        raise SafeError("record_erased", "Bu kaydın kimlik bilgisi silinmiş.", status_code=410)
+    done = await store.reopen(
+        db, row.id, actor_sub=who.sub, actor_realm=who.realm, roles=sorted(who.roles), reason=reason
+    )
+    if not done:
+        raise SafeError(
+            "not_reopenable", "Bu kayıtta yeniden açılacak tamamlanmış bir ön görüşme yok.", status_code=409
+        )
+    return {"id": str(row.id), "reopened": True, "reason": reason}

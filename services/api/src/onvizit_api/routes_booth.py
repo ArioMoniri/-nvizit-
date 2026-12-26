@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
 from onvizit_api import answerer as answerer_view
-from onvizit_api import consent, languages, patient_records, research, traces
+from onvizit_api import (
+    consent,
+    hearing_events,
+    languages,
+    metrics,
+    patient_records,
+    research,
+    research_readalong,
+    traces,
+)
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
@@ -27,6 +36,7 @@ from onvizit_api.deps import (
     tx,
 )
 from onvizit_api.engine_adapter import departments_list
+from onvizit_api.metrics import ANSWER_NEXT_QUESTION
 from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
@@ -68,10 +78,9 @@ from onvizit_api.schemas import (
     SiteAskBody,
     SpeechBody,
     SpeechClip,
-    StaffCallAccepted,
-    StaffCallBody,
     StaffSummary,
     StartSession,
+    Strict,
     SummaryEditBody,
     TimingsBody,
     WarmResult,
@@ -309,6 +318,11 @@ async def post_confirmations(
 @router.post("/sessions/{session_id}/answers", response_model=SessionState)
 async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    with ANSWER_NEXT_QUESTION.time():  # the admin panel's "answer submitted -> next question ready"
+        return await _answer(session_id, body, request)
+
+
+async def _answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     async with tx(request) as db:
         return await booth(request).answer(
             db,
@@ -337,6 +351,23 @@ async def post_timings(session_id: uuid.UUID, body: TimingsBody, request: Reques
     return {"accepted": len(body.samples)}
 
 
+class HearingBody(Strict):
+    """Issue 396: the hearing prompt the booth showed, by kind only (no audio, no words, nothing more)."""
+
+    kind: Literal["far", "close", "noisy", "unclear"]
+
+
+@router.post("/sessions/{session_id}/hearing", status_code=status.HTTP_202_ACCEPTED)
+async def post_hearing(session_id: uuid.UUID, body: HearingBody, request: Request) -> dict[str, Any]:
+    """Issue 396: one hearing prompt, counted per kiosk and minute for the panel's İzleme (hearing_events)."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        await hearing_events.record(db, body.kind, kiosk_id(request))
+    # Voice P0 (kit 3f.1): the kind also counts in the api's metrics (``onvizit_api_hearing_prompts_total``).
+    metrics.HEARING_PROMPTS.labels(kind=body.kind).inc()
+    return {"counted": True}
+
+
 @router.post("/sessions/{session_id}/line-reports", status_code=status.HTTP_201_CREATED)
 async def post_line_report(session_id: uuid.UUID, body: LineReportBody, request: Request) -> dict[str, Any]:
     """RB-57: a problem with the line just spoken (the line's ids, the trace id, a de-identified note)."""
@@ -357,18 +388,6 @@ async def put_answer(
         return await booth(request).correct_answer(
             db, session_id, item_id, body.value, body.mode, body.client_ts
         )
-
-
-@router.post(
-    "/sessions/{session_id}/staff-call",
-    response_model=StaffCallAccepted,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-async def post_staff_call(session_id: uuid.UUID, body: StaffCallBody, request: Request) -> dict[str, Any]:
-    """The patient asks for a staff member (non-RED alert; rate limited per session)."""
-    await booth_guard(request, session_id)
-    async with tx(request) as db:
-        return await booth(request).call_staff(db, session_id, body.reason)
 
 
 @router.post("/sessions/{session_id}/answers/{item_id}/interpret", response_model=InterpretResult)
@@ -494,7 +513,9 @@ async def post_session_tts(session_id: uuid.UUID, body: SpeechBody, request: Req
     await booth_guard(request, session_id)
     async with tx(request) as db:
         text, language = await booth(request).session_speech(db, session_id, body.text_tr)
-        return await booth(request).speak(db, session_id, text, language)
+        return await booth(request).speak(
+            db, session_id, text, language, speaker=body.speaker, live=body.live
+        )
 
 
 @router.post("/sessions/{session_id}/summary/edits")
@@ -627,6 +648,21 @@ async def post_research_passage(
     # voice conversion and storage under the research id run after the upload is answered
     background.add_task(research.process_passage, svc, job)
     return {"accepted": True}
+
+
+@router.post("/sessions/{session_id}/research/readalong", status_code=status.HTTP_202_ACCEPTED)
+async def post_research_readalong(
+    session_id: uuid.UUID, body: research_readalong.ReadalongBody, request: Request
+) -> dict[str, int]:
+    """How the patient listened to and read each spoken line (research_readalong.py), sent once they have
+    joined the research, with the withdrawal code just shown. 403 ``research_consent_required`` without an
+    active ``research`` consent of this visit; nothing is stored then."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        kept = await research_readalong.store(
+            db, session_id, body.withdrawal_code, body.readings, services(request).code_hasher
+        )
+    return {"stored": kept}
 
 
 @router.post("/research/withdraw")

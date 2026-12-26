@@ -1,0 +1,193 @@
+/*
+ * The shared data table (DataTable.tsx). Every value comes from src/app/tokens.css. The table scrolls inside
+ * its own box, both ways, so its header and first column can stick and the page never scrolls sideways.
+ * The toolbar and footer reflow by the width of the card (container queries), not the window.
+ */
+.dt { container-type: inline-size; container-name: dt; display: grid; gap: var(--ops-sp-3); min-width: 0; }
+.dt-label { font: var(--ops-t-label); color: var(--ops-n-700); }
+
+/* ---------- Toolbar: search, filters, saved filters, density, CSV ---------- */
+.dt-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ops-sp-2) var(--ops-sp-3); }
+.dt-search { display: grid; gap: var(--ops-sp-1); flex: 1 1 240px; min-width: 0; }
+.dt-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ops-sp-2); min-width: 0; }
+.dt-saved__name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ops-sp-2); min-width: 0; }
+.dt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ops-sp-2); }
+.dt :is(input[type="search"], input[type="text"], select) {
+  box-sizing: border-box;
+  min-height: var(--ops-h-ctl, var(--ops-h-md));
+  max-width: 100%;
+  padding: 0 var(--ops-sp-3);
+  border: 1px solid var(--ops-field-line, var(--ops-n-300));
+  border-radius: var(--ops-r-ctl, var(--ops-r-md));
+  background-color: var(--ops-card, var(--ops-n-0));
+  color: var(--ops-t1, var(--ops-n-900));
+  font: var(--ops-t-cell, var(--ops-t-body));
+}
+.dt :is(input[type="search"], input[type="text"], select):focus-visible { outline: none; border-color: var(--ops-focus); box-shadow: var(--ops-focus-field); }
+.dt-search input { width: 100%; }
+.dt-saved select { min-width: 12ch; }
+
+.dt-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  align-items: end;
+  gap: var(--ops-sp-3) var(--ops-sp-4);
+  padding: var(--ops-sp-4);
+  border-radius: var(--ops-r-md);
+  background: var(--ops-card, var(--ops-n-25));
+  box-shadow: inset 0 0 0 1px var(--ops-line, var(--ops-n-200));
+}
+.dt-filters label { display: grid; gap: var(--ops-sp-1); min-width: 0; }
+.dt-filters :is(input, select) { width: 100%; }
+
+.dt-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ops-sp-2) var(--ops-sp-3);
+  padding: var(--ops-sp-2) var(--ops-sp-3);
+  border-radius: var(--ops-r-md);
+  background: var(--ops-brand-bg);
+}
+.dt-bulk__count { font: var(--ops-t-label); color: var(--ops-brand-fg); }
+.dt-bulk__ask { font: var(--ops-t-small); color: var(--ops-n-900); }
+.dt-message { margin: 0; font: var(--ops-t-small); color: var(--ops-success-fg); }
+
+/* ---------- The scroller and the table ---------- */
+.dt-scroll {
+  position: relative;
+  max-width: 100%;
+  max-height: max(360px, calc(100vh - 220px));
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--ops-r-md);
+  box-shadow: inset 0 0 0 1px var(--ops-line, var(--ops-n-200));
+}
+.dt-scroll:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+.dt-table { min-width: 100%; width: max-content; }
+.ops-app .dt-table thead th { top: 0; z-index: 2; background: var(--ops-card, var(--ops-n-25)); -webkit-backdrop-filter: none; backdrop-filter: none; white-space: nowrap; }
+.dt-table th, .dt-table td { padding-inline: var(--ops-sp-3); }
+.dt-table tr > :first-child { padding-left: var(--ops-sp-3); }
+.dt-table tr > :last-child { padding-right: var(--ops-sp-3); }
+.dt-table td { max-width: 48ch; overflow-wrap: anywhere; }
+.dt-table .dt-nowrap { white-space: nowrap; }
+.dt-table tbody tr:last-child > * { border-bottom: 0; }
+
+/* Sticky first column (and the selection column before it). Solid so scrolled cells never show through. */
+.dt-table .dt-first, .dt-table .dt-sel { position: sticky; left: 0; z-index: 1; background: var(--ops-card, var(--ops-n-0)); }
+.dt-table:has(.dt-sel) .dt-first { left: 40px; }
+.dt-table .dt-first { box-shadow: inset -1px 0 0 var(--ops-line, var(--ops-n-200)); max-width: 32ch; overflow-wrap: anywhere; }
+.ops-app .dt-table thead :is(.dt-first, .dt-sel) { z-index: 3; background: var(--ops-card, var(--ops-n-25)); }
+.dt-table tbody tr:hover > :is(.dt-first, .dt-sel) { background: color-mix(in srgb, var(--ops-t1, var(--accent)) 3%, var(--ops-card, var(--ops-n-0))); }
+.dt-table .dt-sel { width: 40px; min-width: 40px; max-width: 40px; padding: 0; text-align: center; box-sizing: border-box; }
+/* The box is drawn at 16 px; the label around it fills the cell (40 × 40) and is the target. */
+.dt-check { display: grid; place-items: center; width: 40px; min-height: var(--ops-row, 40px); cursor: pointer; }
+.dt-table .dt-sel input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+
+.dt-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ops-sp-1);
+  min-height: var(--ops-h-ctl, var(--ops-h-md));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.dt-sort::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-inline: 4px solid transparent;
+  border-block-start: 5px solid currentColor;
+  opacity: 0.28;
+}
+.dt-sort[data-dir="asc"]::after { border-block-start: 0; border-block-end: 5px solid currentColor; opacity: 1; }
+.dt-sort[data-dir="desc"]::after { opacity: 1; }
+.dt-sort:hover { color: var(--ops-n-900); }
+.dt-sort:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; border-radius: var(--ops-r-xs); }
+.num .dt-sort { flex-direction: row-reverse; }
+
+.dt-open {
+  display: block;
+  min-height: var(--ops-h-ctl, var(--ops-h-md));
+  /* a short value ("v2") in a narrow cell is still a 24 px target (WCAG 2.5.8) */
+  min-width: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ops-brand-fg);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.dt-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dt-open:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; border-radius: var(--ops-r-xs); }
+.dt-opens { cursor: pointer; }
+.dt-spacer td { padding: 0; border: 0; }
+.dt-empty { padding: var(--ops-sp-6) var(--ops-sp-3); color: var(--ops-n-700); text-align: center; }
+
+/* A field inside a row (a mapping's question set) keeps the panel's control height, never the text's. */
+.dt-table td select { min-height: var(--ops-h-ctl, 32px); border-radius: var(--ops-r-ctl); }
+
+/* Compact rows on a mouse; a touch screen keeps the full-height rows and 44 px targets. */
+@media (pointer: fine) {
+  .dt[data-density="compact"] .dt-table tbody :is(th, td) { height: 32px; padding-block: 0; font-size: 12px; }
+  .dt[data-density="compact"] .dt-check { min-height: 32px; }
+  .dt[data-density="compact"] .dt-open { min-height: 28px; }
+}
+
+/* ---------- Footer: count and pages ---------- */
+.dt-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ops-sp-2) var(--ops-sp-4); }
+.dt-count { margin: 0; font: var(--ops-t-small); color: var(--ops-n-700); font-variant-numeric: tabular-nums; }
+.dt-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ops-sp-2); }
+.dt-pagesize { display: inline-flex; align-items: center; gap: var(--ops-sp-2); }
+.dt-pageof { font: var(--ops-t-small); color: var(--ops-n-700); font-variant-numeric: tabular-nums; }
+
+/* A narrow card: the search takes the row, the tools pair up two to a row, the pager is prev · page · next. */
+@container dt (max-width: 480px) {
+  .dt-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .dt-search, .dt-saved, .dt-tools { grid-column: 1 / -1; }
+  .dt-toolbar > .ops-btn { grid-column: 1 / -1; }
+  .dt-saved, .dt-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dt-saved__pick, .dt-saved__name, .dt-tools > :not(.ops-btn) { grid-column: 1 / -1; }
+  .dt-saved__pick select { width: 100%; }
+  .dt-saved__name { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dt-saved__name label { grid-column: 1 / -1; }
+  .dt-saved__name input { width: 100%; }
+  .dt-toolbar .ops-btn { width: 100%; white-space: normal; text-align: center; line-height: 1.2; }
+  .dt-foot { flex-direction: column; align-items: stretch; }
+  .dt-pager { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+  .dt-pagesize { grid-column: 1 / -1; }
+  .dt-pager .ops-btn { white-space: normal; }
+}
+
+/* ---------- Drawer of a row ---------- */
+.dt-drawer .ov-drawer__body { display: grid; gap: var(--ops-sp-4); align-content: start; }
+.dt-kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--ops-sp-2) var(--ops-sp-4); margin: 0; font: var(--ops-t-body); }
+.dt-kv__row { display: contents; }
+.dt-kv dt { font: var(--ops-t-label); color: var(--ops-n-700); }
+.dt-kv dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .dt-kv { grid-template-columns: minmax(0, 1fr); } .dt-kv dd { margin-bottom: var(--ops-sp-2); } }
+
+@media (forced-colors: active) {
+  .dt-table .dt-first, .dt-table .dt-sel, .dt-table thead th { background: Canvas; }
+}
+
+/* ---------- Small pieces the screens put in cells and drawers ---------- */
+.dt-block { display: block; }
+.dt-inline { display: inline-flex; align-items: center; gap: var(--ops-sp-2); min-width: 0; flex-wrap: wrap; }
+.dt-section { display: grid; gap: var(--ops-sp-2); padding-top: var(--ops-sp-3); border-top: 1px solid var(--ops-n-200); }
+.dt-section__title { margin: 0; font: var(--ops-t-subheading); }
+.dt-versions { margin: 0; padding-left: var(--ops-sp-5); display: grid; gap: var(--ops-sp-2); }
+.dt-actions { display: flex; flex-wrap: wrap; gap: var(--ops-sp-2); }

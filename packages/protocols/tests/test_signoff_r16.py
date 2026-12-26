@@ -108,7 +108,32 @@ def test_signoff_records_revision_16_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32)
+        for n in (
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+        )
     )  # 17: the second 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 16 |"))
     assert row.endswith(
@@ -156,6 +181,7 @@ def test_changed_decision_tables_are_signed_in_revision_16(name: str, version: s
         (18, "2026-12-16"),
         (19, "2026-12-18"),
         (22, "2026-12-19"),  # pack revision 22 (test_signoff_r22)
+        (33, "2026-12-23"),  # pack revision 33 (decision 160; test_signoff_r33)
     }
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
 
@@ -492,7 +518,9 @@ def test_item_11_round_18_p6_fever_and_flank_pain_is_yellow(repo: PackRegistry) 
     # P6: 45F, 38.5 fever, rigors, right flank pain after a urinary infection.
     persona = {"fever_present": "yes", "chills": "yes", "pain_present": "yes", "pain_sites": ["bel"]}
     level, fired = _fires(repo, "uroloji", persona)
-    assert level == "YELLOW" and "y_uro_fever_flank" in fired
+    # Pack revision 33 (on-site round 4, signed in decision 160; test_signoff_r33): fever with rigors and
+    # flank pain is RED.
+    assert "y_uro_fever_flank" in fired and "r_uro_fever_colic" in fired and level == "RED"
     for answers in (
         {"fever_present": "yes", "chills": "yes"},
         {"fever_present": "yes", "pain_sites": ["bel"]},

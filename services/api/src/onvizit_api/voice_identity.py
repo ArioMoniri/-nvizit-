@@ -58,8 +58,11 @@ def build_pin(svc: BoothService) -> Pin:
         cloud = [a for a in assets.values() if a[0] == "cloud"]
         viva = Voice("cloud", max(cloud, key=lambda a: a[2])[1]) if cloud else None
     on_prem = [a for a in assets.values() if a[0] == "on_prem"]
-    vela = Voice("on_prem", max(on_prem, key=lambda a: a[2])[1] if on_prem else "")
+    # Owner decision 181: on the cloud profile Vela's shipped cloud clips are hers (pinned like Viva's);
+    # on the pod she stays the on-prem live voice (decision 103).
     cloud_profile = getattr(svc.s.settings, "deployment", "cloud") == "cloud"
+    cloud_vela = _cloud_voice(entries, "vela") if cloud_profile else None
+    vela = cloud_vela or Voice("on_prem", max(on_prem, key=lambda a: a[2])[1] if on_prem else "")
     live = "viva" if cloud_profile and viva is not None else "vela"
     return Pin(viva=viva, vida=_cloud_voice(entries, "vida"), vela=vela, live=live)
 
@@ -97,7 +100,24 @@ def line(
     url = clip_url or svc.clip_url_for(clip_sha256, language)
     clip = provenance(svc, clip_sha256) if url and isinstance(clip_sha256, str) else None
     decided = pin.resolve(intended, clip, model_phrased=model_phrased)
+    # Voice P0 (kit 3f): a cloud clip of the host rendered on this pod with other voice settings than the
+    # shipped clips is still her own voice. Where the shipped clip of that key is hers under the pin, the line
+    # stays hers (her clip, her lip sync) instead of going to Vela, live. A pod render by the on-prem voice
+    # is never taken for hers.
+    if not decided.clip and clip is not None and clip.provider == "cloud" and isinstance(clip_sha256, str):
+        shipped = _shipped(svc, clip_sha256)
+        if shipped is not None and shipped != clip:
+            again = pin.resolve(intended, shipped, model_phrased=model_phrased)
+            if again.clip:
+                decided = again
     return decided, url if decided.clip else None
+
+
+def _shipped(svc: BoothService, clip_sha256: str) -> Provenance | None:
+    """The shipped manifest's provenance of this key, when the manifest lists it."""
+    manifest = svc.s.settings.clips_manifest
+    entry = shipped_clips(manifest).get(clip_sha256) if manifest else None
+    return Provenance.of_entry(entry) if isinstance(entry, Mapping) else None
 
 
 def session_line(

@@ -11,16 +11,21 @@ Secrets are not settings (:data:`SECRET_NAMES`): they are write-only and never p
 
 from __future__ import annotations
 
-import ipaddress
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+from onvizit_obs import onnet
+from onvizit_protocols import voices
+
 API, INFERENCE, GATEWAY, BOOTH = "api", "inference", "gateway", "booth"
+#: The scheduled database backup of the installer tool (``onvizitctl``); it reads its keys at each round.
+BACKUP = "backup"
 #: The process that reads a key and acts on it.
-PROCESSES = (API, INFERENCE, GATEWAY, BOOTH)
+PROCESSES = (API, INFERENCE, GATEWAY, BOOTH, BACKUP)
 LIVE = "live"
 GATEWAY_RESTART = "gateway restart"
 API_RESTART = "api restart, automatic rollback"
@@ -33,6 +38,7 @@ SECRET_NAMES = (
     "stt.api_key",
     "tts.api_key",
     "appointments.api_key",
+    "previsit_query.token",
     "mascot.generator_key",
     "elevenlabs.api_key",
     "higgsfield.api_key",
@@ -43,12 +49,15 @@ _PLACEHOLDER = re.compile(r"[{}]")
 
 
 class SettingRefused(Exception):
-    """``code`` is ``unknown_key`` or ``out_of_bounds``; ``key`` names the setting, never its value."""
+    """``code`` is ``unknown_key``, ``out_of_bounds`` or ``model_not_allowed`` (a ``model.name`` that is not
+    on ``model.allowed_names``); ``key`` names the setting, never its value. ``message_tr``, when not empty,
+    says why in words the panel shows (a voice of the other sex)."""
 
-    def __init__(self, code: str, key: str) -> None:
+    def __init__(self, code: str, key: str, *, message_tr: str = "") -> None:
         super().__init__(code)
         self.code = code
         self.key = key
+        self.message_tr = message_tr
 
 
 @dataclass(frozen=True)
@@ -101,12 +110,56 @@ _INTRO_LINES = (
     "şaşırmayın. Hazırsanız başlayalım mı?",
 )
 
+#: The host's and the colleague's signed default lines in en, ar and ru (owner decision 144: AI translations,
+#: to be reviewed by a native speaker). Keyed by the signed Turkish line: a line an administrator rewrote has
+#: no translation, so an en/ar/ru session skips it (an intro line) or says the signed default's translation
+#: (the colleague's two lines, which the turn needs), never the Turkish. Vida, the colleague, is a man (owner
+#: decision 164): intro line 3 (en/ar/ru) and the hand-over line (ar/ru) use masculine forms (decision 171).
+HOST_LINE_TRANSLATIONS: dict[str, dict[str, str]] = {
+    _INTRO_LINES[0]: {
+        "en": "Hello, welcome! I'm Viva.",
+        "ar": "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا.",
+        "ru": "Здравствуйте, добро пожаловать! Я Вива.",
+    },
+    _INTRO_LINES[1]: {
+        "en": "Until your doctor calls you, let's have a little chat together. You tell me and I take notes,"
+        " so your doctor does not have to ask everything again from the start.",
+        "ar": "إلى أن يناديكم طبيبكم، لنتحدث قليلًا معًا."
+        " تحدثوا أنتم وأنا أدوّن الملاحظات، حتى لا يضطر طبيبكم إلى أن يسأل عن كل شيء من البداية.",
+        "ru": "Пока Ваш врач Вас не вызвал, давайте немного побеседуем."
+        " Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
+    },
+    _INTRO_LINES[2]: {
+        "en": "And this is my teammate {colleague_name}. If a question comes to his mind along the way,"
+        " he will step in, so don't be surprised. Shall we begin if you are ready?",
+        "ar": "وهذا زميلي في الفريق {colleague_name}."
+        " إذا خطر له سؤال في أثناء ذلك فسيتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+        "ru": "А это мой коллега {colleague_name}."
+        " Если у него по ходу возникнет вопрос, он вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+    },
+    "Meslektaşımın size bir sorusu var.": {
+        "en": "My colleague has a question for you.",
+        "ar": "لدى زميلي سؤال لكم.",
+        "ru": "У моего коллеги есть к Вам вопрос.",
+    },
+    "Teşekkürler, not aldım. Devam edelim.": {
+        "en": "Thank you, I have noted that. Let's continue.",
+        "ar": "شكرًا، دوّنت ذلك. لنتابع.",
+        "ru": "Спасибо, я записала. Продолжим.",
+    },
+}
+_HANDOVER_TR = "Meslektaşımın size bir sorusu var."
+_RETURN_TR = "Teşekkürler, not aldım. Devam edelim."
+
 #: Patterns of the speech endpoints' shape settings (the speech service checks the same ones).
 _FIELD = "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"
 _HEADER = "^[A-Za-z0-9-]{1,64}$"
 _MIME = "^(|[a-z]+/[A-Za-z0-9.+-]+)$"
 _PATH = "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$"
 _FOLDER = "^(|/[^\\r\\n\\x00]*)$"
+#: A folder on this server: absolute, one line; never a URL (``smb://``, ``//host/share``), never a user name
+#: or password (``@``), never a step up (``..``).
+_SERVER_FOLDER = "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$"
 _TEMPLATE: dict[str, Any] = {
     "type": "object",
     "additionalProperties": {"type": ["string", "number", "boolean"], "maxLength": 256},
@@ -117,6 +170,44 @@ TEXT_MARK = "{text}"
 _NAME = "^[^\\s{}<>]*$"
 _LANGUAGE = "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"
 _SPEED_MIN = 0.25
+#: The model jobs ``model.thinking_lanes`` and ``model.max_output`` may name (services/inference
+#: ``model.guard.GUARD_JOBS``; the closed set of usage-row purposes without ``probe`` and ``other``).
+MODEL_JOBS = frozenset(
+    {
+        "ranker",
+        "rank_plan",
+        "planner",
+        "extraction",
+        "interpret",
+        "list_name",
+        "context_flags",
+        "context_questions",
+        "red_check",
+        "followup",
+        "side_reply",
+        "translate",
+        "why",
+        "summary",
+        "note",
+        "story",
+        "judge",
+        "icd",
+        "icd_verify",
+    }
+)
+#: Fields of a model request an extra body may not set (the client writes them; the model name above all).
+MODEL_RESERVED_FIELDS = frozenset({"model", "messages", "instructions", "input", "stream", "prompt"})
+MODEL_EXTRA_MAX_BYTES = 4096
+#: Keys whose values an audit row or a printed value never shows (``model.extra_body``).
+_SECRET_FIELD = re.compile(r"key|token|secret|passw|auth|credential", re.IGNORECASE)
+_CODE = "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+#: An object keyed by booth language (``stt.languages``, ``tts.languages``, ``tts.voices``).
+_BY_LANGUAGE: dict[str, Any] = {
+    "type": "object",
+    "propertyNames": {"enum": ["tr", "en", "ar", "ru"]},
+    "maxProperties": 4,
+    "default": {},
+}
 
 # RB-67: the rest of each endpoint's request (model, language, speed, answer format, the model's key header)
 # and the booth's timers and switches that lived only in code or the environment. Blank defaults: nothing new
@@ -134,7 +225,8 @@ _RB67 = (
     _spec(
         "stt.language",
         "string",
-        "language code (`tr`, `en-GB`); empty = the visit's language",
+        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; "
+        "empty = the visit's language",
         "Settings › Speech to text",
         "live",
         INFERENCE,
@@ -170,11 +262,43 @@ _RB67 = (
     _spec(
         "tts.language",
         "string",
-        "language code (`tr`, `en-GB`); empty = the visit's language",
+        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; "
+        "empty = the visit's language",
         "Settings › Text to speech",
         "live",
         INFERENCE,
         {"type": "string", "maxLength": 12, "pattern": _LANGUAGE, "default": ""},
+    ),
+    # The code and the voice per booth language: every visit is heard and spoken in its own language.
+    _spec(
+        "stt.languages",
+        "object",
+        "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends "
+        "its own code (or `stt.language` when that is of its language)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        _BY_LANGUAGE | {"additionalProperties": {"type": "string", "pattern": _CODE}},
+    ),
+    _spec(
+        "tts.languages",
+        "object",
+        "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends "
+        "its own code (or `tts.language` when that is of its language)",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        _BY_LANGUAGE | {"additionalProperties": {"type": "string", "pattern": _CODE}},
+    ),
+    _spec(
+        "tts.voices",
+        "object",
+        "booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is "
+        "spoken with `tts.voice` and the speech probe notes it",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        _BY_LANGUAGE | {"additionalProperties": {"type": "string", "pattern": "^[^\\s{}<>]{1,64}$"}},
     ),
     _spec(
         "model.auth_header",
@@ -195,6 +319,40 @@ _RB67 = (
         "live",
         BOOTH,
         {"type": "boolean", "default": True},
+    ),
+    # The safety net of a spoken answer (patient-web stage/turn.ts): no sound (a monitor's beep, an alarm)
+    # holds an answer open longer than this.
+    _spec(
+        "voice.answer_max_s",
+        "integer",
+        "5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
+    ),
+    # #429, owner decision 208: with "what we heard" off, a spoken option is shown pressed this long before
+    # it is sent, so an older patient has time to see it and tap another.
+    _spec(
+        "voice.heard_pick_ms",
+        "integer",
+        "500–5000 ms",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 500, "maximum": 5000, "default": 1500},
+    ),
+    # #443, owner decision 210: while Viva speaks, the patient's voice (the booth's voice activity) stops
+    # her once the microphone's level (0..1) clears this bar; the browser's echo cancelling takes her own
+    # voice out.
+    _spec(
+        "voice.barge_level",
+        "number",
+        "0.03–0.6 (microphone level, 0..1)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0.03, "maximum": 0.6, "default": 0.12},
     ),
     _spec(
         "booth.idle_s",
@@ -352,11 +510,95 @@ _SPECS = (
     _spec(
         "model.name",
         "string",
-        "1–128 chars, sent as `model`",
+        "≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no "
+        "model call",
         "Settings › Model",
         "live",
         INFERENCE,
-        {"type": "string", "minLength": 1, "maxLength": 128, "default": "local-model"},
+        {"type": "string", "maxLength": 128, "pattern": _NAME, "default": ""},
+    ),
+    # Site P0 2026-12-23: the hospital's model thinks before it answers. services/inference model/guard.py
+    # applies these five; an allow list is optional (empty: any configured name).
+    _spec(
+        "model.allowed_names",
+        "list",
+        "≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": _NAME},
+            "maxItems": 16,
+            "default": [],
+        },
+    ),
+    _spec(
+        "model.thinking",
+        "enum",
+        "one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["off", "on"], "default": "off"},
+    ),
+    _spec(
+        "model.thinking_lanes",
+        "object",
+        "lane name → `off` or `on`, ahead of `model.thinking`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"enum": ["off", "on"]},
+            "maxProperties": 32,
+            "default": {},
+        },
+    ),
+    _spec(
+        "model.extra_body",
+        "object",
+        "JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, "
+        "`input`, `stream`, `prompt`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "object", "maxProperties": 32, "default": {}},
+    ),
+    _spec(
+        "model.max_output",
+        "object",
+        "lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own)",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"type": "integer", "minimum": 8, "maximum": 16384},
+            "maxProperties": 32,
+            # Empty: each lane keeps its own per-request sizing; a lane named here is sent with its value.
+            "default": {},
+        },
+    ),
+    _spec(
+        "model.interactive_budget_ms",
+        "integer",
+        "1000–30000; the longest a patient waits for a model call between answers",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 30000, "default": 3500},
+    ),
+    _spec(
+        "model.summary_budget_ms",
+        "integer",
+        "1000–60000; the longest the end of the confirmations waits for the model's note and story "
+        "(owner decision 207)",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 60000, "default": 6000},
     ),
     _spec(
         "model.max_parallel",
@@ -393,6 +635,86 @@ _SPECS = (
         "live",
         INFERENCE,
         {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 20000},
+    ),
+    _spec(
+        "model.timeout_ms.planner",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 20000},
+    ),
+    _spec(
+        "model.timeout_ms.extraction",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 25000},
+    ),
+    _spec(
+        "model.timeout_ms.summary",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 45000},
+    ),
+    _spec(
+        "model.json_mode",
+        "enum",
+        "one of `json_schema`, `json_object`, `off`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["json_schema", "json_object", "off"], "default": "json_schema"},
+    ),
+    # Sim review r31 F2: output token budgets of the extraction lane (a reply: this many; the opening story:
+    # four times it, at most 1500) and of the note and story.
+    _spec(
+        "model.max_output.extraction",
+        "integer",
+        "64–4096",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 64, "maximum": 4096, "default": 256},
+    ),
+    _spec(
+        "model.max_output.summary",
+        "integer",
+        "64–4096",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 64, "maximum": 4096, "default": 1500},
+    ),
+    # Sim review r31 F3: whether the doctor's note asks the model; ``auto`` stops asking after three notes
+    # in a row kept under half of their model sentences (the next 20 notes are template only).
+    _spec(
+        "model.note.model_text",
+        "enum",
+        "one of `on`, `off`, `auto`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["on", "off", "auto"], "default": "auto"},
+    ),
+    # Owner decision 159: how a story turn is read on the pod. ``wait`` (the default): the booth waits for the
+    # model's reading before it goes on (at most the extraction deadline), so a red flag only the model reads
+    # in the story is asked first. ``background``: a turn the rules see no red flag in is read while the booth
+    # goes on (booth latency); a turn they see one in still waits, ``ONVIZIT_NARRATIVE_WAIT_S`` at most.
+    _spec(
+        "model.story_reading",
+        "enum",
+        "one of `wait`, `background`",
+        "Settings › Model",
+        "live",
+        API,
+        {"enum": ["wait", "background"], "default": "wait"},
     ),
     _spec(
         "model.retries.interactive",
@@ -502,6 +824,89 @@ _SPECS = (
         INFERENCE,
         {"type": "integer", "minimum": 300, "maximum": 2000, "default": 700},
     ),
+    # Mic fix (pod, 24 Dec): the gate in front of a request/response endpoint follows the room.
+    _spec(
+        "stt.gate_margin_db",
+        "number",
+        "3–30 dB over the room's noise floor; the gate stays between −60 and −36 dBFS",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 3, "maximum": 30, "default": 9},
+    ),
+    # The hearing service of the STT lane (services/inference voice/hearing.py) and the booth's hint.
+    _spec(
+        "hearing.quiet_dbfs",
+        "number",
+        "−70 to −20 dBFS; speech under it is too quiet (too far)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": -70, "maximum": -20, "default": -34},
+    ),
+    _spec(
+        "hearing.loud_dbfs",
+        "number",
+        "−20 to 0 dBFS; speech over it is too loud (too close)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": -20, "maximum": 0, "default": -8},
+    ),
+    _spec(
+        "hearing.min_snr_db",
+        "number",
+        "0–40 dB; speech less far over the room is heard poorly",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 40, "default": 12},
+    ),
+    _spec(
+        "hearing.max_clipping_pct",
+        "number",
+        "0–20 %; more clipped samples is too close",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 20, "default": 1},
+    ),
+    _spec(
+        "hearing.min_speech_ratio",
+        "number",
+        "0–1; a voice that is speech for less of its span keeps dropping out",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.35},
+    ),
+    _spec(
+        "hearing.min_confidence",
+        "number",
+        "0–1; a transcript the endpoint is less sure of is checked",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.55},
+    ),
+    _spec(
+        "hearing.interim_ms",
+        "integer",
+        "0–10000; 0 = no interim transcripts",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0},
+    ),
+    _spec(
+        "hearing.prompts",
+        "boolean",
+        "true or false; the hearing hint and lines (signed, owner decision 162)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
     _spec(
         "stt.wire",
         "enum",
@@ -606,6 +1011,30 @@ _SPECS = (
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
     ),
+    # Owner decision 183: Viva's own female voice of the on-prem text-to-speech, for her live lines on the pod
+    # (the summary read-back, a host line with no clip); empty: none, those lines are Vela's.
+    _spec(
+        "voices.viva.on_prem_voice",
+        "string",
+        "an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines "
+        "are Vela's)",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
+    # Owner decision 202: Vida's own male voice of the pod's text-to-speech, for his live told confirmations;
+    # empty = the speech service's default male voice (the first it lists as male), else his lines are Vela's.
+    _spec(
+        "voices.vida.on_prem_voice",
+        "string",
+        "0–64 chars, a male voice of the text-to-speech, sent as `voice`; "
+        "empty = the service's default male voice",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
     _spec(
         "tts.format",
         "enum",
@@ -641,6 +1070,15 @@ _SPECS = (
         "live",
         INFERENCE,
         {"enum": ["contract", "audio_speech", "template"], "default": "contract"},
+    ),
+    _spec(
+        "tts.strict_fields",
+        "boolean",
+        "true or false; with `audio_speech`, only `input`, `response_format` and the fields that are set",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "tts.body_template",
@@ -771,6 +1209,51 @@ _SPECS = (
         BOOTH,
         {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": "Vela"},
     ),
+    # Owner decision 164: each character's voice, chosen by the character's sex (onvizit_protocols.voices:
+    # Viva female, Vida male; decision 172: Vela female). Viva and Vida speak cloud voices only, Vela the
+    # on-prem text-to-speech (decision 103). A voice the catalogue knows to be of the other sex is refused
+    # (_voice_sexes).
+    _spec(
+        "voices.viva.cloud_voice_id",
+        "string",
+        "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9]*$", "default": "NNn9dv8zq2kUo7d3JSGG"},
+    ),
+    _spec(
+        "voices.vida.cloud_voice_id",
+        "string",
+        "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks)",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9]*$", "default": ""},
+    ),
+    _spec(
+        "voices.vela.on_prem_voice",
+        "string",
+        "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
+    _spec(
+        "voices.on_prem_sexes",
+        "object",
+        "≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"enum": ["female", "male"]},
+            "maxProperties": 16,
+            "default": {},
+        },
+    ),
     _spec(
         "appointments.adapter",
         "enum",
@@ -816,6 +1299,87 @@ _SPECS = (
         API,
         {"type": "object", "additionalProperties": {"type": "string"}, "maxProperties": 64, "default": {}},
     ),
+    # A service of another shape (contract section 5.1, "Services of another shape"). Every default is the
+    # canonical shape, so a service that already answers it needs none of these.
+    _spec(
+        "appointments.method",
+        "enum",
+        "one of `POST`, `GET`; the body is sent either way, the number never in the address",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"enum": ["POST", "GET"], "default": "POST"},
+    ),
+    _spec(
+        "appointments.auth_header",
+        "string",
+        "HTTP header name, 1–64 chars; carries `appointments.api_key`",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _HEADER, "default": "Authorization"},
+    ),
+    _spec(
+        "appointments.auth_prefix",
+        "string",
+        "≤ 32 chars, letters, digits, `-` and `_`; put before the key with a space; empty = the key alone",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "string", "maxLength": 32, "pattern": "^[A-Za-z0-9_-]*$", "default": "Bearer"},
+    ),
+    _spec(
+        "appointments.request_template",
+        "object",
+        "JSON object with `{tc}`, optionally `{date}` and `{date_fmt:<strftime>}`; ≤ 32 fields, ≤ 64 values, "
+        "depth ≤ 4; empty = the canonical body",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "object", "maxProperties": 32, "default": {}},
+    ),
+    _spec(
+        "appointments.patient_scope",
+        "enum",
+        "one of `root`, `appointment` (patient fields inside each appointment, else at the root)",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"enum": ["root", "appointment"], "default": "root"},
+    ),
+    _spec(
+        "appointments.date_formats",
+        "list",
+        "≤ 8 entries: `iso`, `iso_datetime` or a strptime format with day, month and year; "
+        "empty = `iso`, `%d.%m.%Y`",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {
+            "type": "array",
+            "items": {"type": "string", "minLength": 2, "maxLength": 32},
+            "maxItems": 8,
+            "default": [],
+        },
+    ),
+    _spec(
+        "appointments.doctor_optional",
+        "boolean",
+        "true or false",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "appointments.synthesize_id",
+        "boolean",
+        "true or false",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
     _spec(
         "lookup.ticket_ttl_s",
         "integer",
@@ -841,7 +1405,29 @@ _SPECS = (
         "Settings › Limits",
         "live",
         API,
-        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 60},
+        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 300},
+    ),
+    # Site N6 follow-up: a busy polyclinic kiosk at 08:30 may need more than 60 an hour. Per kiosk (its
+    # address ``addr:<ip>`` or its enrolled device ``device:<id>``), the two limits above, raised or lowered;
+    # a kiosk not named keeps them. The limit stays on: 1 is the floor of each.
+    _spec(
+        "lookup.kiosk_limits",
+        "object",
+        "kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; "
+        "≤ 64 kiosks",
+        "Settings › Limits",
+        "live",
+        API,
+        {
+            "type": "object",
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "maxProperties": 2,
+            },
+            "maxProperties": 64,
+            "default": {},
+        },
     ),
     _spec(
         "lookup.rate_global_per_min",
@@ -1017,6 +1603,19 @@ _SPECS = (
         API,
         {"type": "boolean", "default": False},
     ),
+    # Owner 2026-12-24 (supersedes the research part of decision 99): with research on, every patient is
+    # offered it, an acceptance test patient's session too. The records a test session makes are marked
+    # ``is_test`` and the test-data purge deletes them with their files. Off: test sessions are not offered
+    # research and the booth shows them no research tick.
+    _spec(
+        "research.allow_test_patients",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
     # Owner decision 69: research recordings are kept for 10 years. Capture itself stays off by default:
     # the legal basis is the hospital's to state.
     _spec(
@@ -1124,7 +1723,9 @@ _SPECS = (
         "Settings › Host and colleague",
         "live",
         BOOTH,
-        {"enum": ["video", "voice_only", "off"], "default": "voice_only"},
+        # Owner request 2026-12-23 ("video and voice for Viva and Vida"): his figure on video, shown only
+        # while he speaks; `voice_only` (his card) and `off` stay the admin's choices.
+        {"enum": ["video", "voice_only", "off"], "default": "video"},
     ),
     _spec(
         "colleague.handover_line",
@@ -1138,7 +1739,7 @@ _SPECS = (
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^{}<>\\r\\n]*$",
-            "default": "Meslektaşımın size bir sorusu var.",
+            "default": _HANDOVER_TR,
         },
     ),
     _spec(
@@ -1153,7 +1754,7 @@ _SPECS = (
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^{}<>\\r\\n]*$",
-            "default": "Teşekkürler, not aldım. Devam edelim.",
+            "default": _RETURN_TR,
         },
     ),
     _spec(
@@ -1259,6 +1860,26 @@ _SPECS = (
         API,
         {"type": "integer", "minimum": 0, "maximum": 10000, "default": 20},
     ),
+    # A batch (a forms activation, "Kalanları tamamla") renders at most this many lines at once per
+    # provider, each start at least the pace apart, so a large import cannot flood a speech server.
+    _spec(
+        "media.render.max_parallel",
+        "integer",
+        "1–8 lines rendered at once per provider",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 8, "default": 2},
+    ),
+    _spec(
+        "media.render.pace_ms",
+        "integer",
+        "0–10000 ms between two render starts at one provider",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"type": "integer", "minimum": 0, "maximum": 10000, "default": 250},
+    ),
     # Owner decision 110: the quality a regenerated clip's or video's master is made at. The booth's
     # playback copies stay what it needs (MP3 128 kbit/s; 720 px video).
     _spec(
@@ -1296,6 +1917,29 @@ _SPECS = (
             },
             "default": [],
         },
+    ),
+    # Owner (site retest 2026-12-22): severity is red or non-red ("clinical severity"). Whether a red
+    # flag left unknown ("Bilmiyorum") makes the visit red: one switch; the signed staff line is written
+    # either way.
+    _spec(
+        "triage.unknown_red_flag",
+        "enum",
+        "one of `non_red`, `red`",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["non_red", "red"], "default": "non_red"},
+    ),
+    # Site retest 2026-12-22 (owner: non-red, with a staff line): whether a red flag the story told and
+    # the patient then denied makes the visit red. The staff line is written either way.
+    _spec(
+        "triage.told_then_denied",
+        "enum",
+        "one of `non_red`, `red`",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["non_red", "red"], "default": "non_red"},
     ),
     _spec(
         "child.mode_enabled",
@@ -1397,7 +2041,8 @@ _SPECS = (
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
     # A short movement of the object picture when an answer tile is tapped (the owner's idea: glasses
-    # clinking, a drink poured). Off until the owner approves each; reduced motion always keeps it still.
+    # clinking, a drink poured). On for v1.0.0 (the owner asked for the designed movements on the booth);
+    # reduced motion always keeps it still.
     _spec(
         "stage.icon_animations",
         "boolean",
@@ -1405,7 +2050,7 @@ _SPECS = (
         "Settings › Mascot and sound",
         "live",
         BOOTH,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
     # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,
@@ -1429,6 +2074,18 @@ _SPECS = (
         {"enum": ["normal", "large", "larger"], "default": "normal"},
     ),
     *_RB67,
+    # Owner decision 186: the dumps stay on this server's database volume unless an administrator names a
+    # folder on another disk or a mounted share here. The backup job reads it at each round (no restart).
+    _spec(
+        "backup.copy_to",
+        "string",
+        "absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, "
+        "never a URL or a user name; empty = no copy off this server",
+        "Settings › Backups",
+        "live",
+        BACKUP,
+        {"type": "string", "maxLength": 512, "pattern": _SERVER_FOLDER, "default": ""},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -1443,6 +2100,10 @@ URL_KEYS = frozenset(
         "research.deid_url",
     }
 )
+#: Keys only the on-prem profile has: a folder of the server the pod runs on (decision 186).
+ONPREM_ONLY_KEYS = frozenset({"backup.copy_to"})
+#: Keys naming a folder of this server, checked on the disk when they are set (:func:`check_server_folder`).
+SERVER_FOLDER_KEYS = frozenset({"backup.copy_to"})
 #: Keys a restart applies. They are mirrored into the bootstrap file, so the table alone cannot change them.
 RESTART_KEYS = frozenset(k for k, s in REGISTRY.items() if s.takes_effect != LIVE)
 #: What the booth screen may read (no address, no limit, nothing about the model).
@@ -1505,30 +2166,22 @@ def _fits(value: Any, schema: Mapping[str, Any]) -> bool:
         if len(value) > schema.get("maxProperties", len(value)):
             return False
         extra = schema.get("additionalProperties", {})
-        return all(isinstance(k, str) and _fits(v, extra) for k, v in value.items())
+        names = schema.get("propertyNames", {})
+        return all(isinstance(k, str) and _fits(k, names) and _fits(v, extra) for k, v in value.items())
     return True
 
 
-def on_pod_network(url: str) -> bool:
-    """An ``http(s)`` address on loopback or a private range, with no user name or password in it.
-    The empty string (not set) passes. A typing mistake cannot send patient text off the pod."""
-    if url == "":
-        return True
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname or ""
-        parts.port  # noqa: B018 - raises on a port that is not a number
-    except ValueError:
-        return False
-    if parts.scheme not in {"http", "https"} or not host or parts.username or parts.password:
-        return False
-    if host == "localhost":
-        return True
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return address.is_loopback or address.is_private
+def on_pod_network(url: str, *, resolve: bool = True) -> bool:
+    """An ``http(s)`` address on loopback or a private range, with no user name or password in it: an address
+    literal, or a host name every address of which is loopback, RFC 1918 or ULA (``onvizit_obs.onnet``; with
+    ``[network] allowed_hosts`` only the names listed). The empty string (not set) passes. A typing mistake
+    or a name in public DNS cannot send patient text off the pod. Without ``resolve`` a name is checked for
+    its shape and the allow list only (a stored value read back); every connection to it is checked again.
+    A name that passes is registered so its connections are checked when they are made."""
+    ok = onnet.GUARD.url_on_net(url, resolve=resolve)
+    if ok and url:
+        onnet.GUARD.require(url)
+    return ok
 
 
 def host_of(url: str) -> str:
@@ -1539,8 +2192,59 @@ def host_of(url: str) -> str:
         return ""
 
 
+def redacted(value: Any) -> Any:
+    """``value`` with everything under a key named like a key, token, secret or password replaced."""
+    if isinstance(value, dict):
+        return {k: "***" if _SECRET_FIELD.search(str(k)) else redacted(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redacted(v) for v in value]
+    return value
+
+
 def audit_value(key: str, value: Any) -> Any:
+    if key == "model.extra_body":
+        return redacted(value)
     return host_of(value) if key in URL_KEYS and isinstance(value, str) else value
+
+
+def _model_object_ok(key: str, value: Any) -> bool:
+    """The model guard's objects, beyond their schema: lane names from the closed set; an extra body that is
+    JSON, small and sets no field the client writes itself."""
+    if key in ("model.thinking_lanes", "model.max_output"):
+        return isinstance(value, dict) and set(value) <= MODEL_JOBS
+    if key == "model.extra_body":
+        if not isinstance(value, dict) or set(value) & MODEL_RESERVED_FIELDS:
+            return False
+        try:
+            text = json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError):
+            return False
+        return len(text.encode()) <= MODEL_EXTRA_MAX_BYTES
+    return True
+
+
+def check_server_folder(key: str, value: Any, *, backups_dir: str = "") -> None:
+    """A folder key being set: the folder must exist on this server now (a mounted share is a folder; an
+    unmounted mount point is refused rather than filled on the system disk) and must not be the backups
+    folder itself or under it. Empty (no copy) passes. Raises :class:`SettingRefused` (``out_of_bounds``).
+    Only on a change: a stored value read back is not checked again (the backup job reports a copy it
+    could not make)."""
+    if key not in SERVER_FOLDER_KEYS or value == "":
+        return
+    import os
+
+    if not isinstance(value, str) or not os.path.isabs(value) or any(ord(c) < 32 for c in value):
+        raise SettingRefused("out_of_bounds", key)
+    try:
+        real = os.path.realpath(value)
+        if not os.path.isdir(real) or real == "/":
+            raise SettingRefused("out_of_bounds", key)
+        if backups_dir:
+            own = os.path.realpath(backups_dir)
+            if real == own or real.startswith(own.rstrip("/") + "/") or own.startswith(real + "/"):
+                raise SettingRefused("out_of_bounds", key)
+    except (OSError, ValueError):
+        raise SettingRefused("out_of_bounds", key) from None
 
 
 # --- rules that span keys -----------------------------------------------------------------------------
@@ -1575,6 +2279,14 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
             isinstance(x, str) and TEXT_MARK in x for x in template.values()
         ):
             broken.append(key)
+    broken += _appointment_shape(v)
+    from onvizit_api.booth_lookup import validate_kiosk_limits
+
+    try:
+        validate_kiosk_limits(v["lookup.kiosk_limits"])
+    except ValueError:
+        broken.append("lookup.kiosk_limits")
+    broken += list(_voice_sexes(v))
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
         lines = v[key] if isinstance(v[key], list) else [v[key]]
         if any(_PLACEHOLDER.search(line.replace(COLLEAGUE_PLACEHOLDER, "")) for line in lines):
@@ -1582,26 +2294,96 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
     return broken
 
 
+#: Each character's voice setting: the key, the character and the provider its voice comes from.
+VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("voices.viva.cloud_voice_id", "viva", "cloud"),
+    ("voices.vida.cloud_voice_id", "vida", "cloud"),
+    ("voices.vela.on_prem_voice", "vela", "on_prem"),
+    # Owner decision 183: Viva's own on-prem voice on the pod, of her sex like her cloud voice.
+    ("voices.viva.on_prem_voice", "viva", "on_prem"),
+    # Owner decision 202: Vida's live told confirmations on the pod, in a male on-prem voice.
+    ("voices.vida.on_prem_voice", "vida", "on_prem"),
+)
+
+
+def voice_checks(v: Mapping[str, Any]) -> list[tuple[str, voices.VoiceCheck]]:
+    """Each character's voice as these values set it, checked against the character's sex (owner decision
+    164): ``(key, finding)`` for every voice of the other sex (an error) or of unknown sex (a warning). Vela's
+    voice is ``tts.voice`` while ``voices.vela.on_prem_voice`` is empty."""
+    cat = voices.catalogue().with_on_prem(v.get("voices.on_prem_sexes"))
+    found = []
+    for key, character, provider in VOICE_KEYS:
+        voice, where = str(v.get(key) or ""), key
+        if not voice and character == "vela":
+            voice, where = str(v.get("tts.voice") or ""), "tts.voice"
+        check = voices.check_voice(character, provider, voice, cat)
+        if check is not None:
+            found.append((where, check))
+    return found
+
+
+def _voice_sexes(v: Mapping[str, Any]) -> dict[str, str]:
+    """The keys whose voice is of the other sex than its character, with the message the panel shows."""
+    return {key: c.message_tr for key, c in voice_checks(v) if c.severity == "error"}
+
+
+def _appointment_shape(v: Mapping[str, Any]) -> list[str]:
+    """The appointment service's field map, body template and date formats, read as the adapter reads
+    them, so a value the lookup could not use is refused when it is set, not at the next lookup."""
+    from onvizit_api import appointments as ap
+
+    broken = []
+    for key, check in (
+        ("appointments.field_map", ap.validate_field_map),
+        ("appointments.request_template", ap.validate_request_template),
+        ("appointments.date_formats", ap.validate_date_formats),
+    ):
+        try:
+            check(v[key])
+        except ValueError:
+            broken.append(key)
+    return broken
+
+
 def check_rules(values: Mapping[str, Any]) -> None:
     broken = _broken_rules(values)
     if broken:
-        raise SettingRefused("out_of_bounds", broken[0])
+        raise SettingRefused("out_of_bounds", broken[0], message_tr=_voice_sexes(values).get(broken[0], ""))
 
 
-def validate(key: str, value: Any, *, current: Mapping[str, Any] | None = None, rules: bool = True) -> Any:
+def validate(
+    key: str,
+    value: Any,
+    *,
+    current: Mapping[str, Any] | None = None,
+    rules: bool = True,
+    resolve: bool = True,
+) -> Any:
     """``value`` when it may be stored under ``key``; :class:`SettingRefused` otherwise.
 
     ``current`` is every value as it stands now (defaults when omitted): with ``rules`` the new value must
-    also keep the rules that span keys, so a refused change leaves a valid whole behind."""
+    also keep the rules that span keys, so a refused change leaves a valid whole behind. Without ``resolve``
+    an address's host name is not looked up (a stored value read back: each connection checks it)."""
     spec = REGISTRY.get(key)
     if spec is None:
         raise SettingRefused("unknown_key", key)
-    if not _fits(value, spec.schema) or (key in URL_KEYS and not on_pod_network(value)):
+    if (
+        not _fits(value, spec.schema)
+        or (key in URL_KEYS and not on_pod_network(value, resolve=resolve))
+        or not _model_object_ok(key, value)
+    ):
         raise SettingRefused("out_of_bounds", key)
     if rules:
         merged = {**defaults(), **(current or {}), key: value}
         if _broken_rules(merged):
-            raise SettingRefused("out_of_bounds", key)
+            sexes = _voice_sexes(merged)
+            why = sexes.get(key) or next(iter(sexes.values()), "")
+            raise SettingRefused("out_of_bounds", key, message_tr=why)
+        # With an allow list set, saving a model name off it is refused (add the name first). Narrowing the
+        # list below the name in use is allowed: the service then refuses to call it ("Model izinli değil").
+        allowed = merged["model.allowed_names"]
+        if key == "model.name" and value and allowed and value not in allowed:
+            raise SettingRefused("model_not_allowed", key)
     return value
 
 
@@ -1642,8 +2424,27 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
             k.split(".", 1)[1]: _copy(values[k]) for k in sorted(BOOTH_KEYS) if k.startswith(prefix + ".")
         }
 
+    def own(line: str, fallback: str, lang: str) -> str:
+        found = HOST_LINE_TRANSLATIONS.get(line.strip()) or HOST_LINE_TRANSLATIONS[fallback]
+        return found[lang].replace(COLLEAGUE_PLACEHOLDER, name)
+
+    # The same lines in each other booth language: the patient hears the host in their own language.
+    languages = {
+        lang: {
+            "intro_lines": [
+                HOST_LINE_TRANSLATIONS[line.strip()][lang].replace(COLLEAGUE_PLACEHOLDER, name)
+                for line in values["host.intro_lines"]
+                if line.strip() in HOST_LINE_TRANSLATIONS
+                and (with_colleague or COLLEAGUE_PLACEHOLDER not in line)
+            ],
+            "handover_line": own(values["colleague.handover_line"], _HANDOVER_TR, lang),
+            "return_line": own(values["colleague.return_line"], _RETURN_TR, lang),
+        }
+        for lang in ("en", "ar", "ru")
+    }
     return {
         "host": {"intro_lines": intro},
+        "languages": languages,
         "colleague": group("colleague")
         | {
             "handover_line": values["colleague.handover_line"].replace(COLLEAGUE_PLACEHOLDER, name),
@@ -1665,4 +2466,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "booth": group("booth"),
         "readback": group("readback"),
         "options": group("options"),
+        # The hearing hint and lines of the stage view (signed, owner decision 162: on at install).
+        "hearing": group("hearing"),
     }

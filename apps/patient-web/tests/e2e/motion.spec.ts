@@ -45,7 +45,7 @@ test("readback: rows tick as they are read (typed mode); signing never waits for
   expect(api.posts("/signature")).toHaveLength(1);
 });
 
-test("reduced motion: nothing moves, only short fades; the staff sheet opens at once", async ({ page }) => {
+test("reduced motion: nothing moves, only short fades; a bottom sheet opens at once", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const api = new FixtureApi({ resumeAt: "question_2" });
   await api.install(page);
@@ -58,8 +58,12 @@ test("reduced motion: nothing moves, only short fades; the staff sheet opens at 
   });
   expect(["none", "ov-fade-in"]).toContain(anim.name);
   expect(anim.dur).toBeLessThanOrEqual(120);
-  await page.getByRole("button", { name: "Görevli çağır" }).click();
-  const sheet = page.getByRole("dialog", { name: "Bir görevli çağrılsın mı?" });
+  // The bottom sheet (the stage's "report a problem").
+  await page.goto("about:blank");
+  await new FixtureApi({ resumeAt: "question_1", presentation: {} }).install(page);
+  await page.goto("/");
+  await page.locator(".rp-entry").click();
+  const sheet = page.locator("dialog[open]");
   await expect(sheet).toBeVisible();
   const sheetAnim = await sheet.evaluate((el) => {
     const cs = getComputedStyle(el);
@@ -67,20 +71,17 @@ test("reduced motion: nothing moves, only short fades; the staff sheet opens at 
   });
   expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(sheetAnim.transform);
   expect(sheetAnim.dur).toBeLessThanOrEqual(120);
-  await expectNoAxeViolations(page, "Azaltılmış hareket: görevli");
+  await expectNoAxeViolations(page, "Azaltılmış hareket: alt sayfa");
 });
 
-test("staff sheet: opens with a backdrop fade and closes with an exit (allow-discrete), the result in the same commit", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "question_2" });
-  await api.install(page);
+test("bottom sheet: opens with a backdrop fade and closes with an exit (allow-discrete)", async ({ page }) => {
+  await new FixtureApi({ resumeAt: "question_1", presentation: {} }).install(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Görevli çağır" }).click();
-  const sheet = page.getByRole("dialog", { name: "Bir görevli çağrılsın mı?" });
+  await page.locator(".rp-entry").click();
+  const sheet = page.locator("dialog[open]");
   await expect(sheet).toBeVisible();
   expect(await sheet.evaluate((el) => getComputedStyle(el).transitionProperty)).toMatch(/display|overlay|transform/);
-  await sheet.getByRole("button", { name: "Evet, çağır" }).click();
-  const result = page.getByRole("dialog", { name: "Bir görevliye haber verin" });
-  await expect(result.getByRole("status")).toHaveText("Görevliye haber verdik, birazdan yanınızda olacak.");
-  await result.getByRole("button", { name: "Tamam, devam edelim" }).click();
-  await expect(result).toBeHidden();
+  // RB-57's sheet: its cancel key closes it (the exit).
+  await sheet.locator(".rp-btn--secondary").click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });

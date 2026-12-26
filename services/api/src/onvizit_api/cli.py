@@ -16,16 +16,30 @@ numbers only, anything else is refused) for the admin panel's "Model değerlendi
 ``onvizit-admin slo [--json] [--min-calls N]``: the model and speech lanes' service-level burn over 1 h and
 6 h from the MEDLOG table (:mod:`onvizit_api.slo_burn`), for ``onvizitctl slo``; exit 1 when one burns.
 
+``onvizit-admin settings get [KEY] | set KEY``: the runtime settings of the admin panel from the shell
+(``onvizitctl settings``), for on-site staff who cannot use the panel yet. ``set`` reads the value from
+standard input and writes it as the panel does: the same bounds and rules, one ``settings.update`` audit row
+(realm ``local-cli``).
+
+``onvizit-admin secret set NAME``: one write-only secret of the panel's store (``onvizitctl secrets set``),
+read from standard input; audited as the panel's ``secret.set`` / ``secret.rotate``, the value never shown.
+
 ``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
 ``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
 never from an argument, and prints counts only.
+
+``onvizit-admin test-data purge [--before DATE] [--label PREFIX] [--dry-run]``: delete the acceptance test
+rows (``is_test``) and the sessions tied to them (:mod:`onvizit_api.test_data`); refused, with nothing
+changed, when a real row would be touched. ``acceptance remove`` deletes that patient's test rows too.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import json
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -297,12 +311,24 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
                 rows = [r for r in await ap.list_all(db) if r.label == args.label]
                 if not rows:
                     return 2, ["refused: no acceptance test patient with that label"]
+                # Its test rows go with it (on-site request): a re-run of the same appointment starts fresh.
+                from onvizit_api import test_data
+                from onvizit_api.app import build_storage
+                from onvizit_api.config import get_settings
+
+                try:
+                    purged = await test_data.purge(
+                        db, actor="acceptance-patient remove", label=args.label, exact=True,
+                        storage=build_storage(get_settings()),
+                    )  # fmt: skip
+                except test_data.PurgeRefused as exc:
+                    return 2, [f"refused: {exc} (nothing was removed)"]
                 await local_auth.account_audit(
                     db, None, "acceptance_patient.deleted", "acceptance_patient", str(rows[0].id),
                     label=args.label, fields=[],
                 )  # fmt: skip
                 await db.delete(rows[0])
-                return 0, [f"removed {args.label}"]
+                return 0, [f"removed {args.label}", *purged.lines()]
             name = args.department_name or _pack_name(args.department)
             if name is None:
                 return 2, [
@@ -319,7 +345,11 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
             }
             if args.time:
                 body["appointment_time"] = args.time
+            if args.sex:
+                body["sex"] = args.sex
             try:
+                if (age := _age_years(args.age, args.birth_date)) is not None:
+                    body["age_years"] = age
                 fields = ap.clean(body)
                 row = await ap.create(db, fields, local_auth.CLI_REALM)
             except SafeError as exc:
@@ -335,6 +365,72 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
             ]
     finally:
         await engine.dispose()
+
+
+def _since(raw: str) -> dt.timedelta | None:
+    """``24h`` / ``7d`` → the span, None for anything else (1 hour to 400 days)."""
+    unit = raw[-1:].lower()
+    if unit not in ("h", "d") or not raw[:-1].isdigit():
+        return None
+    span = dt.timedelta(hours=int(raw[:-1])) if unit == "h" else dt.timedelta(days=int(raw[:-1]))
+    return span if dt.timedelta(hours=1) <= span <= dt.timedelta(days=400) else None
+
+
+async def _ops_red(since: str, database_url: str) -> tuple[int, list[str]]:
+    """``ops red --since 24h``: the dashboard's red count (``/internal/ops/red``) without a caller token:
+    the sessions whose clinical severity is red, by department, since then. Counts only, no identity."""
+    from sqlalchemy import func
+
+    from onvizit_api.canonical import utcnow
+    from onvizit_api.models import SessionProjection
+
+    span = _since(since)
+    if span is None:
+        return 2, ["refused: --since takes <N>h or <N>d (1h to 400d)"]
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db:
+            rows = (
+                await db.execute(
+                    select(SessionProjection.department, func.count())
+                    .where(
+                        (SessionProjection.clinical_severity == "red") | SessionProjection.red.is_(True),
+                        SessionProjection.started_at >= utcnow() - span,
+                    )
+                    .group_by(SessionProjection.department)
+                    .order_by(SessionProjection.department)
+                )
+            ).all()
+    finally:
+        await engine.dispose()
+    lines = [f"{d or 'none':<28} {c}" for d, c in rows]
+    return 0, [*lines, f"red sessions since {since}: {sum(c for _, c in rows)}"]
+
+
+def _bad_birth_date() -> Exception:
+    from onvizit_obs import SafeError
+
+    return SafeError(
+        "invalid_field", "Geçersiz alan: birth_date.", status_code=422, ids={"field": "birth_date"}
+    )
+
+
+def _age_years(age: int | None, birth_date: str | None) -> int | None:
+    """The test patient's age in whole years: ``--age``, or ``--birth-date`` (YYYY-MM-DD) as of today in
+    Turkey. A child's age makes the visit a child's (a parent answers, the child wording). Raises
+    ``SafeError`` for a birth date that is not a date or lies in the future."""
+    from onvizit_api import previsit_store
+
+    if birth_date is None:
+        return age
+    try:
+        born = dt.date.fromisoformat(birth_date)
+    except ValueError:
+        raise _bad_birth_date() from None
+    today = dt.datetime.now(previsit_store.TZ).date()
+    if born > today:
+        raise _bad_birth_date()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
 
 def _pack_names() -> dict[str, str]:
@@ -440,6 +536,210 @@ async def _department_route(args: argparse.Namespace, database_url: str) -> tupl
         await engine.dispose()
 
 
+# --- onvizit-admin settings | secret -----------------------------------------------------------------
+
+
+def _cli_actor() -> Any:
+    from onvizit_api import local_auth
+    from onvizit_api.auth import Principal
+
+    return Principal(sub="installer", realm=local_auth.CLI_REALM, roles=frozenset({"platform_operator"}))
+
+
+def parse_setting(key: str, text: str) -> Any:
+    """The value ``text`` stands for under ``key``: a text setting takes the text as it is (a JSON string
+    literal is read too); every other setting is JSON (``5000``, ``true``, ``null``, ``{"a": "b"}``,
+    ``["%d.%m.%Y"]``). Raises ValueError for a key that does not exist or text that is not JSON."""
+    from onvizit_api import settings_registry as reg
+
+    spec = reg.REGISTRY.get(key)
+    if spec is None:
+        raise ValueError("unknown_key")
+    text = text.removesuffix("\n").removesuffix("\r")
+    options = spec.schema.get("enum")
+    textual = spec.schema.get("type") == "string" or (options and all(isinstance(o, str) for o in options))
+    if textual:
+        if text.startswith('"'):
+            try:
+                decoded = json.loads(text)
+            except ValueError:
+                return text
+            return decoded if isinstance(decoded, str) else text
+        return text
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise ValueError("not_json") from None
+
+
+def _printable(key: str, value: Any) -> Any:
+    """A value as the terminal may show it: an extra request body with its keys, tokens and secrets hidden."""
+    from onvizit_api import settings_registry as reg
+
+    return reg.redacted(value) if key == "model.extra_body" else value
+
+
+def _shown(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+async def _voices_check(database_url: str) -> dict[str, Any]:
+    """Owner decision 164: each character's voice as the settings stand, against the character's sex.
+    ``ok`` is false when a voice is of the other sex; a voice of unknown sex is a warning."""
+    from onvizit_api import settings_registry as reg
+    from onvizit_api import settings_store
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            snap = await settings_store.snapshot(db)
+    finally:
+        await engine.dispose()
+    found = [
+        {
+            "key": key,
+            "character": c.character,
+            "provider": c.provider,
+            "code": c.code,
+            "severity": c.severity,
+            "message": c.message,
+        }
+        for key, c in reg.voice_checks(snap.values)
+    ]
+    return {"ok": not any(f["severity"] == "error" for f in found), "findings": found}
+
+
+async def _settings(args: argparse.Namespace, database_url: str, text: str | None) -> tuple[int, list[str]]:
+    from onvizit_obs import SafeError
+
+    from onvizit_api import settings_registry as reg
+    from onvizit_api import settings_store
+    from onvizit_api.config import get_settings
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            snap = await settings_store.snapshot(db)
+            if args.settings_command == "get":
+                if args.key is None:
+                    return 0, [
+                        f"{key} = {_shown(_printable(key, snap.values[key]))}"
+                        + ("  (changed)" if key in snap.changed else "")
+                        for key in reg.REGISTRY
+                    ]
+                if args.key not in reg.REGISTRY:
+                    return 2, ["refused: unknown_key"]
+                return 0, [_shown(_printable(args.key, snap.values[args.key]))]
+            try:
+                value = parse_setting(args.key, text or "")
+            except ValueError as exc:
+                return 2, [f"refused: {exc}"]
+            old = snap.values[args.key]
+            try:
+                profile = get_settings()
+                done = await settings_store.put(
+                    db,
+                    args.key,
+                    value,
+                    expected_version=snap.version,
+                    actor=_cli_actor(),
+                    deployment=profile.deployment,
+                    backups_dir=profile.backup_dir,
+                )
+            except SafeError as exc:
+                lines = [f"refused: {exc.code}" + (f" ({args.key})" if exc.code == "out_of_bounds" else "")]
+                if exc.code == "out_of_bounds":
+                    lines += [
+                        f"{c.message} ({key})"
+                        for key, c in reg.voice_checks({**snap.values, args.key: value})
+                        if c.severity == "error"
+                    ]
+                if exc.code == "model_not_allowed":
+                    lines.append(
+                        "model.allowed_names is set and does not list this name: add it there first "
+                        "(`onvizitctl settings set model.allowed_names '[\"<model-name>\"]'`), "
+                        "or empty that list"
+                    )
+                if exc.code == "out_of_bounds" and args.key in reg.SERVER_FOLDER_KEYS:
+                    lines.append(
+                        "a folder must be an absolute path that exists on this server now (another disk or "
+                        "a mounted share), outside var/backups; never a URL or a user name"
+                    )
+                if exc.code == "out_of_bounds" and args.key in reg.URL_KEYS:
+                    lines.append(
+                        "an address must be http(s), with no user name or password, on loopback or a private "
+                        "address; a host name must resolve to such addresses only (and be listed in "
+                        "[network] allowed_hosts when that is set)"
+                    )
+                return 2, lines
+            if done.version == snap.version:
+                return 0, [f"{args.key} unchanged: {_shown(_printable(args.key, old))}"]
+            spec = reg.REGISTRY[args.key]
+            shown_new, shown_old = (_shown(_printable(args.key, v)) for v in (value, old))
+            return 0, [
+                f"{args.key} = {shown_new} (was {shown_old}; version {done.version})",
+                "applied by the backup job at its next round (no restart)"
+                if spec.applied_by == reg.BACKUP
+                else f"applied by the {spec.applied_by} within 15 s"
+                if spec.takes_effect == reg.LIVE
+                else spec.takes_effect,
+            ]
+    finally:
+        await engine.dispose()
+
+
+async def _secret_set(name: str, value: str, settings: Any) -> tuple[int, list[str]]:
+    from onvizit_obs import SafeError
+
+    from onvizit_api import secrets_store
+    from onvizit_api.app import build_key_provider
+
+    engine = make_engine(settings.database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            try:
+                view = await secrets_store.put(db, build_key_provider(settings), name, value, _cli_actor())
+            except SafeError as exc:
+                return 2, [f"refused: {exc.code}"]
+            return 0, [
+                f"{name} set (version {view['version']}, fingerprint {view['fingerprint']}); "
+                f"the {view['used_by']} reads it within 15 s"
+            ]
+    finally:
+        await engine.dispose()
+
+
+async def _test_data(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
+    """``test-data purge``: delete the acceptance test rows (``is_test``) and their sessions; refuses, and
+    changes nothing, when a real row would be touched. Counts only."""
+    from onvizit_api import test_data
+    from onvizit_api.app import build_storage
+    from onvizit_api.config import get_settings
+
+    try:
+        before = dt.date.fromisoformat(args.before) if args.before else None
+    except ValueError:
+        return 2, ["refused: --before must be a date (YYYY-MM-DD)"]
+    if args.label is not None and not re.fullmatch(r"[a-z0-9-]{1,32}", args.label):
+        return 2, ["refused: --label is the start of an acceptance label (a-z, 0-9 and -)"]
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            report = await test_data.purge(
+                db,
+                actor=args.actor,
+                before=before,
+                label=args.label,
+                dry_run=args.dry_run,
+                storage=None if args.dry_run else build_storage(get_settings()),
+            )
+    except test_data.PurgeRefused as exc:
+        return 2, [f"refused: {exc} (nothing was deleted)"]
+    finally:
+        await engine.dispose()
+    return 0, report.lines()
+
+
 async def _acceptance_identities(database_url: str) -> dict[str, dict[str, str]]:
     from onvizit_api import acceptance_patients
 
@@ -458,6 +758,19 @@ async def _eval_record(database_url: str, doc: Any) -> int:
     try:
         async with make_sessionmaker(engine)() as db, db.begin():
             return await eval_runs.record(db, doc)
+    finally:
+        await engine.dispose()
+
+
+async def _acceptance_record(database_url: str, doc: Any) -> str:
+    from onvizit_api import acceptance_runs
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            run = await acceptance_runs.record(db, doc)
+            verdict = "PASS" if run.passed else "FAIL"
+            return f"stored {run.kind} run {str(run.id)[:8]}: {verdict} ({len(run.rows)} rows)"
     finally:
         await engine.dispose()
 
@@ -520,6 +833,9 @@ def admin_main(argv: list[str] | None = None) -> int:
     acceptance = sub.add_parser("acceptance", help="acceptance test patients (onvizitctl acceptance)")
     asub = acceptance.add_subparsers(dest="acceptance_command", required=True)
     asub.add_parser("identities", parents=[common], help="the test identities as JSON on standard output")
+    asub.add_parser(
+        "record", parents=[common], help="store one acceptance or drill run read from standard input (JSON)"
+    )
     p = asub.add_parser("add", parents=[common], help="a test patient; the T.C. number on standard input")
     p.add_argument(
         "--label", required=True, help="a-z, 0-9 and -, up to 32 (the appointment is TEST-<label>)"
@@ -527,12 +843,32 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--department", required=True, help="the question pack's code")
     p.add_argument("--department-name", default="", help="default: the pack's Turkish name")
     p.add_argument("--time", default="", help="HH:MM of the appointment (default: none)")
-    p.add_argument("--first-name", default="Test")
-    p.add_argument("--last-name", default="Hasta")
+    # Not words a note uses ("Hasta" is how the note names the patient; the record masks a name as written).
+    p.add_argument("--first-name", default="Deneme")
+    p.add_argument("--last-name", default="Kabuloğlu")
     p.add_argument("--doctor", default="Test Hekim")
+    p.add_argument("--sex", choices=["F", "M"], help="the patient's sex (default: none, the booth asks)")
+    when = p.add_mutually_exclusive_group()
+    when.add_argument("--age", type=int, help="age in years (a child under 18 runs a child's visit)")
+    when.add_argument("--birth-date", help="YYYY-MM-DD; the age in years is taken as of today")
     asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
     p = asub.add_parser("remove", parents=[common], help="remove one test patient")
     p.add_argument("--label", required=True)
+    ops = sub.add_parser("ops", help="the dashboard's counts, read from the database (onvizitctl ops)")
+    osub = ops.add_subparsers(dest="ops_command", required=True)
+    p = osub.add_parser("red", parents=[common], help="the red sessions by department (clinical severity)")
+    p.add_argument("--since", default="24h", help="how far back: <N>h or <N>d (default 24h)")
+    testdata = sub.add_parser("test-data", help="acceptance test rows (is_test) left by simulation rounds")
+    tsub = testdata.add_subparsers(dest="test_data_command", required=True)
+    p = tsub.add_parser(
+        "purge",
+        parents=[common],
+        help="delete the is_test pre-visit rows and their sessions; never a real row",
+    )
+    p.add_argument("--before", default="", help="only rows whose visit date is before this day (YYYY-MM-DD)")
+    p.add_argument("--label", default=None, help="only appointments TEST-<label...> (the start of a label)")
+    p.add_argument("--dry-run", action="store_true", help="count what would be deleted, change nothing")
+    p.add_argument("--actor", default="onvizitctl", help="work alias of the operator, for the audit row")
     routes = sub.add_parser("department-route", help="department routing: aliases and unmapped codes")
     rsub = routes.add_subparsers(dest="route_command", required=True)
     p = rsub.add_parser("set", parents=[common], help="a code or name of the appointment service -> a pack")
@@ -557,6 +893,23 @@ def admin_main(argv: list[str] | None = None) -> int:
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
     esub = evals.add_subparsers(dest="eval_command", required=True)
     esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
+    settings_p = sub.add_parser("settings", help="runtime settings, as the admin panel sets them")
+    ssub = settings_p.add_subparsers(dest="settings_command", required=True)
+    p = ssub.add_parser("get", parents=[common], help="one setting's value as JSON, or every setting")
+    p.add_argument("key", nargs="?")
+    p = ssub.add_parser("set", parents=[common], help="one setting; the value is read from standard input")
+    p.add_argument("key")
+    voices_p = sub.add_parser(
+        "voices", help="each character's voice against the character's sex (decision 164)"
+    )
+    vsub = voices_p.add_subparsers(dest="voices_command", required=True)
+    vsub.add_parser(
+        "check", parents=[common], help="the voice settings as JSON; exit 1 on a voice of the other sex"
+    )
+    secret_p = sub.add_parser("secret", help="the panel's write-only secrets store")
+    xsub = secret_p.add_subparsers(dest="secret_command", required=True)
+    p = xsub.add_parser("set", parents=[common], help="one secret; the value is read from standard input")
+    p.add_argument("name")
     p = sub.add_parser("slo", parents=[common], help="service-level burn of the lanes over 1 h and 6 h")
     p.add_argument("--json", action="store_true")
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
@@ -577,6 +930,31 @@ def admin_main(argv: list[str] | None = None) -> int:
             return 2
         sys.stdout.write(f"stored {n} lane run(s)\n")
         return 0
+    if args.command == "settings":
+        from onvizit_obs import onnet
+
+        # The panel's rule for endpoint host names, with this pod's ``[network] allowed_hosts``.
+        onnet.GUARD.configure(allowed_hosts=get_settings().network_allowed_hosts.split(","))
+        text = sys.stdin.read() if args.settings_command == "set" else None
+        code, lines = asyncio.run(_settings(args, url, text))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "voices":
+        doc = asyncio.run(_voices_check(url))
+        sys.stdout.write(json.dumps(doc, sort_keys=True) + "\n")
+        return 0 if doc["ok"] else 1
+    if args.command == "secret":
+        settings = get_settings()
+        if args.database_url:
+            settings = settings.model_copy(update={"database_url": url})
+        value = sys.stdin.readline().strip()
+        code, lines = asyncio.run(_secret_set(args.name, value, settings))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "ops":
+        code, lines = asyncio.run(_ops_red(args.since, url))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
     if args.command == "department-route" and args.route_command == "import":
         code, lines = asyncio.run(_department_import(args, url, sys.stdin.buffer.read()))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
@@ -585,6 +963,18 @@ def admin_main(argv: list[str] | None = None) -> int:
         code, lines = asyncio.run(_department_route(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
         return code
+    if args.command == "test-data":
+        code, lines = asyncio.run(_test_data(args, url))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "acceptance" and args.acceptance_command == "record":
+        try:
+            line = asyncio.run(_acceptance_record(url, json.loads(sys.stdin.read())))
+        except ValueError as exc:
+            sys.stderr.write(f"refused: {exc}\n")
+            return 2
+        sys.stdout.write(line + "\n")
+        return 0
     if args.command == "acceptance" and args.acceptance_command != "identities":
         code, lines = asyncio.run(_acceptance_patient(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")

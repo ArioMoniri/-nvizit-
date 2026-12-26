@@ -9,7 +9,8 @@ On patient routes (`/sessions/{id}/…` except `red/acknowledge`) of a non-Turki
 `"message"` (the patient text in the session language) and `"language"`; `message_tr` stays Turkish for staff.
 Timestamps ISO-8601 UTC. Ids are UUIDv7 strings. The browser never sees model names, prompts or raw scores.
 An unexpected server failure is `500 internal_error` with `"retryable": false` and an `error_id` (sim review r11,
-M1): the booth does not offer it again but offers the staff call (`POST /staff-call`).
+M1): the booth does not offer it again. There is no staff call (owner decision: the hospital has no
+staff-call feature; `POST /sessions/{id}/staff-call` and `SessionState.staff_call` were removed).
 
 ## Booth (patient-web) — origin `onvizit.<domain>`
 
@@ -96,7 +97,6 @@ reaches inference from an API process. Answers the current readiness (below).
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
   "consents": ["health_data_processing", "voice_recording"],
-  "staff_call": { "at": "ts", "reason": "patient_request" } | null,
   "narrative": NarrativeState,
   "ai": AiStatus,
   "deferred": ["item_id"],
@@ -267,7 +267,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
 ```
 `prompts` (pack SIGNOFF.md revision 8, round-4 row A14 (a); absent on older servers): static staff prompts.
 `orthostatic`: on a RED whose session department pack is `dahiliye` or `gastroenteroloji`, the signed line
-"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Revision 9 adds `yellow_note` (the `staff_note_tr`
+"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Revision 9 adds `rule_note` (the `staff_note_tr`
 of a fired YELLOW rule, e.g. "Kapiller kan şekeri"), `glucose` ("Ev şeker ölçümü: {value} mg/dL — hastaya
 sorun" when `known_glucose` is below 70 or 300 and above), `pack_years` ("Paket-yıl (hastanın
 yanıtlarından): {value}") and, on a RED, `bleeding_risk` ("Kanama riskini artırabilecek ilaç
@@ -406,6 +406,9 @@ after signing, where the research consent is asked with its own text (`POST /res
 → `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`).
 A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
 language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.
+The text shown, and so its hash, is the deployment's variant (`legal.cloud` or `legal.onprem` in the booth's
+dictionaries), picked from the server's profile: the BFF context's `deployment` in the cloud product,
+`GET /api/v1/booth/presentation` `deployment` on the pod.
 
 | Scope | Required | Effect when absent |
 |---|---|---|
@@ -484,6 +487,29 @@ fails as a whole is logged rules-only (`facts_extracted` with the told cues only
 "lane_unavailable"`, owed to the model); a red flag in it still ends the story and is asked first, and staff
 see it in the handoff at once. A failing pick falls back to the engine's static order, so `done` always
 reaches the first question.
+
+How a story turn is read (owner decision 159; the pod's admin setting `model.story_reading`, default `wait`):
+every story turn waits for the model's reading before the booth goes on, so a red flag only the model reads in
+the story is asked before any other question. The wait is bounded by the extraction lane's deadline
+(`model.timeout_ms.extraction` + 3 s, 28 s by default): past it the turn is logged with the rules' reading
+(`skipped: "lane_unavailable"`, owed to the model; a red flag the rules read closes the story as ever), the api
+logs `narrative_wait_cut session_id=… mode=wait late_read=background` (codes only) and, on the pod, the model
+reads the turn again in the background, so no later answer waits for it; its facts are the turn's late read
+(`origin: "late"`, the R6-M1 path). A red flag that late reading tells as "yes" closes a story still open, or is
+the next question once the one on screen is answered (the engine pins it, even where its module is not open
+yet; ordering only, P2); confirmed, it is RED as any answer (on the pod the row's red value latches). The
+booth never goes without an answer. With `model.story_reading` = `background` (never the default) a turn the
+story's red-flag rules see nothing in is logged with the rules' reading at once (`skipped: "streamed"`, owed to
+the model) and the model reads it while the booth goes on; its facts are the turn's late read when the model
+answers, or in the request that ends the questions. A turn the rules see a red flag in waits for the model,
+`ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most, as does the request that ends the questions; past that the booth
+goes on with the rules' reading (`narrative_wait_cut`) and the model's reading lands as the late read while
+facts are still taken.
+With `ONVIZIT_PREVISIT_TEXTS=background` (the default) the request that ends the questions and the end check
+does not wait for the note and the story: they are made in the background and the row is written when they are
+in; `GET /sessions/{id}/story` answers `409 story_not_ready` until then (the booth's preparing view). `wait` is the earlier behaviour. Every booth route answers with a `Server-Timing`
+header (durations by cause only: `lane-<lane>`, `prefetch-<lane>`, `tts`, `db`, `total`), read by
+`onvizitctl latency-sim`; `ONVIZIT_SERVER_TIMING=false` leaves it out.
 
 `ExtractedFact`:
 ```json
@@ -804,16 +830,6 @@ an answer, `409 invalid_screen` elsewhere, `422 invalid_answer` for a bad value.
 on `red_core` appends `red_core_ended { reason: "patient_stop" }` and the screen becomes `red`; on `red` a
 no-op (idempotent); `409 invalid_screen` elsewhere. Triage stays RED.
 
-### `POST /sessions/{id}/staff-call`
-`{ "reason": "patient_request" }` → `202 { "status": "accepted", "called_at": "ts" }`
-The patient asks for a staff member. Booth cookie required. Raised on the RED path at a lower severity: an
-API-only `staff_called` event (not replayed by the engine; the interview and triage are unchanged),
-`SessionState.staff_call = { "at": "ts", "reason": "patient_request" }` for the booth takeover UI, an entry in
-the ops safety view (`staff_calls_today`, `severity: "staff_call"`, next to `red_events_today`), an
-`admin_audit.v1` record and the metric `onvizit_api_staff_calls_total{outcome="raised|rate_limited"}`. Rate
-limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) seconds, else
-`429 rate_limited` (retryable).
-
 **Story red-flag pre-alert (pack revision 13, sim review r12 M9).** When the story tells a red flag that a RED
 rule reads as "yes" and the patient has not confirmed it yet (the told check is pending), the request that
 found it appends an API-only `story_red_flag_alerted { item_id, fact_id, text_tr }` event at once (not replayed
@@ -828,7 +844,7 @@ safety view (`story_red_flags_today`, `severity: "story_red_flag"`) and an `admi
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ],
 "said_label": "string (only when more exact than label: '1 hafta önce' for 'bi hafta oldu'; the booth shows and reads back this, sim review r23 m6)" } ],
-"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|premise_denied|null",
+"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|stop|off_topic|premise_denied|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|question|partial_option|conflicting_options|mixed_parts|premise_correction|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
@@ -930,7 +946,7 @@ or more), anything from the model lane, and every red-flag item. Missing on olde
 `onset_amount: 6`), only for items of the session's pack and only as candidates; they are recorded only
 through `POST /answers` with the same words in `text`, which the server reads again itself.
 `intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
-soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
+soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `stop`,
 `off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty, except `why_asked` said
 with a clear yes/no ("yok. ne alakası var", "hayır kanama yok, ne alakası var ki"): then `candidates` holds
 that answer (`needs_check`) next to the intent, and the booth gives the reason and offers it back ("Yani
@@ -1163,6 +1179,7 @@ it is not sent to a doctor, the hospital (HIS) or anywhere else.
 bubbles, RED script fallback), always in the session language. With `ai_processing_cross_border` any text is spoken;
 without it only a signed static text (non-template phrases of `content/phrases`, pack questions, options, clarify
 texts and RED scripts, and their translations); otherwise `403 consent_required` and nothing is sent.
+On the pod (`ONVIZIT_DEPLOYMENT=onprem`) the voice is the hospital's own: any text is spoken without that consent, "Dinle" (`/summary/tts`) needs only the health consent, and the speech-to-text relay (`WS /sessions/{id}/stt`) the health and voice consents (`consent.speech_needs_ai`). The model lanes keep the AI consent in both profiles.
 `503 voice_unavailable` when the speech service fails.
 
 ### `POST /sessions/{id}/summary/tts`
@@ -1360,7 +1377,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   `fatigue_mean` = share of sessions reaching turn t that stopped there without signing; `value` = answers per
   minute of signed sessions, `usual` = the same over the 30 days before `start`.
 - `GET /internal/ops/safety?start&end&today_start` → `{ red_events_today: [{session_id, at, department, rule_id,
-  time_to_staff_alert_ms}], staff_calls_today: [{session_id, at, department, severity: "staff_call", reason}],
+  time_to_staff_alert_ms}],
   story_red_flags_today: [{session_id, at, department, severity: "story_red_flag", item_id, item_ids, rule_id,
   text_tr}],
   under_triage: [], agreement: [] }` (EK-4 grades are not captured by the booth). `story_red_flags_today` (pack
@@ -1503,7 +1520,7 @@ pack revision 11). No applicable plan, or no
     `value_machine_translated`.
   - `POST /internal/interpret` `{ "session_id", "item": item spec, "text" (anonymised), "language", "identifiers" }` →
     `{ "candidates": [ { "value", "quote", "confirm_explicitly" } ], "run_id" }`, or
-    `{ "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic", "candidates": [], "run_id" }`
+    `{ "intent": "why_asked|not_understood|repeat|stop|off_topic", "candidates": [], "run_id" }`
     (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
     deterministic reader found neither an answer nor an intent.
   - `POST /internal/red-check` `{ "session_id", "text", "department", "catalogue": [item spec], "identifiers",
@@ -1535,7 +1552,11 @@ pack revision 11). No applicable plan, or no
     model gateway applies the same TC check to every lane's payload. With `ONVIZIT_EXTRACT_FANOUT_ITEMS` > 0
     (60 in the on-prem profile, 0 = off in the cloud profile) `/internal/extract` reads a longer catalogue in parallel
     chunks behind the same gates; an item two chunks disagree on is dropped (`chunk_conflict`), and a chunk that
-    fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` is left out (`"partial": true`).
+    fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` (default 0 in every profile: each chunk has the
+    extraction timeout `model.timeout_ms.extraction`, which the API waits for plus 3 s) is left out
+    (`"partial": true`; MEDLOG outcome `partial`, a response). The note and the story answer the outcome
+    `rejected` (schema-valid, MEDLOG `schema_valid` true) when the guards replaced every model sentence by its
+    template; `invalid` is kept for an answer that did not fit the schema.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
     The API never calls it (2026-12-12, owner rule: no model writes patient-facing text); the signed read-back
     is the deterministic story brief only.

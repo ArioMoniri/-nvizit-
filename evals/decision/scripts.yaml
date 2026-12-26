@@ -8,6 +8,12 @@ scripts:
     narrative: "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"
     facts: {chief_complaint: "göğsümde sıkışma", chest_pain_present: "yes", cp_trigger: exertion}
     answers: {chest_pain_present: "yes", onset: months, severity: 5, age_years: 58, sex: erkek, cp_trigger: exertion, cp_character: [pressure], cp_radiation: none, smoking: current, hypertension: "yes", allergies: "no", current_medicines: "no", pain_present: "no"}
+  # Site walkthrough 2026-12-22 (made-up wording; cases.yaml kardiyo_site_stairs_two_weeks).
+  - id: kardiyo_site_stairs_two_weeks
+    department: kardiyoloji
+    narrative: "iki haftadır merdiven çıkınca göğsüme bir ağırlık çöküyor, beş dakika kadar sürüyor, biraz durup dinlenince geçiyor"
+    facts: {chief_complaint: "merdiven çıkınca göğsüme bir ağırlık çöküyor", chest_pain_present: "yes", onset: weeks, cp_trigger: exertion, cp_relief_rest: "yes", cp_duration: 5, red_core_anything_else: "biraz durup dinlenince geçiyor"}
+    answers: {chest_pain_present: "yes", onset: weeks, severity: 5, age_years: 58, sex: erkek, cp_trigger: exertion, cp_relief_rest: "yes", cp_duration: 5, allergies: "no", current_medicines: "no", pain_present: "no"}
   - id: kardiyo_palpitations
     department: kardiyoloji
     narrative: "Kalbim iki haftadır ara ara çok hızlı çarpıyor"

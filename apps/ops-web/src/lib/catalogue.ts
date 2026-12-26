@@ -7,7 +7,7 @@ import { WORDING_PROBLEM_TR } from "./questionAdmin";
 export type TextState = "signed" | "overlay";
 export type VoiceState = "ready" | "stale" | "missing";
 export type VideoState = "lip_sync" | "redo" | "plate";
-export type Filter = "stale_media" | "drafts_pending" | "no_video";
+export type Filter = "stale_media" | "drafts_pending" | "no_video" | "no_voice" | "red_flag";
 export type MediaKind = "voice" | "video";
 
 export type DepartmentRow = { code: string; name: string; questions: number; drafts_pending: number; overlays: number };
@@ -31,7 +31,8 @@ export type QuestionRow = {
   followups: number;
   live_followups: boolean;
 };
-export type QuestionTable = { department: { code: string; name: string; pack_hash: string }; language: string; languages: string[]; items: QuestionRow[] };
+/** `counts`: the rows of each filter among the searched rows, before the filter (an older api has none). */
+export type QuestionTable = { department: { code: string; name: string; pack_hash: string }; language: string; languages: string[]; items: QuestionRow[]; counts?: Record<Filter | "all", number> };
 
 export type Voice = {
   state: VoiceState;
@@ -96,7 +97,17 @@ export type MissingVideos = {
   /** Owner decision 110: of `total`, lines whose lip-sync video was made from a clip since regenerated. */
   video_redo?: number;
   departments: { department: string; missing: number; voice_missing?: number }[];
+  /** Whether a paid cloud provider is connected (presence only); absent from an older api: none. */
+  paid_connected?: { voice: boolean; video: boolean };
+  /** "off": both paid providers are off (the pod); no credits, no generate button (site review P0). */
+  cloud_generation?: "on" | "off";
 };
+/** `GET /catalogue/media/failed`: lines whose last render failed and that still have no media. */
+export type FailedGroup = { kind: MediaKind; department: string; language: string; count: number; keys: string[]; reasons: Record<string, number>; last_job_at: string | null };
+export type FailedLines = { total: number; groups: FailedGroup[] };
+/** What the panel says instead of the credit banner while cloud generation is off. */
+export const CLOUD_OFF_TR =
+  "Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.";
 /** Who speaks a line (owner decisions 103, 104): Viva and Vida in their cloud voices, Vela off screen on the pod. */
 export type Speaker = "viva" | "vida" | "vela";
 export const SPEAKER_TR: Record<Speaker, string> = { viva: "Viva", vida: "Vida", vela: "Vela" };
@@ -120,7 +131,7 @@ export type Quote = {
   other_speaker?: number;
   more?: number;
 };
-export type JobItem = { department: string; language: string; key: string; clip_sha256: string; status: string; reason: string | null };
+export type JobItem = { department: string; language: string; key: string; clip_sha256: string; status: string; reason: string | null; attempts?: number };
 export type Job = {
   id: string;
   kind: MediaKind;
@@ -167,8 +178,10 @@ export const can = {
   switchFollowups: (roles: string[]) => roles.includes("clinical_approver") || roles.includes("platform_operator"),
 };
 
+export const SECTION_TR: Record<string, string> = { complaint: "Şikâyet", details: "Ayrıntı", warning_signs: "Uyarı belirtisi", history: "Öykü", medications: "İlaç", medication: "İlaç", pain: "Ağrı", abrupt: "Ani başlangıç", family: "Aile", allergy: "Alerji" };
+export const KIND_TR: Record<string, string> = { yes_no: "Evet / hayır", number: "Sayı", single_choice: "Tek seçim", single: "Tek seçim", multi_choice: "Çoklu seçim", free_text: "Serbest metin", text: "Metin", pain: "Ağrı ölçeği", scale: "Ölçek", instruction: "Yönerge", acknowledgement: "Onay" };
 export const LANGUAGE_TR: Record<string, string> = { tr: "Türkçe", en: "İngilizce", ar: "Arapça", ru: "Rusça" };
-export const FILTER_TR: Record<Filter | "all", string> = { all: "Tümü", drafts_pending: "Taslak bekleyen", stale_media: "Sesi eski", no_video: "Videosu yok" };
+export const FILTER_TR: Record<Filter | "all", string> = { all: "Tümü", no_voice: "Sesi eksik", red_flag: "Kırmızı bayraklı", drafts_pending: "İmzasız değişiklik", stale_media: "Sesi eski", no_video: "Videosu yok" };
 export const VOICE_TR: Record<VoiceState, string> = { ready: "Ses hazır", stale: "Ses eski", missing: "Ses yok" };
 export const VIDEO_TR: Record<VideoState, string> = { lip_sync: "Dudak eşlemeli video", redo: "Video yeniden gerekli", plate: "Genel görüntü" };
 export const QUALITY_TR: Record<string, string> = {
@@ -190,6 +203,7 @@ const REASON_TR: Record<string, string> = {
   quota: "Sağlayıcının kotası doldu",
   rejected: "Sağlayıcı isteği kabul etmedi",
   bad_response: "Sağlayıcının yanıtı kullanılamadı",
+  server_error: "Sağlayıcı sunucu hatası verdi (tekrar denendi)",
   language_unavailable: "Bu dil sunulmuyor",
   no_voice_clip: "Önce ses kaydı gerekli",
   no_plate: "Genel görüntü dosyası yok",
@@ -198,6 +212,15 @@ const REASON_TR: Record<string, string> = {
   internal: "Beklenmeyen hata",
 };
 export const reasonTr = (reason: string | null) => (reason ? (REASON_TR[reason] ?? reason) : "");
+
+/** "12 satır · Sağlayıcı sunucu hatası verdi (tekrar denendi) 10, Sağlayıcıya ulaşılamadı 2". */
+export function failedLine(g: Pick<FailedGroup, "count" | "reasons">): string {
+  const why = Object.entries(g.reasons)
+    .sort((a, b) => b[1] - a[1])
+    .map(([r, n]) => `${reasonTr(r)} ${n}`)
+    .join(", ");
+  return `${g.count} satır${why ? ` · ${why}` : ""}`;
+}
 
 export function fieldTr(t: Pick<TextEntry, "field" | "part">): string {
   switch (t.field) {

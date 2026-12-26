@@ -13,7 +13,7 @@ import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
 
-from onvizit_protocols import PackRegistry, SessionEngine
+from onvizit_protocols import PackRegistry, SessionEngine, onset_subject
 from onvizit_protocols import answerer as an
 from onvizit_protocols.dsl import SignOff
 from onvizit_protocols.frontier import red_rule_inputs
@@ -100,7 +100,9 @@ def test_the_shipped_overlay_is_signed_by_role_for_exactly_the_reviewed_words(sh
     assert overlay.signoff.by == "Vivax Teknoloji"  # the organisation, never a person
     assert "PENDING CLINICIAN SIGN-OFF" not in OVERLAY.read_text(encoding="utf-8")
     # 34 since pack revision 31: the child form of the two-part dehydration question is out (decision 134,
-    # L1) and the child forms of the new and split questions are in (decision 143).
+    # L1) and the child forms of the new and split questions are in (decision 143); 33 since pack revision 38
+    # (decision 201): the green-vomit child form is retired with its item; 34 since pack revision 40 (owner
+    # decision 212): the child form of revision 33's green-vomit question.
     assert len(overlay.items) == 34
     for entry in overlay.items.values():
         assert entry.approved_sha256 == an.wording_sha256(entry)
@@ -130,7 +132,8 @@ def test_an_unapproved_draft_never_reaches_a_session(draft: PackRegistry, answer
     pack = shipped.pack("pediatri")
     engine = SessionEngine(shipped)
     drafts = {t for e in shipped.answerer_overlay.items.values() for t in (e.parent_tr, e.child_tr) if t}
-    signed_texts = {c.text_tr for c in pack.clips.values()}
+    # Kit 3f.2e: the onset question names the complaint in the signed onset table (C-MED gate 3f.2e).
+    signed_texts = {c.text_tr for c in pack.clips.values()} | onset_subject.SIGNED_TR
     log = paediatric(answerer)
     seen = 0
     while (state := engine.replay(log.events)).screen == "question":
@@ -245,7 +248,15 @@ def test_the_drafts_cover_every_question_a_paediatric_session_can_ask(shipped: P
     # parent (the RED core is never in child wording); the new questions have their signed child forms.
     r31 = {"red_core_anything_else"}
     no_child_form = set(askable) - {i for i, e in draft.items.items() if e.child_tr}
-    assert no_child_form == {"infant_under_3_months"} | r23 | (r31 & set(askable))
+    # Pack revision 33 (decision 160): the new red flags' child forms were not signed with it, not in the
+    # overlay yet.
+    r33 = {
+        "child_face_swelling",
+        "child_colour",
+        "child_testicular_pain",
+        "child_ingestion",
+    }
+    assert no_child_form == {"infant_under_3_months"} | r23 | (r31 & set(askable)) | r33
     for item_id in askable:
         signed_text = pack.items[item_id].text_tr
         entry = draft.items.get(item_id)
@@ -289,13 +300,23 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
         # Pack revision 31 (decision 143): the split dehydration question and the belly red flags.
         "child_dehydration": ("daha az çiş",),
         "child_dry_mouth": ("çok kuru", "gözyaşın gelmiyor"),
-        "child_bilious_vomit": ("Yeşil", "kustun"),
+        # Revision 38 (decision 201): `child_bilious_vomit` and its child form are retired (green vomit is
+        # asked once, by revision 33's `child_green_vomit`, which has no child form).
         "child_belly_distension": ("şişlik", "gerginlik"),
+        # Pack revision 40 (owner decision 212): the past and the present.
+        "child_green_vomit": ("Yeşil", "kustun", "kusuyor"),
         "child_stiff_neck": ("Ateşinle", "ense", "sertleşti", "öne eğmekte"),
         "child_non_fading_rash": ("Ateşinle", "solmayan", "morumsu", "döküntü"),
     }
     pack = shipped.pack("pediatri")
-    assert set(must_name) == {i for i, item in pack.items.items() if item.red_flag}
+    # Pack revision 33 (decision 160): the new red flags have no signed child form (not part of decision 160).
+    r33 = {
+        "child_face_swelling",
+        "child_colour",
+        "child_testicular_pain",
+        "child_ingestion",
+    }
+    assert set(must_name) == {i for i, item in pack.items.items() if item.red_flag} - r33
     for item_id, words in must_name.items():
         child = draft.items[item_id].child_tr
         assert child is not None
@@ -551,10 +572,10 @@ def test_child_reported_line():
     assert an.child_reported_line(["Alerji"], confirmed=True) == "Çocuk bildirdi, ebeveyn onayladı: Alerji."
 
 
-#: Pack revision 31 (decision 143): the signed child ("sen") forms of the new paediatric questions.
+#: Pack revision 31 (decision 143): the signed child ("sen") forms of the new paediatric questions (the
+#: green-vomit one retired with its item in revision 38, decision 201).
 R31_CHILD = {
     "child_belly_pain": "Karnın ağrıyor mu?",
-    "child_bilious_vomit": "Yeşil renkte kustun mu?",
     "child_stool_blood": "Kakanda kan ya da kapkara renk gördün mü?",
     "child_belly_distension": "Karnında belirgin bir şişlik ya da gerginlik var mı?",
     "child_pain_migration": "Ağrın önce göbeğinin çevresinde başlayıp sonra sağ alt tarafa mı geçti?",

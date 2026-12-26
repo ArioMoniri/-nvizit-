@@ -40,20 +40,29 @@ export class MapOffer implements Offer {
   private readonly regionCache = new Map<string, string | null>();
   private readonly partCache = new Map<string, { zoom: ViewKey } | { pick: string } | null>();
 
-  constructor(regions: readonly OfferedRegion[], fine: readonly { code: string; label: string }[] = [], child = false) {
+  /** A pack's body-place question (bodymap/sites.ts): a leaf records as that question's option code instead. */
+  private readonly rollup: ((leaf: string) => string | null) | undefined;
+
+  constructor(regions: readonly OfferedRegion[], fine: readonly { code: string; label: string }[] = [], child = false, rollup?: (leaf: string) => string | null) {
     this.A = atlas(child);
+    this.rollup = rollup;
     this.offered = new Map(regions.map((r) => [r.code, r]));
     this.fine = new Map(fine.map((f) => [f.code, f.label]));
   }
 
+  /** The code a leaf records as: the question's option (rollup) or the booth code. */
+  private rec(leaf: string): string {
+    return this.rollup ? (this.rollup(leaf) ?? leaf) : boothOf(leaf);
+  }
   has(code: string) {
     return this.offered.has(code);
   }
   region(leaf: string): string | null {
     if (this.regionCache.has(leaf)) return this.regionCache.get(leaf) ?? null;
-    const b = boothOf(leaf);
+    const b = this.rec(leaf);
     let r: string | null = null;
-    if (this.offered.has(b)) r = b !== leaf && this.fine.has(leaf) ? leaf : b;
+    if (this.rollup) r = b && this.offered.has(b) ? b : null;
+    else if (this.offered.has(b)) r = b !== leaf && this.fine.has(leaf) ? leaf : b;
     else {
       const s = summaryOf(leaf, this.A.group[leaf] ?? "");
       r = s && this.offered.has(s) ? s : null;
@@ -65,8 +74,14 @@ export class MapOffer implements Offer {
     if (this.partCache.has(group)) return this.partCache.get(group) ?? null;
     let out: { zoom: ViewKey } | { pick: string } | null = null;
     const K = ZOOM[group];
-    if (K) {
-      const own = facesOf(K).some((f) => this.A.leaves[f].some((l) => inView(K, l.code, l.g) && this.offered.has(boothOf(l.code)) && l.code !== group));
+    if (K && this.rollup) {
+      // a part all of whose places are one option ("Baş", "Sağ el"): picked at once, no zoom
+      const codes = new Set<string>();
+      for (const f of facesOf(K)) for (const l of this.A.leaves[f]) if (inView(K, l.code, l.g)) { const r = this.region(l.code); if (r) codes.add(r); }
+      const one = codes.size === 1 ? [...codes][0] : undefined;
+      out = codes.size > 1 ? { zoom: K } : one !== undefined ? { pick: one } : null;
+    } else if (K) {
+      const own = facesOf(K).some((f) => this.A.leaves[f].some((l) => inView(K, l.code, l.g) && this.offered.has(this.rec(l.code)) && l.code !== group));
       const sum = partSummary(group);
       if (own) out = { zoom: K };
       else if (sum && this.offered.has(sum)) out = { pick: sum };
@@ -92,7 +107,7 @@ export class MapOffer implements Offer {
   /** The display codes that stand for a booth code (a preset or a parent's list): its finer parts if they are shown. */
   displayOf(code: string): string[] {
     const out = new Set<string>();
-    for (const f of [...BODYF, ...FOOTF, ...HANDF]) for (const l of this.A.leaves[f]) if (boothOf(l.code) === code && this.region(l.code)) out.add(this.region(l.code) as string);
+    for (const f of [...BODYF, ...FOOTF, ...HANDF]) for (const l of this.A.leaves[f]) if (this.rec(l.code) === code && this.region(l.code)) out.add(this.region(l.code) as string);
     return out.size ? [...out] : [code];
   }
   /** Offered codes the drawing has no place for (or that mean a whole part): keys beside the map. */

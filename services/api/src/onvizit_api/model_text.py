@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import uuid
 from collections.abc import Iterable
 from typing import Any, Protocol
@@ -43,8 +44,11 @@ from onvizit_api.models import ReadbackText
 from onvizit_api.vault import PiiVault
 
 KINDS = ("note", "story")
+log = logging.getLogger("onvizit.api.model_text")
 MODES = frozenset({"model", "mixed", "template"})
 COMPLAINT_ID = "chief_complaint"
+#: Site N7: set on the template texts written because a model lane did not answer.
+MODEL_UNAVAILABLE = "model_unavailable"
 MAX_COMPLAINT = 200
 VAULT_KIND = "model_text"
 
@@ -141,38 +145,49 @@ def _line_ok(line: Any, facts: dict[str, dict[str, Any]], max_len: int) -> bool:
     )
 
 
-def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
-    """Whether an inference answer may be stored: shape, hashes, citations, the fixed classes, coverage."""
+def unusable(kind: str, body: Any, sheet: dict[str, Any]) -> tuple[str, str] | None:
+    """Why an inference answer may not be stored, as a JSON pointer into it and the check that failed
+    (``("/sentences/3/fact_ids", "citation")``); None when it may. Never the text."""
     if not isinstance(body, dict) or body.get("mode") not in MODES:
-        return False
+        return "/mode", "enum"
     sentences = body.get("sentences")
     if not isinstance(sentences, list) or not sentences:
-        return False
+        return "/sentences", "minItems"
     facts = {f["id"]: f for f in sheet["facts"]}
     signed = {(tuple(t["fact_ids"]), t["text"]) for t in sheet_lines(sheet)}
     for n, s in enumerate(sentences, start=1):
-        if not _line_ok(s, facts, 12000) or not s["fact_ids"] or s.get("n") != n:
-            return False
+        where = f"/sentences/{n - 1}"
+        if not _line_ok(s, facts, 12000) or not s["fact_ids"]:
+            return where, "line"
+        if s.get("n") != n:
+            return where + "/n", "order"
         if not isinstance(s.get("recordable"), bool) or not isinstance(s.get("step"), str):
-            return False
+            return where, "type"
         if s["origin"] == "template" and (tuple(s["fact_ids"]), s["text"]) not in signed:
-            return False
+            return where + "/text", "signed_template"
     if {i for s in sentences for i in s["fact_ids"]} != set(facts):
-        return False
+        return "/sentences", "coverage"
     if body.get("fact_polarity") != _polarity(sheet, sentences):
-        return False
+        return "/fact_polarity", "polarity"
     if kind == "note":
         oyku = note_text((s["step"], s["text"]) for s in sentences)
         meta = body.get("note")
-        return (
-            _line_ok(body.get("yakinma"), facts, MAX_COMPLAINT)
-            and body.get("oyku") == oyku
-            and body.get("oyku_sha256") == _sha(oyku)
-            and isinstance(meta, dict)
-            and meta.get("mode") == body["mode"]
-        )
+        if not _line_ok(body.get("yakinma"), facts, MAX_COMPLAINT):
+            return "/yakinma", "line"
+        if body.get("oyku") != oyku or body.get("oyku_sha256") != _sha(oyku):
+            return "/oyku", "hash"
+        if not isinstance(meta, dict) or meta.get("mode") != body["mode"]:
+            return "/note/mode", "const"
+        return None
     text = " ".join(s["text"] for s in sentences)
-    return body.get("text") == text and body.get("story_sha256") == _sha(text)
+    if body.get("text") != text or body.get("story_sha256") != _sha(text):
+        return "/text", "hash"
+    return None
+
+
+def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
+    """Whether an inference answer may be stored: shape, hashes, citations, the fixed classes, coverage."""
+    return unusable(kind, body, sheet) is None
 
 
 def for_record(kind: str, body: dict[str, Any], identifiers: list[str]) -> dict[str, Any]:
@@ -265,6 +280,54 @@ class VaultTextStore:
         self.db.add(ReadbackText(session_id=session_id, summary_hash=key, text_ref=ref, run_id=run_id))
         await self.db.flush()
 
+    async def replace(self, session_id: uuid.UUID, key: str, value: dict[str, Any]) -> None:
+        """Site N7 backfill: the model's text in place of the templates written while it did not answer.
+        The templates stay sealed in the vault (the earlier revision of the row was written from them)."""
+        row = await self._row(session_id, key)
+        if row is None:
+            await self.put(session_id, key, value)
+            return
+        row.text_ref = await self.vault.put(self.db, session_id, VAULT_KIND, value)
+        try:
+            row.run_id = uuid.UUID(str(value.get("run_id")))
+        except ValueError:
+            row.run_id = None
+        await self.db.flush()
+
+
+async def model_texts(
+    store: VaultTextStore,
+    client: InferenceClient,
+    session_id: uuid.UUID,
+    sheets: dict[str, dict[str, Any]],
+    identifiers: list[str],
+    *,
+    judge_votes: int = 1,
+) -> dict[str, dict[str, Any]] | None:
+    """Site N7 backfill: both texts from the model now, for a visit whose texts are the templates written
+    while the model did not answer. Kept under the keys :func:`note_and_story` reads, so the next write
+    of the row takes them. None, with nothing kept, when a lane still does not answer or its texts do not
+    hold (the templates stay)."""
+    results = await asyncio.gather(
+        client.note(session_id, sheets["note"], identifiers, judge_votes=judge_votes),
+        client.story(session_id, sheets["story"], identifiers, judge_votes=judge_votes),
+    )
+    texts: dict[str, dict[str, Any]] = {}
+    for kind, result in zip(KINDS, results, strict=True):
+        if result.ok and unusable(kind, result.body, sheets[kind]) is None:
+            texts[kind] = result.body or {}
+    if len(texts) < len(KINDS) or not _agree(texts, sheets):
+        return None
+    marked = child_reported_note(sheets["note"])
+    if marked is not None:
+        texts["note"] = {**texts["note"], "child_reported": marked}
+    out: dict[str, dict[str, Any]] = {}
+    for kind in KINDS:
+        key = text_key(kind, sheets[kind])
+        await store.replace(session_id, key, for_record(kind, texts[kind], identifiers))
+        out[kind] = await store.get(session_id, key) or texts[kind]
+    return out
+
 
 async def note_and_story(
     store: TextStore,
@@ -274,27 +337,52 @@ async def note_and_story(
     identifiers: list[str],
     *,
     judge_votes: int = 1,
+    story_language: str = "tr",
 ) -> dict[str, dict[str, Any]]:
     """``{"note": ..., "story": ...}`` for the confirmed facts of ``sheets`` (the staff-voice sheet
-    under ``"note"``, the patient-voice sheet under ``"story"``). Never raises for a model failure."""
+    under ``"note"``, the patient-voice sheet under ``"story"``). Never raises for a model failure.
+
+    A story in another language than Turkish (``story_language``, the session's) is always the signed
+    template lines in that language (the packs' signed translations): the model lanes and their checks
+    read Turkish, so only the doctor's note (Turkish) is asked of a model then."""
     keys = {kind: text_key(kind, sheets[kind]) for kind in KINDS}
     stored = {kind: await store.get(session_id, keys[kind]) for kind in KINDS}
     if all(v is not None for v in stored.values()):
         return {kind: value for kind, value in stored.items() if value is not None}
 
+    asked = KINDS if story_language == "tr" else ("note",)
+    lanes = {"note": client.note, "story": client.story}
     results = await asyncio.gather(
-        client.note(session_id, sheets["note"], identifiers, judge_votes=judge_votes),
-        client.story(session_id, sheets["story"], identifiers, judge_votes=judge_votes),
+        *(lanes[kind](session_id, sheets[kind], identifiers, judge_votes=judge_votes) for kind in asked)
     )
-    texts = {
-        kind: result.body
-        for kind, result in zip(KINDS, results, strict=True)
-        if result.ok and usable(kind, result.body, sheets[kind])
-    }
+    texts: dict[str, dict[str, Any]] = {}
+    for kind, result in zip(asked, results, strict=True):
+        why = unusable(kind, result.body, sheets[kind]) if result.ok else None
+        if result.ok and why is None:
+            texts[kind] = result.body or {}
+        body = result.body if isinstance(result.body, dict) else {}
+        rejected = body.get("rejected") if isinstance(body.get("rejected"), dict) else {}
+        codes = ",".join(f"{c}:{n}" for c, n in sorted(rejected.items()) if isinstance(n, int)) or "-"
+        log.log(
+            logging.WARNING if why is not None or body.get("degraded") else logging.INFO,
+            "model_text lane=%s outcome=%s mode=%s pointer=%s keyword=%s rejected=%s",
+            kind,
+            ("invalid" if why is not None else "responded") if result.ok else result.outcome,
+            body.get("mode", "-"),
+            why[0] if why else "-",
+            why[1] if why else "-",
+            codes,
+        )
+    if story_language != "tr":
+        texts["story"] = local_template("story", sheets["story"], identifiers)
     if len(texts) < len(KINDS) or not _agree(texts, sheets):
         # One text did not arrive or does not hold, or the two disagree on what was confirmed:
         # both are the signed templates.
         texts = {kind: local_template(kind, sheets[kind], identifiers, degraded=True) for kind in KINDS}
+        if any(not r.ok and r.outcome != "no_consent" for r in results):
+            # Site N7: a lane did not answer (the model service down, a deadline, an open breaker): the
+            # visit ran without the model, and its row says so (``_onvizit.degraded.model``).
+            texts = {kind: {**text, MODEL_UNAVAILABLE: True} for kind, text in texts.items()}
     marked = child_reported_note(sheets["note"])
     if marked is not None:
         # RB-47: stored with the note, whoever worded it (the model or the signed templates).

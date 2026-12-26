@@ -18,6 +18,7 @@ buckets:
   http: [0.025, 0.05, 0.1, 0.25, 0.5, 0.8, 1, 2, 5, 10]
   lane: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8]
   session: [60, 120, 180, 240, 300, 420, 600, 900, 1200]
+  rollup: [0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6, 60]
 
 metrics:
   # --- HTTP, every service (Python: onvizit_obs middleware; Next.js: BFF route wrapper) -------------
@@ -171,15 +172,15 @@ metrics:
     help: Sessions that moved to the RED screen.
     labels: [department]
     emitted_by: [api]
+  - name: onvizit_api_hearing_prompts_total
+    type: counter
+    help: Hearing prompts the booth said, by kind (far, close, noisy, unclear); no audio, no words.
+    labels: [kind]
+    emitted_by: [api]
   - name: onvizit_api_finish_early_total
     type: counter
     help: Finish-early requests.
     labels: []
-    emitted_by: [api]
-  - name: onvizit_api_staff_calls_total
-    type: counter
-    help: Patient calls for a staff member (outcome raised or rate_limited).
-    labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_context_questions_total
     type: counter
@@ -188,7 +189,12 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_appointment_lookups_total
     type: counter
-    help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, bad_response, not_configured, tc_invalid, rate_limited or rejected).
+    help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, request_rejected, bad_response, not_configured, tc_invalid, rate_limited or rejected).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_queries_total
+    type: counter
+    help: Pre-visit queries of the hospital's systems (found, kayit_yok, unverified, unauthorized, forbidden_network, invalid, not_configured).
     labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_previsit_sessions_total
@@ -214,6 +220,11 @@ metrics:
   - name: onvizit_api_previsit_red_total
     type: counter
     help: Red values latched on a pre-visit row (latched), or refused for a row taken over (refused).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_backfill_total
+    type: counter
+    help: Visits completed without the model whose note and story the model wrote later (written, model_unavailable, error).
     labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_previsit_story_decisions_total
@@ -261,6 +272,21 @@ metrics:
     help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used) or as a "no" from a denial that names a body site the item does not (site_denial). Counts only, never patient text.
     labels: [reason]
     emitted_by: [api]
+  - name: onvizit_api_reply_extraction_total
+    type: counter
+    help: Reply extractions by how the answer waited for the model's reading of its words (skip = the rules read every word, no model call; now = read before the next question, the reply names a red flag; later = read after the answer was stored) and how a later one ended (applied, taken = applied by the request that ended the questions, empty, stale, failed, dropped).
+    labels: [mode]
+    emitted_by: [api]
+  - name: onvizit_api_prefetch_total
+    type: counter
+    help: Lane calls made ahead of the patient's answer for its likely values (prefetch), by lane and how each ended (started; hit = the answer's own call took it; cancelled or unused = a different answer was given; dropped = too many in flight; expired; failed); lane tts counts the next questions' live lines made ready ahead. Counts only, never patient text.
+    labels: [lane, outcome]
+    emitted_by: [api]
+  - name: onvizit_api_narrative_extraction_total
+    type: counter
+    help: Story turn readings by how the booth waited for the model (wait = before the booth went on; streamed = the rules' reading at once and the model's applied when it answers; red_flag = the rules see a red flag in the words, so the booth waited; wait_cut = that wait or the one at the end of the questions reached ONVIZIT_NARRATIVE_WAIT_S, or in the default wait mode the extraction deadline passed and the model reads the turn again in the background) and how a streamed one ended (applied, taken = applied by a request, failed, stale, plan_stale = the planner's answer came for a log that had moved on).
+    labels: [mode]
+    emitted_by: [api]
   - name: onvizit_api_inference_calls_total
     type: counter
     help: Inference lane calls made by api.
@@ -271,6 +297,12 @@ metrics:
     help: Inference lane call latency seen by api.
     labels: [lane]
     buckets: lane
+    emitted_by: [api]
+  - name: onvizit_api_answer_next_question_seconds
+    type: histogram
+    help: Seconds from an answer arriving at api to the next question being ready (the admin panel's rollups).
+    labels: []
+    buckets: rollup
     emitted_by: [api]
   - name: onvizit_api_ranker_fallback_total
     type: counter
@@ -430,6 +462,11 @@ metrics:
     help: Extracted free-text values replaced by the normalised patient quote (the model's rewrite changed the patient's words or polarity).
     labels: [reason]
     emitted_by: [inference]
+  - name: onvizit_inference_extraction_truncated_total
+    type: counter
+    help: Extraction answers cut at their output token budget (model.max_output.extraction), by what was done with them (partial = the complete facts before the cut kept, retry = asked once more for fewer facts, empty = nothing usable).
+    labels: [action]
+    emitted_by: [inference]
   - name: onvizit_inference_pii_redactions_total
     type: counter
     help: Identifier occurrences removed before text reached an LLM.
@@ -460,6 +497,26 @@ metrics:
     help: STT relay sessions by outcome.
     labels: [outcome]
     emitted_by: [inference]
+  - name: onvizit_inference_stt_hearing_total
+    type: counter
+    help: Hearing events of the STT lane, one per utterance, by verdict and its main reason. Words only.
+    labels: [result, reason]   # result good|poor; reason ok|clipped|loud|quiet|noisy|choppy|low_confidence
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_gate_dropped_seconds_total
+    type: counter
+    help: Seconds of voice under the STT gate's level, never sent to the speech endpoint. Numbers only.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_gate_missed_total
+    type: counter
+    help: Stretches of voice under the STT gate's level ended by a pause, that is utterances never transcribed.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_relay_errors_total
+    type: counter
+    help: STT relay task failures other than the adapter's, by stage. The label is a stage word only.
+    labels: [stage]   # reader|pump
+    emitted_by: [inference]
   - name: onvizit_inference_icd_codes_total
     type: counter
     help: Codes the ICD council handled, by stage. The label is a stage word; never a code or a title.
@@ -468,7 +525,7 @@ metrics:
   - name: onvizit_inference_model_requests_total
     type: counter
     help: Model calls through the model client seam, by job and outcome code. No prompt or response text, ids, hosts or model names.
-    labels: [lane, outcome]   # ok|schema_invalid|timeout|unreachable|http_4xx|http_5xx|bad_response|queue_timeout|breaker_open|error
+    labels: [lane, outcome]   # ok|schema_invalid|timeout|unreachable|http_4xx|http_5xx|bad_response|queue_timeout|breaker_open|model_not_configured|model_not_allowed|error
     emitted_by: [inference]
   - name: onvizit_inference_model_latency_seconds
     type: histogram
@@ -477,7 +534,7 @@ metrics:
     emitted_by: [inference]
   - name: onvizit_inference_model_tokens_total
     type: counter
-    help: Tokens the model endpoint reported, by job and kind (input, output). Nothing is counted when the endpoint reports none.
+    help: Tokens the model endpoint reported, by job and kind (input, output, reasoning = the part of the output spent thinking; the thinking itself is never kept). Nothing is counted when the endpoint reports none.
     labels: [lane, kind]
     emitted_by: [inference]
   - name: onvizit_inference_model_in_flight

@@ -93,7 +93,10 @@ async def test_m8_p2_is_red_on_the_second_answer_after_the_story(make_app, staff
         # The told list is kept through the story's close (live: no check of it was ever offered).
         assert "coumadin" in str(_told(state).get("medicine_list")).lower(), _told(state)
         state, first = await replay(client, sid, state, R2, stop="current_medicines")
-        assert first == ["fall_head_strike"], first
+        # Pack revision 33 (on-site round 4, signed in decision 160): the hip-fracture RED rule's inputs come
+        # first (red completion), then the head strike as before.
+        hip_inputs = {"pain_location", "cannot_bear_weight"}
+        assert first[-1] == "fall_head_strike" and set(first[:-1]) <= hip_inputs, first
         q = state["question"]
         # The gate is put as one check of the told list: the signed template, the list's signed label and
         # the lexicon's own name; never the patient's words.
@@ -480,6 +483,26 @@ async def test_m6_a_head_strike_red_still_asks_the_medicines_inside_the_core(
         rows = _rows(summary)
         assert rows["on_blood_thinner"]["value_tr"] == "Evet", rows.get("on_blood_thinner")
         assert "r_anticoag_head_strike" in summary["triage"]["rules_fired"], summary["triage"]
+
+
+async def test_m6_a_told_head_strike_after_a_no_to_the_recent_injury_is_still_asked(
+    make_app, staff_headers, inference
+):
+    """MED-DIRECTOR (kit 3f.1, #271): the story told the head strike and the patient then answered "no" to
+    the recent-injury question. Issue #438's deferral (728d7f41) pushed the told head strike to the end
+    check, so the head-injury flags were never asked and ``r_anticoag_head_strike`` did not fire with
+    Coumadin listed. The head strike opens the head-injury red flags: it is still asked, the flags follow
+    and the anticoagulated head strike is RED."""
+    replies = {**RH, "recent_injury": "hayir"}
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "ortopedi", HEAD)
+        state, asked = await replay(client, sid, state, replies, limit=40)
+        assert "recent_injury" in asked, asked
+        assert "fall_head_strike" in asked, asked
+        assert "head_injury_vomiting" in asked and "head_injury_drowsy" in asked, asked
+        summary = await staff(client, sid, staff_headers)
+        assert "r_anticoag_head_strike" in summary["triage"]["rules_fired"], summary["triage"]
+        assert summary["triage"]["level"] == "RED"
 
 
 async def test_m6_a_core_list_reply_is_never_told_as_another_list(make_app, staff_headers, inference):

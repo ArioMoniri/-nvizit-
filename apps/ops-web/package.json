@@ -15,6 +15,13 @@
     "e2e:static": "playwright test -c playwright.static.config.ts --trace off"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@lezer/highlight": "^1.2.5",
     "@onvizit/ui": "workspace:*",
     "next": "^16.5.1",
     "openid-client": "^6.9.1",

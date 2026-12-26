@@ -19,13 +19,8 @@ export const en: Dict = {
     tiredConfirmNo: "Let us continue",
     errorGeneric: "Something small went wrong. Do not worry, your information is not lost.",
     errorNetwork: "The connection dropped. Do not worry, your information is not lost.",
+    notFound: "This page could not be found.",
     sessionExpired: "The time for this talk has run out. Please let a staff member know.",
-    callStaff: "Call staff",
-    callStaffTitle: "Let a staff member know",
-    callStaffBody: "Please raise your hand or call a staff member nearby. A staff member who sees this screen will help you.",
-    callStaffBack: "All right, let us continue",
-    callStaffSent: "We have let a staff member know; they will be with you shortly.",
-    callStaffAlready: "A staff member has already been told; they will be with you shortly.",
   },
   language: {
     label: "Language",
@@ -60,6 +55,14 @@ export const en: Dict = {
       family_bridge: "Finally, I will ask you a few short questions about your family.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} is asking",
+      /** Hearing (`hearing.prompts`). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); content/phrases/SIGNOFF.md. */
+      hearing_far: "I could not quite hear you. Could you speak a little closer, please?",
+      hearing_close: "Your voice is coming through a little loud. Could you speak from a little further back, please?",
+      hearing_noisy: "It is a little noisy here. Could you speak a little closer, please?",
+      hearing_unclear: "I did not quite understand you. Could you say that once more, please?",
+      // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
+      // decision 144, review: ai_draft_native_review_pending).
+      vela_intro: "And I am {name}. You will not see me on the screen, only hear my voice.",
       confirm_absent_ending: "no, is that right?",
       confirm_present_ending: "yes, is that right?",
     },
@@ -169,8 +172,8 @@ export const en: Dict = {
     empty: "What you tell us will appear here.",
     announce: (labels: string) => `Complete: ${labels}`,
   },
-  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
-   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
+   * (They were drafts awaiting a native review.) */
   collectedLive: {
     notNeeded: "No longer needed",
     coveredBy: (label: string) => `Your answer to “${label}” covers this`,
@@ -215,17 +218,17 @@ export const en: Dict = {
     label: "Larger text",
     smaller: "Smaller text",
     group: "Text size",
-    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    // The signed Turkish lines of owner decision 129 (text and pictures together). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
     both: { group: "Text and picture size", smaller: "Make text and pictures smaller", larger: "Make text and pictures larger", names: ["Normal", "Large", "Largest"] },
   },
-  // DRAFT — needs native review (RB-31).
+  // RB-31. Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   speechRate: {
     group: "Speaking speed",
     slower: "Speak slower",
     faster: "Speak faster",
     names: ["Slow", "Calm", "Recommended", "Fast", "Very fast"],
   },
-  // DRAFT — needs native review.
+  // Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   intro: {
     label: "How does the pre-visit talk work?",
     greeting: { morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Welcome" },
@@ -240,7 +243,7 @@ export const en: Dict = {
     },
     s3: {
       title: "At the end, we'll check it together.",
-      body: "You will read your summary, confirm it and then sign it. If you need help, tap “Call staff”. Your information is cleared from this screen when the talk ends.",
+      body: "You will read your summary, confirm it and then sign it. Your information is cleared from this screen when the talk ends.",
     },
     listen: "Listen",
     stopListen: "Stop",
@@ -249,6 +252,97 @@ export const en: Dict = {
     start: "Let's start",
     skip: "Start now",
   },
+  /** Legal texts by deployment (see tr.ts `legal`). AI translation, signed on that basis (owner decision 149, 2026-12-22; native review pending). */
+  legal: {
+    cloud: {
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
+      consent: {
+        short: [
+          "A summary is prepared from your answers. The summary is stored in Önvizit and shown to you and to hospital staff. It is not sent to any other system.",
+          "This pre-visit talk is not a medical examination and does not make a diagnosis.",
+        ],
+        text: [
+          "Your information is processed under Turkish Personal Data Protection Law No. 6698 (KVKK). The hospital is the data controller.",
+          "Your first name, last name and protocol number are stored encrypted. Your answers and your summary are stored securely in Önvizit.",
+          "If you agree to the smart assistant, your name and information that identifies you are removed from the text. The text without your identity is processed by an artificial intelligence service outside Türkiye.",
+          "If you choose to answer by voice, your voice is sent to a service outside Türkiye to be turned into text; this also needs the smart assistant consent. If you do not agree, you continue by tapping the screen and typing.",
+          "You can take back your consents at any time. For this and for your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
+        ],
+        scopeHealthHint: "A summary is prepared from your answers. The summary is stored securely in Önvizit and shown to hospital staff. It is not sent to any other system. This consent is needed to continue the pre-visit talk.",
+        scopeAiHint: "Your name and information that identifies you are removed. The text without your identity is processed by an artificial intelligence service outside Türkiye. Answering by voice also needs this consent. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
+        scopeVoiceHint: "Optional. Your voice is sent to a service outside Türkiye to be turned into text. The recording of your talk is deleted within 24 hours at the latest; if you take part in research, only a copy with a changed voice that cannot be recognised is kept. If you read the summary aloud, that recording is kept with your signed summary. If you do not agree, you continue by tapping and typing.",
+        scopeNames: {
+          health_data_processing: "Processing of health information for the pre-visit summary",
+          ai_processing_cross_border: "Smart assistant (text without identity, processed outside Türkiye)",
+          voice_recording: "Voice answers and voice recording",
+          research: "Scientific research",
+        },
+      },
+      research: {
+        details: [
+          "A copy of your talk without your identity is kept for research.",
+          "Your name, identity number and protocol number are removed from the text.",
+          "Your voice recording is changed into an artificial voice so that you cannot be recognised.",
+          "This copy is not linked to your identity.",
+          "With the code we will show you, you can withdraw at any time.",
+        ],
+        consent: "I agree that a copy without my identity is kept for research.",
+        passageConsentHint: "This is optional. It is an everyday text of about 30 seconds that everyone reads. Your voice is changed into an artificial voice, the recording is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
+      },
+    },
+    onprem: {
+      // Signed: owner decision 149 (2026-12-22), as drafted for #322; decision 154 amends it: the AI hint drops
+      // "Sesli yanıt için bu onay da gerekir" (on the pod speech needs no AI consent).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
+      consent: {
+        short: [
+          "A pre-visit summary is prepared from your answers and passed on to your doctor.",
+          "Your information is processed and stored on the hospital's own servers. It is not sent outside the hospital.",
+          "This pre-visit talk is not a medical examination and does not make a diagnosis.",
+        ],
+        text: [
+          "Your information is processed under Turkish Personal Data Protection Law No. 6698 (KVKK). The hospital is the data controller.",
+          "Your appointment is found in the hospital's appointment system with your T.C. identity number. The questions may also be based on earlier information in your hospital records.",
+          "Your answers, a summary of what you told and a note prepared for your doctor are stored on the hospital's server and passed on to your doctor through the hospital's system. If the talk stops before the end, the answers given until then may also be passed on.",
+          "At the hospital, only authorised staff can see this information. It is kept according to the hospital's retention and destruction policy.",
+          "If you agree to the smart assistant, your answers are read by an artificial intelligence that runs on the hospital's own server. Your name and information that identifies you are removed from the text first.",
+          "If you choose to answer by voice, your voice is turned into text on the hospital's server. If you do not agree, you continue by tapping the screen and typing.",
+          "You can take back your consents at any time. For this and for your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
+        ],
+        scopeHealthHint: "A summary is prepared from your answers. The summary is stored on the hospital's server and passed on to your doctor. This consent is needed to continue the pre-visit talk.",
+        scopeAiHint: "The artificial intelligence runs on the hospital's own server; your name and information that identifies you are removed from the text. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
+        scopeVoiceHint: "Optional. Your voice is turned into text on the hospital's server. Your voice recording is kept only if you take part in research; if you do not, it is deleted within 24 hours at the latest. If you do not agree, you continue by tapping and typing.",
+        scopeNames: {
+          health_data_processing: "Processing of health information for the pre-visit summary",
+          ai_processing_cross_border: "Smart assistant (on the hospital's own server)",
+          voice_recording: "Voice answers and voice recording",
+          research: "Scientific research",
+        },
+      },
+      research: {
+        details: [
+          // Owner decision 170 (2026-12-23): the reading data named, as decision 163 signed it in Turkish.
+          "A copy of your talk and information on how you use the screen, such as how long you take to read the texts, are kept for research on the hospital's server.",
+          "Your name, identity number and protocol number are removed from the text.",
+          "Your voice recording is kept unchanged, in your own voice.",
+          "This copy is not linked to your identity and is deleted when the period set for the research ends.",
+          "With the code we will show you, you can withdraw at any time.",
+        ],
+        consent: "I agree that a copy not linked to my identity is kept for research.",
+        passageConsentHint: "This is optional. It is an everyday text of about 30 seconds that everyone reads. The recording is kept in your own voice, it is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
+        /**
+         * The research screen's text as signed (`researchTextSha256`, src/lib/consentText.ts): revision 163 of the
+         * research text, the reading data named; this translation signed in owner decision 170 on the AI-draft basis
+         * of decision 144 (native review pending).
+         */
+        revision: {
+          signoff: { role: "clinician", at: "2026-12-23", decision: "170", review: "ai_draft_native_review_pending" },
+          approved_sha256: "5e343617f8f03b8f20ab686a2c704b8981e36d71348f6e4fc02b39dac0ead346",
+        },
+      },
+    },
+  },
   consent: {
     meta: "Before we start",
     title: "Information and consent",
@@ -256,38 +350,15 @@ export const en: Dict = {
     readFull: "Read all",
     hideFull: "Show less",
     textTitle: "Information notice on the protection of personal data",
-    short: [
-      "A summary is prepared from your answers. The summary is only shown to you on this screen. It is not sent to any other system.",
-      "This pre-visit talk is not a medical examination and does not make a diagnosis.",
-    ],
-    text: [
-      "Your information is processed under Turkish Personal Data Protection Law No. 6698 (KVKK). The hospital is the data controller.",
-      "Your first name, last name and protocol number are stored encrypted. Your answers and your summary are stored securely in Önvizit.",
-      "If you agree to the smart assistant, your name and information that identifies you are removed from the text. The text without your identity is processed by an artificial intelligence service outside Türkiye.",
-      "If you choose to answer by voice, your voice is turned into text and recorded for a limited time. If you do not agree, you continue by tapping the screen and typing.",
-      "You can take back your consents at any time. For your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
-    ],
     scopeHealth: "I agree that my health information is processed for my pre-visit summary.",
-    scopeHealthHint:
-      "A summary is prepared from your answers. The summary is shown to you on this screen and stored securely in Önvizit. It is not sent to any other system. This consent is needed to continue the pre-visit talk.",
     scopeAi: "I agree to the use of the smart assistant.",
-    scopeAiHint:
-      "Your name and information that identifies you are removed. The text without your identity is processed by an artificial intelligence service outside Türkiye. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
     scopeVoice: "I want to answer by voice and I agree that my voice is recorded.",
-    scopeVoiceHint:
-      "Optional. During this talk your voice is recorded and stored only for a limited time. If you do not take part in research, the recording is deleted when the session ends. If you take part, only a copy with a changed voice that cannot be recognised is kept. If you do not agree, you continue by tapping and typing.",
     scopeResearch: "I allow my information to be used in scientific research without my identity.",
     scopeResearchHint: "Optional. If you do not take part, your care is not affected.",
     accept: "Continue",
     granted: "Consents you gave",
-    scopeNames: {
-      health_data_processing: "Processing of health information for the pre-visit summary",
-      ai_processing_cross_border: "Smart assistant (text without identity, processed outside Türkiye)",
-      voice_recording: "Voice answers and voice recording",
-      research: "Scientific research",
-    },
   },
-  // DRAFT — needs native and clinician review (RB-47, owner decision 75).
+  // RB-47, owner decision 75. Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   child: {
     choiceTitle: "Who will answer the questions?",
     choiceLead: "You can change this at any time.",
@@ -305,6 +376,54 @@ export const en: Dict = {
       confirm: "I checked, they are correct",
       pending: "A parent needs to check first.",
     },
+  },
+  /**
+   * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
+   * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
+   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. `tc.masked` and
+   * `mic.noSpeech`, not on that list: signed by owner decision 166 the same day, on the same basis.
+   */
+  boothErrors: {
+    tc: {
+      short: { title: "Number incomplete", body: (n: number) => `You have entered ${n} of 11 digits; enter the remaining digits.` },
+      checksum: { title: "This number looks wrong", body: "Check the number on your ID card and correct it." },
+      notFound: { title: "No appointment found for today", body: "Check your number; if it is correct, please ask a staff member." },
+      rateLimited: { title: "Please wait a moment", body: (s: number) => `There were too many attempts in a short time; you can try again in ${s} seconds.` },
+      network: { title: "Could not connect", body: "Please try again; if the problem continues, ask a staff member." },
+      server: { title: "Your appointment cannot be checked right now", body: "Try again in a moment; if the problem continues, ask a staff member." },
+      kiosk: { title: "This screen is not available right now", body: "Please ask a staff member." },
+      expired: { title: "Time ran out", body: "For your security, enter your number again." },
+      gone: { title: "The appointment is no longer shown", body: "Enter your number again; if the problem continues, ask a staff member." },
+      department: { title: "A pre-visit interview is not available here for this appointment", body: "Please ask a staff member." },
+      elsewhere: { title: "An interview for this appointment is already open on another screen", body: "Please ask a staff member." },
+      startFailed: { title: "The interview could not start", body: "Please try again; if the problem continues, ask a staff member." },
+      notFoundHint: "If you came for your child, enter your child's T.C. identity number.",
+      rateLimitedNow: "You can try again now.",
+      childFound: "This appointment is for a child.",
+      childMine: "Yes, we came for this appointment",
+      childNotMine: "This is not our appointment",
+      fix: "Correct the number",
+      retry: "Try again",
+      clear: "Start over",
+      again: "Enter the number again",
+      // Signed 2026-12-23 as shipped, owner decision 166.
+      masked: (a: string, b: string) => `The last two digits you entered: ${a} ${b}`,
+    },
+    mic: {
+      denied: { title: "No microphone permission", body: "You can type your answer; for spoken answers, please ask a staff member." },
+      noDevice: { title: "No microphone found", body: "You can type your answer; for spoken answers, please ask a staff member." },
+      busy: { title: "The microphone is in use by another app", body: "Try again or type your answer." },
+      consent: { title: "No consent for spoken answers", body: "You can give your answer by typing." },
+      relay: { title: "Speech recognition is not working right now", body: "Try again or type your answer." },
+      // Signed 2026-12-23, owner decision 166.
+      noSpeech: { title: "I cannot hear you", body: "Speak closer to the microphone or type your answer." },
+      type: "Type my answer",
+      retry: "Try again",
+    },
+    /** The calm error screen (decision 168); signed 2026-12-23 as drafted, owner decision 188 (AI-draft basis of decision 144). */
+    halt: { title: "We cannot continue right now.", body: "Please ask a staff member.", home: "Back to the start", code: (k: string) => `Code: ${k}` },
+    /** A completed pre-visit for the same appointment; signed 2026-12-23, owner decision 188. */
+    completed: "Your pre-visit for this appointment is complete.",
   },
   milestone: {
     questions: { title: "The questions are done", body: "Now let us look at your summary together." },
@@ -342,6 +461,10 @@ export const en: Dict = {
   summary: {
     meta: "Your summary",
     title: "Your pre-visit summary",
+    told: "What you told us",
+    yourQuestions: "Your questions for the doctor",
+    yourQuestionsProxy: "Questions for the doctor",
+    department: "Department",
     fixHint: "You can tap any wrong information to correct it.",
     readToMe: "Read it to me",
     stopReading: "Stop reading",
@@ -362,6 +485,8 @@ export const en: Dict = {
     listenStop: "Stop",
     listenHint: "We can read the text to you.",
     listenFailed: "The audio could not play right now. You can read the text.",
+    /** Under a text read aloud with the read-along: each sentence can be tapped. */
+    fromHereHint: "Tap a sentence to hear it again from there.",
     meta: "Reading aloud",
     metaTyped: "Read and approve",
     title: "Please read this text aloud",
@@ -401,14 +526,6 @@ export const en: Dict = {
     title: "Would you like to take part in scientific research?",
     body: "Taking part is optional. If you do not take part, your care is not affected.",
     detailsTitle: "If you take part, what is kept?",
-    details: [
-      "A copy of your talk without your identity is kept for research.",
-      "Your name, identity number and protocol number are removed from the text.",
-      "Your voice recording is changed into an artificial voice so that you cannot be recognised.",
-      "This copy is not linked to your identity.",
-      "With the code we will show you, you can withdraw at any time.",
-    ],
-    consent: "I agree that a copy without my identity is kept for research.",
     join: "I take part",
     decline: "I do not want to take part",
     withdrawalTitle: "Thank you for taking part",
@@ -418,8 +535,6 @@ export const en: Dict = {
     // instruction. Research still stays off until the ethics approval reference is configured
     // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "I also agree to read a short text aloud and that this recording is kept for research.",
-    passageConsentHint:
-      "This is optional. It is an everyday text of about 30 seconds that everyone reads. Your voice is changed into an artificial voice, the recording is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
     passage: {
       title: "Would you read this short text aloud?",
       body: "Tap Start and read the text at your own pace. When you finish, tap Stop. If you do not want to, tap Skip; your care is not affected.",
@@ -465,17 +580,13 @@ export const en: Dict = {
     signedButton: "Signed",
     confirmed: "Thank you. Now tick the boxes and sign.",
     fixTitle: "Let us fix it together",
-    fixBody: "You have already approved your summary, so it cannot be changed here. A staff member will come and correct it with you.",
-    fixCall: "Ask a staff member to come",
+    fixBody: "You have already approved your summary, so it cannot be changed here.",
+    /** Signed (owner decision 165, 2026-12-23; shown while ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line of owner decision 162, to be reviewed by a native speaker, to be reviewed by a native speaker. */
+    fixDoctor: "If there is something in your summary you would like to correct, you can tell your doctor at the examination.",
     fixBack: "Never mind, it is correct",
     signHint: "Sign your name in the box.",
     undo: "Undo",
     legal: "Your signature shows that you have read and approved the summary, and it is stored safely with it.",
-    staffConfirmTitle: "Call a staff member?",
-    staffConfirmBody: "We will let a staff member know and they will come to you. You can carry on while you wait.",
-    staffConfirmYes: "Yes, call",
-    staffComing: "Staff on the way",
-    staffAgain: "Tell them again",
     doneEyebrow: "You are all set",
     doneLead: (department: string) => `Your ${department} pre-visit talk is complete. You can read your summary below.`,
     nextTitle: "What happens next",
@@ -549,7 +660,6 @@ export const en: Dict = {
         why: ["why do you ask", "why are you asking", "why ask that", "what does that have to do with it", "why is that relevant", "why"],
         notUnderstood: ["what does that mean", "what do you mean", "i don't understand", "i dont understand", "pardon"],
         repeat: ["repeat", "say again", "say that again", "can you repeat"],
-        staff: ["call staff", "call someone", "help me"],
         stop: ["i'm tired", "im tired", "stop", "finish"],
       },
     },
@@ -647,7 +757,7 @@ export const en: Dict = {
     colour: { white: "White", yellow: "Yellow", pink: "Pink", red: "Red", blue: "Blue", other: "Another colour" },
     duration: { under_month: "Less than a month", months: "A few months", years: "1–5 years", many_years: "More than 5 years" },
   },
-  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (the Turkish source in tr.ts is signed, owner decision 80). */
+  /** The stage view (the Turkish source in tr.ts is signed, owner decision 80). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending. */
   stage: {
     host: "Viva",
     brand: "Vivax",
@@ -658,7 +768,8 @@ export const en: Dict = {
     waiting: "Taking notes",
     muted: "Microphone off",
     micOff: "Turn the microphone off",
-    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
+    /** RB-57: the "Sorun bildir" sheet (`reports.enabled`). NOT SIGNED: AI draft of the 2026-12-22 Turkish wording, awaiting
+     * native review (the earlier lines were signed 2026-12-21, owner decision 121). */
     report: {
       open: "Report a problem with this line",
       title: "Something wrong?",
@@ -675,6 +786,14 @@ export const en: Dict = {
     },
     micOn: "Turn the microphone on",
     micDenied: "I could not reach the microphone. You can type your answer.",
+    /** Hearing (`hearing.prompts`). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); docs/review/signoff-162-hearing.md. */
+    hearing: {
+      meter: "Voice level",
+      far: "Come a little closer",
+      close: "Move back a little",
+      qualityGood: "Sound quality good",
+      qualityPoor: "Sound quality low",
+    },
     finished: "I am done",
     send: "Send",
     typeAnswer: "Answer by typing",
@@ -686,17 +805,22 @@ export const en: Dict = {
     noted: "Noted",
     corrected: "Corrected",
     heard: "What you said",
-    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    // RB-67 "what we heard" (Turkish signed, decision 127). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
     heardCheck: "This is what we understood. If it is right, send it; if not, correct it.",
     heardSend: "Send as it is",
     heardAgain: "Say it again",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "Edit",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "Your voice comes through too loud; please step back a little.", poorFar: "Your voice comes through too quietly; please come a little closer.", poorNoisy: "It is very noisy here; your voice was not heard clearly." },
     sectionDone: (name: string) => `${name}: done`,
     close: "Close",
     skipped: "Left empty",
     thinking: "I am looking at my notes…",
     thinkingLong: "This took a little long, I am sorry. I am still here.",
     headStart: "Your identity and appointment are done",
-    researchInvite: "Your voice recording, with your identity hidden, helps make these talks better for the patients who come after you. Taking part is entirely your choice; your visit goes on in the same way if you do not.",
+    // Signed on the AI-draft basis: owner decision 149 (2026-12-22); native review pending (tr.ts).
+    researchInvite: "Your voice recording, not linked to your identity, helps make these talks better for the patients who come after you. Taking part is entirely your choice; your visit goes on in the same way if you do not.",
     summary: {
       title: "Summary of our talk",
       left: (min: number) => (min <= 1 ? "Almost there, about 1 minute." : `About ${min} minutes left.`),
@@ -728,6 +852,8 @@ export const en: Dict = {
       failed: "Something went wrong. Please try once more.",
     },
     onboarding: {
+      /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
+      welcome: "Hello, welcome! I'm Viva.",
       ask: "Hello. To begin, please key in your T.C. identity number.",
       tc: "T.C. identity number",
       tcProgress: (n: number) => `${n} of 11 digits entered`,
@@ -753,6 +879,16 @@ export const en: Dict = {
       exists: "You have already filled in the pre-visit for this appointment. Would you like to start again?",
       restart: "Start again",
       keep: "Cancel",
+      /** Site N6 (Signed (owner decision 162, 2026-12-23), AI translation to be reviewed by a native speaker. Shown while BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "The language you chose is not available on this kiosk right now. We will continue in Turkish.",
+      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
+      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
+      completed: "What you told has been passed to your doctor.",
+      startOver: "Finish",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner rules of 24 Dec 2026; translation to be reviewed by a native speaker. */
+      doneOk: "OK",
+      redo: "Fill in again",
     },
     done: {
       title: "Completed",

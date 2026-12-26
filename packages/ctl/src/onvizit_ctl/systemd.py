@@ -13,7 +13,7 @@ import signal
 from collections.abc import Callable
 from pathlib import Path
 
-from onvizit_ctl import processes
+from onvizit_ctl import processes, resources
 from onvizit_ctl.config import Bootstrap
 
 TARGET = "onvizit.target"
@@ -34,6 +34,7 @@ def unit_name(process: str) -> str:
 def _service(
     spec: processes.ProcessSpec,
     *,
+    limit: resources.Limit,
     prefix: str,
     config_path: str,
     ctl: str,
@@ -63,6 +64,12 @@ def _service(
         "UMask=0077",
         "NoNewPrivileges=true",
     ]
+    # [limits.<process>]: enforced by the kernel here (under `onvizitctl run` the supervisor restarts a
+    # process over its memory and reports its CPU).
+    if limit.memory_mb:
+        lines += [f"MemoryHigh={limit.memory_mb * 9 // 10}M", f"MemoryMax={limit.memory_mb}M"]
+    if limit.cpu_percent:
+        lines.append(f"CPUQuota={limit.cpu_percent}%")
     if not user_units:
         # Root-managed units only: a user manager cannot set up these namespaces everywhere.
         lines += [
@@ -74,12 +81,61 @@ def _service(
     return "\n".join(lines)
 
 
+BACKUP_SERVICE, BACKUP_TIMER = "onvizit-backup.service", "onvizit-backup.timer"
+#: Where a copy folder set in the admin panel may be written by the backup unit (``ProtectSystem=strict``).
+PANEL_COPY_ROOTS = ("-/mnt", "-/media", "-/srv")
+
+
+def _backup_units(
+    *, prefix: str, config_path: str, ctl: str, user: str | None, user_units: bool, copy_to: str = ""
+) -> dict[str, str]:
+    """The scheduled database backup: an hourly timer whose service takes one only when it is due
+    (``onvizitctl db backup --scheduled``, :mod:`onvizit_ctl.backups`)."""
+    service = [
+        "[Unit]",
+        "Description=Önvizit scheduled database backup",
+        f"After=network-online.target {unit_name('api')}",
+        "",
+        "[Service]",
+        "Type=oneshot",
+    ]
+    if not user_units:
+        service.append(f"User={user}")
+    service += [
+        f"WorkingDirectory={prefix}",
+        f"ExecStart={ctl} --config {config_path} db backup --scheduled",
+        "UMask=0077",
+        "NoNewPrivileges=true",
+        "LimitCORE=0",
+    ]
+    if not user_units:
+        # backup.copy_to of the file is written too; one set in the admin panel later (decision 186) is
+        # usually a share under /mnt, /media or /srv ("-": skipped where the folder does not exist). A
+        # panel folder anywhere else is read-only here: the round says its copy failed.
+        writable = " ".join(p for p in (f"{prefix}/var", copy_to, *PANEL_COPY_ROOTS) if p)
+        service += ["ProtectSystem=strict", "PrivateTmp=true", f"ReadWritePaths={writable}"]
+    timer = [
+        "[Unit]",
+        "Description=Önvizit scheduled database backup (hourly check)",
+        f"PartOf={TARGET}",
+        "",
+        "[Timer]",
+        "OnBootSec=5min",
+        "OnUnitActiveSec=1h",
+        "",
+        "[Install]",
+        f"WantedBy={TARGET}",
+        "",
+    ]
+    return {BACKUP_SERVICE: "\n".join([*service, ""]), BACKUP_TIMER: "\n".join(timer)}
+
+
 def _target(specs: tuple[processes.ProcessSpec, ...], *, user_units: bool) -> str:
     return "\n".join(
         [
             "[Unit]",
             "Description=Önvizit (all processes)",
-            "Wants=" + " ".join(unit_name(s.name) for s in specs),
+            "Wants=" + " ".join([*(unit_name(s.name) for s in specs), BACKUP_TIMER]),
             "After=network-online.target",
             "",
             "[Install]",
@@ -92,7 +148,12 @@ def _target(specs: tuple[processes.ProcessSpec, ...], *, user_units: bool) -> st
 def _units(cfg: Bootstrap, **fields: object) -> dict[str, str]:
     specs = processes.table(cfg)
     user_units = bool(fields["user_units"])
-    units = {unit_name(spec.name): _service(spec, **fields) for spec in specs}  # type: ignore[arg-type]
+    units = {
+        unit_name(spec.name): _service(spec, limit=cfg.limit(spec.name), **fields)  # type: ignore[arg-type]
+        for spec in specs
+    }
+    copy_to = str(cfg.backup.copy_to) if cfg.backup.copy_to is not None else ""
+    units.update(_backup_units(**fields, copy_to=copy_to))  # type: ignore[arg-type]
     units[TARGET] = _target(specs, user_units=user_units)
     return units
 

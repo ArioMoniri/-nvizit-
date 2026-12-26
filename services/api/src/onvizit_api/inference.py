@@ -3,18 +3,32 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
+import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from onvizit_obs.endpoints import calling
 
+from onvizit_api import step_timing
 from onvizit_api.canonical import hash_obj
 from onvizit_api.ids import uuid7
-from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY
+from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY, OPTIONAL_STEP_FAILED, PREFETCH
+from onvizit_api.prefetch import LanePrefetch, key_of
 
 ACTOR_ROLE = "api"
+#: A lane call made ahead of the patient's answer asks the speech service for its background class.
+PRIORITY_HEADER = "X-Onvizit-Priority"
+#: Inside :meth:`InferenceClient.speculating`: ``(session id, event seq)`` of the future being played.
+_SPECULATING: contextvars.ContextVar[tuple[uuid.UUID, int] | None] = contextvars.ContextVar(
+    "onvizit_speculating", default=None
+)
+log = logging.getLogger("onvizit.api.inference")
 VOICE_TIMEOUT_S = 120.0
 
 
@@ -31,6 +45,29 @@ class LaneResult:
     model_version: str = "unknown"
     remote_run: bool = False
 
+
+#: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
+#: own answer (its fallback, or its 504) arrives before the api gives up.
+LANE_MARGIN_MS = 3000
+#: The speech service's lane list (which lanes are on) is read at the first lane call after start (the boot
+#: itself calls nothing but the database). While it is not known (the service did not answer), it is asked
+#: again at most this often. Once known it is read again only when a setting changes
+#: (:meth:`InferenceClient.forget_lanes`).
+LANES_RETRY_S = 60.0
+#: After a setting changed, the lane list is read again at once and once more this many seconds later: the
+#: speech service applies the panel's settings on its own pull (every 15 s).
+LANES_SETTLE_S = 20.0
+#: Paths the speech service answers ``lane_disabled`` while their lane is off; the api never calls them then.
+#: Any other path that answers ``lane_disabled`` once is added for as long as its lane stays off.
+LANE_GATED_PATHS = {"/internal/rank": "ranker", "/internal/rank/plan": "ranker"}
+
+#: A call the patient waits on between answers (the planner, the ranker, the reading of one answer or of a
+#: reply's other words, a follow-up or side reply, a translation) is cut at ``model.interactive_budget_ms``
+#: (site round 16, 2026-12-23: a thinking model kept the booth waiting up to the planner's 20 s). The speech
+#: service is told to stop its model call this much earlier, so its own answer (the fallback) still comes in
+#: the budget. The one exception is the reading after the story, which owner decision 159 waits for (the
+#: extraction deadline); background lanes keep their own timeouts.
+INTERACTIVE_MARGIN_MS = 300
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
 MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
@@ -71,9 +108,126 @@ class InferenceClient:
         self.icd_deadline_ms = icd_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
+        #: The runtime settings as they stand now (``LiveValues.get``); the per-lane model timeouts are read
+        #: from them. None: the registry defaults.
+        self.settings: Callable[[], Awaitable[Mapping[str, Any]]] | None = None
+        #: Which lanes the speech service has switched on (``lane_enabled``); None: not known yet.
+        self._lanes: dict[str, bool] | None = None
+        self._lanes_at = float("-inf")
+        #: Booth latency: the lane calls made ahead of the patient's answer (``prefetch.py``); None: off.
+        self.prefetch: LanePrefetch | None = None
+        #: Whether the lane list was ever read (a ``lane_disabled`` answer alone does not make it known).
+        self._lanes_read = False
+        #: When the lane list is to be read again (a setting changed); empty: only while it is unknown.
+        self._lanes_due: list[float] = []
+        #: Paths that answered ``lane_disabled`` -> their lane; not called while that lane stays off.
+        self._off_paths: dict[str, str] = dict(LANE_GATED_PATHS)
+        self.clock: Callable[[], float] = time.monotonic
+
+    async def refresh_lanes(self) -> bool:
+        """Reads which lanes the speech service has switched on (``GET /internal/models``) now: at the first
+        lane call after start, and again when a setting changes. False when the service did not answer (the
+        list stays as it was; unknown until it answers)."""
+        self._lanes_at = self.clock()
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/models", headers=self._headers(), timeout=2.0
+            )
+            body = resp.json() if resp.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            return False
+        lanes = body.get("lanes") if isinstance(body, dict) else None
+        if not isinstance(lanes, list):
+            return False
+        self._lanes = {
+            str(item["lane"]): bool(item.get("enabled", True))
+            for item in lanes
+            if isinstance(item, dict) and "lane" in item
+        }
+        self._lanes_read = True
+        return True
+
+    def forget_lanes(self) -> None:
+        """A setting changed in the panel: the lane list is read again at the next call, and once more
+        :data:`LANES_SETTLE_S` seconds later (the speech service applies settings on its own pull)."""
+        now = self.clock()
+        self._lanes_due = [now, now + LANES_SETTLE_S]
+
+    async def lane_enabled(self, lane: str) -> bool:
+        """Whether the speech service has ``lane`` switched on. The list is read once, at the first call
+        after start (:meth:`refresh_lanes`), and again after a setting changes; while it is unknown it is
+        asked at most every :data:`LANES_RETRY_S` seconds. The ranker is off on the pod by design (its 0.8 s
+        deadline is shorter than the pod model's answers): a lane that is off is not called at all. True
+        when the service does not say (the call is made, as before)."""
+        now = self.clock()
+        due = bool(self._lanes_due) and now >= self._lanes_due[0]
+        if due:
+            self._lanes_due = [t for t in self._lanes_due if t > now]
+        if due or (not self._lanes_read and now - self._lanes_at >= LANES_RETRY_S):
+            await self.refresh_lanes()
+        return True if self._lanes is None else self._lanes.get(lane, True)
+
+    async def _lane_off(self, path: str) -> bool:
+        """A call to a path its lane gates while that lane is off is not made."""
+        gate = self._off_paths.get(path)
+        return gate is not None and not await self.lane_enabled(gate)
+
+    def _learn_off(self, lane: str, path: str) -> None:
+        """``path`` answered ``lane_disabled``: its lane is off now (whatever the list said), until the list
+        is read again."""
+        self._off_paths[path] = lane
+        if self._lanes is None:
+            self._lanes = {}
+        self._lanes[lane] = False
+
+    async def interactive_budget_ms(self) -> int:
+        """``model.interactive_budget_ms`` (live; its default when the table cannot be read)."""
+        from onvizit_api import settings_registry as reg
+
+        key = "model.interactive_budget_ms"
+        budget = int(reg.REGISTRY[key].default)
+        if self.settings is not None:
+            try:
+                budget = int((await self.settings())[key])
+            except Exception:  # noqa: BLE001 - the settings table unreachable: the default stands
+                budget = int(reg.REGISTRY[key].default)
+        return budget
+
+    async def _interactive(self, own_ms: int) -> tuple[int, int, bool]:
+        """(the api's wait, the speech service's deadline, whether the budget shortened it) of a call the
+        patient waits on: its own wait, never longer than the interactive budget."""
+        budget = await self.interactive_budget_ms()
+        wait = min(own_ms, budget)
+        return wait, max(100, wait - INTERACTIVE_MARGIN_MS), budget < own_ms
+
+    async def lane_deadline_ms(self, lane: str, floor_ms: int) -> int:
+        """How long to wait for a ``planner``, ``extraction`` or ``summary`` call: the lane's model timeout
+        (``model.timeout_ms.<lane>``, live) plus :data:`LANE_MARGIN_MS`, and never less than ``floor_ms``.
+        A summary call is a draft and then the judge: two model calls."""
+        from onvizit_api import settings_registry as reg
+
+        key = f"model.timeout_ms.{lane}"
+        timeout_ms = reg.REGISTRY[key].default
+        if self.settings is not None:
+            try:
+                timeout_ms = int((await self.settings())[key])
+            except Exception:  # noqa: BLE001 - the settings table unreachable: the default stands
+                timeout_ms = reg.REGISTRY[key].default
+        calls = 2 if lane == "summary" else 1
+        return max(floor_ms, calls * timeout_ms + LANE_MARGIN_MS)
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
+
+    @contextlib.contextmanager
+    def speculating(self, session_id: uuid.UUID, seq: int) -> Iterator[None]:
+        """Inside: a lane call is not made but started ahead (:class:`LanePrefetch`) for a future of the
+        session at event ``seq``; the caller gets a failed result (outcome ``prefetched``) and goes on."""
+        token = _SPECULATING.set((session_id, seq))
+        try:
+            yield
+        finally:
+            _SPECULATING.reset(token)
 
     async def call(
         self,
@@ -83,30 +237,106 @@ class InferenceClient:
         deadline_ms: int,
         input_ref_obj: Any,
         metric_lane: str | None = None,
+        interactive: bool = False,
     ) -> LaneResult:
-        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics."""
+        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics. A call whose
+        path and body are exactly those of a prefetched one takes that run's answer (``prefetch.py``).
+        ``interactive``: the patient waits on it and ``deadline_ms`` is the interactive budget; a call that
+        ran into it is logged as cut (#414)."""
+        name = metric_lane or lane
+        prefetch = self.prefetch
+        if prefetch is None:
+            return await self._call(
+                lane, path, body, deadline_ms, input_ref_obj, metric_lane, interactive=interactive
+            )
+        key = key_of(path, body)
+        speculating = _SPECULATING.get()
+        if speculating is not None:
+            session_id, seq = speculating
+            prefetch.start(
+                session_id,
+                seq,
+                key,
+                name,
+                lambda: self._call(lane, path, body, deadline_ms, input_ref_obj, metric_lane, ahead=True),
+            )
+            return LaneResult(lane, uuid7(), False, None, 0, "prefetched", "")
+        try:
+            session_id = uuid.UUID(str(body.get("session_id")))
+        except ValueError:
+            session_id = None
+        entry = prefetch.take(session_id, key) if session_id is not None else None
+        if entry is not None:
+            started = time.perf_counter()
+            try:
+                res: LaneResult | None = await asyncio.shield(entry.task)
+            except Exception:  # noqa: BLE001 - the run failed or was cancelled: the call is made now
+                res = None
+            finally:  # also when the caller's own deadline cuts the wait
+                step_timing.add(f"prefetch-{name}", time.perf_counter() - started)
+            if res is not None and res.ok:
+                PREFETCH.labels(lane=name, outcome="hit").inc()
+                return res
+            PREFETCH.labels(lane=name, outcome="failed").inc()
+        return await self._call(
+            lane, path, body, deadline_ms, input_ref_obj, metric_lane, interactive=interactive
+        )
+
+    async def _call(
+        self,
+        lane: str,
+        path: str,
+        body: dict[str, Any],
+        deadline_ms: int,
+        input_ref_obj: Any,
+        metric_lane: str | None = None,
+        ahead: bool = False,
+        interactive: bool = False,
+    ) -> LaneResult:
+        """One lane call. ``ahead``: made before the patient's answer, at the model server's background
+        priority (a patient's own call is never queued behind it). A lane the speech service has switched
+        off is not called: the answer is the outcome ``disabled`` at once (the caller's deterministic
+        fallback), never an error and never a round trip."""
         run_id = uuid7()
         payload = {**body, "run_id": str(run_id)}
         input_ref = f"sha256:{hash_obj(input_ref_obj)}"
+        if await self._lane_off(path):
+            INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome="disabled").inc()
+            return LaneResult(
+                lane=lane,
+                run_id=run_id,
+                ok=False,
+                body=None,
+                latency_ms=0,
+                outcome="disabled",
+                input_ref=input_ref,
+            )
         started = time.perf_counter()
         outcome = "ok"
         data: dict[str, Any] | None = None
         error_body: Any = None
         try:
-            resp = await asyncio.wait_for(
-                self._client.post(
-                    f"{self.base_url}{path}",
-                    json=payload,
+            with calling(metric_lane or lane):  # the lane, in the drill-down of the endpoint's calls
+                resp = await asyncio.wait_for(
+                    self._client.post(
+                        f"{self.base_url}{path}",
+                        json=payload,
+                        timeout=deadline_ms / 1000,
+                        headers={**self._headers(), PRIORITY_HEADER: "background"}
+                        if ahead
+                        else self._headers(),
+                    ),
                     timeout=deadline_ms / 1000,
-                    headers=self._headers(),
-                ),
-                timeout=deadline_ms / 1000,
-            )
+                )
             if resp.status_code == 504:
                 outcome = "deadline"
             elif resp.status_code >= 400:
                 outcome = f"http_{resp.status_code // 100}xx"
                 error_body = _json_or_none(resp)
+                code = (error_body or {}).get("error", {}) if isinstance(error_body, dict) else {}
+                if isinstance(code, dict) and code.get("code") == "lane_disabled":
+                    outcome = "disabled"  # switched off on purpose: the deterministic order is used
+                    self._learn_off(lane, path)
             else:
                 parsed = resp.json()
                 if isinstance(parsed, dict):
@@ -119,9 +349,43 @@ class InferenceClient:
             outcome = "deadline"
         except (httpx.HTTPError, ValueError):
             outcome = "error"
+        except asyncio.CancelledError:  # the caller's own deadline cut the wait: counted all the same
+            step_timing.add(f"lane-{metric_lane or lane}", time.perf_counter() - started)
+            raise
         latency_ms = int((time.perf_counter() - started) * 1000)
+        step_timing.add(f"lane-{metric_lane or lane}", time.perf_counter() - started)
         INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome=outcome).inc()
+        # One line per lane call in var/log/api.log: what the api waited for and what came back. A
+        # lane's own verdict (its MEDLOG outcome) is in the inference log; never any text here.
+        said = (data or {}).get("degraded")
+        verdict = {
+            "ok": "responded",
+            "deadline": "timeout",
+            "invalid_body": "invalid",
+            "disabled": "disabled",
+        }.get(outcome, "error")
+        log.log(
+            logging.INFO if verdict in ("responded", "disabled") and not said else logging.WARNING,
+            "inference_call lane=%s path=%s deadline_ms=%d outcome=%s detail=%s latency_ms=%d degraded=%s",
+            metric_lane or lane,
+            path,
+            deadline_ms,
+            verdict,
+            outcome,
+            latency_ms,
+            "yes" if said else "no",
+        )
         INFERENCE_LATENCY.labels(lane=metric_lane or lane).observe(latency_ms / 1000)
+        if interactive and (outcome == "deadline" or latency_ms >= deadline_ms - INTERACTIVE_MARGIN_MS):
+            # The booth goes on with its rules: what was cut, and where (codes and numbers only).
+            log.warning(
+                "interactive_budget_cut lane=%s path=%s budget_ms=%d latency_ms=%d",
+                metric_lane or lane,
+                path,
+                deadline_ms,
+                latency_ms,
+            )
+            OPTIONAL_STEP_FAILED.labels(step="interactive_budget").inc()
         rid = run_id
         remote = False
         echoed = (data or error_body or {}).get("run_id") if isinstance(data or error_body, dict) else None
@@ -150,14 +414,19 @@ class InferenceClient:
         eligible: list[str],
         context: dict[str, Any],
         candidates: list[dict[str, Any]] | None = None,
+        left_ms: int | None = None,
     ) -> LaneResult:
         """``eligible``: the ids the pick must come from; ``candidates`` (ranker.v2): the same ids with
-        signed labels and follow-up precedence."""
+        signed labels and follow-up precedence. ``left_ms``: what the request's interactive budget still
+        leaves (an extraction cut earlier in the same request spent the rest): never waited past it."""
+        wait = min(self.rank_deadline_ms, await self.interactive_budget_ms())
+        if left_ms is not None:
+            wait = max(1, min(wait, left_ms))
         body: dict[str, Any] = {
             "session_id": str(session_id),
             "eligible": eligible,
             "context": context,
-            "deadline_ms": self.rank_deadline_ms,
+            "deadline_ms": wait,
             "ai_processing_cross_border": True,
         }
         if candidates is not None:
@@ -166,8 +435,9 @@ class InferenceClient:
             "ranker",
             "/internal/rank",
             body,
-            self.rank_deadline_ms,
+            wait,
             {"eligible": eligible, "context": context, "candidates": candidates},
+            interactive=wait < self.rank_deadline_ms,
         )
 
     async def rank_plan(
@@ -212,7 +482,13 @@ class InferenceClient:
             "context": context,
             "ai_processing_cross_border": True,
         }
-        return await self.call("planner", "/internal/plan", body, self.lane_timeout_ms, body)
+        wait, cut, capped = await self._interactive(
+            await self.lane_deadline_ms("planner", self.lane_timeout_ms)
+        )
+        ref = dict(body)  # the MEDLOG input: the planner's inputs, not the budget
+        return await self.call(
+            "planner", "/internal/plan", {**body, "deadline_ms": cut}, wait, ref, interactive=capped
+        )
 
     async def extract(
         self,
@@ -222,10 +498,15 @@ class InferenceClient:
         catalogue: list[dict[str, Any]],
         identifiers: list[str],
         language: str = "tr",
+        origin: str = "narrative",
+        interactive: bool = False,
     ) -> LaneResult:
         """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
-        never part of the MEDLOG input hash or any log line."""
-        body = {
+        never part of the MEDLOG input hash or any log line. ``origin`` ``reply``: the words of one answer
+        (the lane asks for a few facts at most, sim review r31 F2). ``interactive``: the patient waits on this
+        reading for the next question (a reply between questions): it is cut at the interactive budget like
+        the planner. The reading of the story (owner decision 159) keeps the extraction deadline."""
+        body: dict[str, Any] = {
             "session_id": str(session_id),
             "text": text,
             "department": department,
@@ -234,12 +515,20 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "language": language,
         }
+        if origin != "narrative":
+            body["origin"] = origin
+        wait = await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        capped = False
+        if interactive:
+            wait, cut, capped = await self._interactive(wait)
+            body["deadline_ms"] = cut
         return await self.call(
             "extraction",
             "/internal/extract",
             body,
-            self.lane_timeout_ms,
+            wait,
             {"text_sha256": hash_obj(text), "department": department},
+            interactive=capped,
         )
 
     async def interpret(
@@ -259,12 +548,16 @@ class InferenceClient:
             "identifiers": [i for i in identifiers if i][:10],
             "ai_processing_cross_border": True,
         }
+        wait, cut, capped = await self._interactive(
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        )
         return await self.call(
             "extraction",
             "/internal/interpret",
-            body,
-            self.lane_timeout_ms,
+            {**body, "deadline_ms": cut},
+            wait,
             {"text_sha256": hash_obj(text), "item_id": item.get("item_id"), "language": language},
+            interactive=capped,
         )
 
     async def list_name(
@@ -287,12 +580,16 @@ class InferenceClient:
             "identifiers": [i for i in identifiers if i][:10],
             "ai_processing_cross_border": True,
         }
+        wait, cut, capped = await self._interactive(
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        )
         return await self.call(
             "extraction",
             "/internal/list-name",
-            body,
-            self.lane_timeout_ms,
+            {**body, "deadline_ms": cut},
+            wait,
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
+            interactive=capped,
         )
 
     def _skipped(self, lane: str, body: dict[str, Any], input_ref_obj: Any) -> LaneResult:
@@ -376,8 +673,10 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "deadline_ms": deadline_ms,
         }
+        wait, cut, capped = await self._interactive(deadline_ms + 300)
+        body["deadline_ms"] = min(deadline_ms, cut) if capped else deadline_ms
         return await self.call(
-            "summary", "/internal/followup", body, deadline_ms + 300, ref, metric_lane="followup"
+            "summary", "/internal/followup", body, wait, ref, metric_lane="followup", interactive=capped
         )
 
     async def side_reply(
@@ -406,8 +705,10 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "deadline_ms": deadline_ms,
         }
+        wait, cut, capped = await self._interactive(deadline_ms + 200)
+        body["deadline_ms"] = min(deadline_ms, cut) if capped else deadline_ms
         return await self.call(
-            "summary", "/internal/side-reply", body, deadline_ms + 200, ref, metric_lane="side_reply"
+            "summary", "/internal/side-reply", body, wait, ref, metric_lane="side_reply", interactive=capped
         )
 
     async def translate(
@@ -431,8 +732,10 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "deadline_ms": deadline_ms,
         }
+        wait, cut, capped = await self._interactive(deadline_ms + 200)
+        body["deadline_ms"] = min(deadline_ms, cut) if capped else deadline_ms
         return await self.call(
-            "summary", "/internal/translate", body, deadline_ms + 200, ref, metric_lane="translate"
+            "summary", "/internal/translate", body, wait, ref, metric_lane="translate", interactive=capped
         )
 
     async def context_flags(
@@ -543,7 +846,7 @@ class InferenceClient:
             "summary",
             f"/internal/{kind}",
             body,
-            self.text_deadline_ms,
+            await self.lane_deadline_ms("summary", self.text_deadline_ms),
             {"kind": kind, "facts_sha256": hash_obj(sheet["facts"])},
             metric_lane=kind,
         )
@@ -643,8 +946,18 @@ class InferenceClient:
     async def tts(self, text: str, language: str, speaker: str = "viva") -> str | None:
         """Speech for the booth's "Dinle" read-back (``POST /tts``): the clip URL, or None when the speech
         service is unavailable. Only the text, the language and, for Vela (owner decisions 103, 104: the
-        on-prem voice only), the speaker are sent, never the session id."""
-        body = {"text_tr": text, "language": language} | ({"speaker": speaker} if speaker == "vela" else {})
+        on-prem voice only) and Vida (decision 202: his told confirmations, his on-prem male voice), the
+        speaker are sent, never the session id."""
+        return (await self.tts_said(text, language, speaker))[0]
+
+    async def tts_said(self, text: str, language: str, speaker: str = "viva") -> tuple[str | None, str]:
+        """:meth:`tts` and who the speech service says speaks it (``speaker`` of its answer; the one asked
+        for when it names none). On the pod a line asked without Vela is the host's: her shipped clip, her
+        own on-prem voice (owner decision 183), else Vela; the answer says which."""
+        body = {"text_tr": text, "language": language} | (
+            {"speaker": speaker} if speaker in ("vela", "vida") else {}
+        )
+        started = time.perf_counter()
         try:
             resp = await self._client.post(
                 f"{self.base_url}/tts",
@@ -655,13 +968,16 @@ class InferenceClient:
         except httpx.HTTPError:
             INFERENCE_CALLS.labels(lane="tts", outcome="error").inc()
             return None
+        finally:
+            step_timing.add("tts", time.perf_counter() - started)
         body = _json_or_none(resp)
         url = body.get("clip_url") if isinstance(body, dict) else None
+        said = body.get("speaker") if isinstance(body, dict) else None
         if resp.status_code == 200 and isinstance(url, str) and url.startswith("/"):
             INFERENCE_CALLS.labels(lane="tts", outcome="ok").inc()
-            return url
+            return url, said if said in ("viva", "vida", "vela") else speaker
         INFERENCE_CALLS.labels(lane="tts", outcome=f"http_{resp.status_code // 100}xx").inc()
-        return None
+        return None, speaker
 
     # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
     async def voice_subscription(self) -> dict[str, Any] | None:
@@ -744,6 +1060,18 @@ class InferenceClient:
         if resp.status_code != 200 or not resp.content or not mime.startswith(("audio/", "video/")):
             return None
         return resp.content, mime
+
+    async def clip(self, name: str, etag: str | None = None) -> httpx.Response | None:
+        """``GET /clips/<sha>.mp3`` of the speech service (the booth's clips on the pod, where no web server
+        of the booth sits in between); None when it did not answer."""
+        try:
+            return await self._client.get(
+                f"{self.base_url}/clips/{name}",
+                headers=self._headers() | ({"If-None-Match": etag} if etag else {}),
+                timeout=15.0,
+            )
+        except httpx.HTTPError:
+            return None
 
     async def admin(
         self, method: str, path: str, *, json: Any = None, timeout: float = 10.0

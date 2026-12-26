@@ -41,9 +41,11 @@ class SilentTts:
             raise AdapterError(self.fail_with)
         seconds = min(MAX_SECONDS, max(0.2, SECONDS_PER_CHAR * len(text)))
         data = pcm16_wav(b"\x00\x00" * round(seconds * SAMPLE_RATE))
-        fingerprint = sha256_json({"adapter": self.name, "voice": voice})[:16]
         # Always a WAV file, whatever ``fmt`` asks for: the type says so.
-        return TtsAudio(data=data, mime="audio/wav", fingerprint=fingerprint)
+        return TtsAudio(data=data, mime="audio/wav", fingerprint=self.fingerprint_for(voice, fmt))
+
+    def fingerprint_for(self, voice: str, fmt: str) -> str:
+        return sha256_json({"adapter": self.name, "voice": voice})[:16]
 
     async def health(self) -> AdapterHealth:
         return AdapterHealth(ok=self.fail_with is None, latency_ms=0, code=self.fail_with)

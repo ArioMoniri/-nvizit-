@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
-from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
+from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish, within
 from onvizit_inference.model import LlmError, parse_json_object
 from onvizit_inference.prompts import Prompt, load_prompt
 
@@ -26,6 +26,8 @@ class PlanRequest(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     max_additions: int | None = Field(default=None, ge=0, le=20)
     ai_processing_cross_border: bool = False
+    # The booth's interactive budget (services/api ``model.interactive_budget_ms``): the patient waits on it.
+    deadline_ms: int | None = Field(default=None, ge=100, le=120000)
 
 
 def plan_schema(candidates: list[str], limit: int) -> dict[str, Any]:
@@ -106,12 +108,13 @@ async def plan(deps: LaneDeps, req: PlanRequest, prompt: Prompt | None = None) -
     if resolved is None:
         return done({"add_items": [], "degraded": True}, "degraded", True)
     by_id = {c.item_id: c for c in req.catalogue}
+    # Booth latency: what changes least first (tests/test_prompt_prefix.py).
     user = {
         "bolum": req.department,
+        "en_fazla": limit,
         "katalog": [by_id[c].prompt_view() for c in candidates],
         "plandaki_sorular": req.planned,
         "baglam": req.context,
-        "en_fazla": limit,
     }
     messages = [
         {"role": "system", "content": prompt.text},
@@ -120,8 +123,11 @@ async def plan(deps: LaneDeps, req: PlanRequest, prompt: Prompt | None = None) -
     if deps.gpu is not None and resolved.managed:
         deps.gpu.touch()
     try:
-        result = await deps.llm.chat(
-            resolved, messages, structured={"json": plan_schema(candidates, limit)}, max_tokens=256
+        result = await within(
+            req.deadline_ms,
+            deps.llm.chat(
+                resolved, messages, structured={"json": plan_schema(candidates, limit)}, max_tokens=256
+            ),
         )
     except LlmError as exc:
         code = 504 if exc.code == "timeout" else 502

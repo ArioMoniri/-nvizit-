@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, ChatBubble, Icon, VoiceOrb, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { speechAllowed } from "@/i18n/legal";
 import { api } from "@/lib/api";
 import type { ExtractedFact, Question } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
@@ -25,14 +26,13 @@ import { StarPath } from "@/child/StarPath";
 import { setAudienceRate } from "@/lib/speechRate";
 import { TextSizeToggle } from "@/components/Shell";
 import { SpeedControl } from "@/components/SpeedControl";
-import { StaffCall } from "@/components/StaffCall";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useSpeech } from "./useSpeech";
 import { useConversation, type ConversationIo } from "./useConversation";
 import { chatTiming } from "./timing";
 import { HoldPanel, OrbDock } from "./OrbDock";
 import { createPresenceStore } from "@/components/presence";
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark } from "@onvizit/ui/brand";
 import { CollectedPanel, useWide } from "./CollectedPanel";
 import { RedCoreBanner } from "./RedCoreBanner";
 
@@ -58,19 +58,18 @@ export default function ChatScreen({
 }: ScreenProps & { phrases: Phrases | null; children?: ReactNode }) {
   const { t, lang } = useI18n();
   const reduced = usePrefersReducedMotion();
-  // Bubbles are spoken by a speech service abroad: only with the AI / abroad consent (owner decision, G14).
-  const speechAllowed = consents.includes("ai_processing_cross_border");
+  // Cloud: bubbles are spoken by a speech service abroad, only with the AI / abroad consent (owner decision,
+  // G14). On the pod the voice is the hospital's own (src/i18n/legal.ts).
+  const maySpeak = speechAllowed(consents, booth.deployment);
   const [speakerChoice, setSpeakerOn] = useState(voiceAllowed);
-  const speakerOn = speechAllowed && speakerChoice;
+  const speakerOn = maySpeak && speakerChoice;
   const [tired, setTired] = useState(false);
-  // Bumped to open the staff-call sheet from the conversation ("görevli çağırın").
-  const [staffAsk, setStaffAsk] = useState(0);
   const composer = useRef<ComposerHandle>(null);
   // What the conversation asks of this page; filled in below, once the voice exists.
-  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, staffAsk: () => undefined, tired: () => undefined });
+  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, tired: () => undefined });
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, reduced ? chatTiming.reducedTypingMs : chatTiming.typingMs);
   const { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, answerPlace, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable } = convo;
-  const speech = useSpeech(speakerOn, lang, recording);
+  const speech = useSpeech(speakerOn, lang, recording, { sessionId, screen: "question", source: "none" });
   // The orb reads the composer's presence (listening, mic level); a page of its own when none is given.
   const [ownPresence] = useState(createPresenceStore);
   const store = presence ?? ownPresence;
@@ -95,7 +94,6 @@ export default function ChatScreen({
       hush: speech.stop,
       cancelRecording: () => composer.current?.cancelRecording(),
       focus: () => composer.current?.focus(),
-      staffAsk: () => setStaffAsk((n) => n + 1),
       tired: () => setTired(true),
     };
   });
@@ -169,7 +167,8 @@ export default function ChatScreen({
           return (
             <ChipGroup label={c.deptBooked(deptName(booked, lang))}>
               <ChipButton onClick={tap(c.deptYes, () => chooseDept(booked))}>{c.deptYes}</ChipButton>
-              {others.length > 0 ? <ChipButton quiet onClick={tap(c.deptOther, () => dispatch({ type: "deptChoose", copy }))}>{c.deptOther}</ChipButton> : null}
+              {/* Two equal answers: neither is the quiet one (no nudge toward the booked department). */}
+              {others.length > 0 ? <ChipButton onClick={tap(c.deptOther, () => dispatch({ type: "deptChoose", copy }))}>{c.deptOther}</ChipButton> : null}
             </ChipGroup>
           );
         return (
@@ -287,7 +286,7 @@ export default function ChatScreen({
         const label = (k: string) => (q.options as Record<string, string>)[k] ?? k;
         if (!a.site.multiple)
           return (
-            <ChipGroup label={q.text}>
+            <ChipGroup label={t.stage.field}>
               {a.site.options.map((k) => (
                 <ChipButton key={k} onClick={tap(label(k), () => void answerSite(a.site.ask, [k]))}>
                   {label(k)}
@@ -296,7 +295,7 @@ export default function ChatScreen({
             </ChipGroup>
           );
         return (
-          <ChipGroup label={q.text}>
+          <ChipGroup label={t.stage.field}>
             {a.site.options.map((k) => (
               <ChipButton key={k} pressed={a.picked.includes(k)} onClick={() => dispatch({ type: "siteToggle", key: k })}>
                 {label(k)}
@@ -361,8 +360,6 @@ export default function ChatScreen({
       right={
         <>
           {speech.speaking != null ? <StopSpeaking onStop={speech.stop} /> : null}
-          {/* On the RED core staff are already called: the banner holds "stop and wait" and the staff sign-in. */}
-          {state.screen === "red_core" ? null : <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} />}
           {state.can_finish_early ? (
             <button type="button" className="pw-textsize glass-pill glass-interactive" disabled={busy} onClick={() => setTired(true)}>
               {t.common.tired}
@@ -430,9 +427,7 @@ export default function ChatScreen({
         ) : null}
         </div>
         {/* Only new assistant bubbles are announced; the patient's own words are not read back to them. */}
-        <div className="pw-sr-only" aria-live="polite">
-          {lastSaid && !holding ? lastSaid.text : ""}
-        </div>
+        <Announce id={lastSaid && !holding ? lastSaid.id : null} text={lastSaid && !holding ? lastSaid.text : ""} />
         {(voiceAllowed || speakerOn) && !holding ? <OrbDock store={store} voice={speech.speaking != null ? "speaking" : typing ? "thinking" : "idle"} playback={speech.level} onStop={hush} /> : null}
         <Composer
           sessionId={sessionId}
@@ -449,8 +444,8 @@ export default function ChatScreen({
           helpers={(close) => (
             <>
               <TextSizeToggle />
-              {speechAllowed ? <SpeedControl /> : null}
-              {speechAllowed ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
+              {maySpeak ? <SpeedControl /> : null}
+              {maySpeak ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
               {switchTo ? (
                 // RB-47: the other person takes over (a child gets stuck, the parent goes on); the server records it.
                 <button
@@ -579,7 +574,7 @@ function AssistantTurn({
     <ChatBubble role="assistant" speaker={t.chat.assistant} className={cls}>
       {/* Who speaks, like a quiet name row: the brand mark and the name (the bubble already names it for screen readers). */}
       <span className="chatx-who" aria-hidden="true" data-speaking={speaking != null && own.has(speaking) ? "" : undefined}>
-        <BrandMark className="chatx-who__mark" size={26} />
+        <BrandMark variant="icon" className="chatx-who__mark" size={26} />
         <span className="chatx-who__name">{t.chat.assistant}</span>
       </span>
       {lines.map((l, n) => (
@@ -875,12 +870,12 @@ function QuestionChips({
   // Pack revision 10 (F7): "Anlattığınıza göre: …. Doğru mu?" is answered yes or no; "Evet" is the told value.
   const check = ask.plain ? null : toldConfirm(q);
   if (check && onConfirmNo) {
-    const label = q.confirm_tr ?? q.text_tr;
+    // Walkthrough item 11: the answers are named "Yanıtınız", not by the question again (read once, in its bubble).
     return (
       <ChipGroup
-        label={label}
+        label={t.stage.field}
         hint={null}
-        widget={<YesNoCells label={label} onPick={(v) => (v === "yes" ? onPick({ key: "yes", label: check.label, value: check.value }) : onConfirmNo())} />}
+        widget={<YesNoCells onPick={(v) => (v === "yes" ? onPick({ key: "yes", label: check.label, value: check.value }) : onConfirmNo())} />}
       >
         <ChipButton quiet i={0} onClick={onOther}>
           <Icon name="keyboard" size={22} />
@@ -902,9 +897,9 @@ function QuestionChips({
   const widget = onset ? (
     <OnsetStrip q={q} onPick={(code, label) => onPick({ key: code, label, value: code })} />
   ) : yn ? (
-    <YesNoCells label={q.text_tr} onPick={(v) => onPick({ key: v, label: v === "yes" ? t.chat.yes : t.chat.no, value: v })} />
+    <YesNoCells onPick={(v) => onPick({ key: v, label: v === "yes" ? t.chat.yes : t.chat.no, value: v })} />
   ) : isZeroToTen(q) ? (
-    <ScaleRow label={q.text_tr} onPick={answer} />
+    <ScaleRow onPick={answer} />
   ) : isStepper(q) ? (
     <Stepper q={q} onDone={answer} />
   ) : q.kind === "date" ? (
@@ -912,7 +907,7 @@ function QuestionChips({
   ) : null;
   const shown = onset || yn ? chips.filter((c) => c.quiet) : chips;
   return (
-    <ChipGroup label={q.text_tr} hint={hint} widget={widget}>
+    <ChipGroup label={t.stage.field} hint={hint} widget={widget}>
       {recall.map((words) => (
         <ChipButton key={`recall:${words}`} i={n++} onClick={() => onRecall?.(words)}>
           {words}
@@ -994,5 +989,28 @@ function Noted({ value }: { value: string }) {
       <span className="pw-sr-only">{t.chat.noted(value)}</span>
       <span aria-hidden="true">{value}</span>
     </>
+  );
+}
+
+/** How long an announcement stays in the live region; it then leaves, so the page holds each line once. */
+export const ANNOUNCE_MS = 4000;
+
+/**
+ * Walkthrough item 11: the newest assistant line is said once by a screen reader. The live region holds
+ * it only long enough to be announced, then empties: reading the page later finds the line once, in its
+ * bubble, not a second time in a hidden copy.
+ */
+function Announce({ id, text }: { id: number | null; text: string }) {
+  const [shown, setShown] = useState<{ id: number | null; on: boolean }>({ id, on: !!text });
+  if (shown.id !== id) setShown({ id, on: !!text });
+  useEffect(() => {
+    if (!shown.on) return;
+    const timer = window.setTimeout(() => setShown((s) => ({ ...s, on: false })), ANNOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+  return (
+    <div className="pw-sr-only" aria-live="polite">
+      {shown.on ? text : ""}
+    </div>
   );
 }

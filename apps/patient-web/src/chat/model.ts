@@ -205,8 +205,18 @@ export function stateKey(s: SessionState): string {
 
 /** Facts worth asking about: only those with evidence in what the patient said. */
 export function factsToConfirm(facts: readonly ExtractedFact[]): ExtractedFact[] {
-  // Narrative facts need evidence; reply facts (#32, origin "reply") come to the one end check too.
-  // R2-M7: facts a history answer implied ("Yüksek tansiyon" → hypertension) have no span; checked too.
+  // Kit 3f.2 (C-SIM finding 3, both triggers): on the end check the server waits on EVERY pending fact it
+  // sends (its screen stays "confirm" until each is decided), so the card shows every one. Filtering them by
+  // origin or spans dropped answers read with a check (origin answer_check) and facts read from a free-text
+  // answer ("3 kilo galiba": origin narrative, no spans): no row, no key, "Evet, hepsi doğru" posted nothing
+  // for them and the visit could never finish.
+  return [...facts];
+}
+
+/** The told facts with story evidence, for the "Not aldım: …" chips of the narrative step only. */
+export function factsWithEvidence(facts: readonly ExtractedFact[]): ExtractedFact[] {
+  // Narrative facts need evidence; reply facts (#32, origin "reply") and facts a history answer implied
+  // (R2-M7, "Yüksek tansiyon" → hypertension) have no span and are named too.
   return facts.filter((f) => f.origin === "reply" || f.origin === "implied" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")));
 }
 
@@ -407,7 +417,7 @@ function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatStat
   const b = copy.t.booth2;
   const n = state.narrative;
   // #32: the covered items' signed labels (shown as chips); an api without them: the pending facts' labels.
-  const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsToConfirm(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
+  const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsWithEvidence(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
   // A "Not aldım: …" receipt is shown, never spoken: the voice goes straight to the next question.
   let s = covered.length ? say(st, { text: b.narrativeNoted(covered.join(", ")), silent: true }) : say(st, copy.p.ack_short_1);
   if (n?.follow_prompt) return { ...say(s, { text: n.follow_prompt.text_tr }), waiting: false, held: null, ask: { kind: "narrative" } };
@@ -439,7 +449,7 @@ const FAMILY_BLOCK = new Set([
 ]);
 
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
-function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy): ChatState {
+function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy, opened = false): ChatState {
   const gd = copy.t.booth2.guide;
   let s = st;
   const about = q.context?.about_label?.trim();
@@ -453,8 +463,10 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
   // Once per topic per session: "Ana şikâyet hakkında birkaç şey daha soracağım." is said the first time
   // the topic comes up, never again when its follow-ups resume after other questions.
+  // Owner finding 15 (kit 3f.1): right after "Şimdi size birkaç kısa soru soracağım." (`opened`) the topic's
+  // lead-in is not said as well: one preamble, never two in a row. The topic counts as introduced.
   else if (about && about !== prevQ?.context?.about_label?.trim() && !(s.aboutSaid ?? []).includes(about))
-    s = { ...say(s, gd.about(about)), aboutSaid: [...(s.aboutSaid ?? []), about] };
+    s = opened ? { ...s, aboutSaid: [...(s.aboutSaid ?? []), about] } : { ...say(s, gd.about(about)), aboutSaid: [...(s.aboutSaid ?? []), about] };
   else if (prevQ?.kind === "multi_choice" && /^onset_(unit|amount)$/.test(q.item_id)) s = say(s, gd.onsetContext);
   return s;
 }
@@ -563,6 +575,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const level = encouragement(state.progress.answered, state.progress.fraction);
       const before = s.msgs.length + s.queue.length;
       const red = state.screen === "red_core";
+      let opened = false;
       // After a correction the apology said what was noted: its told facts are not announced again.
       s = prev === state.screen && !corrected ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
       const noted = s.msgs.length + s.queue.length > before;
@@ -577,6 +590,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         // No cheer or acknowledgement right after the apology.
       } else if (prev && prev !== "question") {
         s = say(s, p.transition_questions);
+        opened = true;
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
       } else if (!noted && prev === "question" && state.progress.answered % 3 === 1) {
@@ -595,7 +609,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         s = say(leadIns(s, prevQ, q, copy), copy.t.listReply.carried(copy.t.meds.done));
         return { ...s, asked: q, cheer: level, ask: { kind: "entries", q, said: carried.said, display: carried.said, entries: [], voice: false, mode: "typed", settled: carried.drafts } };
       }
-      s = questionBubble(leadIns(s, prevQ, q, copy), q);
+      s = questionBubble(leadIns(s, prevQ, q, copy, opened), q);
       return { ...s, cheer: level, ask: questionAsk(q) };
     }
     default:
@@ -748,7 +762,8 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     }
     case "placeSet": {
       const a = st.ask;
-      return a?.kind === "place" ? { ...st, ask: { ...a, picked: e.codes } } : st;
+      // the body map sets its whole selection: a place question, or a pack's body-place question (pain_sites)
+      return a?.kind === "place" || a?.kind === "question" ? { ...st, ask: { ...a, picked: e.codes } } : st;
     }
     case "siteToggle": {
       const a = st.ask;

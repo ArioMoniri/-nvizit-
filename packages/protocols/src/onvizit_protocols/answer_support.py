@@ -423,6 +423,10 @@ class ItemTerms:
     #: ``understand.proxied_relative``); "" when the patient writes. That relative is the patient: their
     #: clause is never set aside as someone else's.
     proxy: str = ""
+    #: Kit 3e (medical verification): a RED rule reads this item (the pre-eclampsia warning signs are no
+    #: red flag, yet "yes" there makes the visit red). The reader's red-flag safety rules (litotes, "değil
+    #: mi", "fark etmedim", a wish to die, the last-polarity guard) apply, and a "no" is never confident.
+    red_rule: bool = False
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")
@@ -501,11 +505,36 @@ def _number_spans(n: int, words: Sequence[str]) -> list[tuple[int, int]]:
     return spans
 
 
+#: Pod round (kit 3c): the folded Turkish number words. Said with a suffix, only a number's own endings
+#: count ("ikidir", "beşe", "üçer", "ikinci", "dörde"): never a word that holds one ("ona", "onu", "onlar",
+#: "birden", "birisi", "ikisi", "dörtyol", "altında", "yedim", "ellerim", "oturunca", "kırıldı", "dokundu").
+_TR_NUMBER_WORDS = frozenset(
+    "sifir bir iki uc dort bes alti yedi sekiz dokuz on yirmi otuz kirk elli altmis yetmis seksen doksan "
+    "yuz bin".split()
+)
+_TR_NUMBER_SUFFIXES = frozenset(
+    "dir dur tir tur de da te ta den dan ten tan e a ye ya er ar ser sar inci unci nci uncu".split()
+)
+#: Pronoun and adverb forms that are a number word with an allowed ending: never a number.
+_TR_NOT_NUMBERS = frozenset("ona onda ondan birde birden bire".split())
+
+
+def _tr_number_word(form: str, word: str) -> bool:
+    if word == form:
+        return True
+    if word in _TR_NOT_NUMBERS or not word.isascii():
+        return False
+    stems = (form, form[:-1] + "d") if form.endswith("t") else (form,)  # "dört" → "dörde", "dördüncü"
+    return any(word.startswith(st) and word[len(st) :] in _TR_NUMBER_SUFFIXES for st in stems)
+
+
 def _num_token(form: str, word: str, last: bool = True) -> bool:
     if not last:  # inside a compound ("on yedi"), words carry no suffix: "ondan yedi" is not 17
         return word == form
     if form.isdigit():
         return word == form or (word.startswith(form) and not word[len(form) :][:1].isdigit())
+    if form in _TR_NUMBER_WORDS:
+        return _tr_number_word(form, word)
     if len(form) <= 3:
         return _token_match(form, word)
     k = max(3, len(form) - 1)
@@ -761,7 +790,12 @@ def _relevant(item: ItemTerms, words: Sequence[str]) -> bool:
         # Every word of the label: "karnım ağrıyor" is not about "Baş ağrısı".
         if _has([t for t in _content(label) if len(t) >= 3], words):
             return True
-    return False
+    # Site round 5 (2026-12-23): the item's own story cue words, every stem a word start ("göğsümde sıkışma
+    # oluyor" says the chest pain although no word of "Göğüs ağrısı" is in it as written).
+    from .item_vocab import RED_FLAG_CUES, cue_stems  # item_vocab reads this module
+
+    entries = (*RED_FLAG_CUES.get(item.item_id, ()), *cue_stems(item.item_id))
+    return any(all(any(w.startswith(stem) for w in words) for stem in entry) for entry in entries)
 
 
 def _whole(quote: str, narrative: str | None) -> bool:
@@ -902,6 +936,12 @@ def keyword_fallback(item: ItemTerms, text: str) -> list[Candidate]:
         return []
     if item.kind == "yes_no" and (item.past_event or time_window_question(item.question)):
         return []
+    from . import dialogue  # local: dialogue reads with the reader's tokens
+
+    if dialogue.side_question(text) is not None or dialogue.question_back(text) is not None:
+        # Pod rounds 51-54 (kit 3c): «Önceki raporlarım nerede, sizin sistemde yok mu?» to the headache
+        # duration question was the option "sürekli": a question put back is no answer of any kind.
+        return []
     return interpret_answer(item, text)
 
 
@@ -1037,6 +1077,7 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
     careful = bool(getattr(item, "red_flag", False)) or guards_red_flag(pack, item_id)
+    red_rule = any(item_id in _read_items(r.when) for r in getattr(pack, "red_rules", None) or ())
     labels = [item.label_tr]
     # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.
     options: dict[str, list[str]] = {o.code: [o.text_tr, *(o.aliases_tr or ())] for o in item.options or ()}
@@ -1053,6 +1094,7 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
         options={k: tuple(dict.fromkeys(v)) for k, v in options.items()},
         unit=unit,
         red_flag=careful,
+        red_rule=red_rule,
         min=getattr(item, "min", None),
         max=getattr(item, "max", None),
         question=str(getattr(item, "text_tr", "") or ""),

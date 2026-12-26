@@ -166,10 +166,15 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                         "required": ["kind", "at"],
                         "additionalProperties": False,
                         "properties": {
-                            "kind": {"enum": ["rule", "model_unconfirmed"]},
+                            "kind": {
+                                "enum": ["rule", "model_unconfirmed", "unknown_red_flag", "told_denied"]
+                            },
                             "rule_id": {"type": "string", "minLength": 1},
                             "item_id": {"type": "string", "minLength": 1},
                             "label_tr": {"type": "string", "minLength": 1},
+                            # Site retest 2026-12-22: the reason in signed words, and the answer given.
+                            "label": {"type": "string", "minLength": 1},
+                            "answer": {"type": "string", "minLength": 1},
                             "at": _TIME,
                         },
                     },
@@ -204,6 +209,21 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             "additionalProperties": False,
             "properties": {
                 "mode": {"enum": ["model", "mixed", "template"]},
+                "prompt": {"type": "string", "minLength": 1},
+                "run_id": {"type": "string", "format": "uuid"},
+            },
+        },
+        # Owner decision 207: the model's note added for staff after the patient approved the template
+        # texts; present only when there is one. It never replaces a text of the row.
+        "model_note": {
+            "type": "object",
+            "required": ["complaint", "label_tr", "oyku", "origin", "prompt", "run_id"],
+            "additionalProperties": False,
+            "properties": {
+                "origin": {"const": "model"},
+                "label_tr": {"type": "string", "minLength": 1},
+                "complaint": {"type": "string"},
+                "oyku": {"type": "string"},
                 "prompt": {"type": "string", "minLength": 1},
                 "run_id": {"type": "string", "format": "uuid"},
             },
@@ -275,7 +295,68 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 },
             },
         },
-        "unanswered": {"type": "array", "items": _row("status", {"enum": ["skipped", "not_asked"]})},
+        "unanswered": {
+            "type": "array",
+            "items": _row("status", {"enum": ["skipped", "not_asked", "unknown"]}),
+        },
+        # Owner (site retest 2026-12-22): the visit's clinical severity, two values; ``red`` with ``red``.
+        "clinicalSeverity": {"enum": ["red", "non_red"]},
+        # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; the told-denied lines
+        # (owner decision 148); the pack's signed "Doktor dikkatine" ``d_*`` lines (K3E-STAFFLINES); the
+        # signed medicine checks (``medcheck_*``, kit 3e.1). Present only when there is a line.
+        "staff_lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["item_ids", "text_tr"],
+                "additionalProperties": False,
+                "properties": {
+                    # A line's own id where it has one (``told_denied_<item_id>``,
+                    # ``model_story_<item_id>``, a signed ``d_*`` staff line, a ``medcheck_*`` medicine
+                    # check); never a level.
+                    "rule_id": {
+                        "type": "string",
+                        "pattern": "^(told_denied|model_story|d|medcheck)_[a-z0-9_]+$",
+                    },
+                    "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                    "text_tr": {"type": "string", "minLength": 1},
+                },
+            },
+        },
+        # Site retest 2026-12-22 (owner): each red flag the story told and the patient then denied.
+        "told_denied": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["kind", "item_id", "label", "answer", "at"],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {"const": "told_denied"},
+                    "item_id": {"type": "string", "minLength": 1},
+                    "label": {"type": "string", "minLength": 1},
+                    "answer": {"type": "string", "minLength": 1},
+                    "at": _TIME,
+                },
+            },
+        },
+        # Owner decision 161: each red-flag gate (the chest pain) the story told and the patient then
+        # denied, for audit only (no staff line, no change to severity; the öykü carries the note).
+        "told_denied_gate": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["kind", "item_id", "at"],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {"const": "told_denied_gate"},
+                    "item_id": {"type": "string", "minLength": 1},
+                    "at": _TIME,
+                },
+            },
+        },
         "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
         "notable_findings": {"type": "array", "items": {"type": "object"}},
         "context_discrepancies": {"type": "array", "items": {"type": "object"}},
@@ -296,6 +377,12 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "story_sha256": {
                     "oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]
                 },
+                # The language of the story the patient read and approved (the session's), the hash of
+                # the Turkish text written for the doctor from the same facts (the note's "Öykü"), and
+                # the facts the story states (each one the note states too, with the same polarity).
+                "language": {"enum": ["tr", "en", "ar", "ru"]},
+                "note_sha256": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]},
+                "fact_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
             },
         },
         "used_previous_context": {"type": "boolean"},
@@ -311,6 +398,13 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             },
         },
         "language": {"enum": ["tr", "en", "ar", "ru"]},
+        # Site N7: present only when the visit ran without the model (the note and story are templates).
+        "degraded": {
+            "type": "object",
+            "properties": {"model": {"type": "boolean"}},
+            "required": ["model"],
+            "additionalProperties": False,
+        },
         # RB-63: present only when the pre-visit stopped before its end (``previsit.save_incomplete``).
         "completion": {
             "type": "object",

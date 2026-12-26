@@ -16,6 +16,7 @@ Nothing here sees a prompt or an answer: the pool deals in priorities, counts an
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import time
 from collections import deque
 from collections.abc import Callable
@@ -39,8 +40,15 @@ MAX_BREAKER_OPEN_S = 300
 BREAKER_STATES = ("closed", "half", "open")  # from best to worst
 
 
+#: Booth latency: the class the caller asked for this request (``X-Onvizit-Priority: background``: a lane
+#: call the api makes ahead of the patient's answer). Every model call of that request is background work.
+REQUESTED: contextvars.ContextVar[Priority | None] = contextvars.ContextVar("onvizit_priority", default=None)
+
+
 def priority_of(job: str) -> Priority:
-    return "background" if job in BACKGROUND_JOBS else "interactive"
+    if job in BACKGROUND_JOBS or REQUESTED.get() == "background":
+        return "background"
+    return "interactive"
 
 
 def _bounded(value: float, low: int, high: int) -> int:

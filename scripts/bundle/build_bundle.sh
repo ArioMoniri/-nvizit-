@@ -16,7 +16,7 @@
 # knowledge directory (signed packs, clip manifest, lexicons, ICD tables with their licence files, prompt
 # index, eval datasets), the clips, the lip-synced line videos (media/mascot/lines, with --videos), the
 # example bootstrap file, install.sh with its helper, the operator guides (README-install.md, docs/),
-# BUNDLE.json / BUNDLE.env (version, minimum glibc, schema head) and SHA256SUMS. Never: secrets, keys,
+# BUNDLE.json / BUNDLE.env (version, minimum glibc, schema head), DEPENDENCY-SCAN.json and SHA256SUMS. Never: secrets, keys,
 # hospital data, model weights, the raw examination form. A forbidden-content scan fails the build otherwise.
 # Only what the server runs: no tests, fixtures, sourcemaps, TypeScript sources, development packages,
 # cloud-only configuration or extra media; the contents check (bundle_tools.py contents) fails the build
@@ -41,6 +41,11 @@
 #   --with-stubs            add the stand-in servers (onvizit-devtools) for commissioning drills
 #   --sign-cmd CMD          run `CMD SHA256SUMS` to make SHA256SUMS.sig (see docs/ops/install.md)
 #   --keep-tree             keep the staging folder next to the .run file
+#   --no-dep-scan           skip the dependency scan (DEPENDENCY-SCAN.json then says "not_run"). By default the
+#                           kit's wheels and the workspace's production npm packages are scanned for known
+#                           vulnerabilities (scripts/bundle/dep_scan.py: osv-scanner on PATH or $OSV_SCANNER,
+#                           and pnpm audit --prod); critical or high with a fix fails the build unless
+#                           scripts/bundle/dep-scan-allowlist.toml accepts it with a reason and an expiry
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
@@ -58,6 +63,7 @@ with_stubs=0
 sign_cmd=""
 keep_tree=0
 with_postgres=1
+dep_scan=1
 python_series=3.12
 
 while [[ $# -gt 0 ]]; do
@@ -76,6 +82,7 @@ while [[ $# -gt 0 ]]; do
     --keep-tree) keep_tree=1 ;;
     --with-postgres) with_postgres=1 ;;
     --without-postgres) with_postgres=0 ;;
+    --no-dep-scan) dep_scan=0 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "build_bundle: unknown option $1" >&2; exit 2 ;;
   esac
@@ -129,6 +136,16 @@ else
 fi
 rm -f "$tree/wheels/.gitignore" # written by uv build; nothing for the server
 python3 scripts/bundle/bundle_tools.py reqs --wheels "$tree/wheels" --out "$tree/wheels/requirements.txt"
+# ── dependency scan (#401) ──────────────────────────────────────────────────────────────────────────
+if [[ $dep_scan -eq 1 ]]; then
+  say "dependency scan: the kit's wheels (osv-scanner) and production npm packages (pnpm audit --prod)"
+  python3 scripts/bundle/dep_scan.py run --requirements "$tree/wheels/requirements.txt" --repo "$root" \
+    --allowlist scripts/bundle/dep-scan-allowlist.toml --report "$tree/DEPENDENCY-SCAN.json"
+  cp "$tree/DEPENDENCY-SCAN.json" "$out/$name.dependency-scan.json"  # beside the .run file, for the CI log
+else
+  python3 scripts/bundle/dep_scan.py not-run --report "$tree/DEPENDENCY-SCAN.json" \
+    --why "skipped: build_bundle.sh --no-dep-scan"
+fi
 
 # ── Python runtime ──────────────────────────────────────────────────────────────────────────────────
 python_label="system python3.12"
@@ -252,6 +269,8 @@ info_args=(--version "$version" --glibc "$min_glibc" --schema-head "$schema_head
 python3 scripts/bundle/bundle_tools.py info "$tree" "${info_args[@]}"
 
 # ── checks, checksums, signature ────────────────────────────────────────────────────────────────────
+say "patient languages: every pack translation and booth text of en, ar and ru is in the knowledge directory"
+python3 scripts/bundle/bundle_tools.py languages "$tree" >/dev/null
 say "forbidden-content scan"
 python3 scripts/bundle/bundle_tools.py scan "$tree"
 say "contents check (only what the server runs)"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Önvizit scheduled database backup (hourly check)
+PartOf=onvizit.target
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=onvizit.target

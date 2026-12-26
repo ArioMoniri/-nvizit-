@@ -28,7 +28,7 @@ def test_untouched_directory_passes(knowledge) -> None:
     assert result.findings == []
     assert result.knowledge_hash == json.loads((root / "KNOWLEDGE.json").read_text())["knowledge_hash"]
     assert result.counts == {
-        "packs": 2, "lexicons": 1, "prompts": 1, "clip_manifest": 1,
+        "packs": 2, "lexicons": 6, "prompts": 1, "clip_manifest": 1,
         "field_map": 1, "code_tables": 1, "evals": 1, "clips": 2,
     }  # fmt: skip
 
@@ -47,7 +47,8 @@ def test_one_changed_byte_in_a_pack_fails(knowledge) -> None:
 def test_same_size_same_bytes_elsewhere_is_still_caught(knowledge) -> None:
     root, clips = knowledge
     target = root / "content/lexicon/medicines_tr.yaml"
-    target.write_bytes(target.read_bytes().replace(b"[]", b"{}"))
+    body = target.read_bytes()
+    target.write_bytes(body[:-2] + bytes(reversed(body[-2:])))  # same size, other bytes
     assert ("file_changed", "content/lexicon/medicines_tr.yaml") in codes(verify.knowledge(root, clips))
 
 
@@ -217,3 +218,28 @@ def test_the_repository_content_makes_a_valid_directory(tmp_path: Path) -> None:
     assert result.counts["packs"] > 5 and result.counts["clips"] == 0
     missing = verify.knowledge(root, tmp_path / "no-clips", phase="commissioning")
     assert not missing.ok and {f.code for f in missing.findings if f.severity == "error"} == {"clip_missing"}
+
+
+def test_a_character_s_clips_in_a_voice_of_the_other_sex_fail(tmp_path: Path) -> None:
+    """Owner decision 164: Vida is male, so a Vida clip in Viva's (female) voice fails verify; a voice of
+    unknown sex warns."""
+    root, clips = tmp_path / "knowledge", tmp_path / "clips"
+    make_knowledge(root, clips)
+    path = root / "content/clips/manifest.json"
+    manifest = json.loads(path.read_text())
+    (first, second) = sorted(manifest)
+    manifest[first] |= {"speaker": "viva", "provider": "cloud", "voice_id": "NNn9dv8zq2kUo7d3JSGG"}
+    manifest[second] |= {"speaker": "vida", "provider": "cloud", "voice_id": "NNn9dv8zq2kUo7d3JSGG"}
+    path.write_text(json.dumps(manifest, sort_keys=True))
+    verify.write_manifest(root, pack_revision="1")
+    result = verify.knowledge(root, clips)
+    assert not result.ok
+    assert [(f.code, f.path, f.severity) for f in result.findings] == [
+        ("vida_voice_is_female_not_male", "content/clips/manifest.json", "error")
+    ]
+    manifest[second]["voice_id"] = "unlistedVoice"
+    path.write_text(json.dumps(manifest, sort_keys=True))
+    verify.write_manifest(root, pack_revision="1")
+    result = verify.knowledge(root, clips)
+    assert result.ok
+    assert [(f.code, f.severity) for f in result.findings] == [("vida_voice_sex_unknown", "warning")]

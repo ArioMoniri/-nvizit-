@@ -50,15 +50,15 @@ metrics:
     help: "Session events appended"
     labels: [type]
     service: api
+  - name: onvizit_api_hearing_prompts_total
+    type: counter
+    help: "Hearing prompts the booth said"
+    labels: [kind]
+    service: api
   - name: onvizit_api_finish_early_total
     type: counter
     help: "Finish-early requests"
     labels: []
-    service: api
-  - name: onvizit_api_staff_calls_total
-    type: counter
-    help: "Patient calls for a staff member"
-    labels: [outcome]
     service: api
   - name: onvizit_api_context_questions_total
     type: counter
@@ -68,6 +68,11 @@ metrics:
   - name: onvizit_api_appointment_lookups_total
     type: counter
     help: "Booth appointment lookups by outcome"
+    labels: [outcome]
+    service: api
+  - name: onvizit_api_previsit_queries_total
+    type: counter
+    help: "Pre-visit queries of the hospital's systems by outcome (found, kayit_yok, unverified, unauthorized, forbidden_network, invalid, not_configured)"
     labels: [outcome]
     service: api
   - name: onvizit_api_previsit_sessions_total
@@ -93,6 +98,11 @@ metrics:
   - name: onvizit_api_previsit_red_total
     type: counter
     help: "Red values latched on a pre-visit row (latched), or refused for a row taken over (refused)"
+    labels: [outcome]
+    service: api
+  - name: onvizit_api_previsit_backfill_total
+    type: counter
+    help: "Visits completed without the model whose note and story the model wrote later, by outcome"
     labels: [outcome]
     service: api
   - name: onvizit_api_previsit_story_decisions_total
@@ -140,10 +150,30 @@ metrics:
     help: "Reply facts outside the answered question's scope"
     labels: [reason]
     service: api
+  - name: onvizit_api_reply_extraction_total
+    type: counter
+    help: "Reply extractions by how the answer waited for them and how a later one ended"
+    labels: [mode]
+    service: api
+  - name: onvizit_api_prefetch_total
+    type: counter
+    help: "Lane calls made ahead of the patient's answer, by lane and how they ended"
+    labels: [lane, outcome]
+    service: api
+  - name: onvizit_api_narrative_extraction_total
+    type: counter
+    help: "Story turn readings by how the booth waited for the model and how a streamed one ended"
+    labels: [mode]
+    service: api
   - name: onvizit_api_inference_calls_total
     type: counter
     help: "Inference lane calls"
     labels: [lane, outcome]
+    service: api
+  - name: onvizit_api_answer_next_question_seconds
+    type: histogram
+    help: "Seconds from an answer arriving to the next question being ready"
+    labels: []
     service: api
   - name: onvizit_api_inference_latency_seconds
     type: histogram

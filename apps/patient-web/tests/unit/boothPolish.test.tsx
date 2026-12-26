@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { render } from "@testing-library/react";
-import { NoteNotch, notchKeyframes } from "@/stage/Notch";
+import { ISLAND_SPRING, NoteNotch, notchKeyframes } from "@/stage/Notch";
 import { BAR_WEIGHTS, SpeakerCard, meterBars } from "@/stage/Voice";
 import { TAP_GAPS, TAP_SHARE, noteSound } from "@/stage/tablet";
 import { frame, initialMascot, mascotReducer } from "@/stage/mascot";
@@ -101,21 +101,40 @@ describe("RB-52 Arabic font", () => {
 });
 
 describe("RB-53 the note notch", () => {
-  it("opens and settles in place: every frame is centred at the top, nothing travels", () => {
-    const k = notchKeyframes(48, 260);
+  it("hotfix 1.0.0a: a native-style island: a pill that appears compact, springs open from itself and back, nothing travels", () => {
+    const rest = { w: 92, h: 38 };
+    const open = { w: 300, h: 52 };
+    const k = notchKeyframes(rest, open);
     expect(k[0]).toMatchObject({ opacity: 0, offset: 0 });
     expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
-    expect(k.map((f) => f.width)).toEqual(["48px", "48px", "260px", "260px", "48px", "48px"]);
-    for (const f of k) expect(String(f.transform)).toMatch(/^translate\(-50%, [-0-9.]+r?e?m?\) scale\([0-9.]+\)$/);
+    expect(k.map((f) => f.width)).toEqual(["92px", "92px", "300px", "300px", "92px", "92px"]);
+    expect(k.map((f) => f.height)).toEqual(["38px", "38px", "52px", "52px", "38px", "38px"]);
+    // Always a pill: the radius is half the height at every frame.
+    for (const f of k) expect(f.borderRadius).toBe(`${Math.round(Number(String(f.height).replace("px", "")) / 2)}px`);
+    // It grows from itself (scale with the size), never a translation: no layout jump.
+    for (const f of k) expect(String(f.transform)).toMatch(/^scale\([0-9.]+\)$/);
+    expect(k[0]!.easing).toBe(ISLAND_SPRING);
     const offsets = k.map((f) => Number(f.offset));
     expect([...offsets].sort((a, b) => a - b)).toEqual(offsets);
   });
 
-  it("a section's moment holds open to the end (no settle back); still centred at the top", () => {
-    const k = notchKeyframes(48, 300, true);
-    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "300px" });
+  it("a section's moment holds open to the end (no settle back)", () => {
+    const k = notchKeyframes({ w: 92, h: 38 }, { w: 380, h: 56 }, true);
+    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "380px", height: "56px", borderRadius: "28px" });
     expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
-    for (const f of k) expect(String(f.transform)).toMatch(/^translate\(-50%, /);
+    for (const f of k) expect(String(f.transform)).not.toMatch(/translate/);
+  });
+
+  it("the island is a black pill centred under the top row, in the system font, on one line; reduced motion only fades", () => {
+    const notch = css("notch.css");
+    const main = /\.stg \.sg-chip\.sg-notch \{([^}]*)\}/.exec(notch)![1]!;
+    expect(main).toMatch(/background: #000;/);
+    expect(main).toMatch(/border-radius: 999px;/);
+    expect(main).toMatch(/margin-inline: auto;/);
+    expect(main).toMatch(/white-space: nowrap;/);
+    expect(main).toMatch(/-apple-system, BlinkMacSystemFont/);
+    expect(main).toMatch(/max-width: calc\(100vw - 1\.5rem\)/);
+    expect(notch).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.stg \.sg-chip\.sg-notch \{\s*transition: opacity/);
   });
 
   it("keeps the chip's contract; a section's moment is the same notch (one confirmation), never a second line", () => {
@@ -166,14 +185,21 @@ describe("RB-54 Vida's tablet", () => {
 });
 
 describe("RB-55 who is speaking", () => {
-  it("Vida is heard only through her own cached clip; her line without one, and a host line the api gave Vela, are Vela's", () => {
+  it("Vida is heard through his own cached clip or, for a told confirmation, his live voice (decision 202); his line without either, and a host line the api gave Vela, are Vela's", () => {
     const q: Line = { id: 1, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
     expect(heardVoice("colleague", "/api/v1/clips/vida-1.mp3")).toBe("colleague");
     expect(heardVoice("colleague", q.clip)).toBe("vela");
-    expect(heardVoice("colleague", null, "vida")).toBe("vela");
+    // Owner decision 202: a told confirmation has no clip; the api had Vida say it live (`tts` "vida"): his.
+    expect(heardVoice("colleague", null, "vida")).toBe("colleague");
+    // Hotfix 1.0.0a: a told confirmation with no video of Viva's is planned for Vela (`hostLine`); Vida says it: his.
+    expect(heardVoice("vela", null, "vida")).toBe("colleague");
+    expect(heardVoice("host", null, "vida")).toBe("colleague");
+    expect(heardVoice("colleague", null, "vela")).toBe("vela");
     expect(heardVoice("host", q.clip)).toBe("host");
     expect(heardVoice("host", null, "vela")).toBe("vela");
-    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3", "vela")).toBe("host");
+    // Owner addendum 2026-12-22, item 7: her clip could not be played here and Vela said it live (#318).
+    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3", "vela")).toBe("vela");
+    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3")).toBe("host");
     expect(heardVoice("vela", "/api/v1/clips/x.mp3")).toBe("vela");
   });
 
@@ -187,7 +213,7 @@ describe("RB-55 who is speaking", () => {
     expect(Math.max(...meterBars(5, 0))).toBeLessThanOrEqual(1);
   });
 
-  it("Vida with her tablet, Vela as a voice with no face; never a picture", () => {
+  it("Vida with her tablet, Vela as a small sound-wave badge with no face, both on the glass; never a picture", () => {
     const vida = render(<SpeakerCard speaker="vida" name="Vida" live level={() => 0} />).container.querySelector(".sg-who")!;
     expect(vida).toHaveAttribute("data-speaker", "vida");
     expect(vida).toHaveAttribute("data-live");
@@ -196,7 +222,9 @@ describe("RB-55 who is speaking", () => {
     expect(vida.querySelector("img, video, svg")).toBeNull();
     const vela = render(<SpeakerCard speaker="vela" name="Vela soruyor" live={false} level={() => 0} />).container.querySelector(".sg-who")!;
     expect(vela).toHaveTextContent("Vela soruyor");
-    expect(vela.querySelector(".vox")).not.toBeNull();
+    expect(vela.querySelector(".av .wv i")).not.toBeNull();
+    expect(vela.closest(".sg-glass.sg-cast")).toHaveAttribute("data-speaker", "vela");
+    expect(vida.closest(".sg-glass.sg-cast")).toHaveAttribute("data-speaker", "vida");
     expect(vela.querySelector(".sg-wave.is-live")).toBeNull();
     expect(vela.querySelector("img, video, svg")).toBeNull();
   });

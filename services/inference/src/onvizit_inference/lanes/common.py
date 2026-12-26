@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -10,7 +12,7 @@ from onvizit_inference.config import Settings
 from onvizit_inference.hashing import sha256_json
 from onvizit_inference.medlog import MedlogRecord
 from onvizit_inference.metrics import Metrics
-from onvizit_inference.model import ModelGateway
+from onvizit_inference.model import LlmError, ModelGateway
 from onvizit_inference.prompts import Prompt
 from onvizit_inference.registry import ModelRegistry, ResolvedLane
 
@@ -51,6 +53,20 @@ class Timer:
         return time.perf_counter() - self.start
 
 
+async def within[T](deadline_ms: int | None, call: Awaitable[T]) -> T:
+    """``call``, cut at the caller's ``deadline_ms`` (its wait for a slot included) as
+    ``LlmError("timeout")``.
+    The patient waits on the caller (services/api ``model.interactive_budget_ms``): past it the booth goes on
+    with its rules, so the model call is not kept running. A cut call is no verdict on the endpoint (the
+    pool's breaker is not told). None: the lane's own timeout."""
+    if not deadline_ms:
+        return await call
+    try:
+        return await asyncio.wait_for(call, timeout=deadline_ms / 1000.0)
+    except TimeoutError as exc:
+        raise LlmError("timeout") from exc
+
+
 def model_version(resolved: ResolvedLane | None, prompt: Prompt, gpu: GpuActivity | None) -> str:
     checkpoint = None
     if resolved is not None and resolved.managed and gpu is not None:
@@ -83,7 +99,7 @@ def finish(
     deps.metrics.lane_calls.labels(lane=metric, schema_valid=str(schema_valid).lower()).inc()
     if outcome == "degraded":
         deps.metrics.degraded.labels(lane=metric).inc()
-    if outcome in {"degraded", "timeout", "error", "invalid", "disabled", "no_consent"}:
+    if outcome in {"degraded", "timeout", "error", "invalid", "rejected", "disabled", "no_consent"}:
         deps.metrics.fallback.labels(lane=metric, reason=outcome).inc()
     record = MedlogRecord(
         run_id=run_id,

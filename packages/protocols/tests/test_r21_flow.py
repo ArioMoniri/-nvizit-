@@ -79,6 +79,31 @@ def test_c4_a_story_the_patient_closed_keeps_the_module_gate() -> None:
     assert state.question["item_id"] != "drowsy_confused"  # unchanged: waits for its opener
 
 
+def test_a_red_flag_the_late_reading_tells_is_asked_next() -> None:
+    """Owner decision 159: the story turn's reading came after the booth went on (the patient closed the
+    story, the rules read nothing urgent); the red flag the model's late reading tells is the next question,
+    as if it had closed the story. Ordering only: triage waits for the answer (P2)."""
+    log = Log()
+    log.add("session_started", department_booked="dahiliye", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="dahiliye")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=4, time_cap_s=180)
+    log.add("facts_extracted", facts=[], yellow_review=[], text_ref="t1", skipped="lane_unavailable")
+    log.add("narrative_finished", reason="patient_done")
+    state = ENGINE.replay(log.events)
+    first = state.question["item_id"]
+    assert state.screen == "question" and first != "drowsy_confused"
+    log.add("question_presented", item_id=first, chosen_by="static")
+    late = [{"fact_id": "f9", "item_id": "drowsy_confused", "value": "yes", "spans": []}]
+    log.add("facts_extracted", facts=late, yellow_review=[], text_ref="t1", origin="late")
+    assert ENGINE.replay(log.events).question["item_id"] == first, "the question on screen stays"
+    log.add("answer_recorded", item_id=first, value="no", skipped=False)
+    state = ENGINE.replay(log.events)
+    assert state.question["item_id"] == "drowsy_confused" and state.red is None
+    log.answer("drowsy_confused", "yes")
+    assert ENGINE.replay(log.events).red is not None
+
+
 @pytest.mark.parametrize(
     "text",
     [

@@ -46,6 +46,48 @@ def _follow_prompts_switch(request: pytest.FixtureRequest, monkeypatch: pytest.M
         monkeypatch.setattr(_protocol_registry, "load_follow_prompts", _REAL_LOAD_FOLLOW_PROMPTS)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_settings() -> Iterator[None]:
+    """``get_settings()`` is cached per process (a CLI run is one process); a test reads it from its own
+    environment, never from one an earlier test's command cached (the erase command then built that
+    test's storage)."""
+    from onvizit_api.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+#: What the test resolver answers for a host name (onvizit_obs.onnet): no test ever asks real DNS.
+TEST_NAMES = {
+    "stt.pod.test": ["10.20.30.40"],
+    "appointments.pod.test": ["192.168.10.5", "fd00::5"],
+    "model.pod.test": ["127.0.0.1"],
+    "public.pod.test": ["203.0.113.7"],
+    "moved.pod.test": ["10.0.0.9", "198.51.100.4"],
+    "meta.pod.test": ["169.254.169.254"],
+}
+
+
+def test_resolver(host: str) -> list[str]:
+    if host not in TEST_NAMES:
+        raise OSError("not a test name")
+    return list(TEST_NAMES[host])
+
+
+@pytest.fixture(autouse=True)
+def _test_names():
+    """Endpoint host names resolve through :data:`TEST_NAMES`; the guard starts empty in every test."""
+    from onvizit_obs import onnet
+
+    resolver = onnet.GUARD.resolver
+    onnet.GUARD.configure(allowed_hosts=[], resolver=test_resolver)
+    onnet.GUARD.forget()
+    yield
+    onnet.GUARD.configure(allowed_hosts=[], resolver=resolver)
+    onnet.GUARD.forget()
+
+
 ADMIN_DSN = os.environ.get("ONVIZIT_TEST_PG", "postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres")
 TEMPLATE = f"onvizit_tmpl_{os.getpid()}"
 KEK = base64.b64encode(b"k" * 32).decode()
@@ -158,6 +200,9 @@ async def app_factory(db_url: str, tmp_path: Any, issuer: IssuerDouble, inferenc
 
     yield factory
     for app, net in created:
+        await app.state.services.reply_extractions.close()
+        await app.state.services.streamed_turns.close()
+        await app.state.services.prefetch.close()
         await app.state.services.db_engine.dispose()
         await net.aclose()
 
@@ -178,13 +223,21 @@ async def pod_factory(db_url: str, raw_dsn: str, tmp_path: Any, issuer: IssuerDo
 
 class DrainingTransport(httpx.ASGITransport):
     """Before each test request, deliver MEDLOG records the inference double queued (the real
-    inference service posts them to /internal/medlog right after each lane call)."""
+    inference service posts them to /internal/medlog right after each lane call), and let the replies'
+    model readings that run after their answer was stored (sim review r31 F1), and the story turns' read
+    while the booth went on (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``), be applied, as they are on the pod
+    while the patient reads the next question. ``drain_replies = False``: a test of that wait."""
 
     def __init__(self, app: Any, inference: InferenceDouble | None) -> None:
         super().__init__(app=app)
         self.inference = inference
+        self.drain_replies = True
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        replies = getattr(getattr(self.app, "state", None), "services", None)
+        if self.drain_replies and replies is not None:
+            await replies.reply_extractions.drain()
+            await replies.streamed_turns.drain()  # booth latency: a story turn's reading, likewise
         if self.inference is not None and self.inference.pending_medlog:
             await self.inference.drain(self._post_medlog)
         return await super().handle_async_request(request)

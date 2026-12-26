@@ -77,13 +77,13 @@ def test_headache_reads_like_a_history_note() -> None:
     assert brief("noroloji", HEADACHE) == (
         "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: 3 gündür başım zonklayarak ağrıyor. "
         "Şikâyetiniz 3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. "
-        "Şu anda ağrınız var. Ağrının yeri olarak şunları gösterdiniz: baş. "
+        "Şu anda ağrınız var. Ağrının yeri: baş. "
         "Ağrınızı şöyle tarif ettiniz: zonklayıcı. "
-        "Ayrıca baş dönmesi olduğunu belirttiniz. "
+        "Ayrıca baş dönmesi var. "
         # Pack revision 17 (sign-off item 15): the worst-headache label without "ani".
-        "Durmayan kanama ve hayatının en şiddetli baş ağrısı olmadığını belirttiniz. "
+        "Durmayan kanama ve hayatının en şiddetli baş ağrısı yok. "
         "Düzenli olarak şu ilaçları kullanıyorsunuz: Metpamid (metoclop; Ne için: Mide). "
-        "Şunlara alerjiniz olduğunu söylediniz: Yumuşatıcı (yumoş)."
+        "Alerjileriniz: Yumuşatıcı (yumoş)."
     )
 
 
@@ -103,7 +103,7 @@ def test_told_facts_only_in_the_staff_brief_and_marked_unconfirmed() -> None:
     told = {"hypertension": "yes", "medicine_list": "aspirin"}
     patient = brief("dahiliye", answers, told=told)
     staff = brief("dahiliye", answers, voice="staff", told=told)
-    assert patient == "Durmayan kanama olmadığını belirttiniz."
+    assert patient == "Durmayan kanama yok."
     assert staff == (
         "Durmayan kanama olmadığını belirtiyor. Hasta ayrıca şunları anlattı (doğrulanmadı): "
         "Kullanılan ilaçlar: aspirin; Yüksek tansiyon: Evet."
@@ -125,7 +125,7 @@ def test_negatives_only_for_questions_asked_and_answered_no() -> None:
     )
     rows = [i for sec in summary["sections"] for i in sec["items"]]
     text = story_text(pack, rows, answers)  # owner report 2026-12: the full story brief
-    assert text == "Durmayan kanama olmadığını belirttiniz."
+    assert text == "Durmayan kanama yok."
     assert summary["readback_text_tr"] == ""  # the patient's brief names no negative
     assert "ateş" not in text.lower() and "kan" not in text.replace("kanama", "")
     assert build_patient_summary(pack, ["severe_bleeding"], {}, [], set(), "GREEN")["readback_text_tr"] == ""
@@ -134,12 +134,12 @@ def test_negatives_only_for_questions_asked_and_answered_no() -> None:
 def test_unknown_answers_are_said_as_not_known_never_as_negatives() -> None:
     text = brief("dahiliye", {"severe_bleeding": a("unknown"), "allergies": a("unknown")})
     # Read in the summary's order (sections, then pack order): history and medicines before warning signs.
-    assert text == "Şu konularda bilmediğinizi söylediniz: alerji ve durmayan kanama."
+    assert text == "Bilmiyorum: alerji ve durmayan kanama."
 
 
 def test_none_of_these_reads_as_that_questions_negative() -> None:
     text = brief("endokrinoloji", {"family_history": a(["none"]), "general_symptoms": a(["none"])})
-    assert text == "Genel şikâyetler olmadığını belirttiniz. Ailede hastalık olmadığını belirttiniz."
+    assert text == "Genel şikâyetler yok. Ailede hastalık yok."
 
 
 def test_order_follows_the_anamnez() -> None:
@@ -159,12 +159,12 @@ def test_order_follows_the_anamnez() -> None:
     marks = [
         "kalbim çarpıyor",
         "Ayrıca çarpıntı",
-        "Göğüs ağrısı olmadığını",
-        "Yüksek tansiyon olduğunu",
+        "Göğüs ağrısı yok",
+        "Yüksek tansiyon var.",
         "şu ilaçları kullanıyorsunuz: Beloc",
-        "Alerji olmadığını",
-        "Ailenizde şunlar olduğunu belirttiniz: şeker hastalığı",
-        "Sigara içtiğinizi belirttiniz.",
+        "Alerji yok",
+        "Ailede: şeker hastalığı",
+        "Sigara içiyorsunuz.",
         "40 yaşındasınız.",
     ]
     positions = [text.index(m) for m in marks]
@@ -369,9 +369,9 @@ def test_every_template_is_signed_verbatim() -> None:
 @pytest.mark.parametrize(
     ("sites", "location", "said"),
     [
-        (["bel", "boyun"], "knee", "Ağrının yeri olarak şunları gösterdiniz: bel, boyun ve diz."),
-        (["bel"], "back", "Ağrının yeri olarak şunları gösterdiniz: bel."),
-        (None, "knee", "Ağrının yeri olarak şunları gösterdiniz: diz."),
+        (["bel", "boyun"], "knee", "Ağrının yeri: bel, boyun ve diz."),
+        (["bel"], "back", "Ağrının yeri: bel."),
+        (None, "knee", "Ağrının yeri: diz."),
     ],
 )
 def test_pain_sites_and_location_read_in_one_sentence(
@@ -478,26 +478,25 @@ def test_medicine_labels_are_the_signed_booth_labels(lang: str) -> None:
 @pytest.mark.parametrize(
     ("dept", "answers", "said"),
     [
-        ("kardiyoloji", {"sex": a("kadin")}, "Cinsiyet olarak kadın belirttiniz."),
+        ("kardiyoloji", {"sex": a("kadin")}, "Cinsiyet: kadın."),
         (
             "kardiyoloji",
             {"sex": a("belirtmek_istemiyorum")},
-            "Cinsiyetinizi belirtmek istemediğinizi söylediniz.",
+            "Cinsiyet: belirtilmedi.",
         ),
-        ("pediatri", {"sex": a("kadin")}, "Çocuğunuzun cinsiyeti olarak kız belirttiniz."),
-        ("kardiyoloji", {"smoking": a("former")}, "Eskiden sigara içtiğinizi belirttiniz."),
+        ("pediatri", {"sex": a("kadin")}, "Çocuğunuzun cinsiyeti: kız."),
+        ("kardiyoloji", {"smoking": a("former")}, "Eskiden sigara içiyordunuz."),
         (
             "kardiyoloji",
             {"smoking": a("current"), "smoking_years": a(20), "smoking_per_day": a(10)},
-            "Sigara içtiğinizi belirttiniz. Toplam 20 yıl, günde yaklaşık 10 sigara içtiğinizi söylediniz.",
+            "Sigara içiyorsunuz. Toplam 20 yıl, günde yaklaşık 10 sigara.",
         ),
-        ("kardiyoloji", {"smoking_years": a(5)}, "Toplam 5 yıl sigara içtiğinizi söylediniz."),
-        ("kardiyoloji", {"smoking_per_day": a(5)}, "Günde yaklaşık 5 sigara içtiğinizi söylediniz."),
+        ("kardiyoloji", {"smoking_years": a(5)}, "Toplam 5 yıl sigara."),
+        ("kardiyoloji", {"smoking_per_day": a(5)}, "Günde yaklaşık 5 sigara."),
         (
             "kardiyoloji",
             {"cp_trigger": a("exertion")},
-            "Göğüs ağrınızın daha çok ne zaman geldiğini şöyle belirttiniz: "
-            "yürürken ya da merdiven çıkarken.",
+            "Göğüs ağrınızın daha çok geldiği zaman: yürürken ya da merdiven çıkarken.",
         ),
         (
             "kardiyoloji",
@@ -507,14 +506,14 @@ def test_medicine_labels_are_the_signed_booth_labels(lang: str) -> None:
         (
             "dahiliye",
             {"fever_max": a(38.5), "fever_days": a(3)},
-            "Ateşinizin en yüksek 38,5 derece olduğunu söylediniz. Ateşinizin 3 gündür sürdüğünü söylediniz.",
+            "En yüksek ateşiniz: 38,5 derece. 3 gündür ateş.",
         ),
         (
             "pediatri",
             {"child_fever_max": a(39)},
-            "Çocuğunuzun ateşinin en yüksek 39 derece olduğunu söylediniz.",
+            "Çocuğunuzun en yüksek ateşi: 39 derece.",
         ),
-        ("noroloji", {"analgesic_days_month": a(12)}, "Ayda 12 gün ağrı kesici aldığınızı söylediniz."),
+        ("noroloji", {"analgesic_days_month": a(12)}, "Ayda 12 gün ağrı kesici."),
         (
             "kadin_dogum",
             {"gravida": a(3), "parite": a(2), "abortus": a(1), "living_children": a(2)},

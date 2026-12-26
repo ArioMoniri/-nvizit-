@@ -23,6 +23,7 @@ from onvizit_inference import prompts
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy, host_of
 from onvizit_inference.registry import LLM_LANES, OPENAI_COMPATIBLE, OPENAI_RESPONSES
+from onvizit_inference.voice.adapters.shapes import visit_language
 
 log = logging.getLogger(__name__)
 
@@ -40,10 +41,12 @@ STT_SHAPE_KEYS = {
     "stt.text_path": "text_path",
     "stt.model": "model",
     "stt.language": "language",
+    "stt.languages": "languages",
     "stt.response_format": "response_format",
 }
 TTS_SHAPE_KEYS = {
     "tts.wire": "wire",
+    "tts.strict_fields": "strict_fields",
     "tts.body_template": "body_template",
     "tts.response": "response",
     "tts.audio_path": "audio_path",
@@ -51,6 +54,7 @@ TTS_SHAPE_KEYS = {
     "tts.auth_header": "auth_header",
     "tts.model": "model",
     "tts.language": "language",
+    "tts.languages": "languages",
     "tts.speed": "speed",
 }
 #: Endpoint name -> the settings prefix of its certificate pin (the second voice endpoint shares the first's).
@@ -68,6 +72,7 @@ CODES = frozenset(
         "unauthorized",
         "not_configured",
         "model_unknown",  # the cloud video key works; its lip-sync model path is not set yet
+        "model_not_allowed",  # the model name is not on model.allowed_names: nothing was sent
     }
 )
 
@@ -95,6 +100,20 @@ def endpoint_names(settings: Settings) -> dict[str, str]:
     return names
 
 
+#: The settings prefix of an endpoint key -> the telemetry rows whose calls it changes.
+CHANGE_MARKS: dict[str, tuple[str, ...]] = {
+    "tts": ("tts", "tts_secondary"),
+    "stt": ("stt",),
+    "model": ("model",),
+    "mascot": ("mascot_generator",),
+    "media": ("higgsfield",),
+}
+
+
+def _prefix(key: str) -> str:
+    return key.split(".", 1)[0]
+
+
 class Endpoints:
     """Applies the address keys set in the admin panel to the parts that use them."""
 
@@ -109,25 +128,41 @@ class Endpoints:
         cloud_video: dict[str, str],
         make_adapter: Callable[[str, str], Any] | None = None,
         make_voice: Callable[[], Any] | None = None,
+        clips: Any = None,
+        telemetry: Any = None,
     ) -> None:
         self.names, self.policy, self.registry = names, policy, registry
+        #: The clip cache (``voice/tts.py``): its adapter follows ``tts.adapter`` with the live speech one.
+        self.clips = clips
+        #: Endpoint telemetry: a changed endpoint setting starts its "since the change" view.
+        self.telemetry = telemetry
         self.relay, self.live, self.media, self.cloud_video = relay, live, media, cloud_video
         #: ``(side, kind)`` -> a new ``stt`` or ``tts`` adapter (``stt.adapter`` / ``tts.adapter`` changed in
         #: the panel); ``make_voice`` -> the on-prem voice provider of the media catalogue.
         self.make_adapter, self.make_voice = make_adapter, make_voice
         self._applied: dict[str, Any] = {}
 
+    @property
+    def applied(self) -> Mapping[str, Any]:
+        """The keys set in the admin panel as they were last applied."""
+        return dict(self._applied)
+
     def _admit(self, url: str, name: str) -> None:
         host = host_of(url)
         if host:
-            self.policy.allow_dynamic(host)
+            # Allowed, and every connection checked to stay on the pod network (a name is resolved then).
+            self.policy.allow_on_net(url)
             self.names[address_of(url)] = name
 
     def apply(self, values: Mapping[str, Any]) -> None:
         changed = {k: v for k, v in values.items() if self._applied.get(k) != v}
         if not changed:
             return
+        first = not self._applied
         self._applied.update(changed)
+        if not first and self.telemetry is not None:
+            for endpoint in sorted({n for key in changed for n in CHANGE_MARKS.get(_prefix(key), ())}):
+                self.telemetry.mark_changed(endpoint)
         for side in ("stt", "tts"):
             if f"{side}.adapter" in changed and self._swap(side, changed[f"{side}.adapter"]):
                 # A new adapter starts blank: everything set for its side is handed to it again.
@@ -185,6 +220,8 @@ class Endpoints:
         if self.make_adapter is None or getattr(getattr(holder, "adapter", None), "name", None) == kind:
             return False
         holder.adapter = self.make_adapter(side, kind)
+        if side == "tts" and self.clips is not None and hasattr(self.clips, "set_adapter"):
+            self.clips.set_adapter(holder.adapter)  # the same object: addresses and shapes reach both
         if side == "tts" and kind == "http" and self.media is not None and self.make_voice is not None:
             self.media.voice.setdefault("on_prem", self.make_voice())
         log.info("speech_adapter_swapped", extra={"side": side, "kind": kind})
@@ -214,6 +251,62 @@ class Endpoints:
     def _video_on_prem(self) -> Any:
         provider = self.media.video.get("on_prem") if self.media is not None else None
         return provider.generator if provider is not None else None
+
+
+#: Paid cloud services: never called on the on-prem profile.
+PAID_CLOUD = ("elevenlabs", "higgsfield")
+
+
+def model_availability(name: str, model_name: str, guard: Any) -> dict[str, str] | None:
+    """The model row's mark (#414): ``not_allowed`` ("Model izinli değil") for a name that is not on a set
+    ``model.allowed_names``, ``not_configured`` for no name; no model call is made in either case."""
+    if name != "model" or guard is None:
+        return None
+    state = guard.state(model_name)
+    if state == "not_allowed":
+        return {"mode": "not_allowed", "reason": "model_not_allowed"}
+    if state == "not_configured":
+        return {"mode": "not_configured", "reason": "model_name_not_set"}
+    return None
+
+
+def availability(
+    name: str,
+    settings: Settings,
+    applied: Mapping[str, Any],
+    model_name: str = "",
+    guard: Any = None,
+) -> dict[str, str] | None:
+    """What "Bağlantılar" says of an endpoint besides its calls, with a closed reason the panel turns into
+    one line: ``standby`` for the second voice server (a fallback, used only when the first fails:
+    "Yedek (kullanılmadı)" until it is); on the on-prem profile ``off_onprem`` for a paid cloud service,
+    ``not_configured`` for an address nobody set and ``not_applicable`` for a part of the cloud
+    deployment only (the row is left out while it has no call). The model row (#414, ``model_name``: the name
+    the model lanes send now; ``guard``: the gateway's :class:`~onvizit_inference.model.guard.ModelGuard`):
+    ``not_allowed`` ("Model izinli değil") for a name off a set ``model.allowed_names``, ``not_configured``
+    for no name; no model call is made in either case. None: nothing to add."""
+    marked = model_availability(name, model_name, guard)
+    if marked is not None:
+        return marked
+    onprem = settings.deployment == "onprem"
+    if name == "tts_secondary":
+        url = applied.get("tts.secondary_url", settings.tts_secondary_url)
+        if url:
+            return {"mode": "standby", "reason": "secondary_fallback"}
+        return {"mode": "not_configured", "reason": "secondary_not_set"} if onprem else None
+    if not onprem:
+        return None
+    if name in PAID_CLOUD:
+        return {"mode": "off_onprem", "reason": "paid_cloud"}
+    if name == "mascot_generator" and not applied.get("mascot.generator_url", settings.mascot_generator_url):
+        return {"mode": "not_configured", "reason": "video_not_set"}
+    if name == "object_store" and not settings.s3_endpoint_url:
+        return {"mode": "not_configured", "reason": "store_not_set"}
+    if name == "openbao" and not settings.openbao_addr:
+        return {"mode": "not_configured", "reason": "vault_not_set"}
+    if name == "lambda" and not settings.gpu_enabled:
+        return {"mode": "not_applicable", "reason": "managed_gpu_cloud"}
+    return None
 
 
 def _silence_wav(ms: int = 300) -> bytes:
@@ -246,6 +339,27 @@ def _detailed(report: dict[str, Any], started: float) -> dict[str, Any]:
     }
 
 
+def voices_of(live: Any) -> dict[str, Any]:
+    """The voice and the language code each booth language is spoken with, and a note for each language
+    with no voice of its own (``tts.voices``): the probe shows which languages the hospital's speech
+    service is set up to speak."""
+    shape = getattr(getattr(live, "adapter", None), "shape", None)
+    by_code = dict(getattr(shape, "languages", None) or {})
+    fixed = str(getattr(shape, "language", "") or "")
+    languages = tuple(getattr(live, "languages", ("tr",)))
+    return {
+        "languages": {
+            lang: {
+                "voice": live.voice_for(lang),
+                "own_voice": bool(live.voices.get(lang)),
+                "language": visit_language(lang, by_code, fixed),
+            }
+            for lang in languages
+        },
+        "notes": live.voice_notes(),
+    }
+
+
 async def probe(target: str, svc: Any) -> dict[str, Any] | None:
     """The probe of one endpoint; None for a name that is not a target."""
     started = time.monotonic()
@@ -256,9 +370,12 @@ async def probe(target: str, svc: Any) -> dict[str, Any] | None:
         from onvizit_inference.model.probe import probe_lane
 
         report = await probe_lane(svc.deps.llm, lane)
-        code = {"ok": None, "http_401": "unauthorized", "http_403": "unauthorized"}.get(
-            report.code, report.code
-        )
+        code = {
+            "ok": None,
+            "http_401": "unauthorized",
+            "http_403": "unauthorized",
+            "model_not_configured": "not_configured",
+        }.get(report.code, report.code)
         if isinstance(code, str) and code.startswith("http_"):
             code = "http_5xx" if code.startswith("http_5") else "http_4xx"
         return _answer(report.ok, code, started) | {"latency_ms": report.latency_ms}
@@ -275,9 +392,11 @@ async def probe(target: str, svc: Any) -> dict[str, Any] | None:
             return _answer(False, "not_configured", started)
         if not hasattr(adapter, "inspect"):
             health = await adapter.health()
-            return _answer(health.ok, health.code, started) | {"latency_ms": health.latency_ms}
-        report = await adapter.inspect("primary" if target == "tts" else "secondary")
-        return _detailed(report, started)
+            answer = _answer(health.ok, health.code, started) | {"latency_ms": health.latency_ms}
+        else:
+            report = await adapter.inspect("primary" if target == "tts" else "secondary")
+            answer = _detailed(report, started)
+        return answer | voices_of(svc.live)
     if target == "elevenlabs":
         from onvizit_inference.voice.account import AccountError
 

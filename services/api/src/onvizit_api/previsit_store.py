@@ -13,6 +13,10 @@ Contract: docs/contracts/onprem-v1.md section 3 and docs/contracts/previsit-sql.
   caused it. Both take a row lock and refuse a session that is not the one bound to the row, on the row
   and in the session's start event, so two appointments of one day cannot mix.
 - :func:`read_context` reads ``previous_context``. The booth never writes that column.
+- One pre-visit per appointment (owner rule, on-site request 2026-12-23): :func:`is_complete` says whether
+  a row holds a whole pre-visit, which blocks a new one for that appointment; :func:`reopen` is the admin's
+  audited way to let the patient do it again once, and :func:`reopened` reads it back. The reopening is the
+  admin audit row itself: no column, nothing the owner's service reads changes.
 - :func:`erase_person` and :func:`apply_retention` are the privileged erasure procedure (operator
   command ``onvizit-admin previsit erase``); nothing in the booth or the admin panel calls them.
 
@@ -33,7 +37,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, select, text, union_all, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,11 +47,13 @@ from onvizit_api import tc as tc_number
 from onvizit_api.canonical import canonical_json, iso, sha256_hex, utcnow
 from onvizit_api.chain import ChainReport, lock_chain
 from onvizit_api.models import (
+    AuditRecord,
     ContextQuestion,
     Event,
     LookupTicket,
     PrevisitRecord,
     PrevisitRevision,
+    PurgedRevision,
     ResearchRecord,
 )
 from onvizit_api.storage import SIDECAR_SUFFIX, ObjectStorage
@@ -55,6 +61,8 @@ from onvizit_api.tc import InvalidTc
 
 __all__ = [
     "AUDIT_ERASED",
+    "AUDIT_REOPENED",
+    "REOPEN_REASONS",
     "CHAIN",
     "ERASED_TC",
     "Binding",
@@ -66,6 +74,7 @@ __all__ = [
     "PrevisitNotBound",
     "PrevisitNotFound",
     "PrevisitRow",
+    "PrevisitTestMismatch",
     "Revision",
     "RowSummary",
     "SessionBoundElsewhere",
@@ -79,11 +88,17 @@ __all__ = [
     "find_for_appointment",
     "find_for_day",
     "history",
+    "mark_cancelled",
+    "is_complete",
     "read",
     "read_context",
     "read_revision",
+    "relink",
     "release",
+    "reopen",
+    "reopened",
     "revisions_digest",
+    "rows_of_patient",
     "set_red",
     "start_event_payload",
     "verify",
@@ -102,6 +117,11 @@ CHAIN = "previsit"
 #: A revision this fresh is left to the next checkpoint: its transaction may still be committing.
 SETTLE = timedelta(minutes=10)
 AUDIT_ERASED = "previsit.erased"
+#: The admin let the patient do a completed pre-visit again (one admin audit row per reopening).
+AUDIT_REOPENED = "previsit.reopened"
+#: Why a completed pre-visit is reopened: closed codes, so no free text (and no health data) reaches the
+#: audit log.
+REOPEN_REASONS = ("patient_request", "wrong_answers", "clinical_request", "technical_problem", "other")
 #: What an erased row holds in ``tc``: eleven digits for the column check, and never a real number
 #: (a TC number does not start with zero), so no lookup can reach an erased row.
 ERASED_TC = "0" * 11
@@ -146,6 +166,12 @@ class SessionBoundElsewhere(PrevisitError):
     code = "previsit_session_bound_elsewhere"
 
 
+class PrevisitTestMismatch(PrevisitError):
+    """A test session and a real row (or the other way round): ``is_test`` is fixed when a row is made."""
+
+    code = "previsit_test_mismatch"
+
+
 class PrevisitErased(PrevisitError):
     code = "previsit_erased"
     status_code = 410
@@ -171,6 +197,8 @@ class RowSummary:
     has_context: bool
     #: The session bound to the row, if any. For the booth's own use; never sent to a screen.
     session_id: uuid.UUID | None = None
+    #: ``complete``, ``incomplete`` (RB-63: stopped before its end) or None (written before the flag).
+    completion: str | None = None
 
 
 @dataclass(frozen=True)
@@ -225,6 +253,13 @@ class PrevisitRow:
     erased: bool
     completion: str | None = None
     stopped_at: dict[str, Any] | None = None
+    patient_number: str | None = None
+    doctor_code: str | None = None
+    branch_code: str | None = None
+    link_cancelled_at: datetime | None = None
+    is_test: bool = False
+    #: Migration 0027 (owner decision 145): ``red`` or ``non_red``, latched with ``red``.
+    clinical_severity: str = "non_red"
 
 
 @dataclass(frozen=True)
@@ -318,6 +353,12 @@ def _as_row(row: PrevisitRecord) -> PrevisitRow:
         erased=_is_erased(row),
         completion=row.completion,
         stopped_at=row.stopped_at,
+        patient_number=row.patient_number,
+        doctor_code=row.doctor_code,
+        branch_code=row.branch_code,
+        link_cancelled_at=row.link_cancelled_at,
+        is_test=row.is_test,
+        clinical_severity=row.clinical_severity,
     )
 
 
@@ -429,6 +470,7 @@ async def find_for_day(db: AsyncSession, tc: str, on: date) -> list[RowSummary]:
             parts=_filled_parts(r.content_json),
             has_context=_has_context(r.previous_context),
             session_id=r.session_id,
+            completion=r.completion,
         )
         for r in rows
     ]
@@ -452,6 +494,9 @@ async def create_or_bind(
     department: str | None = None,
     department_code: str | None = None,
     doctor: str | None = None,
+    patient_number: str | None = None,
+    doctor_code: str | None = None,
+    branch_code: str | None = None,
     takeover: bool = False,
     test: bool = False,
 ) -> Binding:
@@ -469,7 +514,9 @@ async def create_or_bind(
     inserted = (
         await db.execute(
             insert(PrevisitRecord)
-            .values(tc=tc, appointment_id=appointment_id, visit_date=visit_date)
+            # An acceptance test patient's row is marked when it is made (migration 0017); the mark never
+            # changes afterwards (migration 0035a).
+            .values(tc=tc, appointment_id=appointment_id, visit_date=visit_date, is_test=test)
             .on_conflict_do_nothing(constraint="previsit_one_per_appointment")
             .returning(PrevisitRecord.id)
         )
@@ -491,12 +538,13 @@ async def create_or_bind(
     ).first()
     if elsewhere is not None:
         raise SessionBoundElsewhere(row.id)
+    if row.is_test != test:
+        # A test session never binds a real row, nor a real session a test row.
+        raise PrevisitTestMismatch(row.id)
     if row.session_id != session_id:
         if not takeover and await _in_use(db, row):
             raise PrevisitBusy(row.id)
         row.session_id = session_id
-    if test:
-        row.is_test = True  # an acceptance test patient's row (migration 0017): never real data
     if row.status == "empty":
         row.status = "in_progress"
     if row.revision == 0:
@@ -507,9 +555,13 @@ async def create_or_bind(
         ("department", department),
         ("department_code", department_code),
         ("doctor", doctor),
+        ("patient_number", patient_number),
+        ("doctor_code", doctor_code),
+        ("branch_code", branch_code),
     ):
         if value is not None:
             setattr(row, column, value)
+    row.link_cancelled_at = None  # the service offered this appointment again
     await db.flush()
     logger.info(
         "previsit_bound previsit_id=%s created=%s revision=%d", row.id, inserted is not None, row.revision
@@ -534,6 +586,67 @@ async def release(db: AsyncSession, previsit_id: uuid.UUID, session_id: uuid.UUI
     if row.status == "in_progress":
         row.status = "empty"
     await db.flush()
+    return True
+
+
+def is_complete(row: RowSummary | PrevisitRow | PrevisitRecord) -> bool:
+    """A whole pre-visit is on the row: it blocks a new one for that appointment (owner rule). A row
+    stopped before its end (RB-63, ``incomplete``) resumes instead; a row written before the flag existed
+    was always a whole one."""
+    return row.status == "filled" and row.completion != "incomplete"
+
+
+async def reopened(db: AsyncSession, row: RowSummary | PrevisitRow | PrevisitRecord) -> bool:
+    """Whether an admin reopened the row's completed pre-visit after its last write. The next complete
+    write closes it again."""
+    previsit_id = row.previsit_id if isinstance(row, RowSummary) else row.id
+    where = [
+        AuditRecord.stream == audit.ADMIN,
+        AuditRecord.action == AUDIT_REOPENED,
+        AuditRecord.target_type == "previsit",
+        AuditRecord.target_id == str(previsit_id),
+    ]
+    if row.written_at is not None:
+        where.append(AuditRecord.at > row.written_at)
+    return (await db.execute(select(AuditRecord.id).where(*where).limit(1))).first() is not None
+
+
+async def reopen(
+    db: AsyncSession,
+    previsit_id: uuid.UUID,
+    *,
+    actor_sub: str,
+    actor_realm: str,
+    roles: list[str],
+    reason: str,
+) -> bool:
+    """Let the patient do a completed pre-visit again, once (the admin panel, ``platform_operator`` or
+    ``clinical_approver``). One admin audit row names who, with which roles, and why (a closed code). The
+    row, its history and its red are untouched: the next session writes a ``restart`` revision. False when
+    the row holds no completed pre-visit or is already reopened (nothing is written then)."""
+    if reason not in REOPEN_REASONS:
+        raise ValueError("reason must be one of " + ", ".join(REOPEN_REASONS))
+    row = await _load(db, previsit_id, lock=True)
+    if _is_erased(row):
+        raise PrevisitErased(row.id)
+    if not is_complete(row) or await reopened(db, row):
+        return False
+    await audit.write(
+        db,
+        audit.ADMIN,
+        actor_sub=actor_sub[:128],
+        actor_realm=actor_realm,
+        action=AUDIT_REOPENED,
+        target_type="previsit",
+        target_id=str(row.id),
+        details={
+            "roles": sorted(roles),
+            "reason": reason,
+            "revision": row.revision,
+            "test": bool(row.is_test),
+        },
+    )
+    logger.info("previsit_reopened previsit_id=%s revision=%d", row.id, row.revision)
     return True
 
 
@@ -640,6 +753,105 @@ async def set_red(
 # ---------------------------------------------------------------------------------------------------------
 # reads
 # ---------------------------------------------------------------------------------------------------------
+
+
+async def rows_of_patient(
+    db: AsyncSession, patient_number: str, around: date, days: int
+) -> list[PrevisitRow]:
+    """The query API's candidates (contract section 17): the rows of one patient number whose visit date
+    is within ``days`` of ``around``, test and erased rows left out. A row written before migration 0028
+    has the number in its identifiers only, and is found there."""
+    legacy = PrevisitRecord.patient_number.is_(None) & (
+        PrevisitRecord.identifiers["patient"]["patient_id"].astext == patient_number
+    )
+    rows = (
+        await db.execute(
+            select(PrevisitRecord)
+            .where(
+                (PrevisitRecord.patient_number == patient_number) | legacy,
+                PrevisitRecord.visit_date.between(around - timedelta(days), around + timedelta(days)),
+                PrevisitRecord.is_test.is_(False),
+                PrevisitRecord.tc != ERASED_TC,
+            )
+            .order_by(PrevisitRecord.visit_date, PrevisitRecord.appointment_time.asc().nulls_last())
+            .execution_options(populate_existing=True)
+        )
+    ).scalars()
+    return [_as_row(r) for r in rows if not _is_erased(r)]
+
+
+#: The columns :func:`relink` follows, as the query API names them in its audit row.
+LINK_FIELDS = ("appointment_id", "visit_date", "appointment_time", "doctor_code", "doctor", "branch_code")
+
+
+async def relink(
+    db: AsyncSession,
+    previsit_id: uuid.UUID,
+    *,
+    appointment_id: str,
+    visit_date: date,
+    appointment_time: time | None,
+    doctor_code: str | None,
+    doctor: str | None,
+    branch_code: str | None,
+) -> tuple[str, ...]:
+    """Bring the row's link to its appointment to what the service says now (a moved date, time or
+    doctor), and clear a cancelled mark. The names of the columns that changed; none when nothing did.
+    The appointment id follows only when no other row of the person has it already. Content, red and
+    the context are never touched."""
+    row = await _load(db, previsit_id, lock=True)
+    if _is_erased(row):
+        raise PrevisitErased(row.id)
+    wanted: dict[str, Any] = {
+        "appointment_id": appointment_id,
+        "visit_date": visit_date,
+        "appointment_time": appointment_time,
+        "doctor_code": doctor_code,
+        "doctor": doctor if doctor is not None else row.doctor,
+        "branch_code": branch_code,
+    }
+    if appointment_id != row.appointment_id:
+        taken = (
+            await db.execute(
+                select(PrevisitRecord.id).where(
+                    PrevisitRecord.tc == row.tc, PrevisitRecord.appointment_id == appointment_id
+                )
+            )
+        ).first()
+        if taken is not None:
+            wanted["appointment_id"] = row.appointment_id
+    changed = tuple(name for name in LINK_FIELDS if getattr(row, name) != wanted[name])
+    for name in changed:
+        setattr(row, name, wanted[name])
+    if changed:
+        doc = dict(row.identifiers or {})
+        appointment = dict(doc.get("appointment") or {})
+        appointment["date"] = visit_date.isoformat()
+        appointment["time"] = appointment_time.strftime("%H:%M") if appointment_time else None
+        appointment["branch_code"] = branch_code
+        doc["appointment"] = appointment
+        doc["appointment_id"] = row.appointment_id
+        doc["doctor"] = {**dict(doc.get("doctor") or {}), "id": doctor_code, "name": row.doctor}
+        row.identifiers = doc
+    if row.link_cancelled_at is not None:
+        row.link_cancelled_at = None
+        changed = (*changed, "link_cancelled_at")
+    await db.flush()
+    if changed:
+        logger.info("previsit_relinked previsit_id=%s fields=%s", row.id, ",".join(changed))
+    return changed
+
+
+async def mark_cancelled(db: AsyncSession, previsit_id: uuid.UUID, now: datetime | None = None) -> bool:
+    """The service no longer lists the row's appointment on its day: the row is not answered to a query
+    any more, not even from the stored link. True when this call set the mark."""
+    row = await _load(db, previsit_id, lock=True)
+    if row.link_cancelled_at is not None or _is_erased(row):
+        return False
+    row.link_cancelled_at = now or utcnow()
+    await db.flush()
+    logger.info("previsit_link_cancelled previsit_id=%s", row.id)
+    return True
 
 
 async def read(db: AsyncSession, previsit_id: uuid.UUID) -> PrevisitRow:
@@ -757,11 +969,26 @@ async def verify(db: AsyncSession) -> ChainReport:
 async def revisions_digest(db: AsyncSession, until: datetime) -> tuple[int, str]:
     """(count, digest) over ``(row id, revision, content digest)`` of the revisions written up to
     ``until``. Erasure keeps those three values, so an erased person does not break a checkpoint."""
+    # With the skeletons of the revisions a test-data purge deleted (migration 0035).
+    both = union_all(
+        select(
+            PrevisitRevision.previsit_id,
+            PrevisitRevision.revision,
+            PrevisitRevision.content_sha256,
+            PrevisitRevision.written_at,
+        ),
+        select(
+            PurgedRevision.previsit_id,
+            PurgedRevision.revision,
+            PurgedRevision.content_sha256,
+            PurgedRevision.written_at,
+        ),
+    ).subquery()
     rows = (
         await db.execute(
-            select(PrevisitRevision.previsit_id, PrevisitRevision.revision, PrevisitRevision.content_sha256)
-            .where(PrevisitRevision.written_at <= until)
-            .order_by(PrevisitRevision.previsit_id, PrevisitRevision.revision)
+            select(both.c.previsit_id, both.c.revision, both.c.content_sha256)
+            .where(both.c.written_at <= until)
+            .order_by(both.c.previsit_id, both.c.revision)
         )
     ).all()
     body = [[str(pid), int(rev), str(digest).strip()] for pid, rev, digest in rows]
@@ -885,6 +1112,9 @@ async def _erase_rows(
             row.patient_story_approved_at = None
             row.completion = None
             row.stopped_at = None
+            row.patient_number = None
+            row.doctor_code = None
+            row.branch_code = None
             row.research_refs = None
             await db.flush()
             await audit.write(

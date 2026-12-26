@@ -333,7 +333,6 @@ class InterpretResult(BaseModel):
             "why_asked",
             "not_understood",
             "repeat",
-            "call_staff",
             "stop",
             "off_topic",
             "premise_denied",
@@ -627,7 +626,8 @@ class SessionState(BaseModel):
     pending_confirmations: list[dict[str, Any]]
     can_finish_early: bool
     consents: list[str] = []
-    staff_call: dict[str, Any] | None = None
+    # Whether the booth shows its research tick for this session (research.allow_test_patients).
+    research_offered: bool | None = None
     # Multi-turn narrative: turns, limits in force and the items the patient's words cover so far.
     narrative: NarrativeState | None = None
     # Items a reply mentioned, waiting for the batched check (not asked again).
@@ -690,10 +690,16 @@ class BoothReset(BaseModel):
 
 
 class SpeechBody(BaseModel):
-    """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used)."""
+    """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used).
+    ``speaker: vela``: the line has no playable pre-rendered clip (none exists, or its clip is not on this
+    pod), so Vela says it live with the on-prem voice (owner addendum 2026-12-22, item 7); no stored clip
+    of the text is offered in her place."""
 
     text_tr: str = Field(min_length=1, max_length=2000)
     language: str | None = Field(default=None, max_length=8)
+    speaker: Literal["vela"] | None = None
+    # #425: the booth could not play the line's stored clip here; speak it live instead of offering it again.
+    live: bool = False
 
 
 class SpeechClip(BaseModel):
@@ -718,16 +724,37 @@ class TicketSessionBody(Strict):
     lookup_id: uuid.UUID
     choice_id: str = Field(min_length=1, max_length=16, pattern=r"^c[0-9]{1,3}$")
     confirmed: Literal[True]
-    # What to do with a row that is already filled: ``restart`` writes a new revision from a new
-    # interview. Left out, a filled row is refused with ``previsit_exists``.
-    on_existing: Literal["restart"] | None = None
+    # Owner rules of 24 Dec 2026: an open, unfinished pre-visit is always resumed, whatever this says. A
+    # completed one is answered ``previsit_done`` (an info screen: finish or redo) unless this is ``redo``
+    # (``restart`` is the same), which starts a new interview whose write supersedes the completed one.
+    # ``resume`` is accepted from booths that still send it and changes nothing.
+    on_existing: Literal["restart", "redo", "resume"] | None = None
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     mode: Literal["voice", "typed"] = "typed"
+    # The SHA-256 of each consent text the booth shows now (scope -> hex). A session left mid-way and
+    # given back asks its consent again when a text it was given to differs, or when this is left out.
+    consent_sha256: (
+        dict[
+            Literal["health_data_processing", "ai_processing_cross_border", "voice_recording"],
+            str,
+        ]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def _hex_digests(self) -> TicketSessionBody:
+        for digest in (self.consent_sha256 or {}).values():
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                raise ValueError("consent_sha256 values are lower-case SHA-256 hex digests")
+        return self
 
 
 class TicketSessionCreated(SessionCreated):
     # True when the booth got back the session it had already started for this appointment.
     resumed: bool = False
+    # Site N6: the language asked for is not installed or offered here; the session is in Turkish and the
+    # booth says so. None: the session is in the language asked for.
+    language_fallback: str | None = None
 
 
 class StorySentence(BaseModel):
@@ -751,6 +778,9 @@ class StoryView(BaseModel):
     # The patient's decision on exactly this story; null before it and after a correction.
     decision: Literal["approved", "not_approved"] | None
     can_decide: bool
+    # Owner decision (2026-12-24): the questions the patient asked for the doctor, in their own words as
+    # stored (side questions, then the closing question), shown on their end summary.
+    patient_questions: list[str] = []
 
 
 class StoryDecisionBody(Strict):
@@ -802,7 +832,9 @@ class Decision(Strict):
 
 
 class ConfirmationsBody(Strict):
-    decisions: list[Decision] = Field(min_length=1, max_length=100)
+    # #446: an empty list is the booth's "nothing to decide" (a story that told nothing to check reaches
+    # the end check with no pending facts); it ends the check, never a 422.
+    decisions: list[Decision] = Field(max_length=100)
 
 
 class AnswerBody(Strict):
@@ -834,15 +866,6 @@ class CorrectAnswerBody(Strict):
     value: Any = None
     mode: Literal["voice", "typed"]
     client_ts: str = Field(min_length=1, max_length=64)
-
-
-class StaffCallBody(Strict):
-    reason: Literal["patient_request"]
-
-
-class StaffCallAccepted(BaseModel):
-    status: Literal["accepted"]
-    called_at: str
 
 
 class StaffEntry(BaseModel):
@@ -938,7 +961,7 @@ class StaffPrompt(BaseModel):
 
     code: Literal[
         "orthostatic",
-        "yellow_note",
+        "rule_note",
         "glucose",
         "pack_years",
         "bleeding_risk",
@@ -950,6 +973,8 @@ class StaffPrompt(BaseModel):
         "medicine_check",
         # Pack revision 18 (sign-off item 4): a pack's signed "Doktor dikkatine" line (``staff_lines``).
         "staff_line",
+        # Owner decision 148: a red flag the story told and the patient then denied, both sides.
+        "told_denied",
     ]
     text_tr: str
 
@@ -968,6 +993,12 @@ class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
     level: str | None
+    #: Owner decision 145 (the pod): the severity, red or non-red; ``level`` is then null. Left out of the
+    #: cloud's staff-started flow, whose ``level`` says it (the handoff keeps the shape it had there).
+    clinical_severity: Literal["red", "non_red"] | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: Sim review r11 C3: no department red flag was asked (an empty or failed intake), for staff review.
+    #: Present only when true, as in the summary's ``triage``.
+    red_flags_not_asked: bool = Field(default=False, exclude_if=lambda v: v is False)
     trigger: StaffTrigger | None
     complaint: StaffEntry | None
     medicines: list[StaffEntry]
@@ -1275,6 +1306,9 @@ MODEL_OUTCOMES = frozenset(
         "bad_response",
         "queue_timeout",
         "breaker_open",
+        # The model guard (services/inference model/guard.py): nothing was sent.
+        "model_not_configured",
+        "model_not_allowed",
         "error",
     }
 )
@@ -1364,6 +1398,9 @@ class LookupExisting(BaseModel):
     written_at: str | None
     revision: int
     parts: list[str]
+    #: Owner rules of 24 Dec 2026: ``open`` (an unfinished pre-visit: the booth goes on with it) or
+    #: ``complete`` (the booth says so kindly and offers finish or redo).
+    state: Literal["open", "complete"] = "open"
 
 
 class LookupAppointment(BaseModel):
@@ -1372,7 +1409,8 @@ class LookupAppointment(BaseModel):
     sex: Literal["F", "M"] | None
     age_years: int | None
     department: str
-    doctor: str
+    #: None only where ``appointments.doctor_optional`` lets the service leave the name out.
+    doctor: str | None
     date: str
     time: str | None
     existing: LookupExisting | None
@@ -1392,7 +1430,7 @@ _LINE_ID = r"^[A-Za-z0-9_.:-]{1,64}$"
 
 
 class LineTiming(Strict):
-    route: Literal["clip", "live_tts", "stt"]
+    route: Literal["clip", "live_tts", "stt", "silent"]
     ms: int = Field(ge=0, le=120_000)
     item_id: str | None = Field(default=None, pattern=_LINE_ID)
     wording_id: str | None = Field(default=None, pattern=_LINE_ID)
@@ -1406,10 +1444,25 @@ class TimingsBody(Strict):
 
 
 class LineReportBody(Strict):
-    category: Literal["pronunciation", "question", "media", "other"]
+    # The "Sorun bildir" reasons (migration 0029); ``question`` and ``media`` are an older booth's.
+    category: Literal[
+        "no_sound",
+        "pronunciation",
+        "not_understood",
+        "misheard",
+        "slow",
+        "display",
+        "other",
+        "question",
+        "media",
+    ]
     item_id: str | None = Field(default=None, pattern=_LINE_ID)
     wording_id: str | None = Field(default=None, pattern=_LINE_ID)
     clip_id: str | None = Field(default=None, pattern=_LINE_ID)
     live: bool = False
     speaker: Literal["viva", "vida", "vela"] | None = None
+    # At most 200 characters are kept (``traces.NOTE_MAX``); an older booth may still send 280.
     note: str | None = Field(default=None, max_length=280)
+    # The booth screen the report was sent from, and the booth build.
+    screen: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,31}$")
+    app_version: str | None = Field(default=None, pattern=r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")

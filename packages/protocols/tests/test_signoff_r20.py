@@ -181,7 +181,8 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32)
+        f"**Signed (revision {n}).**" in text
+        for n in (20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
     )  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
@@ -226,8 +227,10 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
     # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22), pack revision 29 both
     # (decision 130, the S2 staff line; test_signoff_r29), pack revision 30 dahiliye (decision 131, the cough
     # red flags; test_signoff_r30), pack revision 31 dahiliye (decision 134, the relative's fever line;
-    # test_signoff_r31).
-    assert _raw(name)["version"] == {"dahiliye": "0.1.12", "endokrinoloji": "0.1.7"}[name]
+    # test_signoff_r31). Pack revision 33 (decision 160; test_signoff_r33) changed both again, and the draft
+    # revision 38 (the reconciliation of 31 and 33; test_signoff_r38) dahiliye once more.
+    # Pack revision 43 (the urine screen; test_urine_screen) dahiliye once more.
+    assert _raw(name)["version"] == {"dahiliye": "0.1.14", "endokrinoloji": "0.1.8"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -235,6 +238,9 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
 def test_changed_decision_tables_are_signed_in_revision_20(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
+        return
     if data["signoff"]["revision"] in (21, 22, 23):  # signed again (test_signoff_r21 to r23)
         assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
         return
@@ -503,7 +509,9 @@ def test_item_2_the_reliever_row(repo: PackRegistry, tables: dict[str, Any]) -> 
         for middle in ("", "pek ", "artik ")
     }
     assert {" ".join(c) for c in row.cues} == want and len(row.cues) == 45
-    assert len(table.alerts) == 6  # the three signed rows, this one, the revision-21 and the revision-22 row
+    # the three signed rows, this one, the revision-21 and the revision-22 row; revision 33 (decision 160):
+    # one more
+    assert len(table.alerts) == 7
     assert validate_table(table, repo.pack("gogus_hastaliklari")) == []
     # A RED-rule input, not a red flag: asked first, no staff alert of its own.
     pack = repo.pack("gogus_hastaliklari")
@@ -615,7 +623,12 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
     assert signed["y_reliever_failing"][0]["signoff"]["at"] == "2026-12-15"
     # 0.1.9: pack revision 29 (decision 130), the S2 staff line only (test_signoff_r29); 0.1.10: pack
     # revision 30 (decision 131), coughing_blood moved to common (test_signoff_r30).
-    assert _raw("gogus_hastaliklari")["version"] in ("0.1.8", "0.1.9", "0.1.10")
+    assert _raw("gogus_hastaliklari")["version"] in (
+        "0.1.8",
+        "0.1.9",
+        "0.1.10",
+        "0.1.11",
+    )  # 0.1.11: rev 33 (decision 160)
     failing = {"reliever_failing": "yes"}
     assert _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 84})[0] == "RED"
     level, fired = _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 83})
@@ -632,9 +645,11 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
 def test_item_5_the_hip_line(repo: PackRegistry, site: dict[str, Any]) -> None:
     answers = {"recent_injury": "yes", "cannot_bear_weight": "hic", **site}
     assert HIP_LINE in _lines(repo, "ortopedi", answers)
-    # Staff text only: the level comes from the signed weight-bearing rule, as before.
+    # Staff text only. Pack revision 33 (on-site round 4, owner decision 160; test_signoff_r33) replaces this
+    # item's YELLOW with RED for this one combination (`r_fall_hip_cannot_bear`); the yellow rule still fires.
     level, fired = _fires(repo, "ortopedi", answers)
-    assert level == "YELLOW" and "y_cannot_bear_weight" in fired
+    assert "y_cannot_bear_weight" in fired
+    assert "r_fall_hip_cannot_bear" in fired and level == "RED"
 
 
 @pytest.mark.parametrize(
@@ -744,7 +759,11 @@ def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegis
     # Pack revision 23 (sign-off items H1 to H8): the family block has the relative's wording too.
     family = {"siblings_sisters", "siblings_brothers", "children_any", "children_daughters", "children_sons"}
     family |= {"children_health", "children_health_list", "family_history", "family_history_detail"}
-    assert have == common | {"red_core_anything_else", "low_urine", "fever_present"} | family
+    # Pack revision 43 (test_urine_screen): the urine screen has the relative's wording too.
+    assert (
+        have
+        == common | {"red_core_anything_else", "low_urine", "fever_present", "urine_change_screen"} | family
+    )
     for name in ("common", "dahiliye", "endokrinoloji", "ortopedi", "uroloji"):
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
         assert "not yet shown" not in raw, name
@@ -912,8 +931,11 @@ def test_item_11_the_bridging_sentence_and_the_unchanged_red_scripts(repo: PackR
     # test_signoff_r31).
     files = sorted(REPO_PACKS.glob("*.yaml"))
     texts = [s["text_tr"] for p in files for s in _raw(p.stem).get("red_scripts") or []]
-    assert texts.count(RED_SCRIPT) == 25
-    assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 23
+    # Pack revision 33 (decision 155, signed in decision 160): four departments' first RED scripts, the same
+    # signed text; fiziksel_tip_rehabilitasyon's is the one of revision 31 too since the draft revision 38
+    # (test_signoff_r38), so 28 scripts in 26 files.
+    assert texts.count(RED_SCRIPT) == 28
+    assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 26
     assert not any("bulunduğunuz yerde bekleyin" in t for t in texts)
     for d in repo.departments():
         assert repo.pack(d.code).red_scripts, d.code

@@ -59,6 +59,17 @@ def test_a_clean_kit_passes(tmp_path: Path) -> None:
     assert bundle_tools.contents(_tree(tmp_path)) == []
 
 
+@pytest.mark.parametrize("report", [None, '{"status": "ok"}', '{"status": "not_run"}'])
+def test_the_dependency_scan_report_is_allowed_at_the_root_only(tmp_path: Path, report: str | None) -> None:
+    """#412: a kit built with or without --no-dep-scan carries DEPENDENCY-SCAN.json at its root (or none)."""
+    root = _tree(tmp_path)
+    if report is not None:
+        (root / "DEPENDENCY-SCAN.json").write_text(report, encoding="utf-8")
+    assert bundle_tools.contents(root) == []
+    (root / "installer" / "DEPENDENCY-SCAN.json").write_text("{}", encoding="utf-8")
+    assert bundle_tools.contents(root) == [("installer/DEPENDENCY-SCAN.json", "not-in-allow-list")]
+
+
 @pytest.mark.parametrize(
     ("path", "rule"),
     [

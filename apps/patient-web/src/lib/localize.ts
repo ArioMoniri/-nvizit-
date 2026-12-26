@@ -17,7 +17,7 @@ export function redTexts(red: RedScript, lang: Lang): { patient: string; staff: 
 }
 
 /** The consent text version where no setting names one (the pod; the BFF's TERMS_VERSION default). */
-export const DEFAULT_TERMS_VERSION = "kvkk-aydinlatma-v1";
+export const DEFAULT_TERMS_VERSION = "kvkk-aydinlatma-v2";
 
 /**
  * terms_version recorded with a consent: Turkish keeps the configured version; other languages add

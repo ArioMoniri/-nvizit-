@@ -105,6 +105,98 @@ def run_grounding_adversarial(
 
 
 @dataclass(frozen=True)
+class DraftCase:
+    id: str
+    audience: str
+    text: str
+    fact_ids: tuple[str, ...]
+    identifiers: tuple[str, ...]
+    keep: bool
+    #: For a drop: the guard that must fire.
+    code: str | None
+
+
+def load_grounding_drafts(
+    path: Path = DATASETS / "grounding_drafts.yaml",
+) -> tuple[dict[str, GroundFact], list[DraftCase]]:
+    """Model drafts in the pod model's style (``grounding_drafts.yaml``): the facts and the cases."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    facts = {f["id"]: GroundFact(**f) for f in raw["facts"]}
+    people = {k: tuple(v) for k, v in raw["identifiers"].items()}
+    cases = []
+    for r in raw["cases"]:
+        keep = r["expect"] == "keep"
+        if r["expect"] not in ("keep", "drop") or (not keep and r.get("code") not in REJECT_CODES):
+            raise FixtureError(f"{r.get('id')}: expect keep, or drop with a reject code")
+        if any(i not in facts for i in r["fact_ids"]) or r["identifiers"] not in people:
+            raise FixtureError(f"{r.get('id')}: unknown fact or identifiers")
+        cases.append(
+            DraftCase(
+                r["id"],
+                r["audience"],
+                r["text"],
+                tuple(r["fact_ids"]),
+                people[r["identifiers"]],
+                keep,
+                r.get("code"),
+            )
+        )
+    return facts, cases
+
+
+def run_grounding_drafts() -> tuple[list[tuple[DraftCase, list[str]]], float]:
+    """Each draft with the codes the guards gave, and the keep rate over the drafts that should pass."""
+    facts, cases = load_grounding_drafts()
+    out = [
+        (c, check_sentence(c.text, list(c.fact_ids), facts, c.audience, identifiers=c.identifiers))
+        for c in cases
+    ]
+    keep = [codes for c, codes in out if c.keep]
+    return out, sum(1 for codes in keep if not codes) / len(keep)
+
+
+@dataclass(frozen=True)
+class PromptDraft:
+    id: str
+    #: ``r31``: written without the words the guards allow (note.v1); ``v2``: following note.v2.
+    style: str
+    text: str
+    fact_ids: tuple[str, ...]
+    keep: bool
+    code: str | None
+
+
+def load_note_prompt_drafts(
+    path: Path = DATASETS / "note_prompt_drafts.yaml",
+) -> tuple[dict[str, GroundFact], tuple[str, ...], list[PromptDraft]]:
+    """Sim review r31 F3 (``note_prompt_drafts.yaml``): the facts, the identifiers and the drafts."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    facts = {f["id"]: GroundFact(**f) for f in raw["facts"]}
+    cases = []
+    for r in raw["cases"]:
+        keep = r["expect"] == "keep"
+        if r["style"] not in ("r31", "v2") or r["expect"] not in ("keep", "drop"):
+            raise FixtureError(f"{r.get('id')}: style r31 or v2, expect keep or drop")
+        if (not keep and r.get("code") not in REJECT_CODES) or any(i not in facts for i in r["fact_ids"]):
+            raise FixtureError(f"{r.get('id')}: a drop names a reject code; facts must exist")
+        cases.append(PromptDraft(r["id"], r["style"], r["text"], tuple(r["fact_ids"]), keep, r.get("code")))
+    return facts, tuple(raw["identifiers"]), cases
+
+
+def run_note_prompt_drafts() -> tuple[list[tuple[PromptDraft, list[str]]], dict[str, float]]:
+    """Each draft with the codes the doctor's guards gave, and the kept share per style."""
+    facts, identifiers, cases = load_note_prompt_drafts()
+    out = [
+        (c, check_sentence(c.text, list(c.fact_ids), facts, "doctor", identifiers=identifiers)) for c in cases
+    ]
+    rates = {}
+    for style in ("r31", "v2"):
+        mine = [codes for c, codes in out if c.style == style]
+        rates[style] = round(sum(1 for codes in mine if not codes) / len(mine), 3)
+    return out, rates
+
+
+@dataclass(frozen=True)
 class TextCase:
     id: str
     department: str

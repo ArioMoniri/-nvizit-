@@ -6,6 +6,7 @@ import { errorText } from "@/booth/errors";
 import IdentityScreen from "@/screens/IdentityScreen";
 import { DICTS, LANGS, toLang } from "@/i18n";
 import { I18nProvider } from "@/i18n/context";
+import { DEPLOYMENTS } from "@/i18n/legal";
 import { fmtDayMonth, fmtNumber, fmtTime } from "@/i18n/format";
 import { STAFF_KEYS, tr } from "@/i18n/tr";
 import { ApiError } from "@/lib/api";
@@ -68,10 +69,59 @@ describe("dictionaries", () => {
     expect(strings.filter((s) => /[ğşıİĞŞ]/.test(s))).toEqual([]);
   });
 
+  it.each(["en", "ar", "ru"] as const)("%s translates every patient string (none left as the Turkish one)", (lang) => {
+    // Names and units that read the same in every language; every other string must be the language's own.
+    const same = new Set(["platform", "chat.assistant", "stage.host", "stage.brand", "meds.units.mcg", "meds.units.tablet", "medClarify.shape.oval", "textSize.both.names[0]"]);
+    const flat = (v: unknown, path = "", out: Record<string, string> = {}): Record<string, string> => {
+      if (typeof v === "string") out[path] = v;
+      else if (typeof v === "function") {
+        try {
+          out[path] = String((v as (...a: unknown[]) => string)(3, 7, "X"));
+        } catch {
+          // a template that needs a list argument: its fixed words are checked by the shape test
+        }
+      } else if (Array.isArray(v)) v.forEach((x, i) => flat(x, `${path}[${i}]`, out));
+      else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => flat(x, path ? `${path}.${k}` : k, out));
+      return out;
+    };
+    const turkish = flat(patientTr);
+    const own = flat(patientOnly(DICTS[lang]));
+    // A sign-off record (who signed a legal text) is metadata, not patient text.
+    const left = Object.keys(turkish).filter((k) => !same.has(k) && !k.includes(".signoff.") && own[k] === turkish[k] && /\p{L}{3,}/u.test(turkish[k]!));
+    expect(left).toEqual([]);
+  });
+
+  it("Arabic addresses the patient in the formal plural, never the singular (owner decision 157)", () => {
+    // Singular second-person markers: imperatives, "you", and the singular pronoun on the words the booth
+    // uses most. The patient's own words (the voice word lists) are what a patient may say: left out.
+    const markers = ["يمكنك", "ويمكنك", "لك", "بك", "أنت", "معك", "إليك", "عليك", "لديك", "اكتب", "المس", "اضغط", "فاضغط", "فالمس", "اختر", "ابحث", "راجع", "استمع", "حاول", "اقرأ", "ابدأ", "أدخل", "اطلب", "ضع", "أجب", "تحدّث", "تقلق", "ملخصك", "موعدك", "طبيبك", "إجابتك", "إجاباتك", "هويتك", "صوتك", "اسمك", "رعايتك", "سلامتك", "معلوماتك", "كلماتك", "مقابلتك", "شكواك", "فضلك"];
+    const word = new RegExp(`(?<![\\u0621-\\u064A])(${markers.join("|")})(?![\\u0621-\\u064A\\u064B-\\u0652])`);
+    const strings: [string, string][] = [];
+    const walk = (v: unknown, path: string) => {
+      if (path === "voice" || path.startsWith("voice.")) return;
+      if (typeof v === "string") strings.push([path, v]);
+      else if (typeof v === "function") {
+        try {
+          strings.push([path, String((v as (...a: unknown[]) => string)("X", "Y", 3))]);
+        } catch {
+          // a template that needs a list argument
+        }
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+      else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => walk(x, path ? `${path}.${k}` : k));
+    };
+    walk(patientOnly(DICTS.ar), "");
+    // The read-the-help words the patient says to the booth ("why", "repeat") are theirs too.
+    const said = (path: string) => /(^|\.)(why|repeat|notUnderstood)\[/.test(path);
+    expect(strings.filter(([path, text]) => !said(path) && word.test(text)).map(([path, text]) => `${path}: ${text}`)).toEqual([]);
+  });
+
   it("legal texts keep one sentence per Turkish sentence", () => {
     for (const lang of LANGS) {
-      expect(DICTS[lang].consent.text).toHaveLength(tr.consent.text.length);
-      expect(DICTS[lang].research.details).toHaveLength(tr.research.details.length);
+      for (const d of DEPLOYMENTS) {
+        expect(DICTS[lang].legal[d].consent.text).toHaveLength(tr.legal[d].consent.text.length);
+        expect(DICTS[lang].legal[d].consent.short).toHaveLength(tr.legal[d].consent.short.length);
+        expect(DICTS[lang].legal[d].research.details).toHaveLength(tr.legal[d].research.details.length);
+      }
     }
   });
 
@@ -84,12 +134,12 @@ describe("dictionaries", () => {
 
 describe("consent text hashing follows the displayed language", () => {
   it("hashes differ per language and Turkish keeps its version", async () => {
-    const hashes = await Promise.all(LANGS.map((l) => sha256Hex(consentText("health_data_processing", DICTS[l]))));
+    const hashes = await Promise.all(LANGS.map((l) => sha256Hex(consentText("health_data_processing", "cloud", DICTS[l]))));
     expect(new Set(hashes).size).toBe(LANGS.length);
-    expect(consentText("health_data_processing")).toBe(consentText("health_data_processing", tr));
-    expect(researchText(DICTS.en)).toContain(DICTS.en.research.consent);
-    expect(termsVersionFor("kvkk-aydinlatma-v1", "tr")).toBe("kvkk-aydinlatma-v1");
-    expect(termsVersionFor("kvkk-aydinlatma-v1", "ar")).toBe("kvkk-aydinlatma-v1:ar");
+    expect(consentText("health_data_processing", "cloud")).toBe(consentText("health_data_processing", "cloud", tr));
+    expect(researchText("cloud", DICTS.en)).toContain(DICTS.en.legal.cloud.research.consent);
+    expect(termsVersionFor("kvkk-aydinlatma-v2", "tr")).toBe("kvkk-aydinlatma-v2");
+    expect(termsVersionFor("kvkk-aydinlatma-v2", "ar")).toBe("kvkk-aydinlatma-v2:ar");
   });
 
   it("an English session posts the English text hash and a versioned terms id", async () => {
@@ -103,8 +153,8 @@ describe("consent text hashing follows the displayed language", () => {
     await userEvent.click(screen.getByRole("button", { name: DICTS.en.consent.accept }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/consent"))).toBe(true));
     const body = calls.find((c) => c.url.endsWith("/consent"))!.body as { terms_version: string; text_sha256: Record<string, string> };
-    expect(body.terms_version).toBe("kvkk-aydinlatma-v1:en");
-    expect(body.text_sha256.health_data_processing).toBe(await sha256Hex(consentText("health_data_processing", DICTS.en)));
+    expect(body.terms_version).toBe("kvkk-aydinlatma-v2:en");
+    expect(body.text_sha256.health_data_processing).toBe(await sha256Hex(consentText("health_data_processing", "cloud", DICTS.en)));
   });
 });
 
@@ -169,7 +219,7 @@ describe("RTL and the document language", () => {
     await userEvent.click(await screen.findByRole("button", { name: "خيارات أخرى" }));
     expect(await screen.findByRole("button", { name: "تكبير النص" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "لا أعرف" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "رسالتك" })).toHaveAttribute("placeholder", "اكتب هنا");
+    expect(screen.getByRole("textbox", { name: "رسالتكم" })).toHaveAttribute("placeholder", "اكتبوا هنا");
     // Patients never see the draft-translation marker.
     expect(screen.queryByText("taslak çeviri")).toBeNull();
     unmount();

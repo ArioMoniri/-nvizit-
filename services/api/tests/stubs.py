@@ -135,6 +135,9 @@ class InferenceDouble:
     ids, and one MEDLOG record per call is queued for POST /internal/medlog (as the real writer does)."""
 
     rank_item: str | None = None
+    #: GET /internal/models says the ranker lane is on (False: as on the pod).
+    ranker_enabled: bool = True
+    models_calls: int = 0
     rank_delay_s: float = 0.0
     rank_status: int = 200
     rank_reasoning: Any = None
@@ -148,6 +151,10 @@ class InferenceDouble:
     rank_plan_best: str | None = None
     rank_plan_hypotheses: list[str] = field(default_factory=lambda: ["gizli hipotez", "ikinci olasılık"])
     plan_status: int = 200
+    # A model that thinks before it answers (site round 16): seconds the planner / reading of one answer take.
+    plan_delay_s: float = 0.0
+    interpret_delay_s: float = 0.0
+    extract_delay_s: float = 0.0
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
     interpret_status: int = 200
     interpret_out: dict[str, Any] = field(default_factory=lambda: {"candidates": []})
@@ -162,9 +169,16 @@ class InferenceDouble:
     tts_requests: list[dict[str, Any]] = field(default_factory=list)
     # Owner decision 103: the speakers whose voice cannot be reached right now (``viva``: the cloud voice).
     tts_down: set[str] = field(default_factory=set)
+    #: Who the speech service answers speaks a line asked with no speaker (the pod's choice: Viva's own
+    #: on-prem voice or Vela, owner decision 183); None: it names none, as the cloud service.
+    unnamed_speaker: str | None = None
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     activity: list[int] = field(default_factory=list)
+    # GET /internal/telemetry?since=: the calls this service made (the admin panel's endpoint drill-down).
+    telemetry_calls: list[dict[str, Any]] = field(default_factory=list)
+    #: The endpoint rows its GET /internal/telemetry reports (the real service lists each of its endpoints).
+    telemetry_endpoints: list[dict[str, Any]] = field(default_factory=list)
     # GET /internal/gpu/status and POST /internal/gpu/warm (the on-demand GPU controller).
     gpu_state: str = "ready"
     gpu_enabled: bool = True
@@ -238,7 +252,25 @@ class InferenceDouble:
             if body.get("speaker", "viva") in self.tts_down:
                 return httpx.Response(503, json={"error": {"code": "voice_unavailable"}})
             sha = hashlib.sha256(body["text_tr"].encode()).hexdigest()
-            return httpx.Response(200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"})
+            said = body.get("speaker") or self.unnamed_speaker
+            return httpx.Response(
+                200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"} | ({"speaker": said} if said else {})
+            )
+        if path == "/internal/models":  # which lanes are on (the ranker is off on the pod by design)
+            self.models_calls += 1
+            lanes = [
+                {"lane": n, "enabled": n != "ranker" or self.ranker_enabled} for n in ("ranker", "planner")
+            ]
+            return httpx.Response(200, json={"lanes": lanes, "gpu": self.gpu_state})
+        if path == "/internal/telemetry":
+            since = float(request.url.params.get("since") or 0)
+            return httpx.Response(
+                200,
+                json={
+                    "endpoints": list(self.telemetry_endpoints),
+                    "calls": [c for c in self.telemetry_calls if c["ts"] > since],
+                },
+            )
         if path == "/internal/gpu/activity":
             self.activity.append(int(body["active_sessions"]))
             return httpx.Response(200, json={"ok": True})
@@ -293,14 +325,22 @@ class InferenceDouble:
             }
             return self._reply("ranker", body, self.rank_plan_status, out)
         if path == "/internal/extract":
+            # A model that thinks: ``extract_delay_s`` seconds, or until a test sets it back to 0.
+            started = asyncio.get_running_loop().time()
+            while self.extract_delay_s and asyncio.get_running_loop().time() - started < self.extract_delay_s:
+                await asyncio.sleep(0.05)
             known = {c["item_id"] for c in body.get("catalogue", [])}
             kept = [f for f in self.extract_facts if f.get("item_id") in known]
             out = {"facts": kept, "yellow_review_candidates": []}
             valid = len(kept) == len(self.extract_facts)
             return self._reply("extraction", body, self.extract_status, out, valid)
         if path == "/internal/plan":
+            if self.plan_delay_s:
+                await asyncio.sleep(self.plan_delay_s)
             return self._reply("planner", body, self.plan_status, {"add_items": self.plan_items})
         if path == "/internal/interpret":
+            if self.interpret_delay_s:
+                await asyncio.sleep(self.interpret_delay_s)
             return self._reply("extraction", body, self.interpret_status, dict(self.interpret_out))
         if path == "/internal/list-name":
             return self._reply("extraction", body, 200, dict(self.list_name_out))

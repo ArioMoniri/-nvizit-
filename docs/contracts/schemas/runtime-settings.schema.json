@@ -70,9 +70,65 @@
     },
     "model.name": {
       "type": "string",
-      "minLength": 1,
       "maxLength": 128,
-      "default": "local-model"
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "model.allowed_names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[^\\s{}<>]*$"
+      },
+      "maxItems": 16,
+      "default": []
+    },
+    "model.thinking": {
+      "enum": [
+        "off",
+        "on"
+      ],
+      "default": "off"
+    },
+    "model.thinking_lanes": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "off",
+          "on"
+        ]
+      },
+      "maxProperties": 32,
+      "default": {}
+    },
+    "model.extra_body": {
+      "type": "object",
+      "maxProperties": 32,
+      "default": {}
+    },
+    "model.max_output": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 8,
+        "maximum": 16384
+      },
+      "maxProperties": 32,
+      "default": {}
+    },
+    "model.interactive_budget_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 30000,
+      "default": 3500
+    },
+    "model.summary_budget_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "default": 6000
     },
     "model.max_parallel": {
       "type": "integer",
@@ -97,6 +153,59 @@
       "minimum": 1000,
       "maximum": 120000,
       "default": 20000
+    },
+    "model.timeout_ms.planner": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 20000
+    },
+    "model.timeout_ms.extraction": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 25000
+    },
+    "model.timeout_ms.summary": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 45000
+    },
+    "model.json_mode": {
+      "enum": [
+        "json_schema",
+        "json_object",
+        "off"
+      ],
+      "default": "json_schema"
+    },
+    "model.max_output.extraction": {
+      "type": "integer",
+      "minimum": 64,
+      "maximum": 4096,
+      "default": 256
+    },
+    "model.max_output.summary": {
+      "type": "integer",
+      "minimum": 64,
+      "maximum": 4096,
+      "default": 1500
+    },
+    "model.note.model_text": {
+      "enum": [
+        "on",
+        "off",
+        "auto"
+      ],
+      "default": "auto"
+    },
+    "model.story_reading": {
+      "enum": [
+        "wait",
+        "background"
+      ],
+      "default": "wait"
     },
     "model.retries.interactive": {
       "type": "integer",
@@ -170,6 +279,58 @@
       "minimum": 300,
       "maximum": 2000,
       "default": 700
+    },
+    "stt.gate_margin_db": {
+      "type": "number",
+      "minimum": 3,
+      "maximum": 30,
+      "default": 9
+    },
+    "hearing.quiet_dbfs": {
+      "type": "number",
+      "minimum": -70,
+      "maximum": -20,
+      "default": -34
+    },
+    "hearing.loud_dbfs": {
+      "type": "number",
+      "minimum": -20,
+      "maximum": 0,
+      "default": -8
+    },
+    "hearing.min_snr_db": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 40,
+      "default": 12
+    },
+    "hearing.max_clipping_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 20,
+      "default": 1
+    },
+    "hearing.min_speech_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.35
+    },
+    "hearing.min_confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.55
+    },
+    "hearing.interim_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 0
+    },
+    "hearing.prompts": {
+      "type": "boolean",
+      "default": true
     },
     "stt.wire": {
       "enum": [
@@ -248,6 +409,18 @@
       "maxLength": 64,
       "default": "default"
     },
+    "voices.viva.on_prem_voice": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "voices.vida.on_prem_voice": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
     "tts.format": {
       "enum": [
         "mp3",
@@ -274,6 +447,10 @@
         "template"
       ],
       "default": "contract"
+    },
+    "tts.strict_fields": {
+      "type": "boolean",
+      "default": true
     },
     "tts.body_template": {
       "type": "object",
@@ -379,6 +556,35 @@
       "pattern": "^[^{}<>\\r\\n]*$",
       "default": "Vela"
     },
+    "voices.viva.cloud_voice_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "default": "NNn9dv8zq2kUo7d3JSGG"
+    },
+    "voices.vida.cloud_voice_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "default": ""
+    },
+    "voices.vela.on_prem_voice": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "voices.on_prem_sexes": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "female",
+          "male"
+        ]
+      },
+      "maxProperties": 16,
+      "default": {}
+    },
     "appointments.adapter": {
       "enum": [
         "fake",
@@ -411,6 +617,56 @@
       "maxProperties": 64,
       "default": {}
     },
+    "appointments.method": {
+      "enum": [
+        "POST",
+        "GET"
+      ],
+      "default": "POST"
+    },
+    "appointments.auth_header": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "default": "Authorization"
+    },
+    "appointments.auth_prefix": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": "Bearer"
+    },
+    "appointments.request_template": {
+      "type": "object",
+      "maxProperties": 32,
+      "default": {}
+    },
+    "appointments.patient_scope": {
+      "enum": [
+        "root",
+        "appointment"
+      ],
+      "default": "root"
+    },
+    "appointments.date_formats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 32
+      },
+      "maxItems": 8,
+      "default": []
+    },
+    "appointments.doctor_optional": {
+      "type": "boolean",
+      "default": false
+    },
+    "appointments.synthesize_id": {
+      "type": "boolean",
+      "default": false
+    },
     "lookup.ticket_ttl_s": {
       "type": "integer",
       "minimum": 60,
@@ -427,7 +683,21 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 1000,
-      "default": 60
+      "default": 300
+    },
+    "lookup.kiosk_limits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxProperties": 2
+      },
+      "maxProperties": 64,
+      "default": {}
     },
     "lookup.rate_global_per_min": {
       "type": "integer",
@@ -541,6 +811,7 @@
       "type": "boolean",
       "default": false
     },
+    "research.allow_test_patients": {"type": "boolean", "default": true},
     "research.retention_days": {
       "type": [
         "integer",
@@ -616,7 +887,7 @@
         "voice_only",
         "off"
       ],
-      "default": "voice_only"
+      "default": "video"
     },
     "colleague.handover_line": {
       "type": "string",
@@ -704,6 +975,18 @@
       "maximum": 10000,
       "default": 20
     },
+    "media.render.max_parallel": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 2
+    },
+    "media.render.pace_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 250
+    },
     "media.voice.quality": {
       "enum": [
         "standard",
@@ -729,6 +1012,20 @@
         "pattern": "^[a-z][a-z0-9_]{0,63}/[a-z][a-z0-9_]{0,63}$"
       },
       "default": []
+    },
+    "triage.unknown_red_flag": {
+      "enum": [
+        "non_red",
+        "red"
+      ],
+      "default": "non_red"
+    },
+    "triage.told_then_denied": {
+      "enum": [
+        "non_red",
+        "red"
+      ],
+      "default": "non_red"
     },
     "child.mode_enabled": {
       "type": "boolean",
@@ -789,7 +1086,7 @@
     },
     "stage.icon_animations": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "stage.text_size_default": {
       "enum": [
@@ -843,6 +1140,57 @@
       "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
       "default": ""
     },
+    "stt.languages": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "maxProperties": 4,
+      "default": {},
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+      }
+    },
+    "tts.languages": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "maxProperties": 4,
+      "default": {},
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+      }
+    },
+    "tts.voices": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "maxProperties": 4,
+      "default": {},
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[^\\s{}<>]{1,64}$"
+      }
+    },
     "model.auth_header": {
       "type": "string",
       "minLength": 1,
@@ -853,6 +1201,24 @@
     "voice.confirm_heard": {
       "type": "boolean",
       "default": true
+    },
+    "voice.answer_max_s": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120,
+      "default": 20
+    },
+    "voice.heard_pick_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 5000,
+      "default": 1500
+    },
+    "voice.barge_level": {
+      "type": "number",
+      "minimum": 0.03,
+      "maximum": 0.6,
+      "default": 0.12
     },
     "booth.idle_s": {
       "type": "integer",
@@ -879,6 +1245,12 @@
     "options.icons": {
       "type": "boolean",
       "default": true
+    },
+    "backup.copy_to": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$",
+      "default": ""
     }
   },
   "additionalProperties": false

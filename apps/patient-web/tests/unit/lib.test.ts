@@ -92,8 +92,15 @@ describe("metaIntent", () => {
     ["hangisi ne", "not_understood"],
     ["nasıl yani", "not_understood"],
     ["?", "not_understood"],
+    // Owner test 3f.2e: «ne soruyorsun?» asks what the question is (re-asked plainly, never the doctor).
+    ["ne soruyorsun", "not_understood"],
+    ["ne soruyorsunuz", "not_understood"],
+    // C-MED gate: a symptom beside the clarify phrase goes to the server's reader, never a local re-ask.
+    ["anlamadım ama göğsüm ağrıyor", null],
+    ["ne demek, nefesim daralıyor", null],
     ["tekrar eder misiniz", "repeat"],
-    ["görevli", "call_staff"],
+    // No staff-call feature (owner decision): asking for staff is not a meta intent.
+    ["görevli", null],
     ["yoruldum", "stop"],
     // Pack revision 15 (sign-off item 18): answered with "Yaklaşık {n} soru kaldı."
     ["kaç soru kaldı", "remaining"],
@@ -183,7 +190,7 @@ describe("multi-choice 'Hiçbiri'", () => {
 });
 
 describe("schemas parse the api's real shapes (services/api schemas.py)", () => {
-  it("state: red with staff_text_tr, question with clip_sha256 and language, staff_call, department names with nulls", () => {
+  it("state: red with staff_text_tr, question with clip_sha256 and language, department names with nulls", () => {
     const st = SessionState.parse({
       session_id: "s",
       language: "en",
@@ -201,12 +208,11 @@ describe("schemas parse the api's real shapes (services/api schemas.py)", () => 
       pending_confirmations: [],
       can_finish_early: true,
       consents: ["health_data_processing"],
-      staff_call: { at: "2026-12-10T09:00:00Z", reason: "patient_request" },
     });
-    expect(st.staff_call?.reason).toBe("patient_request");
     expect(st.red?.staff_text_tr).toBe("Lütfen oturun.");
     expect(st.question?.language).toBe("en");
-    expect(SessionState.parse({ ...st, staff_call: null }).staff_call).toBeNull();
+    // An older api that still sends `staff_call` parses; the field is dropped.
+    expect("staff_call" in SessionState.parse({ ...st, staff_call: { at: "2026-12-10T09:00:00Z", reason: "patient_request" } })).toBe(false);
   });
 
   it("red.staff_handoff: the api's shape parses; an unreadable block is dropped, the script stays", () => {

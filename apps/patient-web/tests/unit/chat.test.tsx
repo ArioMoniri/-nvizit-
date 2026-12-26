@@ -7,7 +7,7 @@ import { SessionRunner } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
 import { ar } from "@/i18n/ar";
 import { SessionState, type BoothContext } from "@/lib/schemas";
-import { chatReducer, factsToConfirm, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
+import { chatReducer, factsToConfirm, factsWithEvidence, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
 import { mergeDictation, viaOf } from "@/chat/compose";
 import { SpeechQueue, type SpeechItem } from "@/chat/speech";
 import { mergePhrases } from "@/chat/usePhrases";
@@ -165,7 +165,9 @@ describe("chat reducer", () => {
   it("checks narrative facts together in one card (one fixed intro), only those with evidence", async () => {
     const c = SessionState.parse(await stateFixture("confirm"));
     const noSpan = { ...c.pending_confirmations[0]!, fact_id: "x", spans: [] };
-    expect(factsToConfirm([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).not.toContain("x");
+    // Kit 3f.2 (C-SIM finding 3): the end check shows every fact the server waits on, evidence or not.
+    expect(factsToConfirm([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).toContain("x");
+    expect(factsWithEvidence([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).not.toContain("x");
     let st = shown(run([{ type: "server", state: c, copy }]));
     // One fixed sentence, no per-fact "…: … Doğru anlamış mıyım?" bubbles, nothing decided yet.
     expect(texts(st).at(-1)).toBe(tr.booth2.factsIntro);
@@ -248,6 +250,27 @@ describe("chat reducer", () => {
     const c = SessionState.parse(await stateFixture("confirm"));
     const implied = { ...c.pending_confirmations[0]!, fact_id: "imp", spans: [], origin: "implied" };
     expect(factsToConfirm([implied]).map((f) => f.fact_id)).toEqual(["imp"]);
+  });
+
+  it("C-SIM finding 3 (kit 3f.2): an answer read with a check (origin answer_check) is on the end-check card", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const check = { ...c.pending_confirmations[0]!, fact_id: "check:event:41", spans: [], source_text_ref: "event:41", origin: "answer_check" };
+    expect(factsToConfirm([check]).map((f) => f.fact_id)).toEqual(["check:event:41"]);
+    const st = shown(run([{ type: "server", state: { ...c, pending_confirmations: [check] }, copy }]));
+    expect(st.ask).toMatchObject({ kind: "facts" });
+  });
+
+  it("C-SIM finding 3, second trigger: a fact read from a free-text answer (no spans) beside a story fact is on the card", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const story = c.pending_confirmations[0]!;
+    const typed = { ...story, fact_id: "f-weight", item_id: "weight_gain_kg", label_tr: "Kilo artışı", value_tr: "3 kilo", spans: [], origin: "narrative" };
+    expect(factsToConfirm([story, typed]).map((f) => f.fact_id)).toEqual([story.fact_id, "f-weight"]);
+  });
+
+  it("never an empty end check while the server waits on facts: unknown kinds are shown rather than dropped", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const odd = { ...c.pending_confirmations[0]!, fact_id: "odd", spans: [], origin: "something_new" };
+    expect(factsToConfirm([odd]).map((f) => f.fact_id)).toEqual(["odd"]);
   });
 });
 
@@ -641,7 +664,7 @@ describe("conversation page", () => {
     expect(calls.some((c) => c.url.endsWith("/tts"))).toBe(false);
   });
 
-  it("header: progress by section and staff call; text size and speaker sit in the composer's '+'", async () => {
+  it("header: progress by section, no staff-call button; text size and speaker sit in the composer's '+'", async () => {
     const q1 = await stateFixture("question_1");
     q1.consents = ["health_data_processing", "ai_processing_cross_border"];
     mockApi(q1);
@@ -649,7 +672,7 @@ describe("conversation page", () => {
     await bubble(/kolunuza/);
     expect(screen.getByRole("list", { name: "İlerleme" })).toHaveTextContent("Sorular");
     expect(screen.getByRole("list", { name: "İlerleme" })).not.toHaveTextContent("4/12");
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Diğer seçenekler" }));
     expect(screen.getByRole("button", { name: "Yazıyı büyüt" })).toBeInTheDocument();
@@ -663,7 +686,6 @@ describe("conversation page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Evet" }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Mesajınız" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Görevli çağır" })).toBeNull();
   });
 
   it("an Arabic session: right-to-left, Arabic chrome, assistant on the start side", async () => {

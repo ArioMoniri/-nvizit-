@@ -306,10 +306,6 @@ INTENT_CASES = [
     ("bir daha söyler misiniz", "repeat"),
     ("repeat", "repeat"),
     ("повторите", "repeat"),
-    ("görevli", "call_staff"),
-    ("gorevli gelsin", "call_staff"),
-    ("yardım istiyorum", "call_staff"),
-    ("I need help", "call_staff"),
     ("yoruldum", "stop"),
     ("bitirmek istiyorum", "stop"),
     ("хватит", "stop"),
@@ -322,6 +318,15 @@ def test_intents_are_never_answers(text, intent):
         got = understand(item, text)
         assert got.intent == intent, (item.item_id, text)
         assert got.candidates == ()
+
+
+@pytest.mark.parametrize("text", ["görevli", "gorevli gelsin", "yardım istiyorum", "I need help"])
+def test_asking_for_staff_is_no_intent_and_never_an_answer(text):
+    # Owner decision: the hospital has no staff-call feature, so there is no ``call_staff`` intent.
+    assert detect_intent(text) is None
+    for item in (PAIN, ITEMS["onset"], ITEMS["onset_unit"], ITEMS["severity"]):
+        got = understand(item, text)
+        assert got.intent is None and got.candidates == (), (item.item_id, text, got)
 
 
 @pytest.mark.parametrize("text", ["evet", "6 gündür", "ağrım yok", "it doesn't stop at night", "yorgunum"])
@@ -776,13 +781,20 @@ PREGNANCY = term("dahiliye", "pregnancy")
         (FEVER, "ateş yoktur", [("no", N)]),
         (FEVER, "ateş mevcut değil", [("no", N)]),
         (FEVER, "ne ateşi? ateş yok dedim, mafi yani yok", [("no", N)]),
-        (BLOOD, "kan mafi", [("no", N)]),  # red flag: never confident
     ],
 )
 def test_r3_mafi_is_a_no(item, text, expected):
     got = understand(item, text)
     assert [(c.value, c.confidence) for c in got.candidates] == expected
     assert got.abstain is None and got.intent is None
+
+
+def test_r3_kan_mafi_to_the_blood_flag_is_no_reading_or_a_checked_no_never_a_yes():
+    """C-MED ruling on #271 (8015390773, the same form as MED-DIRECTOR's r25 U1 ruling 8009805138): «kan mafi»
+    to the blood red flag is no reading (the flag is asked again) or a checked no, never a yes."""
+    got = understand(BLOOD, "kan mafi")
+    assert [(c.value, c.confidence) for c in got.candidates] in ([], [("no", N)])
+    assert all(c.value != "yes" for c in got.candidates) and got.intent is None
 
 
 @pytest.mark.parametrize("text", ["ateş mafi", "kan mafi", "ateş ma fi", "ateş yoktur", "ateş mevcut değil"])

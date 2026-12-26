@@ -2,10 +2,13 @@
 # 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: ddx_chest_pain
 language: ar
-source_sha256: 42a180544c512c8476af8558c61f9114baef90cce15ebbf5df8322f158fe3965
+source_sha256: d4a6de29eaf47c48dbd8a3e0c3d1e8b3656ecaa028440f3a829b90a2e0434db6
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 modules:
@@ -16,6 +19,8 @@ items:
   chest_pain_present:
     label: ألم الصدر
     text: هل يحدث لكم ألم أو ضغط أو انقباض في الصدر؟ حتى لو لم يكن موجودًا الآن.
+    told: "ذكرتم أن لديكم ألمًا أو ضغطًا أو انقباضًا في الصدر، حتى لو لم يكن موجودًا الآن. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض ألمًا أو ضغطًا أو انقباضًا في الصدر، حتى لو لم يكن موجودًا الآن. هل هذا صحيح؟"
   cp_onset_speed:
     label: كيف بدأ ألم الصدر
     text: كيف بدأ ألم الصدر لديكم؟

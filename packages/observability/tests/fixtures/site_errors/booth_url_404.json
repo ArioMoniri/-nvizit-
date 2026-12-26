@@ -1,0 +1,30 @@
+{
+ "name": "booth_url_404",
+ "expected_origin_step": "booth.question",
+ "expected_check": "openapi.route_known",
+ "spans": [
+  {
+   "trace_id": "5a1e0000000000000000000000000001",
+   "span_id": "0000000000000001",
+   "parent_id": "00000000000000aa",
+   "service": "api",
+   "step": "api.route",
+   "started_at": 1766400000.0,
+   "duration_ms": 0.172,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": "openapi.route_known",
+   "check_at": 1766400000.01,
+   "origin_step": "booth.question",
+   "origin": true,
+   "fingerprint": "28a58dfdb89ac5fa",
+   "links": [],
+   "attrs": {
+    "method": "POST",
+    "route": "POST:unmatched",
+    "status_code": 404
+   }
+  }
+ ]
+}

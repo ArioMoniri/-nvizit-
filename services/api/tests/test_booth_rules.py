@@ -268,7 +268,7 @@ async def test_red_flag_moves_to_red_and_logs_triage(client, staff_headers):
     triage = (await client.get("/internal/ops/medlog?lane=triage", headers=INTERNAL)).json()["data"][0]
     assert triage["stages"]["validated"] == 1
     red = (await client.get("/internal/ops/red", headers=INTERNAL)).json()["data"]
-    assert red == [{"department": "kardiyoloji", "sessions": 1}]
+    assert red == [{"department": "kardiyoloji", "sessions": 1, "clinicalSeverity": "red"}]
     safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
     event = safety["red_events_today"][0]
     # review finding 5: the RED rule, not the alphabetically first fired rule
@@ -380,6 +380,27 @@ async def test_idle_cookie_expires(client, staff_headers, raw_dsn):
         "booth_cookie_invalid",
         "booth_cookie_missing",
     )
+
+
+async def test_an_active_visit_keeps_its_cookie_past_the_first_idle_window(client, staff_headers):
+    """Owner's Chrome visit (2026-12-24): the cookie was sent once with Max-Age=idle window, so the browser
+    dropped it ten minutes into an active visit (booth_cookie_missing). Each accepted booth call now sends it
+    again with a fresh Max-Age; an error answer does not."""
+    sid = await start(client, staff_headers)
+    token = client.cookies.get("__Host-onvizit_booth")
+    r = await client.get(f"/api/v1/sessions/{sid}/state")
+    assert r.status_code == 200
+    slid = [
+        v for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith("__Host-onvizit_booth=")
+    ]
+    assert len(slid) == 1
+    assert f"__Host-onvizit_booth={token};" in slid[0]
+    assert "Max-Age=600" in slid[0] and "HttpOnly" in slid[0] and "SameSite=strict" in slid[0]
+    assert "Path=/" in slid[0]
+    other = await client.get(f"/api/v1/sessions/{uuid.uuid4()}/state")
+    assert other.status_code == 401
+    assert not [v for k, v in other.headers.multi_items() if k == "set-cookie" and "onvizit_booth=" in v]
+    assert (await client.get("/api/v1/booth/departments")).headers.get("set-cookie") is None
 
 
 async def test_cookie_bound_to_one_session(client, staff_headers):
@@ -525,3 +546,16 @@ async def test_done_cookie_replayed_is_refused(client, staff_headers):
     async with client_for(client._transport.app) as replay:
         r = await replay.get(f"/api/v1/sessions/{sid}/state", headers={"Cookie": f"{COOKIE_NAME}={old}"})
     assert r.status_code == 401 and r.json()["error"]["code"] == "booth_cookie_invalid"
+
+
+async def test_over_plain_http_the_booth_cookie_drops_the_host_prefix(app_factory, staff_headers):
+    """Browsers drop a ``__Host-`` cookie that is not Secure. Over plain HTTP the booth cookie has the bare
+    name (as the admin and device cookies do), and the booth's next calls are read under that name."""
+    async with client_for(app_factory(cookie_secure=False)) as plain:
+        sid = await start(plain, staff_headers)
+        assert plain.cookies.get("onvizit_booth")
+        assert plain.cookies.get("__Host-onvizit_booth") is None
+        r = await plain.get(f"/api/v1/sessions/{sid}/state")
+        assert r.status_code == 200
+        slid = [v for k, v in r.headers.multi_items() if k == "set-cookie"]
+        assert len(slid) == 1 and slid[0].startswith("onvizit_booth=") and "Secure" not in slid[0]

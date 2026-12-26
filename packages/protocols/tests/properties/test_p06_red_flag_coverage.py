@@ -4,8 +4,19 @@ from __future__ import annotations
 
 from hypothesis.stateful import invariant
 
+from onvizit_protocols.compiler import CompiledPack
+from onvizit_protocols.engine import _flag_module_gates, _predicate_items
+from onvizit_protocols.frontier import module_shut
 from properties.machine import ENGINE, SessionMachine
 from properties.settings import MACHINE
+
+
+def red_class_items(pack: CompiledPack) -> frozenset[str]:
+    """Red flags, items a RED rule reads and the gates of red-flag modules: a told one is never deferred."""
+    found = {i for i, item in pack.items.items() if item.red_flag} | set(_flag_module_gates(pack))
+    for rule in pack.red_rules:
+        found |= _predicate_items(rule.when)
+    return frozenset(i for i in found if i in pack.items)
 
 
 class P06Machine(SessionMachine):
@@ -22,16 +33,31 @@ class P06Machine(SessionMachine):
     @invariant()
     def mentioned_red_flags_are_asked_directly_and_first(self) -> None:
         """P6/P9 with the end check: a pending fact never holds back a red flag (or an item that
-        decides RED or opens red-flag questions); such items are asked before anything else."""
+        decides RED or opens red-flag questions); such items are asked before anything else.
+
+        C-MED ruling (#271 8016730617): a told RB-22 ask-direct item that is none of those (beyin_cerrahisi's
+        ``pregnancy``) may wait for the end check only while confirmed answers shut its module for good
+        (#438's condition), and while eligible it may follow a red flag, never any other item."""
         s = self.state
         if self.pack is None or s.screen != "question":
             return
-        urgent = ENGINE.urgent_items(self.p)
+        p = self.p
+        urgent = ENGINE.urgent_items(p)
+        red_class = red_class_items(p)
         mentioned = {f["item_id"] for f in s.pending_confirmations} & urgent
-        assert not mentioned & set(s.deferred)
-        assert all(not self.p.items[i].red_flag for i in s.deferred)
-        if mentioned & set(s.eligible):
-            assert set(s.candidates) <= mentioned and s.eligible[0] in mentioned
+        told_red = mentioned & red_class
+        deferred = set(s.deferred)
+        answers = {k: v["value"] for k, v in s.answers.items()}
+        assert not told_red & deferred
+        assert all(not p.items[i].red_flag for i in s.deferred)
+        for i in (mentioned - red_class) & deferred:
+            assert module_shut(p, answers, i)
+        eligible = set(s.eligible)
+        if told_red & eligible:
+            assert set(s.candidates) <= told_red and s.eligible[0] in told_red
+        elif mentioned & eligible:
+            first = mentioned | {i for i, item in p.items.items() if item.red_flag}
+            assert set(s.candidates) <= first and s.eligible[0] in first
 
     @invariant()
     def conditional_red_flags_are_covered_whenever_their_condition_holds(self) -> None:

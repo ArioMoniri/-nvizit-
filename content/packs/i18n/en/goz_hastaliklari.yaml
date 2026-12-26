@@ -2,10 +2,15 @@
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: goz_hastaliklari
 language: en
-source_sha256: e248de3a5ca4efba81ad12d226817bfa83f4d8fb6e7c4f6f97e7bdfa0c4de67a
+source_sha256: 73bdc5dba4e00b47d2b5be5693e9f68c66c59a8b759866acc07828e40f9b7acd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Eye Clinic (Ophthalmology)
@@ -17,11 +22,30 @@ items:
   sudden_vision_loss:
     label: Sudden loss of sight
     text: Have you suddenly lost sight in one or both eyes?
+    told: "You said you suddenly lost vision in one or both eyes. Is that right?"
+    told_proxy: "You said the patient suddenly lost vision in one or both eyes. Is that right?"
   painful_red_eye_vision:
     label: Painful red eye with a change in sight
     text: Along with pain and redness in your eye, has your sight changed?
+    told: "You said you have pain and redness in your eye with a change in your vision. Is that right?"
+    told_proxy: "You said the patient has pain and redness in the eye with a change in their vision. Is that right?"
   chemical_eye_injury:
     label: Chemical in the eye
     text: Has a chemical, for example bleach or a limescale remover, got into your eye?
+    told: "You said a chemical got into your eye. Is that right?"
+    told_proxy: "You said a chemical got into the patient's eye. Is that right?"
+  retinal_detachment_signs:
+    label: "Curtain, flashes or floaters in your vision"
+    text: "Has something like a curtain or shadow come over part of your vision, or have you had new flashes of light or a sudden shower of floating spots?"
+    help: "For example, as if a curtain is coming down from one edge of your vision, or lights like lightning flashes in the dark."
+    proxy: "Has something like a curtain or shadow come over part of the patient's vision, or have they had new flashes of light or a sudden shower of floating spots?"
+    told: "You said something like a curtain or shadow came over part of your vision, or you had flashes of light or a sudden shower of floating spots. Is that right?"
+    told_proxy: "You said something like a curtain or shadow came over part of the patient's vision, or they had flashes of light or a sudden shower of floating spots. Is that right?"
+  penetrating_eye_injury:
+    label: "Sharp object or high-speed fragment in the eye"
+    text: "Did something sharp go into your eye, or did a fragment fly into your eye at speed, for example while grinding?"
+    proxy: "Did something sharp go into the patient's eye, or did a fragment fly into their eye at speed, for example while grinding?"
+    told: "You said something sharp went into your eye, or a fragment flew into your eye at speed. Is that right?"
+    told_proxy: "You said something sharp went into the patient's eye, or a fragment flew into their eye at speed. Is that right?"
 red_scripts:
   s_red_goz_hastaliklari: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

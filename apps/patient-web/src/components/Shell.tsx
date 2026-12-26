@@ -2,7 +2,7 @@
 import { useRef, type ReactNode } from "react";
 import { useI18n } from "@/i18n/context";
 import { useLargeText } from "@/lib/textSize";
-import { BrandMark } from "./BrandMark";
+import { BrandMark } from "@onvizit/ui/brand";
 
 export type Wash = "ambient" | "calm";
 
@@ -28,7 +28,6 @@ export function Shell({
   layout?: "page" | "chat";
 }) {
   const [large] = useLargeText();
-  const { t } = useI18n();
   return (
     <div className="pw-shell ambient" data-text={large ? "large" : undefined} data-layout={layout}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
@@ -37,9 +36,9 @@ export function Shell({
         <span className="pw-wash__blob pw-wash__blob--c" />
       </div>
       <header className={layout === "chat" ? "pw-top pw-top--chat glass-chrome" : "pw-top"}>
-        <span className="pw-brand">
-          <BrandMark className="pw-brand__mark" size={layout === "chat" ? 38 : 44} />
-          <span className="pw-brand__name">{t.platform}</span>
+        {/* The Önvizit logo (owner decision 156): the orb is the body of the Ö; static in the header. */}
+        <span className="pw-brand" lang="tr">
+          <BrandMark variant="wordmark" className="pw-brand__wm" size={layout === "chat" ? 28 : 32} />
         </span>
         {center ? <div className="pw-top__center">{center}</div> : null}
         {right || textToggle ? (
@@ -81,7 +80,7 @@ export function TextSizeToggle() {
         <span className="pw-textsize__glyph" aria-hidden="true">
           A+
         </span>
-        {t.textSize.label}
+        <span className="pw-textsize__label">{t.textSize.label}</span>
       </button>
     </div>
   );

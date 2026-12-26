@@ -37,6 +37,7 @@ from conftest import REPO_PACKS
 from eventlog import Log
 from test_r9_reader import REG, term
 from test_signoff_r20_wiring import _started
+from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.compiler import PackCompileError, compile_pack, load_pack_file
@@ -153,7 +154,8 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29, 30, 31, 32)
+        f"**Signed (revision {n}).**" in text
+        for n in (22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
     )  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
@@ -198,6 +200,9 @@ def test_changed_decision_tables_are_signed_in_revision_22(name: str, version: s
     if name == "uroloji" and data["signoff"]["revision"] == 25:  # signed again (test_signoff_r25)
         assert data["version"] > version and data["signoff"]["at"] == "2026-12-21", name
         return
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -214,9 +219,17 @@ def test_only_the_tables_of_the_approved_items_changed() -> None:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         if path.stem in TABLE_VERSIONS:
             # Pack revision 25 (decision 117) signed the uroloji table again (test_signoff_r25).
-            assert data["signoff"]["revision"] in ((22, 25) if path.stem == "uroloji" else (22,)), path.stem
+            # Pack revision 33 (decision 160) signed the gogus_hastaliklari and uroloji tables again
+            # (test_signoff_r33).
+            assert data["signoff"]["revision"] in ((22, 25, 33) if path.stem == "uroloji" else (22, 33)), (
+                path.stem
+            )
+        elif path.stem == "goz_hastaliklari":
+            # Revisions 33 (decision 160) and 39 (decision 195) changed the goz table; combined at integration
+            # (0.1.3), it carries revision 39's signature (test_signoff_r39).
+            assert data["signoff"]["revision"] == 39, path.stem
         else:
-            assert data["signoff"]["revision"] < 22, path.stem
+            assert data["signoff"]["revision"] < 22 or path.stem in R33_TABLE_VERSIONS, path.stem
 
 
 @pytest.mark.parametrize(("name", "version"), sorted(PACK_VERSIONS.items()))
@@ -227,9 +240,12 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23), pack revision 25
     # uroloji (decision 117; test_signoff_r25), and pack revision 29 all five (decision 130, the S2 staff
     # line; test_signoff_r29), pack revision 30 common and dahiliye (decision 131; test_signoff_r30), pack
-    # revision 31 common, dahiliye and uroloji (decision 134; test_signoff_r31).
-    later = {"common": "0.1.16", "dahiliye": "0.1.12", "kardiyoloji": "0.1.11", "ortopedi": "0.1.12"}
-    later["uroloji"] = "0.1.13"
+    # revision 31 common, dahiliye and uroloji (decision 134; test_signoff_r31), pack revision 33 all five
+    # (decision 160; test_signoff_r33) and the draft revision 38 common, dahiliye and uroloji
+    # (test_signoff_r38).
+    # Revision 41 (owner decision 214; test_signoff_r41): common 0.1.19.
+    later = {"common": "0.1.19", "dahiliye": "0.1.14", "kardiyoloji": "0.1.12", "ortopedi": "0.1.13"}
+    later["uroloji"] = "0.1.14"
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 22" in raw
     section = _section()
@@ -719,7 +735,10 @@ def test_sc8_a_told_no_on_an_item_that_is_no_red_flag_is_put_as_a_check() -> Non
     "text", ["evet", "dogru", "he", "aynen", "evet yok", "evet ateşim yok", "doğru, ateşim yok"]
 )
 def test_sc8_a_bare_confirmation_confirms_the_told_no(text: str) -> None:
-    assert _reply("uroloji", "fever_present", text, told_value="no") == [("no", N)]
+    # Pack revision 33 (on-site round 4, signed in decision 160): uroloji's fever is now read by a RED rule
+    # and opens red flags, so a told "no" there is its own question (test_signoff_r22_review);
+    # enfeksiyon_hastaliklari keeps the calm check.
+    assert _reply("enfeksiyon_hastaliklari", "fever_present", text, told_value="no") == [("no", N)]
 
 
 @pytest.mark.parametrize(
@@ -735,7 +754,9 @@ def test_sc8_a_bare_confirmation_confirms_the_told_no(text: str) -> None:
     ],
 )
 def test_sc8_anything_else_is_never_a_confirmed_no(text: str, want: list[Any]) -> None:
-    assert _reply("uroloji", "fever_present", text, told_value="no") == want
+    assert (
+        _reply("enfeksiyon_hastaliklari", "fever_present", text, told_value="no") == want
+    )  # rev 33: see above
 
 
 def test_sc8_a_red_flag_told_no_is_still_its_own_question() -> None:

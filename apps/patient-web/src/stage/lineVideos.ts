@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sha256Hex } from "@/lib/sha256";
 
 /**
  * Lip-synced line videos (owner decisions 11, 13, 93): silent videos of the host saying one line, keyed by
@@ -14,6 +15,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 export const LINE_VIDEO_BASE = "/media/mascot/lines";
 
 const SHA = /^[0-9a-f]{64}$/;
+
+/**
+ * Decision A (#481): the mark of a Turkish line video lent to a line in another language that has none of its
+ * own (`?lent=1`; the server ignores it). Lent lips follow that line's own voice (lib/voiceClock.ts).
+ */
+const LENT = "lent=1";
 
 export interface LineIndex {
   /** Keys of the videos to play. */
@@ -43,10 +50,15 @@ export async function loadLineVideos(fetcher: typeof fetch = (...a) => fetch(...
   return (await loadLineIndex(fetcher)).lines;
 }
 
-/** sha256 of the text as the clip store keys it (UTF-8 of the spoken text). */
+/**
+ * sha256 of the text as the clip store keys it (UTF-8 of the spoken text). Web Crypto where the page has it;
+ * a booth opened over plain http has none (secure contexts only) and got no key, so no text-keyed line video
+ * played there (the intro, the colleague's lines, every line without a clip address): lib/sha256 then.
+ */
 export async function textKey(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
+  if (!subtle) return sha256Hex(text);
+  const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -65,6 +77,8 @@ export interface LineVideos {
   videoFor: (text: string, clip?: string | null) => string | null;
   /** The line's video no longer matches its regenerated voice: the host listens instead (owner decision 110). */
   staleFor: (text: string, clip?: string | null) => boolean;
+  /** Decision A: the Turkish line's video (by its clip key `video_key_tr`), lent to a line with none of its own; or null. */
+  lentFor: (keyTr: string | null | undefined) => string | null;
 }
 
 /** The pod's line videos and the keys of the texts asked about. `texts` may change; keys are cached. */
@@ -80,7 +94,7 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
       live = false;
     };
   }, []);
-  const missing = have && have.size > 0 && typeof crypto !== "undefined" && crypto.subtle ? texts.filter((t) => !keys.has(t)) : [];
+  const missing = have && have.size > 0 ? texts.filter((t) => !keys.has(t)) : [];
   const want = missing.join("\u0000");
   useEffect(() => {
     if (!want) return;
@@ -95,7 +109,7 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
     };
   }, [want]);
   const keyed = useCallback(
-    (list: readonly string[]) => !have || have.size === 0 || typeof crypto === "undefined" || !crypto.subtle || list.every((t) => keys.has(t)),
+    (list: readonly string[]) => !have || have.size === 0 || list.every((t) => keys.has(t)),
     [have, keys],
   );
   const find = useCallback(
@@ -110,5 +124,18 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
     [find, index],
   );
   const staleFor = useCallback((text: string, clip?: string | null) => !!find(index?.stale, text, clip), [find, index]);
-  return { ready: index !== null, keyed, videoFor, staleFor };
+  const lentFor = useCallback((keyTr: string | null | undefined) => (keyTr && SHA.test(keyTr) && index?.lines.has(keyTr) && !index.stale.has(keyTr) ? `${LINE_VIDEO_BASE}/${keyTr}.mp4?${LENT}` : null), [index]);
+  return { ready: index !== null, keyed, videoFor, staleFor, lentFor };
+}
+
+const fellBack = new Set<string>();
+/**
+ * Owner 2026-12-24: why a host line has no lip-synced video of its own (1.0.0a: Vela says it; no drawn mouth), logged
+ * once per reason and line as `[viva-lips] fallback: <reason>` so it can be read in the booth's console.
+ */
+export function lipsFallback(reason: string, line = ""): void {
+  const key = `${reason}\u0000${line}`;
+  if (fellBack.has(key)) return;
+  fellBack.add(key);
+  console.info(`[viva-lips] fallback: ${reason}${line ? ` (${line})` : ""}`);
 }

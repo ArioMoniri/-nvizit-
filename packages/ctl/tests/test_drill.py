@@ -233,3 +233,14 @@ def test_slo_runs_the_api_tool(tree, capsys, monkeypatch) -> None:
     assert run(capsys, "--config", path, "slo", "--json", "--min-calls", "3")[0] == 1
     assert calls[0][0] == sys.executable and calls[0][-3:] == ["slo", "--min-calls", "10"]
     assert calls[1][-4:] == ["slo", "--min-calls", "3", "--json"]
+
+
+def test_trace_explain_runs_the_api_tool(tree, capsys, monkeypatch) -> None:
+    path = tree()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: calls.append(argv) or 3)
+    trace = "0af7651916cd43dd8448eb211c80319c"
+    assert run(capsys, "--config", path, "trace", "explain", trace)[0] == 3
+    assert run(capsys, "--config", path, "trace", "explain", trace, "--json")[0] == 3
+    assert calls[0][1:] == ["-m", "onvizit_api.step_spans", "explain", trace]
+    assert calls[1][-1] == "--json"

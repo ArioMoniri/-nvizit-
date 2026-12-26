@@ -40,12 +40,16 @@ export interface Scenario {
   lean?: boolean;
   /** Session language of a resumed session (a started one takes the start-session body's). */
   language?: Lang;
-  /** The api has no `GET /booth/phrases`, interpret, corrections or staff call (older api): the booth falls back. */
+  /** The api has no `GET /booth/phrases`, interpret or corrections (older api): the booth falls back. */
   legacy?: boolean;
   /** Correcting an answer to "yes" raises RED (a correction can raise RED, never clear it). */
   redOnCorrectionYes?: boolean;
   /** Replace fields of the question served at question_1 (typed-tray checks: onset strip, 0–10 scale). */
   firstQuestion?: Json;
+  /** Replace fields of the question served at question_2 (kit 3f.2: two yes/no questions in a row). */
+  secondQuestion?: Json;
+  /** Replace the end check's pending facts (kit 3f.2, C-SIM finding 3: answers read with a check, no spans). */
+  confirmFacts?: Json[];
   /** Multi-turn narrative (#32): the narrative stays open for up to this many turns, until `done: true`. */
   narrativeTurns?: number;
   /** Departments the booth context lists (staff picker, patient picker); default: the fixture's three. */
@@ -62,6 +66,12 @@ export interface Scenario {
   ai?: "ready" | "unavailable" | { warmPolls: number; eta_s?: number | null };
   /** Clips are real (a short silent WAV) instead of 404, so the booth's player stays "speaking". */
   clips?: boolean;
+  /**
+   * Letter timing of the clips (`/api/v1/clips/<sha>.align.json`, services/inference voice/alignment.py):
+   * `POST /tts` then answers with a content-addressed clip and this file is its timing. Absent: no file (404),
+   * the booth estimates it.
+   */
+  alignment?: Json;
   /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
   collected?: boolean;
   /** Items of that panel the patient skipped (status `skipped`, no value): RB-62's notepad shows them as missing. */
@@ -82,26 +92,79 @@ export interface Scenario {
   localise?: "head" | "body" | "abdomen" | "hand" | "foot" | "leg" | "arm" | "neck" | "lower_back" | "face" | "upper_back" | "chest" | "all" | "handsigned" | "allsigned";
   /** The follow-up has Vida's cached clip (default); false: no clip, so Vela asks it. */
   followupClip?: boolean;
+  /**
+   * Owner decision 177: the question at this state is one of the department's prepared follow-up questions,
+   * asked by Vida (`question.speaker: vida`) with his own clip of it.
+   */
+  vidaAt?: StateName;
+}
+
+/** The host's default intro (Turkish), as the settings registry has it. */
+const HOST_INTRO_TR = [
+  "Merhaba, hoş geldiniz! Ben Viva.",
+  "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+  "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
+];
+/** The signed en/ar/ru lines of the host and the colleague (owner decision 144), as `settings_registry` has them. */
+const HOST_LINES: Record<"en" | "ar" | "ru", { intro: Record<string, string>; handover_line: string; return_line: string }> = {
+  en: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "Hello, welcome! I'm Viva.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Until your doctor calls you, let's have a little chat together. You tell me and I take notes, so your doctor does not have to ask everything again from the start.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "And this is my teammate Vida. If a question comes to his mind along the way, he will step in, so don't be surprised. Shall we begin if you are ready?",
+    },
+    handover_line: "My colleague has a question for you.",
+    return_line: "Thank you, I have noted that. Let's continue.",
+  },
+  ar: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "إلى أن يناديكم طبيبكم، لنتحدث قليلًا معًا. تحدثوا أنتم وأنا أدوّن الملاحظات، حتى لا يضطر طبيبكم إلى أن يسأل عن كل شيء من البداية.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "وهذا زميلي في الفريق Vida. إذا خطر له سؤال في أثناء ذلك فسيتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+    },
+    handover_line: "لدى زميلي سؤال لكم.",
+    return_line: "شكرًا، دوّنت ذلك. لنتابع.",
+  },
+  ru: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "Здравствуйте, добро пожаловать! Я Вива.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Пока Ваш врач Вас не вызвал, давайте немного побеседуем. Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "А это мой коллега Vida. Если у него по ходу возникнет вопрос, он вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+    },
+    handover_line: "У моего коллеги есть к Вам вопрос.",
+    return_line: "Спасибо, я записала. Продолжим.",
+  },
+};
+/**
+ * `languages` as `settings_registry.presentation` serves it: the host's Turkish intro lines in each other booth
+ * language (a line with no signed translation left out), so a scenario's own `host.intro_lines` (none: no intro)
+ * holds in every language, as on the api.
+ */
+function hostLanguages(intro: unknown): Json {
+  const lines = Array.isArray(intro) ? (intro as string[]) : [];
+  return Object.fromEntries(
+    (Object.keys(HOST_LINES) as (keyof typeof HOST_LINES)[]).map((lang) => {
+      const own = HOST_LINES[lang];
+      return [lang, { intro_lines: lines.flatMap((l) => (own.intro[l] ? [own.intro[l]] : [])), handover_line: own.handover_line, return_line: own.return_line }];
+    }),
+  );
 }
 
 /** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
 export const STAGE_PRESENTATION: Json = {
   version: 1,
-  host: {
-    intro_lines: [
-      "Merhaba, hoş geldiniz! Ben Viva.",
-      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
-      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
-    ],
-  },
-  colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
-  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true },
+  host: { intro_lines: HOST_INTRO_TR },
+  languages: hostLanguages(HOST_INTRO_TR),
+  colleague: { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
+  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true, answer_max_s: 20 },
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
   stage: { icon_animations: false },
   reports: { enabled: true },
+  // Owner decision 162: the hearing hint and lines are signed, `hearing.prompts` on at install.
+  hearing: { prompts: true },
 };
 
 const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };
@@ -219,8 +282,6 @@ export class FixtureApi {
    * the research screen after signing instead of straight to done.
    */
   researchAsked = false;
-  /** The latest `POST /staff-call` (one per minute, else `429 rate_limited`). */
-  staffCall: { at: string; reason: string } | null = null;
   /** RB-47: who answers now, whether a red-flag fact was told and whether the parent check is done. */
   answerer: "parent" | "child" | null = null;
   redTold = false;
@@ -308,11 +369,13 @@ export class FixtureApi {
   }
 
   state(): Json {
-    const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
+    const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language };
     const ai = this.ai();
     if (ai) s.ai = ai;
     if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
+    if (this.current === "question_2" && this.scenario.secondQuestion) s.question = { ...(s.question as Json), ...this.scenario.secondQuestion };
     if (this.current === "confirm" && this.scenario.checkQuestion) s.question = load<Json>("states/question_2.json").question;
+    if (this.current === "confirm" && this.scenario.confirmFacts) s.pending_confirmations = this.scenario.confirmFacts;
     if (this.scenario.unbooked || this.booked === null) {
       s.booked_department = null;
       if (this.current === "department") s.department = null;
@@ -335,10 +398,11 @@ export class FixtureApi {
     }
     if (this.scenario.followupAt === this.current) {
       s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
-      // Vida speaks only her own cached clips (owner decision 103): the follow-up comes with one unless the
+      // Vida speaks only his own cached clips (owner decision 103): the follow-up comes with one unless the
       // scenario asks for a follow-up without it (then Vela asks it).
       if (s.question && this.scenario.followupClip !== false) s.question = { ...(s.question as Json), clip_url: "/api/v1/clips/vida-followup.mp3" };
     }
+    if (this.scenario.vidaAt === this.current && s.question) s.question = { ...(s.question as Json), speaker: "vida", clip_url: "/api/v1/clips/vida-prepared.mp3" };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;
@@ -355,6 +419,13 @@ export class FixtureApi {
   /** The departments the booth context lists. */
   departments(): Json[] {
     return this.scenario.departments ?? (load<Json>("context_staff.json").departments as Json[]);
+  }
+
+  /** The booth was given back a session left mid-way (onprem-v1 section 5.4, `resumed: true`): its next
+   *  reads are that session at `at`. */
+  resumeTo(at: StateName): void {
+    this.phase = "session";
+    this.current = at;
   }
 
   posts(path: string): unknown[] {
@@ -415,9 +486,11 @@ export class FixtureApi {
     if (path === "/api/v1/booth/presentation") {
       const p = this.scenario.presentation;
       if (!p) return this.json(route, NOT_FOUND, 404);
-      return this.json(route, { ...STAGE_PRESENTATION, ...p });
+      const host = (p.host as Json | undefined) ?? (STAGE_PRESENTATION.host as Json);
+      return this.json(route, { ...STAGE_PRESENTATION, languages: hostLanguages(host.intro_lines), ...p });
     }
-    if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
+    if (path === "/api/v1/tts") return this.json(route, { clip_url: this.scenario.alignment ? `/api/v1/clips/${ALIGNED_CLIP}.mp3` : "/api/v1/clips/fixture.mp3" });
+    if (path.endsWith(".align.json")) return this.scenario.alignment ? this.json(route, this.scenario.alignment) : route.fulfill({ status: 404, body: "" });
     if (path.startsWith("/api/v1/clips/")) return this.scenario.clips ? route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() }) : route.fulfill({ status: 404, body: "" });
     if (path === "/api/v1/booth/sessions") {
       const lang = (body as Json | null)?.language;
@@ -436,8 +509,9 @@ export class FixtureApi {
     if (method === "POST" && /^answers\/[^/]+\/interpret$/.test(sub)) {
       if (this.scenario.legacy) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
       const q = (this.state().question ?? {}) as Json;
-      // Like services/api: only the current question (`409 question_mismatch`).
-      if (sub.split("/")[1] !== q.item_id) return this.json(route, { error: { code: "question_mismatch", message_tr: "Soru değişti.", retryable: false } }, 409);
+      // Like services/api: only the current engine question (`409 question_mismatch`); the closing question for
+      // the doctor (dq-1, owner decision 106) is never one, so it is always refused (C-SIM finding 5).
+      if (sub.split("/")[1] !== q.item_id || q.item_id === "dq-1") return this.json(route, { error: { code: "question_mismatch", message_tr: "Soru değişti.", retryable: false } }, 409);
       const text = String(b.text ?? "");
       // Like services/api: `display` is the reply in proper spelling (the only form shown); `yes_no` is set
       // only when the whole reply is a yes/no word ("he", "aynen", "yoo"), for a check that is pending.
@@ -460,13 +534,8 @@ export class FixtureApi {
     // RB-57: line timings and line reports (ids only), like services/api.
     if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
     if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
-    if (method === "POST" && sub === "staff-call") {
-      if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
-      if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)
-        return this.json(route, { error: { code: "rate_limited", message_tr: "Lütfen biraz bekleyip yeniden deneyin.", retryable: true } }, 429);
-      this.staffCall = { at: new Date().toISOString(), reason: String(b.reason ?? "patient_request") };
-      return this.json(route, { status: "accepted", called_at: this.staffCall.at }, 202);
-    }
+    // Issue 396: one hearing prompt, counted by kind (the panel's İzleme).
+    if (method === "POST" && sub === "hearing") return this.json(route, { counted: true }, 202);
     if (method === "POST" && sub === "red/core/stop") {
       // Like services/api: the core ends at once (idempotent on the RED screen).
       if (this.current === "red_core") this.current = "red";
@@ -549,6 +618,11 @@ export class FixtureApi {
       case "POST research":
         this.current = "done";
         return this.json(route, { withdrawal_code: b.consent === true ? "K7QM-2XRP-9DTA" : null });
+      case "POST research/readalong":
+        // Like services/api: only with the code the research answer just gave.
+        return b.withdrawal_code === "K7QM-2XRP-9DTA"
+          ? this.json(route, { stored: Array.isArray(b.readings) ? b.readings.length : 0 }, 202)
+          : this.json(route, { error: { code: "research_consent_required", message_tr: "Araştırma onayı yok.", retryable: false } }, 403);
       case "POST research/passage":
         // Like services/api: accepted, voice-converted and stored in the background.
         return this.json(route, { accepted: true }, 202);
@@ -558,8 +632,9 @@ export class FixtureApi {
       case "GET done":
         return this.json(route, load("done.json"));
       case "GET story":
-        // The pod's story read-back (flow 2): served on the story screen and after it.
-        return this.json(route, load("story.json"));
+        // The pod's story read-back (flow 2): served on the story screen and after it, in the session language
+        // (the api builds it from the signed template lines in that language).
+        return this.json(route, { ...load<Json>(this.language === "tr" ? "story.json" : `story_${this.language}.json`), language: this.language });
       case "POST story/decision":
         // Like the engine: the decision ends the questions; research follows when the patient ticked it.
         this.current = this.scenario.research ? "research" : "done";
@@ -573,6 +648,9 @@ export class FixtureApi {
 }
 
 /** 2 s of 8 kHz 8-bit mono silence: a real, playable clip. */
+/** The content address of the clip whose timing `Scenario.alignment` is. */
+export const ALIGNED_CLIP = "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3";
+
 function silentWav(): Buffer {
   const n = 16_000;
   const head = Buffer.alloc(44);

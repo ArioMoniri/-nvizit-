@@ -20,6 +20,14 @@ DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
 #: Owner decision 69: on the pod research recordings are kept for 10 years. The same number is the default
 #: of the runtime setting ``research.retention_days``; a test keeps the two equal.
 ONPREM_RESEARCH_RETENTION_DAYS = 3650
+#: Site test 2026-12-22: the on-site note lane answers in ~15 s at p95 and 3 of 9 visits fell back to the
+#: template at 12 s. The on-prem wait for the note and story texts; the cloud default stays 12 s.
+ONPREM_PREVISIT_TEXT_DEADLINE_S = 20.0
+#: On-site request (one booth per site): on the pod a kiosk may look up 300 appointments an hour, so the
+#: owner never meets "çok fazla deneme"; the 5 a minute per kiosk (T.C. enumeration bursts) and the 120 a
+#: minute for every kiosk together stay. The same number is the default of the runtime setting
+#: ``lookup.rate_per_kiosk_per_hour``; a test keeps the two equal. The cloud default stays 60.
+ONPREM_LOOKUP_RATE_PER_KIOSK_PER_HOUR = 300
 # Internal callers and the role each token grants.
 CALLER_ROLES = {
     "patient-web": "booth",
@@ -42,6 +50,10 @@ class Settings(BaseSettings):
     deployment: Literal["cloud", "onprem"] = "cloud"
     version: str = "0.1.0"
     commit: str | None = None
+    # Paid cloud voice and video generation (the cloud providers) from the admin panel (ONVIZIT_PAID_MEDIA).
+    # Unset: allowed in the cloud profile, refused on-prem (owner rule: the pod buys nothing; on-site P0).
+    # ``true`` allows it on a pod on purpose, ``false`` refuses it anywhere.
+    paid_media: bool | None = None
 
     # ``postgresql://`` and ``postgres://`` connection strings are accepted and run on asyncpg.
     database_url: str = DEV_DATABASE_URL
@@ -78,6 +90,28 @@ class Settings(BaseSettings):
     # after each step with its own deadline; question time then picks from it without a model call.
     rank_planner: bool = False
     rank_plan_deadline_ms: int = Field(default=15000, ge=1000, le=30000)
+    # Sim review r31 F1 (ONVIZIT_REPLY_EXTRACTION): ``auto`` = an answer waits for the model's reading of
+    # its words only when they name a red flag; words the rules read in full get no model call, any other
+    # free text is read after the answer is stored. ``always`` = every reply waits (the earlier behaviour).
+    reply_extraction: Literal["auto", "always"] = "auto"
+    # Booth latency (ONVIZIT_PREFETCH): ``on`` = while the patient reads a screen, the lane calls of its
+    # likely answers ("that's all" after the story, "no"/"yes" to the last question, "confirm all" at the
+    # end check) are made ahead at background priority and taken by the answer only when its call is
+    # exactly the same (prefetch.py); ``off`` = every call is made when the answer comes (as before).
+    prefetch: Literal["on", "off"] = "on"
+    prefetch_max_inflight: int = Field(default=4, ge=1, le=64)
+    # How the story is read (owner decision 159, 2026-12-23): every story turn waits for the model's reading
+    # before the booth goes on, so a red flag only the model reads in the story is asked before any other
+    # question; the wait ends at the extraction lane's deadline (``model.timeout_ms.extraction`` + 3 s), then
+    # the booth goes on with the rules' reading and the model reads the turn in the background. The other
+    # mode (a turn the rules see no red flag in is read while the booth goes on) is the admin setting
+    # ``model.story_reading`` = ``background``, never the default; there is no environment switch for it.
+    # The longest a request waits for a background reading (words the rules see a red flag in; the end of
+    # the questions) before the booth goes on with the rules' reading (ONVIZIT_NARRATIVE_WAIT_S).
+    narrative_wait_s: float = Field(default=8.0, ge=0.0, le=60.0)
+    # Booth latency (ONVIZIT_SERVER_TIMING): the ``Server-Timing`` header on booth routes (durations by cause,
+    # step_timing.py), read by ``onvizitctl latency-sim``.
+    server_timing: bool = True
     # Decision model (ONVIZIT_DECISION_MODEL=on|off, default off; on in compose and tests): a
     # deterministic Bayesian question selector over the signed tables of content/decision (empty
     # ONVIZIT_DECISION_DIR means content/decision beside packs_dir). It orders questions after red
@@ -118,6 +152,16 @@ class Settings(BaseSettings):
     # because it changes every session's flow.
     # Off: the site is still never assumed and a site said later is still attached.
     site_ask: bool = False
+    # Admin media banners (ONVIZIT_MEDIA_BANNERS=on|off, default off; owner decision of 2026-12-25 for
+    # v1.0.0): the Medya tab's "missing lip-sync videos" (en/ar/ru) and "raise video quality" banners and
+    # their request exports (onvizit_api.clip_kit.media_gaps). Off until the owner signs their wording.
+    media_banners: bool = False
+    # What media is being made now (ONVIZIT_MEDIA_MAKING=tr_urgent|none, default tr_urgent; owner request of
+    # 2026-12-24): the Medya tab's "pending media" banner says so above the counts of what waits. tr_urgent:
+    # only the urgent Turkish media is being made, so the en/ar/ru line videos and the quality re-renders
+    # wait. none: the banner lists what waits without that sentence. The counts are never set here: they come
+    # from the catalogue and the media manifest (onvizit_api.clip_kit.media_gaps).
+    media_making: Literal["tr_urgent", "none"] = "tr_urgent"
     # Sim review r27 N12 (owner decisions of 2026-12-21: option b; signed and switched on, decision 120;
     # ONVIZIT_SEVERITY_READBACK=on|off, default on): after a told verbal severity the 0-10 question is asked
     # with a read-back line that confirms it and asks for the number (content/overlays/
@@ -140,7 +184,20 @@ class Settings(BaseSettings):
     ai_status_cache_s: float = Field(default=5.0, ge=0.0, le=60.0)
     ai_warm_interval_s: float = Field(default=30.0, ge=0.0, le=600.0)
     ai_typical_eta_s: int = Field(default=510, ge=0, le=3600)
+    # Site P0 2026-12-22 (a long complaint ended in ``no_body``: the booth stops waiting after 30 s): the most
+    # seconds one request waits for the extraction model (ONVIZIT_EXTRACT_REQUEST_DEADLINE_S; 0: the lane's
+    # own timeout). Past it the request goes on with the rules' reading and the turn is read again later.
+    extract_request_deadline_s: float = Field(default=18.0, ge=0.0, le=120.0)
+    # Site P0 2026-12-22 (two kiosks queueing on one model server): the most extraction calls this api
+    # process has on the model server at once (ONVIZIT_EXTRACT_MAX_CONCURRENT; 0: no cap), first come, first
+    # served; the wait counts against the deadline above. One visit never has two calls at once.
+    extract_max_concurrent: int = Field(default=2, ge=0, le=64)
     lane_timeout_ms: int = 8000
+    # Site retest 2026-12-22 (finding 5: 36 extraction calls of up to 13.7 s in one visit): the model reads
+    # at most this many question-phase replies per visit (ONVIZIT_EXTRACT_MAX_REPLY_READS; 0: none, the
+    # rules read them all). A bare yes, no, "bilmiyorum" or number is never sent, nor the same words twice;
+    # a story turn is read at the time and, once, again (the late read), never more.
+    extract_max_reply_reads: int = Field(default=8, ge=0, le=200)
 
     vault_backend: Literal["openbao", "local"] = "openbao"
     openbao_addr: str = "http://openbao:8200"
@@ -204,6 +261,14 @@ class Settings(BaseSettings):
     # ONVIZIT_ACCESS_LINKS_FILE: the access links of every pod address, written by the installer
     # (``onvizitctl ports assign``); the admin panel's Erişim page shows them.
     access_links_file: str = ""
+    # ONVIZIT_POD_BOOTSTRAP_FILE / ONVIZIT_POD_HEALTH_FILE: the pod's bootstrap file and where the last
+    # `onvizitctl health` report is kept (var/run/health.json); the api renews it every 15 minutes and the
+    # admin panel shows its warnings (onvizit_api.pod_health). Empty: no pod health (the cloud).
+    pod_bootstrap_file: str = ""
+    pod_health_file: str = ""
+    # ONVIZIT_JOB_STATE_DIR: where each retention round leaves its last run (var/run/jobs/<job>.json,
+    # onvizit_obs.jobruns) for the ``retention.*`` checks of `onvizitctl health`. Empty: not recorded.
+    job_state_dir: str = ""
     # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
     # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
     log_levels: str = "onvizit=INFO"
@@ -217,9 +282,24 @@ class Settings(BaseSettings):
     # ONVIZIT_ADMIN_CLOCK_PROBE_FILE: where ``onvizitctl auth clock-offset --from-browser`` leaves its
     # one-time token and reads back the browser's time (``var/run/clock-probe.json``). Empty: no probe.
     admin_clock_probe_file: str = ""
+    # ONVIZIT_BACKUP_DIR: the scheduled database backups of ``onvizitctl`` (``var/backups``) and its
+    # ``last.json``; the admin panel's backup view reads the last round from it and ``backup.copy_to`` may
+    # not point into it (owner decision 186). Empty: no backup view (the cloud profile).
+    backup_dir: str = ""
+    # ONVIZIT_ADMIN_NTP_HOST mirrors ``auth.ntp_host`` of the bootstrap file: the hospital's time server
+    # (``host`` or ``host:port``, SNTP over UDP; or ``https://<host>[:port]``, whose ``Date`` header is read
+    # where UDP 123 is closed, such as the appointment service's address). Set: the offset for one-time
+    # codes is measured from it at start and every ``admin_ntp_refresh_s`` seconds, and replaces the one
+    # above when the two differ by more than 5 s (bounded to ±3600 s, logged and audited). Empty: none.
+    admin_ntp_host: str = ""
+    admin_ntp_refresh_s: int = Field(default=3600, ge=60, le=86400)
     # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only
     # the address the request itself was sent to, which is what a panel opened by IP and port needs.
     admin_allowed_origins: str = ""
+    # ONVIZIT_NETWORK_ALLOWED_HOSTS mirrors ``[network] allowed_hosts`` of the bootstrap file (comma separated
+    # exact host names). Empty: an endpoint address (``*.url``) may name any host that resolves to the pod
+    # network only. Set: only these names, which may also resolve to link-local addresses (onvizit_obs.onnet).
+    network_allowed_hosts: str = ""
     # Two-person approval of sensitive admin actions (ONVIZIT_TWO_PERSON_APPROVAL). Unset: required in the
     # cloud profile, off on the pod, where there may be one administrator. The cloud profile ignores false.
     two_person_approval: bool | None = None
@@ -252,8 +332,6 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     resume_days: int = 7
     idle_minutes: int = 10
-    # Minimum seconds between two staff calls from one booth session (429 rate_limited inside it).
-    staff_call_interval_s: int = 60
     # RED core (owner instruction 2026-12-12): after a RED the patient answers a few core questions
     # while staff come; after this many seconds the API ends the core (``red_core_ended`` time_limit).
     red_core_time_cap_s: int = 120
@@ -274,14 +352,49 @@ class Settings(BaseSettings):
     forms_dir: str = ""
     # How long the end of an interview waits for the model-written doctor note and patient story
     # (ONVIZIT_PREVISIT_TEXT_DEADLINE_S) before both are the signed template texts. The patient is
-    # never kept waiting longer than this for their story.
+    # never kept waiting longer than this for their story. The on-prem profile uses
+    # ONPREM_PREVISIT_TEXT_DEADLINE_S when it is not given (the site's note lane answers in ~15 s at p95).
     previsit_text_deadline_s: float = Field(default=12.0, ge=0.1, le=120.0)
+    # Booth latency (ONVIZIT_PREVISIT_TEXTS): ``background`` = once the questions and the end check are done,
+    # the note and the story are made in the background while the closing screens go on (the story's
+    # read-back shows its preparing view until they are in), then the row is written; both within
+    # ``previsit_text_deadline_s`` of the end check, as before. ``wait`` = the request that ends them waits
+    # for them (the earlier behaviour).
+    previsit_texts: Literal["background", "wait"] = "background"
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
     previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)
+    # Site N7: visits completed while the model did not answer get its note and story once it is back:
+    # a round every interval (0 = off), at most per_round visits a round, one after the other.
+    previsit_backfill_interval_s: float = Field(default=60.0, ge=0.0, le=3600.0)
+    previsit_backfill_per_round: int = Field(default=3, ge=1, le=50)
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)
+    # The admin panel's read-only SQL explorer (onvizit_api.sql_explorer): the most rows one query returns
+    # (ONVIZIT_SQL_EXPLORER_ROW_LIMIT; a query may ask for fewer) and how long it may run
+    # (ONVIZIT_SQL_EXPLORER_TIMEOUT_S, the transaction's statement_timeout).
+    sql_explorer_row_limit: int = Field(default=1000, ge=1, le=10000)
+    sql_explorer_timeout_s: float = Field(default=10.0, ge=0.1, le=60.0)
+    # The explorer's own database login (NOINHERIT, member of onvizit_readonly only), on its own pool: the
+    # main login's privileges are out of its reach whatever the query does. The installer and
+    # ``onvizitctl db init-local`` make it and keep its password in the secrets file
+    # (ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD). Without a password the explorer answers "unavailable".
+    sql_explorer_database_user: str = "onvizit_explorer_login"
+    sql_explorer_database_password: str = ""
+
+    @property
+    def sql_explorer_database_url(self) -> str | None:
+        """The main connection string with the explorer's login and password, or None."""
+        if not self.sql_explorer_database_password:
+            return None
+        from sqlalchemy.engine import make_url
+
+        url = make_url(self.database_url).set(
+            username=self.sql_explorer_database_user, password=self.sql_explorer_database_password
+        )
+        return url.render_as_string(hide_password=False)
+
     # ICD code tables in the admin panel (ONVIZIT_ICD_CODES_DIR): the directory that holds the committed
     # WHO ICD-11 list (``who-icd11-mms-2026-01``) and the side list (``side``). Empty: the checkout's
     # ``knowledge/codes``. Without the list there is no built-in table set.
@@ -295,6 +408,12 @@ class Settings(BaseSettings):
     # Daily audit chain-head checkpoints (onvizit_api.checkpoints): how often the api checks that today's
     # checkpoint exists (and time-stamps pending ones). 0 turns the job off (tests).
     audit_checkpoint_interval_s: float = Field(default=3600, ge=0, le=24 * 3600)
+    # The admin panel's monitoring (onvizit_api.metric_rollup): how often the per-minute rollups and the
+    # recent endpoint calls are written (0 turns the writer off), how long rollups are kept, and the most
+    # recent calls kept (besides their 7 days).
+    metrics_rollup_interval_s: float = Field(default=60.0, ge=0.0, le=600.0)
+    metrics_retention_days: int = Field(default=90, ge=1, le=3660)
+    endpoint_calls_max_rows: int = Field(default=200_000, ge=1000, le=5_000_000)
     # RFC 3161 time-stamp authority for the checkpoints: a qualified provider (a Turkish ESHS authorised
     # by BTK). Empty: time-stamping is off ("not configured"). Basic-auth credentials, when the provider
     # uses them, come from OpenBao secret/onvizit/tsa through the container shim, never from .env.
@@ -370,6 +489,11 @@ class Settings(BaseSettings):
                 "ONVIZIT_APPOINTMENTS_URL, or leave the adapter unset until the service is handed over"
             )
 
+    @property
+    def paid_media_allowed(self) -> bool:
+        """Whether a quote or a job may go to a paid cloud media provider (see ``paid_media``)."""
+        return self.paid_media if self.paid_media is not None else self.deployment != "onprem"
+
     def _onprem_profile(self) -> None:
         """Pick the on-prem backends and refuse what the profile drops. Outside test/dev: key files only."""
         given = self.model_fields_set
@@ -379,6 +503,10 @@ class Settings(BaseSettings):
             self.storage_backend = "filesystem"
         if "research_retention_days" not in given:
             self.research_retention_days = ONPREM_RESEARCH_RETENTION_DAYS
+        if "previsit_text_deadline_s" not in given:
+            self.previsit_text_deadline_s = ONPREM_PREVISIT_TEXT_DEADLINE_S
+        if "lookup_rate_per_kiosk_per_hour" not in given:
+            self.lookup_rate_per_kiosk_per_hour = ONPREM_LOOKUP_RATE_PER_KIOSK_PER_HOUR
         if not self.oidc_credential_claim:
             # No identity-server admin API to ask: the token itself must carry the credential id.
             self.oidc_credential_claim = "cred_id"

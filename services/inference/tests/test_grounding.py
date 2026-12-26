@@ -499,3 +499,84 @@ def test_the_closed_word_lists_are_the_ones_the_clinician_role_approved() -> Non
     assert digest == "8e8533f2959cb5e6505add7d23aa3efa7d2f81a7fed4fe86aad8a529cd5a5df4"
     record = Path(__file__).resolve().parents[3] / "docs" / "review" / "onprem-signoff-2026-12-19.md"
     assert digest in record.read_text(encoding="utf-8")
+
+
+def test_a_sentence_that_is_only_too_long_does_not_void_the_others():
+    """One of three sentences over the length (a backend that does not hold ``maxLength``): it alone is
+    replaced by its template; before, it counted towards the 30 % share and voided all three."""
+    from onvizit_inference.lanes.grounding import ModelSentence, assemble
+
+    model = [
+        ModelSentence(text="Başım zonkluyor.", fact_ids=["chief_complaint"]),
+        ModelSentence(text="Başım dönüyor ve bulantım var.", fact_ids=["dizziness", "nausea"]),
+        ModelSentence(text="Başım zonkluyor " * 20 + ".", fact_ids=["chief_complaint"]),
+    ]
+    built = assemble(
+        model, facts(), [TemplateLine(**t) for t in TEMPLATES], "patient", identifiers=IDENTIFIERS
+    )
+    assert built.rejected == {"too_long": 1} and built.mode == "mixed" and built.model_sentences == 2
+
+
+def test_the_identifier_guard_ignores_the_note_s_role_word_and_the_cited_labels():
+    """Site retest: the acceptance patients were "Test Hasta" / "Ornek Hasta" and every "Hasta …" sentence
+    of the note was rejected as an identifier, although the model never sees a name (fact values are
+    scrubbed before they are sent). A token that is a reporting word or a word of a cited label is the
+    reporting or clinical word; a real name or a number still fires."""
+    from onvizit_inference.lanes.grounding import GroundFact, check_sentence
+
+    f = {
+        "chief_complaint": GroundFact(
+            id="chief_complaint", label_tr="Ana şikâyet", value_tr="karnım ağrıyor", polarity="value"
+        ),
+        "fever_now": GroundFact(id="fever_now", label_tr="Ateş", value_tr="Evet", polarity="yes"),
+    }
+    assert (
+        check_sentence(
+            "Hasta karnının ağrıdığını belirtiyor.",
+            ["chief_complaint"],
+            f,
+            "doctor",
+            identifiers=["Ornek Hasta"],
+        )
+        == []
+    )
+    assert (
+        check_sentence(
+            "Hasta ateşi olduğunu belirtiyor.", ["fever_now"], f, "doctor", identifiers=["Selvi", "Ateş"]
+        )
+        == []
+    )
+    named = check_sentence(
+        "Ornek Hanım karnının ağrıdığını belirtiyor.",
+        ["chief_complaint"],
+        f,
+        "doctor",
+        identifiers=["Ornek Hasta"],
+    )
+    assert "identifier" in named
+    numbered = check_sentence(
+        "Hasta TEST-kabul-1 karnının ağrıdığını belirtiyor.",
+        ["chief_complaint"],
+        f,
+        "doctor",
+        identifiers=["TEST-kabul-1"],
+    )
+    assert "identifier" in numbered
+
+
+def test_a_vowel_dropped_form_in_the_facts_grounds_the_plain_word():
+    """ "karnım" (the patient's) grounds "karın" (the model's), "ağzım" grounds "ağız", "omzum" "omuz":
+    the same word in another case. Morphology only; a different word is still not grounded."""
+    from onvizit_inference.lanes.grounding import GroundFact, check_sentence
+
+    f = {
+        "chief_complaint": GroundFact(
+            id="chief_complaint", label_tr="Ana şikâyet", value_tr="karnım ve omzum ağrıyor", polarity="value"
+        ),
+        "dry_mouth": GroundFact(id="dry_mouth", label_tr="Ağız kuruluğu", value_tr="Evet", polarity="yes"),
+    }
+    assert check_sentence("Hasta karın ve omuz ağrısı tarif ediyor.", ["chief_complaint"], f, "doctor") == []
+    assert check_sentence("Ağzım kuruyor.", ["dry_mouth"], f, "patient") == []
+    assert "term_not_in_facts" in check_sentence(
+        "Hasta göğüs ağrısı tarif ediyor.", ["chief_complaint"], f, "doctor"
+    )

@@ -2,15 +2,34 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from eventlog import Log
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
-from onvizit_protocols.red_core import RED_CORE_SLOTS, predicate_items
+from onvizit_protocols.red_core import (
+    RED_CORE_AFTER_FOLLOW_UP_SLOTS,
+    RED_CORE_DEPARTMENT_SLOTS,
+    RED_CORE_FOLLOW_UP_SLOTS,
+    RED_CORE_RULE_SLOTS,
+    predicate_items,
+)
 from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
+
+
+def _department_slot_items(pack) -> set[str]:
+    """The department's own RED-core slots, where ``red_core_plan`` lets a red flag through (C-MED 8024644483,
+    P3): its slots, rule slots and follow-ups (gastroenteroloji ``abd_faint``; ortopedi ``head_injury_loc``
+    and its siblings)."""
+    code = str(getattr(pack, "department_code", "") or "")
+    own = list(RED_CORE_DEPARTMENT_SLOTS.get(code, ()))
+    own += [slot for rule in RED_CORE_RULE_SLOTS.get(code, {}).values() for slot in rule]
+    own += [*RED_CORE_FOLLOW_UP_SLOTS.get(code, ()), *RED_CORE_AFTER_FOLLOW_UP_SLOTS.get(code, ())]
+    return {i for slot in own for i in slot}
 
 
 def _reachable(pack, item_id: str) -> bool:
@@ -68,8 +87,10 @@ class P10Machine(SessionMachine):
                 assert s.red_core is not None and s.red_core["closed_reason"] is None
                 assert s.question is not None and s.question["item_id"] == s.red_core["item_id"]
                 item_id = s.question["item_id"]
-                assert any(item_id in slot for slot in RED_CORE_SLOTS)
-                assert not self.p.items[item_id].red_flag
+                # A slot of the plan the API wrote (``red_core_started``): the common slots, a department's
+                # own (kardiyoloji ``cp_radiation``) or an adversarial extra the guard let through.
+                assert any(item_id in slot for slot in s.red_core["slots"])
+                assert not self.p.items[item_id].red_flag or item_id in _department_slot_items(self.p)
                 assert item_id not in s.answers and item_id not in s.skipped
                 assert len(s.red_core["asked"]) < s.red_core["max_questions"]
             else:
@@ -82,7 +103,23 @@ TestP10Machine = P10Machine.TestCase
 TestP10Machine.settings = MACHINE
 
 
+def _satisfying(cond: Any) -> Any:
+    """An answer that makes the single condition ``cond`` hold."""
+    if cond.contains:
+        return [cond.contains]
+    if cond.eq:
+        return cond.eq
+    if cond.in_:
+        return cond.in_[0]
+    if cond.gte is not None:
+        return cond.gte.value
+    if cond.gt is not None:
+        return cond.gt.value + 1
+    return "yes"
+
+
 @given(target=st.sampled_from(RED_ITEMS), filler=st.integers(0, 4))
+@example(target=("romatoloji", "gca_visual"), filler=0)  # the red flag behind an `all` trigger (revision 33)
 def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], filler: int) -> None:
     department, item_id = target
     pack = REGISTRY.pack(department)
@@ -101,12 +138,19 @@ def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], fill
         for trig in opening:
             if module not in trig.activate_modules and item not in (trig.activate_items or ()):
                 continue
-            # A trigger is a single condition or an `any` of them; one satisfied branch opens the module.
-            cond = trig.when if trig.when.item else next(iter(trig.when.any_ or []), None)
-            if cond is not None and cond.item:
-                open_module(cond.item, depth + 1)
-                value = [cond.contains] if cond.contains else cond.eq or (cond.in_ or ["yes"])[0]
-                log.answer(cond.item, value)
+            # A trigger is a single condition, an `any` of them (one satisfied branch opens the module) or,
+            # since pack revision 33 (decision 160: romatoloji's `gca_visual` in ddx_headache's
+            # `ha_ddx_over_50`, opened by a headache at 50 or over), an `all` of them: every one is answered.
+            if trig.when.item:
+                conds = [trig.when]
+            elif trig.when.all_:
+                conds = list(trig.when.all_)
+            else:
+                conds = list(trig.when.any_ or [])[:1]
+            if conds and all(c.item for c in conds):
+                for cond in conds:
+                    open_module(cond.item, depth + 1)
+                    log.answer(cond.item, _satisfying(cond))
                 return
 
     open_module(item_id)

@@ -5,7 +5,8 @@
 #   scripts/bundle/media_pack.sh --clips DIR [--videos DIR] [--out DIR]
 #
 #   --clips DIR    a clip export (scripts/bundle/collect_clips.py export), checked against
-#                  content/clips/manifest.json
+#                  content/clips/manifest.json; each clip's letter timing (<sha>.align.json, made by
+#                  `python -m onvizit_inference.voice.align_clips` before the export) travels beside it
 #   --videos DIR   the render folder of the line videos (<text sha>.mp4), checked against
 #                  assets/mascot/line_videos.json; left out, the pack carries clips only
 #   --masters DIR  where the original masters are (owner decision 110: kept at the quality the provider
@@ -14,6 +15,9 @@
 #                  Default: the clip export's masters/ folder. Masters are large: a pack with them is
 #                  several times the size of one without
 #   --out DIR      default dist/
+#
+# With --videos the pack also carries mascot/mouth/<sha>.json, each clip's mouth envelope, made here from the
+# pack's own clips (needs ffmpeg).
 #
 # Output: onvizit-media-<first 12 of the clip manifest sha256>.tar and its .sha256. The pack fits every
 # release built from the same clip manifest (BUNDLE.json clip_manifest_sha256). Nothing is written unless
@@ -51,6 +55,8 @@ mkdir -p "$pack/clips"
 
 python3 scripts/bundle/collect_clips.py import --from "$clips_dir" --clips "$work/store" --manifest "$manifest" >/dev/null
 cp "$work"/store/clips/*.mp3 "$pack/clips/"
+# The clips' letter timing for the read-along, where the export has it (provider or forced alignment).
+find "$work/store/clips" -maxdepth 1 -name '*.align.json' -exec cp {} "$pack/clips/" \;
 cp "$manifest" "$pack/clips-manifest.json"
 clips=$(find "$pack/clips" -name '*.mp3' | wc -l)
 videos=0
@@ -61,6 +67,10 @@ if [[ -n "$videos_dir" ]]; then
   cp "$index" "$pack/line_videos.json"
   videos=$(find "$pack/mascot/lines" -name '*.mp4' | wc -l)
   videos_sha=$(sha256sum "$index" | cut -d' ' -f1)
+  # The mouth envelope of every clip (services/inference voice/mouth.py): the booth opens the character's
+  # mouth with the voice of a line that has no lip-synced video, served at /media/mascot/mouth/<sha>.json.
+  # Only beside the videos: a pack with a mascot folder is what the booth's gateway serves at /media/mascot.
+  uv run --no-sync python -m onvizit_inference.voice.mouth --clips "$pack/clips" --out "$pack/mascot/mouth"
 fi
 # The original masters named in the manifest and the video index, each checked by hash.
 masters=$(python3 - "$manifest" "${videos_dir:+$index}" "${masters_dir:-$clips_dir/masters}" "$pack" <<'PY'

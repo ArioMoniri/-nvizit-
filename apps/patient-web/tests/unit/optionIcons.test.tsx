@@ -269,4 +269,101 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
       }
     });
   });
+
+  describe("v1.0.1: no tap is lost to a running movement", () => {
+    const SMOKING = [
+      { code: "current", label: "Evet, içiyorum" },
+      { code: "former", label: "Eskiden içerdim" },
+      { code: "never", label: "Hiç içmedim" },
+    ];
+    const withClips = (fn: (play: ReturnType<typeof vi.spyOn>) => void) => {
+      vi.useFakeTimers();
+      const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+      const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+      try {
+        fn(play);
+      } finally {
+        play.mockRestore();
+        pause.mockRestore();
+        vi.useRealTimers();
+      }
+    };
+    const btn = (name: string) => screen.getByRole("button", { name });
+
+    it("many-choice: two quick taps both count at once, and both tiles move", () =>
+      withClips((play) => {
+        const picked = vi.fn();
+        render(
+          <I18nProvider lang="tr">
+            <Options label="Alerji" multi animate picked={[]} options={[{ code: "pollen", label: "Polen" }, { code: "house_dust", label: "Ev tozu" }, { code: "cat", label: "Kedi" }]} onPick={(o) => picked(o.code)} />
+          </I18nProvider>,
+        );
+        fireEvent.click(btn("Polen"));
+        fireEvent.click(btn("Ev tozu"));
+        expect(picked.mock.calls.map((c) => c[0])).toEqual(["pollen", "house_dust"]);
+        expect(play).toHaveBeenCalledTimes(2);
+        expect(btn("Polen").querySelector(".sg-clip")).toHaveAttribute("data-anim", "clip");
+        expect(btn("Ev tozu").querySelector(".sg-clip")).toHaveAttribute("data-anim", "clip");
+        // nothing more arrives when the clips end
+        act(() => void vi.advanceTimersByTime(CLIP_MS * 2));
+        expect(picked).toHaveBeenCalledTimes(2);
+      }));
+
+    it("one-choice: the tapped tile is chosen at once; a tap on another during the clip takes over (one answer, the newest)", () =>
+      withClips(() => {
+        const picked = vi.fn();
+        render(
+          <I18nProvider lang="tr">
+            <Options label="Sigara" item="smoking" animate picked={[]} options={SMOKING} onPick={(o) => picked(o.code)} />
+          </I18nProvider>,
+        );
+        fireEvent.click(btn("Evet, içiyorum"));
+        expect(btn("Evet, içiyorum")).toHaveAttribute("aria-pressed", "true");
+        act(() => void vi.advanceTimersByTime(CLIP_MS / 2));
+        fireEvent.click(btn("Hiç içmedim"));
+        expect(btn("Hiç içmedim")).toHaveAttribute("aria-pressed", "true");
+        expect(btn("Evet, içiyorum")).toHaveAttribute("aria-pressed", "false");
+        expect(btn("Evet, içiyorum").querySelector(".sg-clip")).not.toHaveAttribute("data-anim");
+        expect(btn("Hiç içmedim").querySelector(".sg-clip")).toHaveAttribute("data-anim", "clip");
+        expect(picked).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(CLIP_MS));
+        expect(picked.mock.calls).toEqual([["never"]]);
+      }));
+
+    it("one-choice: a second tap on the same tile answers at once (the rest of the clip skipped)", () =>
+      withClips(() => {
+        const picked = vi.fn();
+        render(
+          <I18nProvider lang="tr">
+            <Options label="Sigara" item="smoking" animate picked={[]} options={SMOKING} onPick={(o) => picked(o.code)} />
+          </I18nProvider>,
+        );
+        fireEvent.click(btn("Eskiden içerdim"));
+        fireEvent.click(btn("Eskiden içerdim"));
+        expect(picked.mock.calls).toEqual([["former"]]);
+        act(() => void vi.advanceTimersByTime(CLIP_MS * 2));
+        expect(picked).toHaveBeenCalledTimes(1);
+      }));
+
+    it("one-choice: 'Bilmiyorum' during the clip wins, and another question never gets the waiting answer", () =>
+      withClips(() => {
+        const picked = vi.fn();
+        const ui = (opts: typeof SMOKING, label: string) => (
+          <I18nProvider lang="tr">
+            <Options label={label} item="smoking" animate picked={[]} options={opts} exclusive={[{ code: "unknown", label: "Bilmiyorum" }]} onPick={(o) => picked(o.code)} />
+          </I18nProvider>
+        );
+        const { rerender } = render(ui(SMOKING, "Sigara"));
+        fireEvent.click(btn("Evet, içiyorum"));
+        fireEvent.click(btn("Bilmiyorum"));
+        act(() => void vi.advanceTimersByTime(CLIP_MS * 2));
+        expect(picked.mock.calls).toEqual([["unknown"]]);
+        picked.mockClear();
+        // a tap, then the question changes under it (a spoken answer): nothing is sent for the old tiles
+        fireEvent.click(btn("Hiç içmedim"));
+        rerender(ui([{ code: "hic", label: "Hiç kullanmıyorum" }, { code: "her_gun", label: "Her gün" }], "Alkol"));
+        act(() => void vi.advanceTimersByTime(CLIP_MS * 2));
+        expect(picked).not.toHaveBeenCalled();
+      }));
+  });
 });

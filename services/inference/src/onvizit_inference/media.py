@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_protocols.expression import EXPRESSIONS
+from onvizit_protocols.voices import VoiceSexError
 
 from onvizit_inference.hashing import clip_key, sha256_bytes, sha256_text
 from onvizit_inference.mascot import keys, manifest, qc
@@ -42,6 +43,7 @@ from onvizit_inference.voice.adapters.base import AdapterError, TtsAdapter
 from onvizit_inference.voice.adapters.shapes import container_of_mime, sniff
 from onvizit_inference.voice.storage import ClipStore, object_key
 from onvizit_inference.voice.tts import ClipService, TtsError
+from onvizit_inference.voice.vida import VidaVoice
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +58,7 @@ REASONS = frozenset(
         "quota",
         "rejected",
         "bad_response",
+        "server_error",
         "language_unavailable",
         "no_voice_clip",
         "no_plate",
@@ -69,7 +72,8 @@ _ADAPTER_REASONS = {
     "quota": "quota",
     "language_unavailable": "language_unavailable",
     "http_4xx": "rejected",
-    "http_5xx": "bad_response",
+    # A server error is its own reason: the api's batch runner tries such a line again (api media.py).
+    "http_5xx": "server_error",
     "not_audio": "bad_response",
     "bad_response": "bad_response",
 }
@@ -128,6 +132,12 @@ def retire_line_video(lines_dir: Path, clip_sha256: str, audio_sha256: str) -> b
     return True
 
 
+def live_key(speaker: str, clip_sha256: str) -> str:
+    """The store key of a character's live clip of a text on the pod: domain-separated from the shipped
+    clip key of it (Vela's is :func:`offscreen_key`)."""
+    return offscreen_key(clip_sha256) if speaker == "vela" else sha256_text(f"{speaker}-live:{clip_sha256}")
+
+
 def offscreen_key(clip_sha256: str) -> str:
     """The store key of Vela's clip of a text: domain-separated from the host's clip key of it."""
     return sha256_text(f"vela:{clip_sha256}")
@@ -153,6 +163,13 @@ class VoiceProvider:
     voice: str = "default"
     #: Whether the provider can be used right now (a key set later connects it with no restart).
     connected: Callable[[], bool] = always
+    #: The voice of the character whose lines this provider renders, by the character's sex (owner decision
+    #: 164, voice/characters.py): asked at each render, in place of ``voice``; raises ``VoiceSexError`` for a
+    #: voice of the other sex, and nothing is rendered.
+    choose: Callable[[], str] | None = None
+
+    def voice_now(self) -> str:
+        return self.choose() if self.choose is not None else self.voice
 
 
 @dataclass
@@ -222,7 +239,12 @@ class MediaService:
         spoken, sha = keyed
         wanted = quality_name or self.voice_quality
         try:
-            master, fingerprint = await self._master(chosen, spoken, language, wanted)
+            voice = chosen.voice_now()
+        except VoiceSexError as exc:
+            log.warning("voice render refused: %s", exc.check.message)
+            return failed("provider_unavailable")
+        try:
+            master, fingerprint = await self._master(chosen, voice, spoken, language, wanted)
             playback = await master.playback(self.to_playback)
         except AdapterError as exc:
             return failed(_ADAPTER_REASONS.get(exc.code, "bad_response"))
@@ -247,15 +269,15 @@ class MediaService:
         }
 
     async def _master(
-        self, chosen: VoiceProvider, spoken: str, language: str, wanted: str
+        self, chosen: VoiceProvider, voice: str, spoken: str, language: str, wanted: str
     ) -> tuple[quality.Master, str]:
         """The cloud provider is asked for ``wanted`` (stepping down to what the account allows); an
         on-prem endpoint is asked for WAV, its lossless output (MP3 for ``standard``)."""
         best = getattr(chosen.adapter, "master", None)
         if best is not None:
-            return await best(spoken, language=language, voice=chosen.voice, quality_name=wanted)
+            return await best(spoken, language=language, voice=voice, quality_name=wanted)
         fmt = "mp3" if wanted == "standard" else "wav"
-        audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt=fmt)
+        audio = await chosen.adapter.synthesize(spoken, language=language, voice=voice, fmt=fmt)
         found = sniff(audio.data)
         if not audio.data or found is None or container_of_mime(audio.mime) != found:
             raise AdapterError("not_audio")  # audio under a wrong type is never stored
@@ -296,10 +318,53 @@ class MediaService:
         return master.entry(path)
 
     # ------------------------------------------------------------------ Vela
+    async def speak_vida(self, text: str, language: str, vida: VidaVoice) -> dict[str, Any]:
+        """A told confirmation said live by Vida (owner decision 202): the on-prem provider, in his own male
+        voice (``vida``: ``voices.vida.on_prem_voice``, else the service's default male voice; none known:
+        ``provider_unavailable``, and the line stays Vela's), never Vela's voice or the cloud voice in his
+        place. Kept on the pod as a visit clip under his own key (``clip_key(…, "vida")``, the protocols'
+        ``speaker_clip_sha256``) with the voice's fingerprint, so the same text in the same language and
+        voice plays again at once (``cached``); another voice renders it anew."""
+        chosen = self.voice.get("on_prem")
+        if chosen is None or not chosen.connected():
+            return failed("provider_unavailable")
+        try:
+            spoken = self.clips.spoken_text(text, language)
+        except TtsError:
+            return failed("language_unavailable")
+        key = clip_key(spoken, language, "vida")
+        choice = await vida.choose(chosen.adapter)
+        if choice.voice is None:
+            return failed("provider_unavailable")  # no male voice known: he has no on-prem voice
+        expected = getattr(chosen.adapter, "fingerprint_for", None)
+        last = "bad_response"
+        for voice in dict.fromkeys(v for v in (choice.voice, choice.fallback) if v):
+            current = expected(voice, "mp3") if expected is not None else None
+            if current is not None and await self.store.fingerprint(key) == current:
+                return {"status": "done", "clip_sha256": key, "fingerprint": current, "cached": True}
+            try:
+                audio = await chosen.adapter.synthesize(spoken, language=language, voice=voice, fmt="mp3")
+            except AdapterError as exc:
+                last = _ADAPTER_REASONS.get(exc.code, "bad_response")
+                continue  # the set voice failed: his default male voice, when there is another
+            if audio.mime != "audio/mpeg" or not audio.data:
+                continue
+            await self.store.put(key, audio.data, audio.fingerprint, session=True)
+            return {"status": "done", "clip_sha256": key, "fingerprint": audio.fingerprint, "cached": False}
+        return failed(last)
+
     async def speak_offscreen(self, text: str, language: str) -> dict[str, Any]:
         """A live line of Vela, the off-screen character (owner decision 103): voiced by the on-prem
         provider only, never the cloud voice in her place, and kept as a visit clip under her own key so
         it never takes the place of the host's clip of the same text."""
+        return await self.speak_on_prem(text, language, "vela")
+
+    async def speak_on_prem(
+        self, text: str, language: str, speaker: str, voice: str | None = None
+    ) -> dict[str, Any]:
+        """A live line of a character by the on-prem provider, with that character's own voice (``voice``;
+        Vela: the provider's voice, ``tts.voice``), kept as a visit clip under the character's own key
+        (:func:`live_key`). Owner decision 183: Viva's live lines on the pod in her female on-prem voice."""
         chosen = self.voice.get("on_prem")
         if chosen is None or not chosen.connected():
             return failed("provider_unavailable")
@@ -308,12 +373,26 @@ class MediaService:
             return failed("language_unavailable")
         spoken, sha = keyed
         try:
-            audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt="mp3")
+            # Vela: her voice as the pod's settings choose it (decision 164); another character's own voice is
+            # passed in, already chosen by its sex (decision 183).
+            voice = chosen.voice_now() if voice is None else voice
+        except VoiceSexError as exc:
+            log.warning("voice render refused: %s", exc.check.message)
+            return failed("provider_unavailable")
+        said_in = voice or chosen.voice
+        key = live_key(speaker, sha)
+        # Kept from an earlier visit with the endpoint's settings as they are now: played again, not
+        # rendered again (a busy local speech server is asked once per line, not once per visit).
+        expected = getattr(chosen.adapter, "fingerprint_for", None)
+        current = expected(said_in, "mp3") if expected is not None else None
+        if current is not None and await self.store.fingerprint(key) == current:
+            return {"status": "done", "clip_sha256": key, "fingerprint": current}
+        try:
+            audio = await chosen.adapter.synthesize(spoken, language=language, voice=said_in, fmt="mp3")
         except AdapterError as exc:
             return failed(_ADAPTER_REASONS[exc.code])
         if audio.mime != "audio/mpeg" or not audio.data:
             return failed("bad_response")
-        key = offscreen_key(sha)
         await self.store.put(key, audio.data, audio.fingerprint, session=True)
         return {"status": "done", "clip_sha256": key, "fingerprint": audio.fingerprint}
 

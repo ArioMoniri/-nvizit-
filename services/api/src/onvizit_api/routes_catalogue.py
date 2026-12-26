@@ -88,6 +88,11 @@ def _runner(request: Request) -> media.MediaRunner:
     return runner
 
 
+def _paid_allowed(request: Request) -> bool:
+    """Paid cloud generation exists in the cloud profile only; the pod refuses it (on-site P0)."""
+    return services(request).settings.paid_media_allowed
+
+
 def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
@@ -112,7 +117,7 @@ async def questions(
     response: Response,
     language: str = "tr",
     q: str = Query(default="", max_length=120),
-    only: Literal["stale_media", "drafts_pending", "no_video"] | None = None,
+    only: Literal["stale_media", "drafts_pending", "no_video", "no_voice", "red_flag"] | None = None,
 ) -> dict[str, Any]:
     await admin_principal(request)
     catalogue = _catalogue(request)
@@ -238,6 +243,17 @@ async def media_missing(request: Request, response: Response) -> dict[str, Any]:
     return out
 
 
+@router.get("/media/failed")
+async def media_failed(request: Request, response: Response) -> dict[str, Any]:
+    """Lines whose last render failed and that are still without media, to render again from the panel."""
+    await admin_principal(request)
+    _catalogue(request)
+    async with tx(request) as db:
+        out = await media.failed_lines(db)
+    _no_store(response)
+    return out
+
+
 @router.post("/media/quote")
 async def media_quote(body: QuoteBody, request: Request, response: Response) -> dict[str, Any]:
     who = await admin_principal(request, *media.MEDIA_ROLES)
@@ -256,6 +272,7 @@ async def media_quote(body: QuoteBody, request: Request, response: Response) -> 
             keys=body.keys,
             stale_only=body.stale_only,
             upgrade=body.upgrade,
+            paid_allowed=_paid_allowed(request),
         )
     _no_store(response)
     return out
@@ -268,7 +285,9 @@ async def media_regenerate(body: ConfirmBody, request: Request) -> dict[str, Any
     _catalogue(request)
     async with tx(request) as db:
         values = (await settings_store.snapshot(db)).values
-        job = await media.confirm(db, runner.backend, values, who, body.confirm_token)
+        job = await media.confirm(
+            db, runner.backend, values, who, body.confirm_token, paid_allowed=_paid_allowed(request)
+        )
         view = media.job_view(job)
     runner.start(job.id)  # after the commit: the job row is there when the task reads it
     return view

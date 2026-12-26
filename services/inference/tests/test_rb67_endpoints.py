@@ -5,6 +5,7 @@ as it was."""
 
 from __future__ import annotations
 
+import dataclasses
 from types import SimpleNamespace
 from typing import Any
 
@@ -25,7 +26,7 @@ from onvizit_inference.registry import (
     lane_headers,
 )
 from onvizit_inference.runtime_settings import ENDPOINT_KEYS, apply_settings, parse
-from onvizit_inference.voice.adapters.base import pcm16_wav
+from onvizit_inference.voice.adapters.base import AdapterError, pcm16_wav
 from onvizit_inference.voice.adapters.http_stt import HttpStt, SttShape
 from onvizit_inference.voice.adapters.http_tts import HttpTts, TtsShape
 from starlette.responses import JSONResponse, Response
@@ -59,8 +60,8 @@ async def test_transcriptions_get_the_model_the_format_and_the_language_set_in_t
             response_format="json",
             language="tr",
         )
-        assert await _stt(server, shape, language="ar") == "üç gündür"
-        # The named settings win over a form field of the same name; the language replaces the visit's.
+        assert await _stt(server, shape, language="tr") == "üç gündür"
+        # The named settings win over a form field of the same name; the language code is the visit's.
         assert server.seen[-1].form == {
             "language": "tr",
             "model": "stt-model",
@@ -68,6 +69,14 @@ async def test_transcriptions_get_the_model_the_format_and_the_language_set_in_t
             "temperature": "0",
         }
         assert set(server.seen[-1].files) == {"file"}
+        # A code of another language is never sent for an Arabic visit: it is transcribed in Arabic.
+        await _stt(server, shape, language="ar")
+        assert server.seen[-1].form["language"] == "ar"
+        # `stt.languages` names the code per visit language; `stt.language` only fits its own language.
+        regional = dataclasses.replace(shape, language="tr-TR", languages={"ar": "ar-SA", "en": "en-GB"})
+        for visit, sent in (("ar", "ar-SA"), ("en", "en-GB"), ("tr", "tr-TR"), ("ru", "ru")):
+            await _stt(server, regional, language=visit)
+            assert server.seen[-1].form["language"] == sent
 
 
 async def test_a_blank_model_format_and_language_send_nothing_new():
@@ -105,7 +114,7 @@ async def test_audio_speech_gets_the_model_speed_and_language_set_in_the_panel()
     with SpeechServer(
         {"/v1/audio/speech": lambda s: Response(wav_bytes(), media_type="audio/wav")}
     ) as server:
-        plain = await _tts(server, TtsShape(wire="audio_speech"))
+        plain = await _tts(server, TtsShape(wire="audio_speech", strict_fields=False))
         assert server.seen[-1].json == {
             "input": "Merhaba",
             "language": "tr",
@@ -113,11 +122,15 @@ async def test_audio_speech_gets_the_model_speed_and_language_set_in_the_panel()
             "response_format": "wav",
         }
         shaped = await _tts(
-            server, TtsShape(wire="audio_speech", model="tts-model", speed=1.1, language="tr"), "ar"
+            server,
+            TtsShape(
+                wire="audio_speech", model="tts-model", speed=1.1, language="tr-TR", strict_fields=False
+            ),
+            "tr",
         )
         assert server.seen[-1].json == {
             "input": "Merhaba",
-            "language": "tr",
+            "language": "tr-TR",
             "voice": "v1",
             "response_format": "wav",
             "model": "tts-model",
@@ -129,6 +142,57 @@ async def test_audio_speech_gets_the_model_speed_and_language_set_in_the_panel()
         assert server.seen[-1].json == {"t": "Merhaba", "m": "x"}
     # Another model or speed is another sound: its clips are never taken for the old ones.
     assert len({plain.fingerprint, shaped.fingerprint, templated.fingerprint}) == 3
+
+
+def _strict_server(seen: Seen) -> Response:
+    """An OpenAI-style speech server: a field it does not know is a 400, as the hospital's is."""
+    known = {"model", "input", "response_format", "voice", "speed"}
+    if set(seen.json) - known or "input" not in seen.json:
+        return JSONResponse({"error": {"message": "unknown field"}}, status_code=400)
+    return Response(wav_bytes(), media_type="audio/wav")
+
+
+async def test_audio_speech_sends_only_the_fields_that_are_set_by_default():
+    """On-site report: the hospital's speech server refused every line (400) because the body always
+    carried ``language`` and ``voice``."""
+    with SpeechServer({"/v1/audio/speech": _strict_server}) as server:
+        async with httpx.AsyncClient() as client:
+            adapter = HttpTts(client, server.url("/v1/audio/speech"), wire="audio_speech")
+            assert adapter.shape.strict_fields is True
+            audio = await adapter.synthesize("Merhaba", language="tr", voice="default", fmt="wav")
+            assert audio.data and server.seen[-1].json == {"input": "Merhaba", "response_format": "wav"}
+            adapter.set_shape(model="tts-1")
+            await adapter.synthesize("Merhaba", language="tr", voice="default", fmt="wav")
+            assert server.seen[-1].json == {"input": "Merhaba", "response_format": "wav", "model": "tts-1"}
+            # A voice named in the panel (not "default") and a speed are sent; the language only when set.
+            adapter.set_shape(speed=1.2)
+            await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            assert server.seen[-1].json == {
+                "input": "Merhaba",
+                "response_format": "wav",
+                "model": "tts-1",
+                "voice": "alloy",
+                "speed": 1.2,
+            }
+            adapter.set_shape(language="tr")
+            with pytest.raises(AdapterError) as refused:  # this server knows no language field
+                await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            assert refused.value.code == "http_4xx"
+            # Off: the earlier body, which this server refuses; a template stays the way to send anything.
+            adapter.set_shape(language="", strict_fields=False)
+            with pytest.raises(AdapterError):
+                await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            adapter.set_shape(wire="template", body_template={"input": "{text}", "model": "{model}"})
+            await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            assert server.seen[-1].json == {"input": "Merhaba", "model": "tts-1"}
+
+
+def test_strict_fields_is_a_setting_the_speech_service_applies():
+    good, bad = parse({"tts.strict_fields": False})
+    assert good == {"tts.strict_fields": False} and not bad
+    assert parse({"tts.strict_fields": "no"})[1] == ["tts.strict_fields"]
+    assert "tts.strict_fields" in ENDPOINT_KEYS
+    assert Settings().tts_strict_fields is True
 
 
 async def test_a_blank_model_and_speed_keep_the_fingerprint_of_clips_made_before():
@@ -241,7 +305,7 @@ async def test_a_model_call_carries_the_header_and_the_class_timeout(provider: s
             live=t.live,
         )
         lane = ResolvedLane(
-            LaneConfig("planner", provider, "http://127.0.0.1:9/v1", "m", 20000),
+            LaneConfig("followup", provider, "http://127.0.0.1:9/v1", "m", 20000),
             "http://127.0.0.1:9/v1",
             "secret-value",
             False,
@@ -291,6 +355,86 @@ def test_a_pin_set_in_the_panel_reaches_the_egress_transport_for_that_endpoint_o
 
 def test_the_egress_transport_pins_by_default():
     from onvizit_inference.egress import EgressGuardTransport
+    from onvizit_obs.onnet import OnNetBackend
     from onvizit_obs.tlspin import PinnedTransport
 
-    assert isinstance(EgressGuardTransport(EgressPolicy(()))._inner, PinnedTransport)
+    inner = EgressGuardTransport(EgressPolicy(()))._inner
+    # The pin transport, its connections made by the on-pod address check (onvizit_obs.onnet).
+    assert isinstance(inner.inner, PinnedTransport)
+    assert isinstance(inner.inner._pool._network_backend.inner, OnNetBackend)
+
+
+# --- the visit's language: a code and a voice per booth language --------------------------------------
+
+
+async def test_each_line_is_spoken_in_its_own_language_with_its_own_voice():
+    from onvizit_inference.voice.live import LiveSpeech
+
+    with SpeechServer(
+        {"/v1/audio/speech": lambda s: Response(wav_bytes(), media_type="audio/wav")}
+    ) as server:
+        async with httpx.AsyncClient() as client:
+            shape = TtsShape(wire="audio_speech", language="tr-TR", languages={"en": "en-GB"})
+            adapter = HttpTts(client, server.url("/v1/audio/speech"), shape=shape)
+            live = LiveSpeech(
+                adapter,
+                lambda text, language: text,
+                voice="default",
+                fmt="wav",
+                deadline_ms=2500,
+                languages=("tr", "en", "ar", "ru"),
+            )
+            live.voices = {"tr": "tr-voice", "en": "en-voice", "ar": "ar-voice"}
+            sent = {}
+            for n, lang in enumerate(("tr", "en", "ar", "ru")):
+                await live.prepare("visit1", f"line{n}", "Merhaba", lang)
+                body = server.seen[-1].json
+                # tts.strict_fields (on by default) sends no voice for ``default``: the service's own.
+                sent[lang] = (body["language"], body.get("voice", "default"))
+    # An Arabic or Russian line is never sent as Turkish; a language with no voice of its own uses tts.voice.
+    assert sent == {
+        "tr": ("tr-TR", "tr-voice"),
+        "en": ("en-GB", "en-voice"),
+        "ar": ("ar", "ar-voice"),
+        "ru": ("ru", "default"),
+    }
+    assert live.voice_notes() == ["ru: no voice in tts.voices; spoken with tts.voice"]
+
+
+def test_the_probe_names_the_voice_of_each_language_and_notes_a_language_without_one():
+    from onvizit_inference.connections import voices_of
+
+    live = SimpleNamespace(
+        adapter=SimpleNamespace(shape=TtsShape(languages={"ar": "ar-SA"})),
+        languages=("tr", "ar"),
+        voices={"tr": "tr-voice"},
+        voice="default",
+    )
+    live.voice_for = lambda lang: live.voices.get(lang) or live.voice
+    live.voice_notes = lambda: ["ar: no voice in tts.voices; spoken with tts.voice"]
+    assert voices_of(live) == {
+        "languages": {
+            "tr": {"voice": "tr-voice", "own_voice": True, "language": "tr"},
+            "ar": {"voice": "default", "own_voice": False, "language": "ar-SA"},
+        },
+        "notes": ["ar: no voice in tts.voices; spoken with tts.voice"],
+    }
+
+
+def test_per_language_speech_settings_are_checked_and_applied():
+
+    good, bad = parse(
+        {
+            "stt.languages": {"en": "en-GB", "ar": "ar-SA"},
+            "tts.languages": {"de": "de-DE"},
+            "tts.voices": {"ru": "bad voice"},
+        }
+    )
+    assert good == {"stt.languages": {"en": "en-GB", "ar": "ar-SA"}}
+    assert sorted(bad) == ["tts.languages", "tts.voices"]
+    live = SimpleNamespace(voices={}, adapter=None)
+    gateway = SimpleNamespace(
+        set_queue_timeouts=lambda **kw: None, breaker_limits=(1, 1), responses=SimpleNamespace(retries=0)
+    )
+    apply_settings({"tts.voices": {"ar": "ar-voice"}}, gateway=gateway, relay=SimpleNamespace(), live=live)
+    assert live.voices == {"ar": "ar-voice"}

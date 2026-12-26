@@ -221,3 +221,18 @@ def test_chat_completions_style_maps_to_the_existing_provider(tree) -> None:
     assert config.render_env(config.load(path), "inference", SECRETS)["ONVIZIT_LLM_PROVIDER"] == (
         "openai_compatible"
     )
+
+
+def test_booth_languages_reach_both_services_and_turkish_is_always_offered(tmp_path: Path) -> None:
+    """Site N6: the patient languages the booth offers are named in [booth] languages and given to the api
+    and the speech service; unset, Turkish only. An unknown code is refused."""
+    text = EXAMPLE.read_text(encoding="utf-8").replace('languages = ["tr"]', 'languages = ["ru", "en"]')
+    path = tmp_path / "onvizit.toml"
+    path.write_text(text, encoding="utf-8")
+    cfg = config.load(path)
+    assert cfg.booth_languages == ("tr", "en", "ru")
+    for process in ("api", "inference"):
+        assert config.render_env(cfg, process, SECRETS)["ONVIZIT_BOOTH_LANGUAGES"] == "tr,en,ru"
+    path.write_text(text.replace('["ru", "en"]', '["en", "fr"]'), encoding="utf-8")
+    with pytest.raises(ConfigError, match="booth.languages: unknown language"):
+        config.load(path)

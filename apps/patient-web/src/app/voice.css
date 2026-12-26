@@ -1,6 +1,8 @@
 /*
  * RB-55: the speaker card of a voice that is not Viva's (stage/Voice.tsx). Vida: a teal card with her
- * tablet; Vela, the off-screen voice: a violet card with a source and sound arcs, no face. The meter's bars follow the
+ * tablet; Vela, the off-screen voice: a violet card with a small sound-wave badge, no face (owner addendum
+ * 2026-12-22, item 7). The card stands on the stage's liquid glass (.sg-glass, stage/Glass.tsx) as a
+ * squircle, tinted in the speaker's colour; the mark is a squircle too. The meter's bars follow the
  * playing audio (--h per bar, set each frame) or, where it cannot be analysed, the generic wave of
  * stage.css. Colours keep AA contrast for the name (ink on the light tint) and the card stays one line.
  */
@@ -37,13 +39,48 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* the speaker's mark: a small clay disc in her colour, lit from the top start corner */
+/* on the glass: a squircle of the stage's liquid glass, milky in the speaker's tint; the card inside is clear */
+.stg .sg-glass.sg-cast {
+  --tint: rgba(226, 243, 240, 0.9);
+  --plate: 0.5;
+  --blur: 18px;
+  --lens-band: 12;
+  --lens-scale: 36;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  max-width: 100%;
+  margin-bottom: 0.7rem;
+  border-radius: var(--r-squircle-md, 26px);
+  corner-shape: squircle;
+}
+.stg .sg-glass.sg-cast[data-speaker="vela"] {
+  --tint: rgba(238, 234, 252, 0.9);
+}
+/* the opening may name two at once: side by side */
+.stg .sg-glass.sg-cast + .sg-glass.sg-cast {
+  margin-inline-start: 0.5rem;
+}
+/* a pull-up sheet is open: her words collapse to one line, and the card goes with the rest */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say .sg-cast {
+    display: none;
+  }
+}
+.stg .sg-cast > .sg-who.sg-voice {
+  margin-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: inherit;
+}
+/* the speaker's mark: a small clay squircle in her colour, lit from the top start corner */
 .sg-voice .av {
   flex: none;
   position: relative;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 50%;
+  border-radius: 32%;
+  corner-shape: squircle;
   display: grid;
   place-items: center;
   background: radial-gradient(circle at 32% 26%, var(--vh) 0%, var(--vc) 62%, var(--vd) 100%);
@@ -111,42 +148,21 @@
 .stg[dir="rtl"] .sg-voice .tab .pen {
   transform: rotate(-24deg);
 }
-/* Vela: a voice with no face: a source and two sound arcs (mirrored in Arabic) */
-.sg-voice .vox {
-  position: relative;
-  width: 1.5rem;
-  height: 1.5rem;
+/* Vela: a voice with no face: a small sound wave, white bars of set heights (--g) */
+.sg-voice .wv {
+  display: flex;
+  align-items: center;
+  gap: 0.12rem;
+  height: 1.3rem;
 }
-.sg-voice .vox i {
-  position: absolute;
-  top: 50%;
-  border-radius: 50%;
-}
-.sg-voice .vox i:nth-child(1) {
-  inset-inline-start: 0.1rem;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-top: -0.25rem;
+.sg-voice .wv i {
+  display: block;
+  width: 0.16rem;
+  height: calc(0.25rem + var(--g, 0.5) * 1.05rem);
+  border-radius: 1rem;
   background: #fff;
-  box-shadow: 0 0.06rem 0.12rem rgba(0, 0, 0, 0.25);
-}
-.sg-voice .vox i:nth-child(2),
-.sg-voice .vox i:nth-child(3) {
-  border: 0.15rem solid transparent;
-  border-inline-end-color: #fff;
-}
-.sg-voice .vox i:nth-child(2) {
-  inset-inline-start: -0.12rem;
-  width: 1.05rem;
-  height: 1.05rem;
-  margin-top: -0.525rem;
-}
-.sg-voice .vox i:nth-child(3) {
-  inset-inline-start: -0.42rem;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin-top: -0.875rem;
-  opacity: 0.6;
+  box-shadow: 0 0.05rem 0.1rem rgba(0, 0, 0, 0.22);
+  transform-origin: center;
 }
 /* the meter: seven rounded bars in the speaker's colour */
 .stg .sg-voice .sg-wave {
@@ -169,21 +185,22 @@
   animation: none;
   transition: height 70ms linear;
 }
-/* while she speaks the outer arc breathes with the voice */
-.stg .sg-voice[data-live] .vox i:nth-child(3) {
-  opacity: calc(0.45 + var(--lv, 0) * 0.55);
+/* while she speaks her wave swells with the voice (its measured level, else a gentle breath) */
+.stg .sg-voice[data-live] .wv i {
+  transform: scaleY(calc(0.75 + var(--lv, 0) * 0.5));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .stg .sg-voice[data-live]:not([data-meter="live"]) .vox i:nth-child(3) {
-    animation: sg-voice-arc 1.4s ease-in-out infinite alternate;
+  .stg .sg-voice[data-live]:not([data-meter="live"]) .wv i {
+    animation: sg-voice-wave 1.1s ease-in-out infinite alternate;
+    animation-delay: calc(var(--g, 0.5) * -1s);
   }
 }
-@keyframes sg-voice-arc {
+@keyframes sg-voice-wave {
   from {
-    opacity: 0.35;
+    transform: scaleY(0.6);
   }
   to {
-    opacity: 1;
+    transform: scaleY(1.1);
   }
 }
 /* reduced motion: the bars stand at the level (no wave), the card says who speaks */
@@ -196,5 +213,8 @@
   .stg .sg-who.sg-voice {
     background: #fff;
     box-shadow: inset 0 0 0 0.12rem var(--vc);
+  }
+  .stg .sg-glass.sg-cast {
+    --tint: #fff;
   }
 }

@@ -50,8 +50,11 @@ def test_u1_one_affirmed_part_of_an_either_or_red_flag_is_a_checked_yes(item, te
 
 
 @pytest.mark.parametrize("text", ["çişi normal, ağzı kuru değil", "cisi normal agzi kuru degil"])
-def test_u1_both_parts_denied_is_a_checked_no(text: str) -> None:
-    assert read(CHILD_DEHYDRATION, text) == [("no", N)], text
+def test_u1_both_parts_denied_is_never_a_yes_and_asked_again(text: str) -> None:
+    # Kit 3f.1 (#271 item 4, MED-DIRECTOR 8009805138: "pin the new reading or restore the no, either is
+    # acceptable"): since kit 3f the two-part denial gives no reading, so the question is asked again. A
+    # denial asked again never lowers triage; it must never become a yes.
+    assert read(CHILD_DEHYDRATION, text) in ([], [("no", N)]), text
 
 
 @pytest.mark.parametrize(

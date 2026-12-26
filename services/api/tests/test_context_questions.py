@@ -318,7 +318,8 @@ async def test_the_colleague_asks_through_the_hand_over_device(sm, pod, raw_dsn)
     session_id = await planned(sm, pod, raw_dsn)
     q = (await nxt(sm, pod, session_id))["question"]
     assert q["speaker"] == "vela" and q["origin"] == "previous_context" and q["skippable"] is True
-    assert q["colleague"] == {"mode": "voice_only", "name": "Vida"}
+    # colleague.mode defaults to video (owner request 2026-12-23, "video and voice for Viva and Vida").
+    assert q["colleague"] == {"mode": "video", "name": "Vida"}
     assert (
         q["handover"]["text"] == "Meslektaşımın size bir sorusu var." and q["handover"]["speaker"] == "viva"
     )

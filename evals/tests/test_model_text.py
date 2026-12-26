@@ -11,10 +11,13 @@ from onvizit_evals.model_text import (
     ADVERSARIAL_KINDS,
     load_grounding_adversarial,
     load_note,
+    load_note_prompt_drafts,
     load_patient_story,
     report,
     run_grounding_adversarial,
+    run_grounding_drafts,
     run_note,
+    run_note_prompt_drafts,
     run_patient_story,
     sheet,
 )
@@ -103,3 +106,33 @@ def test_note_and_story_of_one_case_state_the_same_facts():
     stories = {r.case.id.split("-", 1)[1]: r for r in run_patient_story()}
     for key in ("nor-01", "kar-01", "dah-01"):
         assert notes[key].built.fact_polarity == stories[key].built.fact_polarity
+
+
+def test_pod_style_drafts_keep_what_is_grounded_and_drop_what_the_guards_are_for():
+    """Site retest (December 2026): the note and story came back all templates. Drafts in the pod model's
+    style (``grounding_drafts.yaml``): every grounded one is kept (keep rate 6/15 before the fix: the
+    role word "Hasta" matched the acceptance patient's surname, and "karnım"/"ağzım"/"omzum" did not ground
+    "karın"/"ağız"/"omuz"), and every planted one is still dropped by the guard it names."""
+    results, keep_rate = run_grounding_drafts()
+    assert keep_rate == 1.0, [(c.id, codes) for c, codes in results if c.keep and codes]
+    missed = {c.id: codes for c, codes in results if not c.keep and c.code not in codes}
+    assert not missed, missed
+    assert len(results) >= 20 and sum(1 for c, _ in results if not c.keep) >= 8
+
+
+def test_note_prompt_drafts_keep_rate_and_the_r31_codes():
+    """Sim review r31 F3: drafts written without the allowed words (note.v1, the live round) keep almost
+    nothing and are dropped by the codes the pod logged; drafts that follow note.v2 (the exact fact words,
+    every label word of a yes fact, short, the fixed facts never sent) keep at least half (the floor below
+    which the note lane would skip the model by default). Every draft is dropped by the guard it names."""
+    from onvizit_inference.lanes.grounding import template_only_reason
+
+    results, rates = run_note_prompt_drafts()
+    assert rates["v2"] >= 0.5 and rates["r31"] < 0.5, rates
+    wrong = {c.id: codes for c, codes in results if c.keep == bool(codes) or (c.code and c.code not in codes)}
+    assert not wrong, wrong
+    live = {"identifier", "term_not_in_facts", "qualifier_dropped", "modifier_not_in_facts"}
+    assert live <= {c.code for c, _ in results if c.style == "r31"}
+    facts, _, cases = load_note_prompt_drafts()
+    # note.v2 is sent only the facts a model sentence may state: its drafts never cite a fixed one.
+    assert all(not template_only_reason(facts[i]) for c in cases if c.style == "v2" for i in c.fact_ids)

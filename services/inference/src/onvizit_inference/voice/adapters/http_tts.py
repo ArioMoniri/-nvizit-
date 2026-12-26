@@ -5,8 +5,12 @@ panel (docs/contracts/onprem-v1.md 7.4); the endpoint address is ``tts.url``, us
 Request bodies (``tts.wire``):
 
 - ``contract`` (default, section 7.1): ``{"text", "language", "voice", "format"}``;
-- ``audio_speech``: ``{"input", "language", "voice", "response_format"}``, the shape of the loopback stand-in
-  (``onvizit_devtools.tts``) and of the common ``/v1/audio/speech`` services;
+- ``audio_speech``: the ``/v1/audio/speech`` shape. With ``tts.strict_fields`` on (the default) only
+  ``{"input", "response_format"}`` and ``model`` when ``tts.model`` is set: such services refuse a field they
+  do not know with 400. ``voice`` is sent only when ``tts.voice`` names a voice (not ``default``),
+  ``language`` only when ``tts.language`` is set and ``speed`` only when ``tts.speed`` is. With it off, the
+  earlier body ``{"input", "language", "voice", "response_format"}`` (the loopback stand-in
+  ``onvizit_devtools.tts`` takes either);
 - ``template``: ``tts.body_template``, a JSON object whose string values may hold ``{text}``, ``{language}``,
   ``{voice}``, ``{format}`` and ``{model}`` (``{"text": "{text}", "speed": 1.0}``).
 
@@ -35,7 +39,9 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+from onvizit_obs import verifiers
 
+from onvizit_inference import step_wiring
 from onvizit_inference.hashing import sha256_json
 from onvizit_inference.provider_keys import KeyRef, key_value
 from onvizit_inference.voice.adapters.base import (
@@ -54,11 +60,19 @@ from onvizit_inference.voice.adapters.shapes import (
     keys_of,
     normalise,
     sniff,
+    visit_language,
 )
+from onvizit_inference.voice.vida import parse_voice_list
 
+#: Where a speech service lists its voices (owner decision 202), tried in this order: next to the endpoint,
+#: then at its origin.
+VOICE_LIST_PATHS = ("voices", "/v1/audio/voices", "/voices")
+MAX_LIST_BYTES = 256 * 1024
 # Fixed probe line: no patient-like text (contract section 6.3).
 PROBE_TEXT = "Merhaba"
 RESPONSES = ("auto", "audio", "base64", "url", "file")
+#: The voice name that means "the endpoint's own voice" (``tts.voice`` as installed): never sent strictly.
+DEFAULT_VOICE = "default"
 #: An answer, a fetched URL or a file larger than this is refused.
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
@@ -87,10 +101,15 @@ class TtsShape:
     file_root: str = ""
     auth_header: str = "Authorization"
     #: ``contract`` and ``audio_speech``: sent as ``model`` when set and ``speed`` when not 0 (a template says
-    #: its own, ``{model}`` included). ``language``, when set, is sent instead of the visit's.
+    #: its own, ``{model}`` included). ``language`` is a regional code for lines in its own language
+    #: (``tr-TR``); ``languages`` (``tts.languages``) the code per line language (``{"en": "en-GB"}``);
+    #: a line is always sent in its own language (``shapes.visit_language``).
     model: str = ""
     speed: float = 0.0
     language: str = ""
+    #: ``audio_speech`` only: send no field that was not set (``tts.strict_fields``).
+    strict_fields: bool = True
+    languages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.response not in RESPONSES:
@@ -100,15 +119,45 @@ class TtsShape:
 
     def facts(self) -> dict[str, Any]:
         """What of the shape changes the sound of a line, beyond wire, voice and format (fingerprint)."""
-        return {
-            k: v for k, v in (("model", self.model), ("speed", self.speed), ("language", self.language)) if v
-        }
+        found = (
+            ("model", self.model),
+            ("speed", self.speed),
+            ("language", self.language),
+            ("languages", dict(sorted(self.languages.items()))),
+        )
+        facts = {k: v for k, v in found if v}
+        if self.strict():  # no voice or language sent: another sound than the earlier body's
+            facts["strict"] = True
+        return facts
+
+    def strict(self) -> bool:
+        return self.wire == "audio_speech" and self.strict_fields
+
+    def wire_extra(self) -> tuple[str, ...]:
+        """Fields the wire's contract does not name that these settings add on purpose (the field check)."""
+        if self.wire == "template":
+            return tuple(self.body_template)
+        return tuple(k for k, v in (("model", self.model), ("speed", self.speed)) if v)
 
     def body(self, text: str, language: str, voice: str, fmt: str) -> dict[str, Any]:
-        language = self.language or language
+        code = visit_language(language, self.languages, self.language)
+        if self.strict():
+            out: dict[str, Any] = {"input": text, "response_format": fmt}
+            if self.model:
+                out["model"] = self.model
+            if voice and voice != DEFAULT_VOICE:
+                out["voice"] = voice
+            if self.language or self.languages:
+                # Only a code set in the panel (``tts.language``, ``tts.languages``), never one of another
+                # language than the visit's (all languages, #314).
+                out["language"] = code
+            if self.speed:
+                out["speed"] = self.speed
+            return out
+        language = code
         if self.wire != "template":
             wire = WIRES[self.wire]
-            out: dict[str, Any] = {
+            out = {
                 wire.text_field: text,
                 "language": language,
                 "voice": voice,
@@ -153,13 +202,14 @@ class HttpTts:
         fmt: str = "mp3",
         shape: TtsShape | None = None,
         secondary_url: str = "",
+        strict_fields: bool = True,
     ) -> None:
         self._client = client
         self._url = url
         self._secondary_url = secondary_url
         self._timeout_s = timeout_s
         self._key = api_key
-        self.shape = shape or TtsShape(wire=wire)
+        self.shape = shape or TtsShape(wire=wire, strict_fields=strict_fields)
         #: ``body_template`` / ``audio_path`` of the secondary endpoint where they differ from the primary's.
         self._secondary: dict[str, Any] = {}
         self._probe = (language, voice, fmt)
@@ -222,21 +272,30 @@ class HttpTts:
             except AdapterError as exc:
                 last = AdapterError(exc.code)
                 continue
-            facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
-            if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
-                facts |= {"endpoint": which, "template": dict(shape.body_template)}
-            elif shape.wire == "template":
-                facts["template"] = dict(shape.body_template)
-            return TtsAudio(data=data, mime=mime, fingerprint=sha256_json(facts)[:16])
+            return TtsAudio(data=data, mime=mime, fingerprint=self._fingerprint(which, shape, voice, fmt))
         raise last
+
+    def _fingerprint(self, which: str, shape: TtsShape, voice: str, fmt: str) -> str:
+        facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
+        if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
+            facts |= {"endpoint": which, "template": dict(shape.body_template)}
+        elif shape.wire == "template":
+            facts["template"] = dict(shape.body_template)
+        return sha256_json(facts)[:16]
+
+    def fingerprint_for(self, voice: str, fmt: str) -> str:
+        """The fingerprint a line rendered now by the first endpoint gets: a kept clip with it is current
+        (owner decision 202: Vida's told confirmations play again from the pod's cache)."""
+        return self._fingerprint("primary", self.shape, voice, fmt)
 
     async def _one(
         self, url: str, shape: TtsShape, text: str, language: str, voice: str, fmt: str, which: str
     ) -> tuple[bytes, str, dict[str, Any]]:
         """(audio as ``fmt``, its MIME type, what the answer looked like) from one endpoint."""
         # Telemetry records the call under the endpoint's name: the local services may share one host.
-        tag = {"onvizit_endpoint": "tts" if which == "primary" else "tts_secondary"}
+        tag: dict[str, Any] = {"onvizit_endpoint": "tts" if which == "primary" else "tts_secondary"}
         body = shape.body(text, language, voice, fmt)
+        tag.update(step_wiring.wire_tag(shape.wire, shape.wire_extra()))  # its fields checked as it leaves
         seen: dict[str, Any] = {"request": {"wire": shape.wire, "fields": sorted(body)}}
         try:
             resp = await self._client.post(
@@ -258,6 +317,7 @@ class HttpTts:
         except AdapterError as exc:
             raise _Seen(exc.code, seen) from None
         seen["audio"] = {"format": sniff(raw), "bytes": len(raw)}
+        verifiers.tts_audio(out_mime, len(data))
         return data, out_mime, seen
 
     async def _audio_of(
@@ -267,7 +327,7 @@ class HttpTts:
         url: str,
         shape: TtsShape,
         seen: dict[str, Any],
-        tag: dict[str, str],
+        tag: dict[str, Any],
     ) -> bytes:
         if len(resp.content) > MAX_AUDIO_BYTES:
             raise AdapterError("not_audio")
@@ -298,7 +358,7 @@ class HttpTts:
             return await self._fetch(url, value, tag)
         return await asyncio.to_thread(_read_under, value, shape.file_root)
 
-    async def _fetch(self, endpoint: str, value: str, tag: dict[str, str]) -> bytes:
+    async def _fetch(self, endpoint: str, value: str, tag: dict[str, Any]) -> bytes:
         """``value`` (absolute, or relative to the endpoint) fetched only from the endpoint's own origin."""
         target = urljoin(endpoint, value)
         here, there = urlsplit(endpoint), urlsplit(target)
@@ -318,6 +378,34 @@ class HttpTts:
         if not resp.content or len(resp.content) > MAX_AUDIO_BYTES:
             raise AdapterError("not_audio")
         return resp.content
+
+    async def voices(self) -> list[tuple[str, str | None]]:
+        """The voices the first endpoint's service lists, ``(name, sex or None)`` (owner decision 202: the
+        service's default male voice is Vida's when ``voices.vida.on_prem_voice`` is empty). Asked next to
+        the endpoint (``…/voices``), then at ``/v1/audio/voices`` and ``/voices`` of its own origin, with the
+        endpoint's key; [] when none of them answers with a list. No text is sent."""
+        if not self._url:
+            return []
+        tag = {"onvizit_endpoint": "tts"}
+        for target in dict.fromkeys(urljoin(self._url, p) for p in VOICE_LIST_PATHS):
+            try:
+                resp = await self._client.get(
+                    target,
+                    headers=auth_headers(key_value(self._key), self.shape.auth_header),
+                    timeout=min(self._timeout_s, 3.0),
+                    extensions=tag,
+                )
+            except httpx.HTTPError:
+                continue
+            if resp.status_code != 200 or len(resp.content) > MAX_LIST_BYTES:
+                continue
+            try:
+                found = parse_voice_list(resp.json())
+            except ValueError:
+                continue
+            if found:
+                return found
+        return []
 
     async def inspect(self, which: str = "primary") -> dict[str, Any]:
         """The admin probe of one endpoint: "Merhaba" with the configured shape. ``{ok, code, latency_ms,

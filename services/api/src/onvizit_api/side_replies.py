@@ -51,7 +51,8 @@ async def reply(
     topic: str,
     said: str,
 ) -> dict[str, Any]:
-    """The reply for ``topic`` (``dialogue.SIDE_TOPICS`` or ``off_topic``), recorded."""
+    """The reply for ``topic`` (``dialogue.SIDE_TOPICS`` or ``off_topic``), recorded. A clarification
+    request (``dialogue.clarify``, topic ``clarify``) never gets here: the caller re-asks the question."""
     before = given(loaded)
     if topic == "off_topic":
         phrase = dialogue.OFF_TOPIC_PHRASE

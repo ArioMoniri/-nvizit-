@@ -2,9 +2,10 @@
 import { Card, InlineError, PageHeader, Skeleton } from "@onvizit/ui";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { adminApi, isAdminApiError, type ResearchDetail, type ResearchList, type ResearchSelection } from "@/lib/adminApi";
+import { adminApi, isAdminApiError, type ReadalongSummary, type ResearchDetail, type ResearchList, type ResearchSelection, type ResearchSummary } from "@/lib/adminApi";
 import { errorText, useI18n } from "@/onprem/i18n";
 import { shortId } from "@/onprem/recordsModel";
+import { VisitFilterBar } from "@/onprem/visitFilter";
 
 /**
  * The pod's research read-aloud recordings (`/admin/v1/research`, RB-37), for `platform_operator` only.
@@ -47,11 +48,12 @@ function Retention({ days }: { days: number | null }) {
 }
 
 /** Ticked records or a date range, saved as one zip through a page-local object URL. */
-function BatchDownload({ selected }: { selected: string[] }) {
+function BatchDownload({ selected, range }: { selected: string[]; range: { from: string; to: string } }) {
   const { t, lang } = useI18n();
   const ids = useId();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // The shared filter of the Görüşmeler group sets the range to download.
+  const [from, setFrom] = useState(range.from);
+  const [to, setTo] = useState(range.to);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async (selection: ResearchSelection) => {
@@ -92,24 +94,135 @@ function BatchDownload({ selected }: { selected: string[] }) {
   );
 }
 
+const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)} %`);
+const secs = (ms: number | null) => (ms === null ? "—" : `${(ms / 1000).toFixed(1)} s`);
+const num = (v: number | null) => (v === null ? "—" : v.toFixed(2));
+
+/**
+ * The read-along's research reading data (`GET /research/readalong`, migration 0033): per spoken line the
+ * average time a full reading took, replays and "read again from here" taps per reading, the share that
+ * stopped before the end (drop-off), the share that scrolled ahead of the voice, and where the letter timing
+ * came from; plus every reading as a CSV file. The API audits both.
+ */
+function ReadingData() {
+  const { t, lang } = useI18n();
+  const ids = useId();
+  const [load, retry] = useLoaded<ReadalongSummary>((signal) => adminApi.research.readalong(signal), "readalong");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const csv = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const url = URL.createObjectURL(await adminApi.research.readalongCsv());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `okuma-verisi-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (e) {
+      setError(errorText(t, lang, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ra`} data-testid="readalong">
+      <h2 className="onp-group__title" id={`${ids}-ra`}>
+        {t("research.readalong.title")}
+      </h2>
+      <p className="onp-audit">{t("research.readalong.intro")}</p>
+      {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
+      {load.status === "error" ? <InlineError title={t("research.readalong.title")} reason={load.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}
+      {load.status === "ready" && load.data.readings === 0 ? (
+        <p className="onp-notice" role="status">
+          {t("research.readalong.empty")}
+        </p>
+      ) : null}
+      {load.status === "ready" && load.data.readings > 0 ? (
+        <>
+          <p>{t("research.readalong.totals", { readings: load.data.readings, participants: load.data.participants, dropOff: pct(load.data.drop_off) })}</p>
+          <div className="ops-table-scroll" tabIndex={0} role="region" aria-labelledby={`${ids}-ra`}>
+            <table className="ops-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("research.readalong.col.line")}</th>
+                  <th scope="col">{t("research.readalong.col.screen")}</th>
+                  <th scope="col" className="num">
+                    {t("research.readalong.col.readings")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("research.readalong.col.readTime")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("research.readalong.col.replays")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("research.readalong.col.fromHere")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("research.readalong.col.dropOff")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("research.readalong.col.scrolledAhead")}
+                  </th>
+                  <th scope="col">{t("research.readalong.col.sources")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {load.data.lines.map((l) => (
+                  <tr key={`${l.screen}|${l.wording_id ?? ""}|${l.text_sha256 ?? ""}`}>
+                    <td>
+                      {l.wording_id ?? "—"}
+                      {l.text_sha256 ? <span className="onp-audit"> · {l.text_sha256.slice(0, 12)}</span> : null}
+                    </td>
+                    <td>{l.screen}</td>
+                    <td className="num">{l.readings}</td>
+                    <td className="num">{secs(l.avg_read_ms)}</td>
+                    <td className="num">{num(l.replays_per_reading)}</td>
+                    <td className="num">{num(l.from_here_per_reading)}</td>
+                    <td className="num">{pct(l.drop_off)}</td>
+                    <td className="num">{pct(l.scrolled_ahead)}</td>
+                    <td>{`${l.sources.provider} / ${l.sources.forced} / ${l.sources.estimated} / ${l.sources.none}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+      <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" disabled={busy || load.status !== "ready" || load.data.readings === 0} onClick={() => void csv()}>
+        {t("research.readalong.csv")}
+      </button>
+      {error ? <InlineError title={t("research.readalong.csv")} reason={error} /> : null}
+    </Card>
+  );
+}
+
 function ResearchRecords() {
   const { t } = useI18n();
   const ids = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const toggle = (rid: string) => setSelected((s) => (s.includes(rid) ? s.filter((x) => x !== rid) : [...s, rid]));
-  const offset = Math.max(0, Number(useSearchParams().get("offset") ?? 0) || 0);
+  const params = useSearchParams();
+  const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
+  const range = { from: params.get("from") ?? "", to: params.get("to") ?? "" };
   const [load, retry] = useLoaded<ResearchList>((signal) => adminApi.research.list(offset, signal), String(offset));
+  /** The rows of this page within the shared range (the list itself is paged by the API, newest first). */
+  const inRange = (r: ResearchSummary) => (!range.from || r.created_at.slice(0, 10) >= range.from) && (!range.to || r.created_at.slice(0, 10) <= range.to);
   return (
     <>
       <PageHeader className="ops-header" module="ops" title={t("research.title")} />
       <div className="onp-page">
         <p className="ops-lead">{t("research.intro")}</p>
+        <VisitFilterBar action="/arastirma/" from={range.from} to={range.to} />
         {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {load.status === "error" ? <InlineError title={t("research.title")} reason={load.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}
         {load.status === "ready" ? (
           <>
             <Retention days={load.data.retention_days} />
-            <BatchDownload selected={selected} />
+            <BatchDownload key={`${range.from}:${range.to}`} selected={selected} range={range} />
+            <ReadingData />
             {load.data.items.length === 0 ? (
               <p className="onp-notice" role="status">
                 {t("research.empty")}
@@ -136,7 +249,7 @@ function ResearchRecords() {
                       </tr>
                     </thead>
                     <tbody>
-                      {load.data.items.map((r) => (
+                      {load.data.items.filter(inRange).map((r) => (
                         <tr key={r.research_id}>
                           <td>
                             <input

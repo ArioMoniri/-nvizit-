@@ -1,0 +1,19 @@
+{
+ "status": "error",
+ "columns": [],
+ "rows": [],
+ "row_count": 0,
+ "truncated": false,
+ "row_limit": 1000,
+ "duration_ms": 7,
+ "error": {
+  "code": "permission_denied",
+  "message_tr": "Bu nesne okunamaz: gezgin yalnızca explorer şemasındaki maskeli görünümleri okur.",
+  "word": null,
+  "sqlstate": "42501",
+  "detail": "permission denied for table previsit_record",
+  "position": null
+ },
+ "audit_id": 0,
+ "sql": "SELECT * FROM public.previsit_record;"
+}

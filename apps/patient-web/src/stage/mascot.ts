@@ -1,5 +1,7 @@
 import manifestJson from "../../public/stage/clips/manifest.json";
+import mouthJson from "../../public/stage/clips/mouth/mouth.json";
 import type { Anchors } from "./place";
+import type { EyesClip, EyesName } from "./eyes";
 import type { Phase } from "./turn";
 
 /**
@@ -16,10 +18,44 @@ export type ClipKey = "idle" | "speaking" | "notes" | "check" | "lookaway" | "ho
  * closing the notepad at the end, a calm serious loop after a red-flag answer, and a clap for the child
  * tier only. Each has a fallback to a clip above, so the booth never waits for one.
  */
-export type OptionalClip = "nod" | "close_proud" | "serious" | "clap";
+export type OptionalClip = "nod" | "close_proud" | "serious" | "clap" | "lean_in" | "cup_ear" | RestClip | IdleShot;
+/**
+ * Owner findings 11 and 12 (3f.2, stage/idleMotion.ts): her two rest loops (waiting; listening), and the small
+ * one-shots she plays over them. Each may be missing from the bundle: the rest loops fall back to her still pose,
+ * the one-shots to a stand-in below, or are not played at all.
+ */
+export type RestClip = "rest_wait" | "rest_listen";
+export type IdleShot = "w_write" | "w_shift" | "w_smile" | "w_tilt" | "w_tap" | "l_lean" | "l_hmm" | "l_jot" | "l_look" | "l_see";
+/**
+ * The hearing reactions (she could not hear the patient well): `lean_in.mp4` and `cup_ear.mp4` (filmed
+ * 2026-12-23, docs/speech-adapters.md, "Hearing"). Where one is missing or fails to load she plays her turn
+ * back toward the patient (`lookback`) instead, an existing pose that reads as leaning in to listen.
+ */
+export const REACTION_STANDIN: Partial<Record<OptionalClip, ClipKey | OptionalClip>> = {
+  lean_in: "lookback",
+  cup_ear: "lookback",
+  // Findings 11-12 until their clips are bundled: a part of an existing pose that reads the same. Writing and
+  // jotting: her glance at the notes; a shift, and looking up to the patient: her turn back; leaning in: the
+  // hearing lean-in; "I see": the nod. The smile, the head tilt, the pen tap and the "hmm" have none.
+  w_write: "check",
+  w_shift: "lookback",
+  l_jot: "check",
+  l_look: "lookback",
+  l_lean: "lean_in",
+  l_see: "nod",
+};
+/** Where she rests instead of the idle loop, when that loop is bundled: waiting, and listening with the floor open. */
+const REST: Partial<Record<MascotName, RestClip>> = { idle: "rest_wait", look_up: "rest_listen" };
+const WAIT_SHOT: ReadonlySet<OptionalClip> = new Set(["w_write", "w_shift", "w_smile", "w_tilt", "w_tap"]);
+const LISTEN_SHOT: ReadonlySet<OptionalClip> = new Set(["l_lean", "l_hmm", "l_jot", "l_look", "l_see"]);
+/** After a red flag: no smile and no nod ("I see" is one), nor a curious "hmm"; the neutral moves stay. */
+const NOT_SERIOUS: ReadonlySet<OptionalClip> = new Set(["w_smile", "l_see", "l_hmm"]);
+const STANDIN_S = 2.2;
 
 export interface ClipInfo {
   file: string;
+  /** The file's sha256, when the media pack records it (a scene render names its own; see stage/scene.ts sceneClip). */
+  sha256?: string;
   /** Seconds. */
   duration: number;
   /** Loop points in seconds, or null for a clip that plays once. */
@@ -65,14 +101,16 @@ export interface PageTrack {
 }
 
 /** The scene clips the manifest may list (stage/scene.ts). */
-export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show";
+/** `notepad_turn` / `notepad_full` (#440): the sharp full-frame notepad clips, read by stage/turnPad.ts. */
+export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show" | "notepad_turn" | "notepad_full";
 
 export interface Manifest {
   version: number;
-  still: { host: string; colleague: string };
+  /** `covered`: Viva holding her hand over her eyes (the T.C. screen's privacy gesture, stage/eyes.ts), once rendered. */
+  still: { host: string; colleague: string; covered?: string };
   /** Each character's own proportions inside its square frame; placement is computed from these. */
   characters: { host: Anchors; colleague: Anchors };
-  clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip, ClipInfo>>;
+  clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip | EyesClip, ClipInfo>>;
   /**
    * RB-61/62 scene clips (Viva walking to the printer, Viva at the printer while it prints, the printer
    * itself, Viva turning her notepad to the screen): optional; absent, the scenes run on CSS/SVG motion
@@ -82,6 +120,21 @@ export interface Manifest {
 }
 
 export const MANIFEST = manifestJson as unknown as Manifest;
+
+/**
+ * The mouth of a character's idle loop, for the lines she says with no lip-synced video (stage/MouthLayer.tsx,
+ * made by scripts/media/mouth_sprites.py from her own clips): her open mouths, where they go in the loop's first
+ * frame (`box`, fractions of the frame), and the head's motion over the loop (`track[i]`: the affine map from
+ * the first frame to frame i, `[a, b, c, d, tx, ty]`, translation in fractions of the frame).
+ */
+export interface MouthTrack {
+  box: [number, number, number, number];
+  sprites: string[];
+  fps: number;
+  track: number[][];
+}
+export type Mouths = Partial<Record<ClipKey, MouthTrack>>;
+export const MOUTHS: Mouths = (mouthJson as unknown as { clips: Mouths }).clips;
 
 export interface MascotSettings {
   /** `mascot.clips_enabled`: false shows the still image only. */
@@ -108,9 +161,11 @@ export interface MascotState {
   serious: boolean;
   /** A one-shot reaction in progress (a nod), over whatever she was doing; it ends by itself. */
   reaction: OptionalClip | null;
+  /** The line video taken off while its voice is stalled (no frozen mouth): her idle face, mouth closed. */
+  held: string | null;
 }
 
-export const initialMascot: MascotState = { want: "idle", playing: "idle", lip: null, pass: 0, failed: [], serious: false, reaction: null };
+export const initialMascot: MascotState = { want: "idle", playing: "idle", lip: null, pass: 0, failed: [], serious: false, reaction: null, held: null };
 
 export type MascotEvent =
   | { type: "turn"; phase: Phase; lip?: string | null }
@@ -119,6 +174,10 @@ export type MascotEvent =
   /** The loop in progress wrapped round. */
   | { type: "wrapped" }
   | { type: "failed"; clip: string }
+  /** The line video could not follow its voice in time: this line gets the voice-driven mouth. */
+  | { type: "late"; clip: string }
+  /** The line video's voice stalled (`on`) or plays again: the video is taken off meanwhile. */
+  | { type: "held"; clip: string; on: boolean }
   /** The visit turned serious (a red-flag fact was told), for good. */
   | { type: "serious" }
   /** A small reaction to a settled answer; ignored when the clip is not there or she is busy. */
@@ -154,14 +213,25 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       if (want === st.want && lip === st.lip) return st;
       // A turn-back in progress is not cut short by what comes next: it finishes, then she goes on.
       const playing = st.playing === "lookback" && !AWAY.has(want) && want !== "lookback" ? "lookback" : step(st.playing, want);
-      return { ...st, want, lip, playing, reaction: null, pass: playing === "listening_notes" && st.playing === "listening_notes" ? st.pass : 0 };
+      return { ...st, want, lip, playing, reaction: null, held: null, pass: playing === "listening_notes" && st.playing === "listening_notes" ? st.pass : 0 };
     }
     case "serious":
       return st.serious ? st : { ...st, serious: true, reaction: null };
-    case "react":
-      // Only from rest, only when the clip exists, never after a red flag (no smile, no nod).
-      if (!e.has || st.serious || st.reaction || !(st.playing === "idle" || st.playing === "look_up") || st.failed.includes(e.clip)) return st;
+    case "react": {
+      // Only from rest (or, for the nod, while she takes notes of what the patient says), only when the
+      // clip or its stand-in exists, never after a red flag (no smile, no nod; leaning in to hear still is).
+      const hearingReaction = e.clip === "lean_in" || e.clip === "cup_ear";
+      // Findings 11-12: her own moves only while she waits, her listening reactions only while she listens.
+      const idleShot = WAIT_SHOT.has(e.clip) || LISTEN_SHOT.has(e.clip);
+      const rest = WAIT_SHOT.has(e.clip)
+        ? st.playing === "idle"
+        : LISTEN_SHOT.has(e.clip)
+          ? st.playing === "look_up" || st.playing === "listening_notes"
+          : st.playing === "idle" || st.playing === "look_up" || ((e.clip === "nod" || hearingReaction) && st.playing === "listening_notes");
+      const calm = idleShot ? !NOT_SERIOUS.has(e.clip) : hearingReaction;
+      if (!e.has || (st.serious && !calm) || st.reaction || !rest || st.failed.includes(e.clip)) return st;
       return { ...st, reaction: e.clip };
+    }
     case "ended":
       if (st.reaction) return { ...st, reaction: null };
       switch (st.playing) {
@@ -172,17 +242,26 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
         case "checking_notes":
           return { ...st, playing: "look_up" };
         case "speaking":
-          // The lip-synced clip is over and she still speaks: the generic loop takes over.
-          return st.lip ? { ...st, lip: null } : st;
+          // The lip-synced clip is over: her idle face, the mouth following the voice (closed once it is over).
+          return st.lip ? { ...st, lip: null, held: null } : st;
         default:
           return st;
       }
     case "wrapped":
       return st.playing === "listening_notes" ? { ...st, pass: st.pass + 1 } : st;
+    case "late":
+      return st.lip === e.clip ? { ...st, lip: null, held: null } : st;
+    case "held":
+      if (st.lip !== e.clip) return st.held === null ? st : { ...st, held: null };
+      return (st.held === e.clip) === e.on ? st : { ...st, held: e.on ? e.clip : null };
     case "failed":
       return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip, reaction: st.reaction === e.clip ? null : st.reaction };
   }
 }
+
+/** The required clips (her poses), as opposed to the optional reactions. */
+const POSES: readonly ClipKey[] = ["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback", "colleague_idle", "colleague_speaking"];
+const isPose = (k: string): boolean => (POSES as readonly string[]).includes(k);
 
 const CLIP: Record<MascotName, ClipKey> = {
   idle: "idle",
@@ -213,9 +292,9 @@ export function penGate(info: ClipInfo, time: number): number {
 }
 
 export interface Frame {
-  state: MascotName;
+  state: MascotName | EyesName;
   /** The clip to play, or null for the still image. */
-  clip: ClipKey | null;
+  clip: ClipKey | EyesClip | null;
   /** Its address: a bundled clip, or the server's lip-synced video. */
   src: string | null;
   loop: boolean;
@@ -230,28 +309,68 @@ export interface Frame {
   still: string;
   /** RB-62: a sharper picture of part of the frame, laid over her figure while the view asks for it. */
   detail?: { src: string; box: [number, number, number, number] };
+  /**
+   * Her rest pose (owner: no nod without an event): her still (`src` null), breathing a little (stage.css), with
+   * her mouth layer over it (stage/MouthLayer.tsx, placed by the track of this clip, whose first frame the still
+   * is). Her idle loop is not played at rest: it dips her head and winks every 6.16 s.
+   */
+  mouth?: ClipKey;
+  /** She talks with no lip-synced video: the mouth over her rest pose opens and closes with the voice. */
+  talking?: boolean;
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
-export function frame(st: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST): Frame {
+export function frame(st0: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
+  void mouths; // kept for callers; 1.0.0a draws no mouth over her
+  const lip = st0.playing === "speaking" && st0.lip && !st0.failed.includes(st0.lip) && st0.held !== st0.lip ? st0.lip : null;
+  // Owner hotfix 2026-12-24 (1.0.0a): she is seen speaking only in a real lip-synced video of the line. Without
+  // one (it is over, late, held or broken) she stays on her listening video: never a drawn mouth, never the
+  // generic speaking loop (its mouth moves whatever the voice says).
+  const st: MascotState = st0.playing === "speaking" && !lip ? { ...st0, playing: "look_up" } : st0;
   const key = CLIP[st.playing];
   const info = manifest.clips[key];
   const still = manifest.still.host;
-  const base = { state: st.playing, still };
+  const base = { state: st0.playing, still };
   if (!settings.clips) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
-  const lip = st.playing === "speaking" && st.lip && !st.failed.includes(st.lip) ? st.lip : null;
   if (lip) return { ...base, clip: "speaking", src: lip, loop: false, from: 0, rate: settings.rate, volume: 0 };
+  // Her still pose, breathing (stage.css), where no clip of hers plays: no mouth over it.
+  const rest = { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 } as const;
   // A one-shot reaction, or the serious loop where she would idle: only when that clip is bundled and plays.
   const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
-  const opt = extra && !st.failed.includes(extra) ? manifest.clips[extra] : undefined;
+  const standin = extra ? REACTION_STANDIN[extra] : undefined;
+  const stand = standin && !st.failed.includes(standin) ? manifest.clips[standin] : undefined;
+  // A stand-in pose is a short part of it (about 2 s), not the whole turn; a stand-in reaction (the nod) plays whole.
+  const part = stand && standin && isPose(standin) ? { ...stand, loop: null, to: (stand.from ?? 0) + STANDIN_S } : stand ? { ...stand, loop: null } : undefined;
+  const opt = extra && !st.failed.includes(extra) ? (manifest.clips[extra] ?? part) : undefined;
   if (extra && opt && !opt.tier) return { ...base, clip: key, src: opt.file, loop: opt.loop !== null, from: opt.from ?? 0, to: opt.to, fit: opt.fit, rate: opt.paced ? settings.rate : 1, volume: 0 };
   if (st.failed.includes(key)) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
+  // Findings 11-12: her rest loop where she would idle or listen with the floor open, when it is bundled.
+  const restKey = REST[st.playing];
+  const restClip = restKey && !st.failed.includes(restKey) ? manifest.clips[restKey] : undefined;
+  if (restClip) return { ...base, clip: key, src: restClip.file, loop: restClip.loop !== null, from: restClip.from ?? 0, rate: 1, volume: 0 };
+  // No rest loop (missing or broken): her still pose, breathing; the nod only as a reaction (an event).
+  if (key === "idle") return rest;
   const pen = info.sound?.kind === "pen" && settings.penSound ? Math.min(1, Math.max(0, settings.penVolume)) * penPassLevel(st.pass) : 0;
   return { ...base, clip: key, src: info.file, loop: info.loop !== null, from: info.from ?? 0, rate: info.paced ? settings.rate : 1, volume: pen };
 }
 
-/** The colleague on video (`colleague.mode: video` only): his own two loops, or his still. */
-export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST): Frame {
+/**
+ * The colleague on video (`colleague.mode: video` only): his own two loops, or his still. `figure`: he is being
+ * introduced (the opening line that names him): his own character video plays, not his still (owner
+ * 2026-12-24), crossfaded in over his still once its first frame is painted (stage/Mascot.tsx).
+ */
+export function colleagueFrame(
+  speaking: boolean,
+  settings: MascotSettings,
+  failed: readonly string[],
+  manifest: Manifest = MANIFEST,
+  mouths: Mouths = MOUTHS,
+  figure = false,
+): Frame {
+  // At rest his still (his idle loop dips his head twice every 6 s), unless he is being introduced. Owner hotfix
+  // 2026-12-24 (1.0.0a): never a drawn mouth over it; he speaks in his own speaking loop.
+  if (!speaking && mouths.colleague_idle && settings.clips && !(figure && !failed.includes("colleague_idle")))
+    return { state: "idle", still: manifest.still.colleague, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   const key: ClipKey = speaking ? "colleague_speaking" : "colleague_idle";
   const info = manifest.clips[key];
   const base = { state: speaking ? ("speaking" as const) : ("idle" as const), still: manifest.still.colleague };
@@ -259,9 +378,14 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
   return { ...base, clip: key, src: info.file, loop: true, from: 0, rate: info.paced ? settings.rate : 1, volume: 0 };
 }
 
+/** The colleague's own character video, loaded ahead of the opening line that introduces him. */
+export const COLLEAGUE_CLIPS: readonly string[] = (["colleague_idle", "colleague_speaking"] as const).map((k) => MANIFEST.clips[k].file);
+
 /** The host's own clips, to load ahead of their first use. */
 export const HOST_CLIPS: readonly string[] = [
   ...(["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
+  // Findings 11-12: her rest loops replace the idle loop where they are bundled, so they are needed as early.
+  ...(["rest_wait", "rest_listen"] as const).flatMap((k) => (MANIFEST.clips[k] ? [MANIFEST.clips[k].file] : [])),
   // RB-62: her notepad, shown on the first tap without waiting for the file.
   ...(MANIFEST.scenes?.notepad_show ? [MANIFEST.scenes.notepad_show.file] : []),
 ];
@@ -271,7 +395,7 @@ export function finishFrame(settings: MascotSettings, failed: readonly string[],
   const close = manifest.clips.close_proud;
   const idle = frame(initialMascot, settings, manifest);
   if (!settings.clips || !close || failed.includes("close_proud")) return idle;
-  return { ...idle, src: close.file, loop: false, from: close.from ?? 0, to: close.to, fit: close.fit, rate: 1 };
+  return { ...idle, mouth: undefined, talking: undefined, src: close.file, loop: false, from: close.from ?? 0, to: close.to, fit: close.fit, rate: 1 };
 }
 
 /** Where the notepad is on screen for a figure drawn at `box`, from the clip's own anchor. */

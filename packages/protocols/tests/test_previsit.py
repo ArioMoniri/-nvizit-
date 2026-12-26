@@ -45,7 +45,14 @@ def test_the_block_has_every_key_the_contract_requires_and_validates() -> None:
     assert set(form_schema.EXTRAS_SCHEMA["required"]) <= set(extras)
     assert extras["red"] == {"value": False, "at": None, "sources": []}
     assert extras["icd_suggestions"] == {"status": "disabled", "kind": "suggestion", "items": []}
-    assert extras["approval"] == {"story_approved": False, "approved_at": None, "story_sha256": None}
+    assert extras["approval"] == {
+        "story_approved": False,
+        "approved_at": None,
+        "story_sha256": None,
+        "language": "tr",
+        "note_sha256": None,
+        "fact_ids": [],
+    }
     assert extras["respondent"] == {"kind": "patient"} and extras["used_previous_context"] is False
     assert extras["written_at"] == "2026-12-19T09:41:10+00:00" and extras["language"] == "tr"
     assert "note" not in extras and "requested" not in extras["pack"]
@@ -66,6 +73,8 @@ def test_the_caller_supplied_parts_of_the_block_are_placed() -> None:
         note=note,
         story_sha256="b" * 64,
         approved_at=approved,
+        note_sha256="c" * 64,
+        story_fact_ids=["onset", "chief_complaint", "onset"],
         respondent="relative",
         used_previous_context=True,
         followups=[{"id": "fu-1"}],
@@ -79,6 +88,10 @@ def test_the_caller_supplied_parts_of_the_block_are_placed() -> None:
         "story_approved": True,
         "approved_at": "2026-12-19T09:40:55+00:00",
         "story_sha256": "b" * 64,
+        # The language of the version approved and the doctor's Turkish text of the same facts.
+        "language": "en",
+        "note_sha256": "c" * 64,
+        "fact_ids": ["chief_complaint", "onset"],
     }
     assert (extras["respondent"], extras["used_previous_context"]) == ({"kind": "relative"}, True)
     assert (extras["followups"], extras["icd_suggestions"]) == ([{"id": "fu-1"}], icd)
@@ -646,3 +659,61 @@ def test_a_stopped_previsit_carries_its_completion_and_the_card_a_small_mark() -
         assert [p.code for p in previsit.problems(bad, out.map) if p.code == "bad_completion"] == [
             "bad_completion"
         ], broken
+
+
+def test_a_visit_without_the_model_is_marked_and_its_card_line_is_signed_and_shown() -> None:
+    """Site N7: ``_onvizit.degraded.model`` in the JSON; the doctor's line, signed under owner decision 162,
+    shown above the reason block only when the model was down."""
+    out = run()
+
+    def built(degraded: dict[str, object] | None) -> dict[str, object]:
+        return previsit.content(
+            out.build,
+            pack=out.pack,
+            language="tr",
+            written_at=WRITTEN,
+            red=out.red,
+            rows=out.sheets.rows,
+            degraded=degraded,
+            narrative_verbatim=["başım ağrıyor"],
+        )
+
+    content = built({"model": True})
+    assert content["_onvizit"]["degraded"] == {"model": True}
+    assert content["_onvizit"]["narrative_verbatim"] == ["başım ağrıyor"]
+    assert codes(content, pack=out.pack, red_column=False) == set()  # the contract's checks, schema included
+    assert previsit_html.DEGRADED_MODEL_NOTICE_SIGNED is True
+    # The signed wording, byte for byte.
+    assert previsit_html.DEGRADED_MODEL_NOTICE == (
+        "Bu görüşme model olmadan tamamlandı: şikâyet özeti yok, hastanın kendi sözleri aşağıda."
+    )
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
+    line = f'<p class="inc" data-degraded="model">{previsit_html.DEGRADED_MODEL_NOTICE}</p>'
+    assert page.count(line) == 1
+    assert page.index('data-degraded="model"') < page.index('data-block="reason"')
+    # Only when the model was down: not for a normal visit, nor for any other degraded value.
+    assert "degraded" not in out.content["_onvizit"]
+    assert 'data-degraded="model"' not in previsit_html.render(out.content, out.map, content_sha256=SHA)
+    for other in ({"model": False}, {}):
+        page = previsit_html.render(built(other), out.map, content_sha256=SHA)
+        assert 'data-degraded="model"' not in page
+        assert previsit_html.DEGRADED_MODEL_NOTICE not in page
+
+
+def test_the_model_down_line_is_refused_while_unsigned(monkeypatch) -> None:
+    """With the switch off the card shows no line, even for a visit without the model."""
+    out = run()
+    content = previsit.content(
+        out.build,
+        pack=out.pack,
+        language="tr",
+        written_at=WRITTEN,
+        red=out.red,
+        rows=out.sheets.rows,
+        degraded={"model": True},
+        narrative_verbatim=["başım ağrıyor"],
+    )
+    monkeypatch.setattr(previsit_html, "DEGRADED_MODEL_NOTICE_SIGNED", False)
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
+    assert 'data-degraded="model"' not in page
+    assert previsit_html.DEGRADED_MODEL_NOTICE not in page

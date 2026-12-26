@@ -36,5 +36,14 @@ class ChatAdapter:
             max_tokens=req.max_output_tokens,
             timeout_s=req.timeout_s,
             retries=self.retries if req.retries is None else req.retries,
+            job=req.job,
+            body_extra=req.body_extra,
         )
-        return Upstream(result.text, result.model, None, result.completion_tokens)
+        return Upstream(
+            result.text,
+            result.model,
+            None,
+            result.completion_tokens,
+            reasoning_tokens=result.reasoning_tokens,
+            finish_reason=result.finish_reason,
+        )

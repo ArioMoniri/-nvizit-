@@ -78,7 +78,7 @@ describe("multi-choice 'Hiçbiri' is exclusive", () => {
   it("choosing it clears the others and choosing another clears it", async () => {
     const calls = mockApi(await stateFixture("question_3"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const group = await screen.findByRole("group", { name: /hangileri/ });
+    const group = await screen.findByRole("group", { name: "Yanıtınız" });
     const btn = (n: string) => within(group).getByRole("button", { name: n });
     await userEvent.click(btn("Terleme"));
     await userEvent.click(btn("Bulantı"));
@@ -129,6 +129,15 @@ describe("idle: abandoned session", () => {
     // On expiry: the same reset as before.
     act(() => void vi.advanceTimersByTime(30_000));
     expect(onTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens with focus on 'Devam ediyorum', so one Enter or Space keeps the visit (kit 3f.2, C-SIM finding 6)", () => {
+    const onTimeout = vi.fn();
+    render(<Harness timeout={PATIENT_IDLE_MS} onTimeout={onTimeout} />);
+    act(() => void vi.advanceTimersByTime(91_000));
+    const dlg = screen.getByRole("alertdialog", { name: "Hâlâ burada mısınız?" });
+    expect(within(dlg).getByRole("button", { name: "Devam ediyorum" })).toHaveFocus();
+    expect(within(dlg).getByRole("button", { name: "Ben değilim / yeni hasta" })).not.toHaveFocus();
   });
 
   it("'Devam ediyorum' keeps the session; 'Ben değilim / yeni hasta' ends it like the timeout", () => {

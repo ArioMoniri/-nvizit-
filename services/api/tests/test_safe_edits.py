@@ -11,6 +11,7 @@ import pytest
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
 from tests.flows import give_consent, start
+from tests.replay_r21 import replay
 from tests.test_confirm_redflag import (
     answer_all,
     at_narrative,
@@ -100,6 +101,9 @@ async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff
             [
                 fact("chief_complaint", "göğsüm sıkışıyor"),
                 fact("pain_present", "yes"),
+                # Owner decision 203: the told site keeps "where is the pain" from being asked, so the told
+                # pain is not confirmed through an answered site and still waits in the end check.
+                fact("pain_sites", ["gogus"]),
                 fact("onset", "today"),
             ],
         )
@@ -165,8 +169,17 @@ async def test_a_typed_value_that_does_not_fit_is_still_refused(make_app, staff_
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers)
         state = await story_to_check(
-            client, sid, inference, [fact("chief_complaint", "göğsüm ağrıyor"), fact("pain_present", "yes")]
+            client,
+            sid,
+            inference,
+            # Owner decision 203: the told site keeps the told pain on the end-check card (see above).
+            [
+                fact("chief_complaint", "göğsüm ağrıyor"),
+                fact("pain_present", "yes"),
+                fact("pain_sites", ["gogus"]),
+            ],
         )
+        assert "pain_present" in {f["item_id"] for f in state["pending_confirmations"]}
         r = await confirm(client, sid, confirm_all(state, pain_present={"value": "belki"}))
         assert r.status_code == 422 and r.json()["error"]["code"] == "edit_not_understood"
 
@@ -255,7 +268,16 @@ async def test_a_child_told_as_son_or_daughter_is_a_pending_sex_fact(
         state = await say(client, sid, text=text, done=True)
         pending = {f["item_id"]: f for f in state["pending_confirmations"]}
         assert pending["sex"]["value"] == sex
-        assert "sex" in state["deferred"]
+        # Pack revision 33 (owner decision 160; decision 155): pediatri's `t_child_testis` reads the sex and
+        # opens the red flag `child_testicular_pain`, so the told sex is checked at once, first (P10, as every
+        # item whose trigger opens a red flag), never held for the end check.
+        assert "sex" not in state["deferred"], state["deferred"]
+        state, asked = await replay(client, sid, state, {}, stop="sex", limit=6)
+        assert state["screen"] == "question" and state["question"]["item_id"] == "sex", (
+            asked,
+            state["screen"],
+        )
+        assert state["question"]["confirm_tr"], state["question"]  # the told sex, checked
 
 
 async def test_no_sex_fact_outside_paediatrics_or_for_two_children(make_app, staff_headers, inference):

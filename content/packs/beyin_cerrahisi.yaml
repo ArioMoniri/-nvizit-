@@ -1,10 +1,12 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
 pack_id: beyin_cerrahisi
-version: "0.1.6"
+version: "0.1.7"
 department: {code: beyin_cerrahisi, name_tr: "Beyin ve Sinir Cerrahisi"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -28,6 +30,8 @@ triage_texts:
 # longer universal here. Narrows P6 coverage for this item: see content/packs/SIGNOFF.md, revision 11.
 modules:
   - {id: back_pain_screen, title_tr: "Bel ağrısı"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {id: head_injury_detail, title_tr: "Başa darbe"}
 items:
   - id: sudden_one_side_weakness
     kind: yes_no
@@ -36,6 +40,9 @@ items:
     section: warning_signs
     label_tr: "Tek tarafta ani güçsüzlük veya uyuşma"
     text_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın yüzünün, kolunun ya da bacağının bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
   - id: bladder_bowel_change
     kind: yes_no
     tier: T0
@@ -44,8 +51,85 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
     # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
     text_simple_tr: "Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: saddle_anaesthesia
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain_screen
+    section: warning_signs
+    label_tr: "Apış arasında uyuşma"
+    text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: weakness_progressive
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain_screen
+    section: warning_signs
+    label_tr: "Artan bacak güçsüzlüğü"
+    text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: fall_head_strike
+    kind: yes_no
+    tier: T1
+    section: details
+    label_tr: "Düşme ya da çarpmada başa darbe"
+    text_tr: "Düşerken ya da çarparken başınızı bir yere vurdunuz mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
+    text_proxy_tr: "Hasta düşerken ya da çarparken başını bir yere vurdu mu?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: head_injury_loc
+    kind: yes_no
+    tier: T1
+    red_flag: true
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbede bayılma"
+    text_tr: "Başınızı vurduğunuzda kısa bir süre de olsa bayıldınız mı?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
+    text_proxy_tr: "Hasta başını vurduğunda kısa bir süre de olsa bayıldı mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Başınızı vurduğunuzda kısa bir süre de olsa bayıldığınızı söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: head_injury_drowsy
+    kind: yes_no
+    tier: T1
+    red_flag: true
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı"
+    text_tr: "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
+    text_proxy_tr: "Hastada başını vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: head_injury_vomiting
+    kind: yes_no
+    tier: T1
+    red_flag: true
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbeden sonra kusma"
+    text_tr: "Başınızı vurduktan sonra kustunuz mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
+    text_proxy_tr: "Hasta başını vurduktan sonra kustu mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Başınızı vurduktan sonra kustuğunuzu söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_back_pain_screen
     when:
@@ -54,11 +138,21 @@ triggers:
         - {item: pain_sites, contains: sag_bacak}
         - {item: pain_sites, contains: sol_bacak}
     activate_modules: [back_pain_screen]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: t_head_injury_detail
+    when: {item: fall_head_strike, eq: "yes"}
+    activate_modules: [head_injury_detail]
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: sudden_one_side_weakness, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: weakness_progressive, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: head_injury_loc, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: head_injury_drowsy, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: head_injury_vomiting, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_sudden_one_side_weakness
     when: {item: sudden_one_side_weakness, eq: "yes"}
@@ -67,6 +161,30 @@ red_rules:
     staff_note_tr: "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
   - id: r_bladder_bowel_change
     when: {item: bladder_bowel_change, eq: "yes"}
+    script_id: s_red_beyin_cerrahisi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_saddle_anaesthesia
+    when: {item: saddle_anaesthesia, eq: "yes"}
+    script_id: s_red_beyin_cerrahisi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_weakness_progressive
+    when: {item: weakness_progressive, eq: "yes"}
+    script_id: s_red_beyin_cerrahisi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_head_injury_loc
+    when: {item: head_injury_loc, eq: "yes"}
+    script_id: s_red_beyin_cerrahisi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_head_injury_drowsy
+    when: {item: head_injury_drowsy, eq: "yes"}
+    script_id: s_red_beyin_cerrahisi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_head_injury_vomiting
+    when: {item: head_injury_vomiting, eq: "yes"}
+    script_id: s_red_beyin_cerrahisi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_anticoag_head_strike
+    when: {all: [{item: on_blood_thinner, eq: "yes"}, {item: fall_head_strike, eq: "yes"}]}
     script_id: s_red_beyin_cerrahisi
 yellow_rules:
   - id: y_red_flag_unknown
@@ -77,6 +195,12 @@ yellow_rules:
       any:
         - {item: sudden_one_side_weakness, eq: "unknown"}
         - {item: bladder_bowel_change, eq: "unknown"}
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
+        - {item: saddle_anaesthesia, eq: "unknown"}
+        - {item: weakness_progressive, eq: "unknown"}
+        - {item: head_injury_loc, eq: "unknown"}
+        - {item: head_injury_drowsy, eq: "unknown"}
+        - {item: head_injury_vomiting, eq: "unknown"}
   # Pack revision 15 (sign-off item 29): staff note only; the RED rules are unchanged.
   - id: y_neuro_red_diabetes_glucose
     staff_note_tr: "Kapiller kan şekeri: şeker hastası, nörolojik acil belirti (düşük şeker inmeyi taklit edebilir)"

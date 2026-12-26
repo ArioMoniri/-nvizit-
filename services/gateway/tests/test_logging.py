@@ -117,3 +117,20 @@ def test_an_invented_method_is_not_written_to_the_log(settings, caplog):
     lines = [r.getMessage() for r in caplog.records if r.name == "onvizit_gateway.access"]
     assert lines and "method=OTHER status=405" in lines[-1]
     assert "KANARYA" not in "\n".join(lines)
+
+
+def test_a_booth_address_the_export_lacks_is_a_failed_gateway_step(settings, stub, caplog):
+    """Step tracer (onvizit_obs.steps): the static 404 names gateway.static, its check and the booth's
+    trace id, and still nothing of the path."""
+    caplog.set_level(logging.DEBUG)
+    trace = "0af7651916cd43dd8448eb211c80319c"
+    with TestClient(create_app(settings, upstream_transport=httpx.ASGITransport(app=stub.app))) as via:
+        assert (
+            via.get("/kanarya-yol/", headers={"traceparent": f"00-{trace}-b7ad6b7169203331-01"}).status_code
+            == 404
+        )
+        assert via.get("/kanarya-yol/", headers={"traceparent": "kanarya-baslik"}).status_code == 404
+    lines = [r.getMessage() for r in caplog.records if r.name == "onvizit_gateway"]
+    assert f"step_check_failed step=gateway.static check=gateway.route_known trace_id={trace}" in lines
+    assert "step_check_failed step=gateway.static check=gateway.route_known trace_id=none" in lines
+    assert not [line for line in lines if "kanarya" in line]

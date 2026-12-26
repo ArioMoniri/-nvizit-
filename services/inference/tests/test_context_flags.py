@@ -10,7 +10,7 @@ import time
 import httpx
 from onvizit_devtools.identities import IdentityGenerator
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_schema
 
 CONTEXT = "Son ziyarette tansiyon ilacı değiştirildi. Kan sulandırıcı kullanıyor. Geçen yıl düşme öyküsü var."
 TOPICS = [
@@ -64,7 +64,7 @@ def test_flags_are_signed_topics_with_a_locatable_quote(client, router):
         "dusme",
         "ameliyat",
     ]
-    schema = sent["structured_outputs"]["json"]
+    schema = sent_schema(sent)
     assert schema["properties"]["flags"]["items"]["properties"]["topic_id"]["enum"] == [
         "kan_sulandirici",
         "dusme",

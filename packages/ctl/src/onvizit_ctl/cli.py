@@ -4,13 +4,23 @@
     onvizitctl config check              read the bootstrap file and list the processes
     onvizitctl env <process>             the environment a process gets (secret values shown as <set>)
     onvizitctl keys init|check|export    key files and internal tokens, made on this machine
-    onvizitctl secrets set <NAME>        one entry of the secrets file, from a prompt or a file
+    onvizitctl secrets set <NAME> [--from-file F]
+                                         one entry of the secrets file, from a prompt or a file; a dotted
+                                         name (appointments.api_key, ...) is the admin panel's write-only
+                                         store instead, audited as the panel's change. F is opened by the
+                                         one who runs the command (root's 0600 file works: the machine's
+                                         onvizitctl opens it before it switches to the service account);
+                                         - reads standard input
+    onvizitctl settings get [KEY]        the admin panel's runtime settings (all, or one as JSON)
+    onvizitctl settings set KEY VALUE | KEY --from-file F
+                                         one runtime setting, checked and audited as the panel does it
+                                         (text as typed; other kinds as JSON: 5000, true, {"a": "b"})
     onvizitctl migrate                   apply the database migrations
     onvizitctl db backup [--to FILE]     pg_dump of the pod's database (default: var/backups, owner-only)
     onvizitctl db restore FILE --yes     pg_restore of such a dump, with the services stopped
     onvizitctl db drill --yes            the restore drill on a test pod: canary rows, backup, restore,
                                          checks; a pass/fail table (refused in production without --force)
-    onvizitctl db init-local | start-local | stop-local
+    onvizitctl db init-local | explorer-login | start-local | stop-local
                                          the bundled PostgreSQL (install.sh --local-db uses these)
     onvizitctl run                       start everything and keep it running (no service manager needed)
     onvizitctl boot                      start `run` in the background unless it runs already (container
@@ -19,6 +29,9 @@
     onvizitctl systemd render --out DIR  unit files, where the operator has systemd
     onvizitctl exec <process>            become one process (what a systemd unit runs)
     onvizitctl health [--json]           exit 0 unless a required check fails
+    onvizitctl health --ready [--require-external]
+                                         exit 0 once our own processes and data are ready (the installer's
+                                         gate); outside endpoints are listed, and block only when required
     onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
                                          (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
@@ -27,9 +40,15 @@
                                          1 previous for rollback), audited in var/log/release-audit.jsonl
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
+    onvizitctl media apply-delta FILE|-  new clips, or mouth envelopes, added to the pack in use
+                                         (onvizit-media-delta-*.tar; hash-checked, all or nothing, the same
+                                         delta again changes nothing)
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
     onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
+    onvizitctl latency-sim [--identities F] [--visits N] [--think-s S] [--steps] [--json-out F]
+                                         the booth's wait per step (answer → next screen, → its audio)
+                                         over scripted visits, p50/p90/p95/p99 per department, by cause
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
     onvizitctl kiosk add NAME --pubkey LINE | list [--json] | remove NAME
@@ -45,15 +64,24 @@
                                          [--pack-column P]
                                          the appointment service's department list (CSV): a route per
                                          department in use, its pack, its numeric id and its form
-    onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM] | list | remove
+    onvizitctl ops red [--since 24h]     the red sessions by department (clinical severity), from the database
+    onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM]
+        [--sex F|M] [--age N | --birth-date YYYY-MM-DD] | list | remove
                                          acceptance test patients (owner decision 99); F holds the T.C.
-                                         number (- reads it from standard input)
+                                         number (- reads it from standard input); remove also deletes
+                                         that patient's test rows
+    onvizitctl test-data purge [--before DATE] [--label PREFIX] [--dry-run]
+                                         delete the acceptance test rows (is_test pre-visits, their
+                                         revisions and sessions) a simulation round left; never a real
+                                         row (refused, nothing changed); counts only
     onvizitctl log-level [LOGGER LEVEL]  the api's application log levels (default onvizit=INFO, in
                                          var/log/api.log); setting one restarts the api
-    onvizitctl auth clock-offset [S | --from-browser]
+    onvizitctl auth clock-offset [S | --from-browser | --from-ntp [HOST]] [--yes]
                                          root only: seconds added to this clock for one-time codes on a
-                                         server whose clock is behind (no NTP yet); --from-browser measures
-                                         it from a browser and asks before applying it
+                                         server whose clock is behind; --from-browser measures it from a
+                                         browser, --from-ntp from a time server (SNTP, UDP 123; HOST
+                                         defaults to auth.ntp_host), and both ask before applying it
+                                         (y or yes, typed or piped); --yes applies it without asking
 
 The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
 A secret is never an argument: it is typed at a prompt or read from a file.
@@ -65,32 +93,41 @@ Exit codes: 0 fine, 1 a check failed, 2 a setting or the command line is wrong, 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import getpass
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from onvizit_ctl import (
     acceptance,
     access,
+    backups,
+    chaos,
     config,
     drill,
     health,
     keys,
     kiosk,
     lane_eval,
+    latency,
     libc,
+    loadtest,
     localdb,
     media,
     ports,
     processes,
     releases,
+    sntp,
     supervisor,
     systemd,
     verify,
@@ -189,6 +226,9 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     def ready(spec: processes.ProcessSpec) -> Any:
         return (lambda: health.probe(spec)) if READY_PROBE else None
 
+    def alive(spec: processes.ProcessSpec) -> Any:
+        return (lambda: health.probe_alive(spec)) if READY_PROBE else None
+
     def fresh_env(name: str) -> Any:
         # Read at every start: `auth clock-offset`, `log-level` and the like change the file, then restart.
         def build() -> dict[str, str]:
@@ -205,14 +245,20 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             env_factory=fresh_env(spec.name),
             after=spec.after,
             ready=ready(spec),
+            alive=alive(spec),
             cwd=cfg.prefix,
             stop_signal=spec.stop_signal,
+            memory_mb=cfg.limit(spec.name).memory_mb,
+            cpu_percent=cfg.limit(spec.name).cpu_percent,
         )
         for spec in specs
     ]
     if any(s.stand_in for s in specs):
         _warn("commissioning: stand-in servers are being started; this is not a production start")
-    sup = supervisor.Supervisor(programs, run_dir=cfg.run_dir, log_dir=cfg.log_dir, out=sys.stdout)
+    # The scheduled database backup (backups.scheduled_round takes one only when it is due); the first
+    # look five minutes after the start, so the services are up and an install's own backup is not doubled.
+    jobs = [supervisor.Job("backup", 3600.0, lambda: _scheduled_backup(cfg), first_after_s=300.0)]
+    sup = supervisor.Supervisor(programs, run_dir=cfg.run_dir, log_dir=cfg.log_dir, out=sys.stdout, jobs=jobs)
     sup.install_signals()
     try:
         return sup.run()
@@ -221,13 +267,53 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
         return 3
 
 
-def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
-    """Starts the supervisor in the background when none holds the run folder. For a machine without a
-    service manager: a container's start command, an ``@reboot`` crontab line or a login hook calls it,
-    as often as it likes; a second call while the stack runs changes nothing."""
-    if _run_by_systemd(cfg):
-        _say("systemd starts this pod (onvizit.target); nothing to do")
-        return 0
+def _scheduled_backup(cfg: Bootstrap) -> dict[str, Any] | None:
+    """One scheduled round with the bootstrap file as it is now (``[backup]`` may have been edited)."""
+    state = backups.scheduled_round(config.load(cfg.path))
+    if state is not None:
+        detail = state.get("file") if state["status"] == "ok" else state.get("reason")
+        print(f"backup {state['status']} {detail}", file=sys.stdout, flush=True)
+    return state
+
+
+#: The longest ``boot`` waits for the supervisor it started to claim the run folder.
+BOOT_WAIT_S = 120.0
+#: How often ``boot --foreground`` wakes up while it keeps the container alive.
+KEEP_POLL_S = 2.0
+
+
+def _reap_orphans() -> None:
+    with contextlib.suppress(ChildProcessError):
+        reaped = os.waitpid(-1, os.WNOHANG)[0]
+        while reaped > 0:
+            reaped = os.waitpid(-1, os.WNOHANG)[0]
+
+
+def _keep(cfg: Bootstrap) -> int:
+    """``boot --foreground`` after the boot: stay in the foreground (a container lives as long as its
+    entrypoint) until SIGTERM or SIGINT, the platform stopping the container; then stop the pod in order
+    and exit 0. ``onvizitctl stop`` for maintenance (a restore) stops the pod but not this, so the
+    container stays up; ``onvizitctl boot`` starts the pod again."""
+    stopping = threading.Event()
+
+    def stop(_signum: int, _frame: Any) -> None:
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    while not stopping.wait(KEEP_POLL_S):
+        _reap_orphans()  # as a container's PID 1, whatever exits under it is ours to collect
+    supervisor.request_stop(cfg.run_dir)
+    deadline = time.monotonic() + 120
+    while supervisor.supervisor_pid(cfg.run_dir) is not None and time.monotonic() < deadline:
+        time.sleep(0.5)
+    _say("stopped")
+    return 0
+
+
+def _start_supervisor(cfg: Bootstrap) -> int | None:
+    """The supervisor's pid: the running one, or one started now in the background; None when it did not
+    start. Under a lock, so two boots at once start one supervisor."""
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
     cfg.log_dir.mkdir(parents=True, exist_ok=True)
     lock_fd = os.open(cfg.run_dir / "boot.lock", os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
@@ -236,7 +322,7 @@ def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
         pid = supervisor.supervisor_pid(cfg.run_dir)
         if pid is not None:
             _say(f"already running (supervisor pid {pid})")
-            return 0
+            return pid
         out = os.open(
             cfg.log_dir / "supervisor.out", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o600
         )
@@ -248,7 +334,8 @@ def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             )  # fmt: skip
         finally:
             os.close(out)
-        deadline = time.monotonic() + 20
+        # A busy machine may take a while to bring Python up: wait while the child still runs.
+        deadline = time.monotonic() + BOOT_WAIT_S
         while time.monotonic() < deadline:
             pid = supervisor.supervisor_pid(cfg.run_dir)
             if pid is not None or child.poll() is not None:
@@ -256,9 +343,25 @@ def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             time.sleep(0.2)
     if pid is None:
         _warn("the supervisor did not start; see var/log/supervisor.out")
-        return 1
+        return None
     _say(f"started (supervisor pid {pid}); `onvizitctl status` shows the processes")
-    return 0
+    return pid
+
+
+def cmd_boot(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Starts the supervisor in the background when none holds the run folder. For a machine without a
+    service manager: a container's start command, an ``@reboot`` crontab line or a login hook calls it,
+    as often as it likes; a second call while the stack runs changes nothing.
+
+    ``--foreground`` is for a container entrypoint (run as root through bin/onvizitctl): the same boot,
+    then it stays in the foreground until the container is stopped (:func:`_keep`); exit 1 at once when
+    the supervisor did not start, so the platform's restart policy tries again."""
+    if _run_by_systemd(cfg):
+        _say("systemd starts this pod (onvizit.target); nothing to do")
+        return 0
+    if _start_supervisor(cfg) is None:
+        return 1
+    return _keep(cfg) if getattr(args, "foreground", False) else 0
 
 
 def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -267,6 +370,10 @@ def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
         made = localdb.init_local(cfg)
         _say("created: " + ", ".join(made) if made else "nothing to create: the bundled database is there")
         return 0
+    if action == "explorer-login":
+        localdb.ensure_explorer_login(cfg)
+        _say("the SQL explorer's database login is ready (password in the secrets file)")
+        return 0
     if action == "start-local":
         _say("started" if localdb.start(cfg) else "running already")
         return 0
@@ -274,8 +381,23 @@ def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _say("stopped" if localdb.stop(cfg) else "not running")
         return 0
     if action == "backup":
+        if args.scheduled:  # the timer's call: a verified, pruned backup when one is due
+            state = backups.scheduled_round(cfg)
+            if state is None:
+                _say("backup: not due (backup.interval_hours) or scheduling is off (backup.enabled)")
+                return 0
+            _say(f"backup: {state['status']} {state.get('file') or state.get('reason')}")
+            return 0 if state["status"] == "ok" else 1
         dest = args.to or localdb.backup_path(cfg)
         _say(f"backup: {localdb.backup(cfg, dest)}")
+        if args.verify:
+            _say(f"verified: {backups.verify(cfg, dest)} tables with data")
+        return 0
+    if action == "verify":
+        if args.file is None:
+            raise ConfigError("db verify needs the dump file")
+        tables = backups.verify(cfg, args.file)
+        _say(f"verified: {tables} tables with data, sha256 {backups.sha256(args.file)}")
         return 0
     if action == "drill":
         return _restore_drill(cfg, args)
@@ -367,6 +489,13 @@ def cmd_slo(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return _api_tool(cfg, argv + (["--json"] if args.json else []))
 
 
+def cmd_trace(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Where a trace broke: its step chain and first failing verifier (``python -m onvizit_api.step_spans``,
+    the admin panel's Hata kaynağı). Exit 0: nothing failed, 1: no spans kept, 3: a failing step named."""
+    argv = [sys.executable, "-m", "onvizit_api.step_spans", args.action, args.trace_id]
+    return _api_tool(cfg, argv + (["--json"] if args.json else []))
+
+
 def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
     state = supervisor.status(cfg.run_dir)
     if state is None:
@@ -381,7 +510,11 @@ def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
     for name, entry in state["processes"].items():
         ready = "ready" if entry["ready"] else "not ready"
         pid = entry["pid"] or "-"
-        _say(f"  {name:<16} {entry['state']:<8} pid {pid:<8} {ready}, restarts {entry['restarts']}")
+        use = ""
+        if entry.get("rss_mb") is not None:
+            mem_limit = entry.get("memory_limit_mb") or "-"
+            use = f", {entry['rss_mb']}/{mem_limit} MB, CPU {entry.get('cpu_percent', '-')}%"
+        _say(f"  {name:<16} {entry['state']:<8} pid {pid:<8} {ready}, restarts {entry['restarts']}{use}")
     return 0
 
 
@@ -408,8 +541,26 @@ def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
     report = health.collect(cfg)
-    _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
-    return health.exit_code(report)
+    if not getattr(args, "ready", False):
+        _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
+        for line in health.attention(report):
+            print(line, file=sys.stderr)
+        return health.exit_code(report)
+    # --ready: the installer's gate. Our own processes and data decide; the hospital's services are
+    # reported and decide only with --require-external.
+    gate = health.ready_gate(report, require_external=args.require_external)
+    if args.json:
+        _say(json.dumps(report, indent=1))
+    else:
+        text = health.format_text(report)
+        lines = [f"ready: {'yes' if gate['ready'] else 'no'} (own processes and data"
+                 f"{', and the outside services' if args.require_external else ''})"]  # fmt: skip
+        lines += [f"  not ready: {e['name']} {e['status']} ({e['code']})" for e in gate["own_failing"]]
+        waited = "waited on: --require-external" if args.require_external else "not waited on"
+        lines += [f"  outside service: {e['name']} {e['status']} ({e['code']}); {waited}"
+                  for e in gate["external_down"]]  # fmt: skip
+        _say(text + "\n".join(lines) + "\n")
+    return 0 if gate["ready"] else 1
 
 
 def _verify(cfg: Bootstrap) -> verify.Result:
@@ -444,14 +595,29 @@ def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
             _say(f"media: {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
         return 0
     if args.file is None:
-        _warn("media import needs FILE (or - for standard input)")
+        _warn(f"media {args.action} needs FILE (or - for standard input)")
         return 2
     try:
         handle = sys.stdin.buffer if str(args.file) == "-" else args.file.open("rb")
     except OSError as exc:
-        hint = "; use: onvizitctl media import - < FILE" if isinstance(exc, PermissionError) else ""
+        hint = f"; use: onvizitctl media {args.action} - < FILE" if isinstance(exc, PermissionError) else ""
         _warn(f"cannot read {args.file} ({type(exc).__name__}){hint}")
         return 1
+    if args.action == "apply-delta":
+        try:
+            with handle:
+                applied = media.apply_delta(cfg, handle)
+        except (OSError, media.MediaError) as exc:
+            _warn(f"media apply-delta refused: {exc}")
+            return 1
+        now = applied.media
+        parts = [f"{applied.clips} clips added"] if applied.clips else []
+        parts += [f"{applied.mouths} mouth envelopes added"] if applied.mouths else []
+        state = ", ".join(parts) if applied.changed else "unchanged (already applied)"
+        _say(f"media: {state}; now {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
+        if applied.changed:
+            _say("media: restart to use it: onvizitctl restart")
+        return 0
     try:
         with handle:
             changed, now = media.import_pack(cfg, handle)
@@ -512,7 +678,9 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _warn(f"acceptance: {exc}")
         return 2
     check = acceptance.api_row_check(argv_for, env)
+    started = time.time()
     rows = acceptance.run(cfg, identities, check)
+    rows.append(acceptance.voice_row(argv_for, env))
     if args.evals:  # RB-40, optional: every model lane against its thresholds
         try:
             _, doc = _lane_runs(cfg, "all", None)
@@ -521,15 +689,167 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
             ]
         except lane_eval.EvalError as exc:
             rows.append(acceptance.Row("eval", False, str(exc)))
+    # Issue 396: the run on the admin panel's "Test ve kabul" page.
+    doc = acceptance.run_document("acceptance", acceptance.kit_version(cfg.prefix), cfg.phase, started, rows)
+    if not acceptance.record(argv_for, env, doc):
+        _warn("acceptance: the result was not stored for the admin panel")
     return acceptance.main_output(rows)
 
 
-def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
-    """RB-40: one lane (or ``all``) against the inference process's model settings, stored for the panel."""
+def _tool_settings(cfg: Bootstrap) -> chaos.Settings:
+    """``settings get/set`` through the api's own tool (bounds, rules, audit), for the chaos drill."""
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "settings"]
+
+    def get(key: str) -> str:
+        done = subprocess.run([*argv, "get", key], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+        if done.returncode != 0:
+            raise ConfigError(f"drill: cannot read setting {key}")
+        return done.stdout.strip()
+
+    def put(key: str, text: str) -> bool:
+        done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+            [*argv, "set", key], env=env, input=text, capture_output=True, text=True, check=False
+        )
+        return done.returncode == 0
+
+    return chaos.Settings(get=get, set=put)
+
+
+def cmd_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: the chaos drill (:mod:`onvizit_ctl.chaos`): model, STT, TTS and appointments down one at
+    a time; the booth must degrade as designed. Test patients only; production needs --force."""
+    if not cfg.commissioning and not args.force:
+        raise ConfigError(
+            "drill: in the production phase the booth really loses each service for a while; run it "
+            "outside clinic hours and give --force"
+        )
+    if not health.probe_ready(f"http://{cfg.api.host}:{cfg.api.port}/readyz"):
+        raise ConfigError("drill: the services must be running (onvizitctl boot)")
+    outages = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else list(chaos.OUTAGES)
+    unknown = sorted(set(outages) - set(chaos.OUTAGES))
+    if unknown:
+        raise ConfigError(f"drill: --only takes {', '.join(chaos.OUTAGES)}; not {', '.join(unknown)}")
     secrets = config.read_secrets(cfg)
-    code, doc = lane_eval.run(
-        lane, _process_env(cfg, "inference", secrets), lane_eval.evals_dir(cfg.knowledge), thresholds
+    env = _process_env(cfg, "api", secrets)
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    try:
+        identities = (
+            acceptance.load_identities(args.identities)
+            if args.identities
+            else acceptance.db_identities(argv_for, env)
+        )
+    except (OSError, ValueError) as exc:
+        _warn(f"drill: {exc}")
+        return 2
+    if not identities:
+        _warn("drill: no acceptance test patient (onvizitctl acceptance-patient add)")
+        return 2
+    tc = str(next(iter(identities.values())).get("tc") or "")
+    run = chaos.Drill(
+        cfg, _tool_settings(cfg), tc, password=secrets.get("ONVIZIT_DATABASE_PASSWORD", ""),
+        settle_s=args.settle, max_answer_ms=args.max_answer_ms, say=_say,
+    )  # fmt: skip
+    _say(f"chaos drill ({cfg.phase}): {', '.join(outages)} down one at a time")
+    started = time.time()
+    rows = run.run(outages)
+    _say(chaos.table(rows).rstrip())
+    doc = acceptance.run_document("drill", acceptance.kit_version(cfg.prefix), cfg.phase, started, rows)
+    if not acceptance.record(argv_for, env, doc):
+        _warn("drill: the result was not stored for the admin panel")
+    return 0 if all(r.ok for r in rows) else 1
+
+
+#: The labels of the load test's own test patients (``load-01``, ...): a run removes what an interrupted
+#: one left behind.
+LOAD_LABEL = "load-{:02d}"
+
+
+def _load_patients(
+    argv_for: Callable[[list[str]], list[str]], env: dict[str, str], kiosks: int, department: str
+) -> tuple[list[str], list[str]]:
+    """Adds one temporary acceptance test patient per kiosk; returns (labels added, their numbers). A
+    number another test patient has already is drawn again; anything else stops the run."""
+    labels, numbers = [], []
+    try:
+        for index in range(1, kiosks + 1):
+            label = LOAD_LABEL.format(index)
+            _remove_load_patient(argv_for, env, label)  # left by an interrupted run, if any
+            for _ in range(5):
+                number = drill.synthetic_tc()
+                argv = argv_for(["acceptance", "add", "--label", label, "--department", department])
+                done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+                    argv, env=env, input=number + "\n", capture_output=True, text=True, check=False
+                )
+                if done.returncode == 0:
+                    labels.append(label)
+                    numbers.append(number)
+                    break
+                if "taken" not in done.stdout + done.stderr:
+                    said = (done.stdout or done.stderr).strip()
+                    raise ConfigError(f"load-test: test patient {label}: {said}")
+            else:
+                raise ConfigError(f"load-test: test patient {label}: no free made-up number")
+    except BaseException:
+        for label in labels:
+            _remove_load_patient(argv_for, env, label)
+        raise
+    return labels, numbers
+
+
+def _remove_load_patient(argv_for: Callable[[list[str]], list[str]], env: dict[str, str], label: str) -> None:
+    subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+        argv_for(["acceptance", "remove", "--label", label]), env=env, capture_output=True, check=False
     )
+
+
+def cmd_load_test(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: ``--kiosks`` virtual kiosks run whole visits for ``--duration`` seconds; p50/p95 per route
+    (see :mod:`onvizit_ctl.loadtest`). Only temporary test patients, removed again at the end."""
+    if not 1 <= args.kiosks <= loadtest.MAX_KIOSKS:
+        raise ConfigError(f"load-test: --kiosks is 1-{loadtest.MAX_KIOSKS}")
+    if not 10 <= args.duration <= 3600:
+        raise ConfigError("load-test: --duration is 10-3600 seconds")
+    if not cfg.commissioning and not args.force:
+        raise ConfigError(
+            "load-test: in the production phase the hospital's model takes the load too; run it outside "
+            "clinic hours and give --force (the visits are still test patients' only)"
+        )
+    ready = f"http://{cfg.api.host}:{cfg.api.port}/readyz"
+    if not health.probe_ready(ready):
+        raise ConfigError("load-test: the services must be running (onvizitctl boot)")
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    host = cfg.bind if cfg.bind != config.ALL_INTERFACES else "127.0.0.1"
+    base = f"{cfg.scheme}://{host}:{cfg.booth_port}"
+    sources = None if host == "127.0.0.1" else [None] * args.kiosks  # off loopback: one address only
+    _say(f"load test: {args.kiosks} kiosks for {args.duration} s; adding {args.kiosks} test patients")
+    labels, numbers = _load_patients(argv_for, env, args.kiosks, args.department)
+    try:
+        report = loadtest.run(
+            base, numbers, duration_s=args.duration, think_s=args.think_ms / 1000,
+            lookups_per_min=args.lookups_per_min, timeout_s=args.timeout, sources=sources,
+        )  # fmt: skip
+    finally:
+        for label in labels:
+            _remove_load_patient(argv_for, env, label)
+    bad = loadtest.verdict(report, args.max_error_ratio, args.max_p95_ms)
+    report["verdict"] = {"passed": not bad, "failures": bad}
+    if args.json_out:
+        args.json_out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    _say(json.dumps(report, indent=1) if args.json else loadtest.table(report, bad, args.max_error_ratio,
+                                                                       args.max_p95_ms))  # fmt: skip
+    return 0 if not bad else 1
+
+
+def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
+    """RB-40: one lane (or ``all``) against the model endpoint the inference process uses (its runtime
+    settings; the operator's ONVIZIT_LLM_* win), stored for the panel."""
+    secrets = config.read_secrets(cfg)
+    # The inference process's environment is rendered from the bootstrap file alone, so the operator's own
+    # ONVIZIT_LLM_* (this shell's, or handed over by bin/onvizitctl) are put back over it for this run.
+    env = lane_eval.with_overrides(_process_env(cfg, "inference", secrets), lane_eval.shell_overrides())
+    code, doc = lane_eval.run(lane, env, lane_eval.evals_dir(cfg.knowledge), thresholds)
     argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
     if not lane_eval.record(argv_for, _process_env(cfg, "api", secrets), doc):
         _warn("eval: the result was not stored for the admin panel")
@@ -543,7 +863,8 @@ def cmd_eval(cfg: Bootstrap, args: argparse.Namespace) -> int:
     except lane_eval.EvalError as exc:
         _warn(f"eval: {exc}")
         return 2
-    _say(json.dumps(doc, indent=1, sort_keys=True) if args.json else lane_eval.table(doc).rstrip("\n"))
+    shown = lane_eval.printable(doc)
+    _say(json.dumps(shown, indent=1, sort_keys=True) if args.json else lane_eval.table(shown).rstrip("\n"))
     return code
 
 
@@ -626,6 +947,32 @@ def _read_tc_file(source: str) -> str:
     return lines[0]
 
 
+def cmd_latency_sim(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """The booth's wait per step over scripted visits, split by cause (see :mod:`onvizit_ctl.latency`)."""
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    try:
+        if args.identities:
+            identities = acceptance.load_identities(args.identities)
+        else:  # the admin panel's acceptance test patients (owner decision 99)
+            identities = acceptance.db_identities(argv_for, env)
+    except (OSError, ValueError) as exc:
+        _warn(f"latency-sim: {exc}")
+        return 2
+    if not identities:
+        _warn("latency-sim: no identities (add acceptance test patients, or pass --identities)")
+        return 2
+    booth_url = f"{cfg.scheme}://127.0.0.1:{cfg.booth_port}"
+    report = latency.run(
+        lambda: acceptance.Booth(booth_url),
+        identities,
+        args.visits,
+        args.think_s,
+        confirm_s=args.confirm_think_s,
+    )
+    return latency.main_output(report, args.steps, args.json_out)
+
+
 def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
     """The admin panel's acceptance test patients (owner decision 99) from the shell: the booth answers
     their T.C. number from this table and never asks the appointment service."""
@@ -640,12 +987,32 @@ def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
         raise ConfigError("acceptance-patient add needs --tc-file and --department")
     number = _read_tc_file(args.tc_file)
     argv += ["--department", args.department]
-    for option in ("time", "first_name", "last_name", "doctor", "department_name"):
+    for option in ("time", "first_name", "last_name", "doctor", "department_name", "sex", "birth_date"):
         if getattr(args, option):
             argv += [f"--{option.replace('_', '-')}", getattr(args, option)]
+    if args.age is not None:
+        argv += ["--age", str(args.age)]
     env = _process_env(cfg, "api", config.read_secrets(cfg))
     done = subprocess.run(argv, env=env, input=number + "\n", text=True, check=False)  # noqa: S603
     return done.returncode
+
+
+def cmd_ops(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """The dashboard's counts from the database (``onvizitctl ops red --since 24h``): no caller token."""
+    return _api_tool(cfg, [sys.executable, "-c", _ADMIN_TOOL, "ops", args.action, "--since", args.since])
+
+
+def cmd_test_data(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """After a simulation round (on-site request): the acceptance test rows go, so a re-run of the same
+    appointment starts fresh. The api refuses, and changes nothing, when a real row would be touched."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "test-data", args.action]
+    if args.before:
+        argv += ["--before", args.before]
+    if args.label:
+        argv += ["--label", args.label]
+    if args.dry_run:
+        argv.append("--dry-run")
+    return _api_tool(cfg, argv)
 
 
 def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -676,12 +1043,23 @@ def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return _api_tool(cfg, argv)
 
 
-def _secret_input(source: Path | None, prompt: str) -> str:
+def _secret_input(source: Path | str | None, prompt: str) -> str:
+    """A secret from ``source`` (``-``: standard input), else from a prompt.
+
+    The machine's ``onvizitctl`` opens a ``--from-file`` file as the one who runs it (root included) and
+    hands it over on standard input, so a root-owned 0600 file works although this process runs as the
+    service account. Run directly as the service account, the file must be readable by it."""
     if source is not None:
+        if str(source) == "-":
+            return sys.stdin.read().rstrip("\r\n")
         try:
-            return source.read_text(encoding="utf-8").rstrip("\r\n")
+            return Path(source).read_text(encoding="utf-8").rstrip("\r\n")
         except OSError:
-            raise ConfigError("the file to read the value from cannot be read") from None
+            raise ConfigError(
+                "the file to read the value from cannot be read by the account this runs as; run it "
+                "through the machine's onvizitctl (it opens the file first), or give it as "
+                "`--from-file - < FILE`"
+            ) from None
     return getpass.getpass(prompt)
 
 
@@ -709,9 +1087,43 @@ def cmd_keys(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def cmd_secrets(cfg: Bootstrap, args: argparse.Namespace) -> int:
-    keys.set_secret(cfg, args.name, _secret_input(args.from_file, f"Value for {args.name}: "))
+    value = _secret_input(args.from_file, f"Value for {args.name}: ")
+    if args.name in config.RUNTIME_SECRET_NAMES:
+        # The panel's store: sealed with the installation key and audited by the api's own tool; the
+        # value goes on standard input, never on a command line.
+        argv = [sys.executable, "-c", _ADMIN_TOOL, "secret", "set", args.name]
+        env = _process_env(cfg, "api", config.read_secrets(cfg))
+        done = subprocess.run(argv, env=env, input=value + "\n", text=True, check=False)  # noqa: S603
+        return done.returncode
+    keys.set_secret(cfg, args.name, value)
     _say(f"set {args.name}; restart the processes that use it")
     return 0
+
+
+def _value_text(source: str) -> str:
+    """A setting's value from a file (``-``: standard input), for a JSON template or a long address."""
+    try:
+        return sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+    except OSError:
+        raise ConfigError(
+            "--from-file cannot be read by the service account; give it as `--from-file - < FILE`"
+        ) from None
+
+
+def cmd_settings(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """``onvizitctl settings get [KEY] | set KEY VALUE``: the admin panel's runtime settings from the shell,
+    through the api's own tool, which applies the panel's bounds and rules and writes its audit row."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "settings", args.action]
+    if args.action == "get":
+        if args.new_value is not None or args.from_file is not None:
+            raise ConfigError("settings get takes a KEY only")
+        return _api_tool(cfg, argv + ([args.setting] if args.setting else []))
+    if not args.setting or (args.new_value is None) == (args.from_file is None):
+        raise ConfigError("settings set needs a KEY and either a VALUE or --from-file FILE")
+    text = args.new_value if args.new_value is not None else _value_text(args.from_file)
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    done = subprocess.run([*argv, args.setting], env=env, input=text, text=True, check=False)  # noqa: S603
+    return done.returncode
 
 
 def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -883,6 +1295,17 @@ def _measure_from_browser(cfg: Bootstrap, wait_s: float) -> int | None:
         probe.unlink(missing_ok=True)
 
 
+def _clock_reference(cfg: Bootstrap) -> str:
+    """Without a time server: the outside service health measures this clock against (its Date header)."""
+    password = config.read_secrets(cfg).get("ONVIZIT_DATABASE_PASSWORD", "")
+    live = health.live_endpoints(cfg, health.live_endpoint_settings(cfg, password, 3.0))
+    reference = health.clock_reference(cfg, live)
+    if reference is None:
+        return ""
+    _say(f"time reference: {reference[0]} (its Date header)")
+    return reference[1]
+
+
 def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
     if not _as_root(cfg):
         _warn(
@@ -890,31 +1313,60 @@ def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
             "(`onvizitctl` on the machine switches account itself)"
         )
         return 2
-    if args.from_browser == (args.seconds is not None):
-        _warn("give the offset in seconds, or --from-browser to measure it")
+    if [args.seconds is not None, args.from_browser, args.from_ntp is not None].count(True) != 1:
+        _warn("give the offset in seconds, --from-browser or --from-ntp HOST to measure it")
         return 2
     if args.seconds is not None:
         return _apply_clock_offset(cfg, args.seconds)
-    measured = _measure_from_browser(cfg, args.wait)
-    if measured is None:
-        _warn("no browser answered in time; nothing was changed")
-        return 1
-    _say(
-        f"measured: this machine's clock is {abs(measured)} s "
-        f"{'behind' if measured >= 0 else 'ahead of'} the browser's"
-    )
+    if args.from_ntp is not None:
+        server = args.from_ntp or cfg.ntp_host or _clock_reference(cfg)
+        if not server:
+            _warn(
+                "--from-ntp needs a HOST (or https://<host>), auth.ntp_host in the bootstrap file, or an "
+                "appointment, speech or voice service address off this machine"
+            )
+            return 2
+        try:
+            seconds = sntp.offset(server, timeout=args.ntp_timeout)
+        except ValueError as exc:
+            _warn(f"--from-ntp: {exc}")
+            return 2
+        except sntp.SntpError as exc:
+            _warn(f"the time server gave no usable time ({exc}); nothing was changed")
+            return 1
+        measured, against = round(seconds), f"the time server's ({server})"
+        _say(f"measured: {seconds:+.3f} s from the time server {server}")
+    else:
+        found = _measure_from_browser(cfg, args.wait)
+        if found is None:
+            _warn("no browser answered in time; nothing was changed")
+            return 1
+        measured, against = found, "the browser's"
+    side = "behind" if measured >= 0 else "ahead of"
+    _say(f"measured: this machine's clock is {abs(measured)} s {side} {against}")
     _say(f"current offset: {cfg.totp_clock_offset_s} s; proposed: {measured} s")
     try:
         config.clock_offset(measured, "the measured offset")
     except ConfigError as exc:
         _warn(f"{exc}: set the clock instead; nothing was changed")
         return 1
-    if not sys.stdin.isatty():
-        _say(f"nothing applied. To apply it: onvizitctl auth clock-offset {measured}")
-        return 0
-    answer = input(f"Apply {measured} s for one-time codes? Type yes to confirm: ").strip().lower()
-    if answer != "yes":
-        _say(f"nothing applied. Later: onvizitctl auth clock-offset {measured}")
+    if args.yes:
+        return _apply_clock_offset(cfg, measured)
+    # A terminal is asked; a pipe is read the same way (`echo y | onvizitctl auth clock-offset --from-ntp`).
+    # Nothing on standard input (a timer, a script) applies nothing.
+    prompt = f"Apply {measured} s for one-time codes? Type y or yes to confirm: "
+    if sys.stdin.isatty():
+        answer = input(prompt)
+    else:
+        try:
+            answer = sys.stdin.readline()
+        except (OSError, ValueError):  # no standard input at all
+            answer = ""
+        if not answer:
+            _say(f"nothing applied. To apply it: onvizitctl auth clock-offset {measured} (or add --yes)")
+            return 0
+    if answer.strip().lower() not in ("y", "yes"):
+        _say(f"nothing applied. Later: onvizitctl auth clock-offset {measured} (or add --yes)")
         return 0
     return _apply_clock_offset(cfg, measured)
 
@@ -969,11 +1421,28 @@ def build_parser() -> argparse.ArgumentParser:
     add("env", cmd_env, "print a process's environment, secrets hidden").add_argument("process")
     add("exec", cmd_exec, "become one process (for a service manager)").add_argument("process")
     add("run", cmd_run, "start every process and keep it running, in the foreground")
-    add("boot", cmd_boot, "start `run` in the background unless it is running (idempotent)")
+    p = add("boot", cmd_boot, "start `run` in the background unless it is running (idempotent)")
+    p.add_argument(
+        "--foreground",
+        action="store_true",
+        help="for a container entrypoint: boot, then stay in the foreground until SIGTERM (stops the pod)",
+    )
     add("status", cmd_status, "what is running").add_argument("--json", action="store_true")
     add("stop", cmd_stop, "stop every process")
     add("restart", cmd_restart, "restart one process, or all").add_argument("process", nargs="?")
-    add("health", cmd_health, "the health report").add_argument("--json", action="store_true")
+    p = add("health", cmd_health, "the health report")
+    p.add_argument("--json", action="store_true")
+    p.add_argument(
+        "--ready",
+        action="store_true",
+        help="exit by the installer's ready gate: our own processes and data only (process.*, secrets, "
+        "database, database.owner, keys, content, knowledge); outside endpoints are reported, not waited on",
+    )
+    p.add_argument(
+        "--require-external",
+        action="store_true",
+        help="with --ready: an outside endpoint (model, stt, tts, appointments) that fails also blocks",
+    )
     add("verify", cmd_verify, "check the knowledge directory").add_argument("--json", action="store_true")
     add("selfcheck", cmd_selfcheck, "every check in one report").add_argument("--json", action="store_true")
     p = add("acceptance", cmd_acceptance, "the go-live check: a pass/fail table")
@@ -983,9 +1452,45 @@ def build_parser() -> argparse.ArgumentParser:
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
     p.add_argument("--evals", action="store_true", help="also every model lane against evals/thresholds.yaml")
+    p = add("drill", cmd_drill, "chaos drill: model, STT, TTS, appointments down one at a time")
+    p.add_argument("--only", help="a comma list of model, stt, tts, appointments (default: all four)")
+    p.add_argument("--settle", type=float, default=20.0, help="seconds for a setting to reach the services")
+    p.add_argument("--max-answer-ms", type=float, default=2000.0, help="slowest answer allowed, model down")
+    p.add_argument("--identities", type=Path, help="as for acceptance; default: the panel's test patients")
+    p.add_argument("--force", action="store_true", help="run in the production phase too")
+    p = add("latency-sim", cmd_latency_sim, "the booth's wait per step by cause, over scripted visits")
+    p.add_argument(
+        "--identities",
+        type=Path,
+        help='JSON outside the bundle: {"<department>": {"tc": "..."}}; default: the admin test patients',
+    )
+    p.add_argument("--visits", type=int, default=1, help="visits per identity, one after another (default 1)")
+    p.add_argument(
+        "--think-s", type=float, default=3.0, help="seconds a patient reads each screen (default 3)"
+    )
+    p.add_argument("--confirm-think-s", type=float, help="seconds on the end check (default 4 x --think-s)")
+    p.add_argument("--steps", action="store_true", help="also one line per step")
+    p.add_argument("--json-out", type=Path, help="write every step and the percentiles as JSON")
+    p = add("load-test", cmd_load_test, "N virtual kiosks run whole visits at once: p50/p95 per route")
+    p.add_argument("--kiosks", type=int, default=10, help="virtual kiosks, each its own test patient")
+    p.add_argument("--duration", type=int, default=120, help="seconds of new visits (10-3600)")
+    p.add_argument("--think-ms", type=int, default=500, help="a kiosk's wait after each call")
+    p.add_argument("--lookups-per-min", type=float, default=4.0, help="T.C. lookups a kiosk makes a minute")
+    p.add_argument("--department", default="dahiliye", help="the question pack of the test patients")
+    p.add_argument("--max-p95-ms", type=float, default=1000.0, help="the interactive routes' p95 target")
+    p.add_argument("--max-error-ratio", type=float, default=0.01)
+    p.add_argument("--timeout", type=float, default=30.0, help="seconds one call may take")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--json-out", type=Path, help="also write the report here")
+    p.add_argument("--force", action="store_true", help="run in the production phase too")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
-    p.add_argument("action", choices=["import", "status"])
-    p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")
+    p.add_argument("action", choices=["import", "apply-delta", "status"])
+    p.add_argument(
+        "file",
+        nargs="?",
+        type=Path,
+        help="import: the pack (onvizit-media-*.tar); apply-delta: onvizit-media-delta-*.tar; - for stdin",
+    )
     p = add("eval", cmd_eval, "a model lane's eval set against its thresholds: a pass/fail table")
     p.add_argument("--lane", choices=[*lane_eval.LANES, "all"], required=True)
     p.add_argument("--thresholds", type=Path, help="another thresholds file (default: the bundle's)")
@@ -993,9 +1498,23 @@ def build_parser() -> argparse.ArgumentParser:
     add("migrate", cmd_migrate, "apply the database migrations")
     p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
     p.add_argument(
-        "action", choices=["backup", "restore", "drill", "init-local", "start-local", "stop-local"]
+        "action",
+        choices=[
+            "backup",
+            "verify",
+            "restore",
+            "drill",
+            "init-local",
+            "explorer-login",
+            "start-local",
+            "stop-local",
+        ],
     )
-    p.add_argument("file", nargs="?", type=Path, help="restore: the dump file")
+    p.add_argument("file", nargs="?", type=Path, help="restore, verify: the dump file")
+    p.add_argument(
+        "--scheduled", action="store_true", help="backup: when due, verified, copied and pruned ([backup])"
+    )
+    p.add_argument("--verify", action="store_true", help="backup: read the dump back (pg_restore --list)")
     p.add_argument("--to", type=Path, help="backup, drill: the file to write")
     p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
     p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
@@ -1005,6 +1524,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--keep", type=int, default=1, help="prune: previous releases to keep (default 1)")
     p.add_argument("--dry-run", action="store_true", help="prune: only show what would go")
     p.add_argument("--to", help="rollback: an installed version other than the previous one")
+    p.add_argument("--json", action="store_true")
+    p = add("trace", cmd_trace, "where a trace broke: its step chain and first failing check")
+    p.add_argument("action", choices=["explain"])
+    p.add_argument("trace_id", help="32 hex characters (the traceresponse header, Hata kaynağı)")
     p.add_argument("--json", action="store_true")
     p = add("slo", cmd_slo, "the lanes' service-level burn over 1 h and 6 h: pass/fail")
     p.add_argument("--json", action="store_true")
@@ -1026,6 +1549,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--from-browser", action="store_true", help="measure it from a browser; asks before applying"
     )
     p.add_argument("--wait", type=float, default=PROBE_SECONDS, help="how long the link works (seconds)")
+    p.add_argument(
+        "--from-ntp",
+        nargs="?",
+        const="",
+        metavar="HOST",
+        help="measure it from a time server (UDP 123) or an https://<host> address (its Date header; "
+        "default auth.ntp_host); asks before applying",
+    )
+    p.add_argument(
+        "--yes",
+        action="store_true",
+        help="--from-ntp, --from-browser: apply the measured offset without asking",
+    )
+    p.add_argument("--ntp-timeout", type=float, default=3.0, help="seconds to wait for the time server")
     p = add(
         "acceptance-patient",
         cmd_acceptance_patient,
@@ -1037,9 +1574,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--department", help="add: the question pack's code")
     p.add_argument("--department-name", help="add: default the pack's Turkish name")
     p.add_argument("--time", help="add: HH:MM of today's appointment")
-    p.add_argument("--first-name", help="add: default Test")
-    p.add_argument("--last-name", help="add: default Hasta")
+    p.add_argument("--first-name", help="add: default Deneme")
+    p.add_argument("--last-name", help="add: default Kabuloğlu (not a word a note uses, such as Hasta)")
     p.add_argument("--doctor", help="add: default Test Hekim")
+    p.add_argument("--sex", choices=["F", "M"], help="add: the patient's sex (default: none, the booth asks)")
+    when = p.add_mutually_exclusive_group()
+    when.add_argument(
+        "--age", type=int, help="add: age in years (under 18: a child's visit, a parent answers)"
+    )
+    when.add_argument("--birth-date", help="add: YYYY-MM-DD; the age in years as of today")
+    p = add("ops", cmd_ops, "the dashboard's counts: red sessions by department (clinical severity)")
+    p.add_argument("action", choices=["red"])
+    p.add_argument("--since", default="24h", help="how far back: <N>h or <N>d (default 24h)")
+    p = add("test-data", cmd_test_data, "the acceptance test rows a simulation round left (never real rows)")
+    p.add_argument("action", choices=["purge"])
+    p.add_argument("--before", help="only rows whose visit date is before this day (YYYY-MM-DD)")
+    p.add_argument("--label", help="only the test patients whose label starts with this")
+    p.add_argument("--dry-run", action="store_true", help="count what would be deleted, change nothing")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
     p.add_argument("action", choices=["set", "list", "discovered", "remove", "import"])
     p.add_argument("file", nargs="?", help="import: the department list (CSV; - for standard input)")
@@ -1061,10 +1612,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["init", "check", "export"])
     p.add_argument("--to", type=Path, help="export: the file to write")
     p.add_argument("--passphrase-file", type=Path, help="export: read the passphrase from this file")
-    p = add("secrets", cmd_secrets, "the owner-only secrets file")
+    p = add("secrets", cmd_secrets, "the owner-only secrets file, or the admin panel's secrets store")
     p.add_argument("action", choices=["set"])
-    p.add_argument("name", choices=config.SECRET_NAMES, metavar="NAME")
-    p.add_argument("--from-file", type=Path, help="read the value from this file instead of a prompt")
+    p.add_argument("name", choices=config.SECRET_NAMES + config.RUNTIME_SECRET_NAMES, metavar="NAME")
+    p.add_argument(
+        "--from-file",
+        help="read the value from this file instead of a prompt (- for standard input). The machine's "
+        "onvizitctl opens it as you, before it switches to the service account, so a root-owned 0600 "
+        "file works",
+    )
+    p = add("settings", cmd_settings, "the admin panel's runtime settings: get, or set one (audited)")
+    p.add_argument("action", choices=["get", "set"])
+    p.add_argument("setting", nargs="?", metavar="KEY", help="a key of the settings registry")
+    p.add_argument(
+        "new_value", nargs="?", metavar="VALUE", help="set: text as typed; other kinds as JSON (5000, true)"
+    )
+    p.add_argument(
+        "--from-file",
+        help="set: read the value from this file (- for standard input); opened as you, like secrets set",
+    )
 
     p = add("systemd", cmd_systemd, "unit files for a machine with systemd")
     p.add_argument("action", choices=["render"])

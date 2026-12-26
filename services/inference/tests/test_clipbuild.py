@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -29,8 +30,12 @@ def args_for(tmp_path, *extra):
 
 
 def settings_for(tmp_path, quality: str = "standard") -> Settings:
+    # The plain route these mocks answer; test_voice_alignment_clips.py covers ``/with-timestamps``.
     return Settings(
-        elevenlabs_api_key="proxy-injected", clip_fs_root=str(tmp_path / "store"), tts_quality=quality
+        elevenlabs_api_key="proxy-injected",
+        clip_fs_root=str(tmp_path / "store"),
+        tts_quality=quality,
+        tts_timestamps=False,
     )
 
 
@@ -437,11 +442,46 @@ def test_the_relatives_wordings_are_collected_as_clips(tmp_path):
     proxies = {t for t, sources in real.items() if any(s.endswith(".text_proxy_tr") for s in sources)}
     # The 17 wordings signed in revision 19 (1011 characters), the closing question's (56) and
     # revision 22's low-urine wording for a relative (65), revision 23's nine of the family block (451) and
-    # revision 31's fever wording for a relative (55, owner decisions 134/143).
-    assert len(proxies) == 29 and sum(len(t) for t in proxies) == 1011 + 56 + 65 + 451 + 55
+    # revision 31's fever wording for a relative (55, owner decisions 134/143) and revision 33's 22 relative's
+    # wordings (1,924 characters, owner decision 160), merged in the draft revision 38, and revision 43's
+    # urine-screen wording for a relative (147, dahiliye 0.1.14, signed by the owner 2026-12-24).
+    assert len(proxies) == 52 and sum(len(t) for t in proxies) == 1011 + 56 + 65 + 451 + 55 + 1924 + 147
     assert "Hasta hakkında eklemek istediğiniz başka bir şey var mı?" in proxies
     localized = clipbuild.collect_localized(root / "content" / "packs", ["en"])
     assert ("en", "How old is the patient?") in localized
+
+
+def test_the_told_confirmations_are_collected_as_clips(tmp_path):
+    """Decision 152: when the story already answered a yes/no question the booth says its told
+    confirmation (``text_told_tr``, a relative's ``text_told_proxy_tr``; ``told``/``told_proxy`` in a
+    translation), so the clip build and the manifest gate read them like the question."""
+    packs = tmp_path / "packs"
+    (packs / "i18n" / "en").mkdir(parents=True)
+    (packs / "p.yaml").write_text(
+        'items:\n  - id: chest_pain\n    text_tr: "Göğsünüzde ağrı var mı?"\n'
+        '    text_told_tr: "Göğsünüzde ağrı olduğunu söylediniz. Doğru anladım mı?"\n'
+        '    text_told_proxy_tr: "Hastanın göğsünde ağrı olduğunu söylediniz. Doğru anladım mı?"\n',
+        encoding="utf-8",
+    )
+    (packs / "i18n" / "en" / "p.yaml").write_text(
+        'items:\n  chest_pain:\n    text: "Do you have chest pain?"\n'
+        '    told: "You said you have chest pain. Is that right?"\n'
+        '    told_proxy: "You said the patient has chest pain. Is that right?"\n',
+        encoding="utf-8",
+    )
+    shutil.copytree(clipbuild.repo_root() / "content" / "phrases", tmp_path / "phrases")
+    texts = clipbuild.collect_texts(packs, [])
+    assert texts["Göğsünüzde ağrı olduğunu söylediniz. Doğru anladım mı?"] == ["p.yaml.items[0].text_told_tr"]
+    assert texts["Hastanın göğsünde ağrı olduğunu söylediniz. Doğru anladım mı?"] == [
+        "p.yaml.items[0].text_told_proxy_tr"
+    ]
+    localized = clipbuild.collect_localized(packs, ["en"])
+    assert localized[("en", "You said you have chest pain. Is that right?")] == [
+        "en/p.yaml.items.chest_pain.told"
+    ]
+    assert localized[("en", "You said the patient has chest pain. Is that right?")] == [
+        "en/p.yaml.items.chest_pain.told_proxy"
+    ]
 
 
 async def test_verify_manifest_checks_each_clips_speaker_and_provider(tmp_path):
@@ -478,8 +518,9 @@ async def test_verify_manifest_checks_each_clips_speaker_and_provider(tmp_path):
     assert await check({sha: viva, other: vela | {"bytes": 3, "audio_sha256": "b" * 64}}) == []
     as_on_prem = await check({sha: viva | {"provider": "on_prem"}})
     assert any("viva_clip_not_cloud" in p for p in as_on_prem)
-    vela_cloud = await check({other: vela | {"provider": "cloud", "bytes": 3, "audio_sha256": "b" * 64}})
-    assert any("vela_clip_not_on_prem" in p for p in vela_cloud)
+    # Owner decision 181: Vela's cloud clips (her own voice) are hers too.
+    vela_cloud = vela | {"provider": "cloud", "voice_id": "v3", "bytes": 3, "audio_sha256": "b" * 64}
+    assert not any("vela_clip_not_on_prem" in p for p in await check({other: vela_cloud}))
     unknown = await check({sha: {k: v for k, v in viva.items() if k != "speaker"}})
     assert any("unknown_speaker" in p for p in unknown)
     vida = viva | {"object_key": f"{other}.mp3", "speaker": "vida"}
@@ -508,6 +549,20 @@ async def test_velas_lines_are_never_the_hosts_cloud_clips(tmp_path):
         FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
     )
     assert f"{sha[:12]}: a line of Vela's has another speaker's clip" in found
+    # Owner decision 181: her own cloud clip under the host's key of the text is refused (her key is
+    # clip_key(..., "vela")); under her own key it is hers.
+    vela = entry | {"speaker": "vela", "voice_id": "v3"}
+    path.write_text(json.dumps({sha: vela}))
+    found = await verify_manifest.verify(
+        FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
+    )
+    assert f"{sha[:12]}: Vela's cloud clip is under the host's key, not her own" in found
+    own = clip_key(spoken_double(line), "tr", "vela")
+    path.write_text(json.dumps({own: vela | {"object_key": f"{own}.mp3"}}))
+    found = await verify_manifest.verify(
+        FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
+    )
+    assert not [p for p in found if own[:12] in p]
 
 
 def _content_copy(tmp_path: Path) -> Path:
@@ -683,3 +738,74 @@ def test_unsigned_localisation_and_readback_lines_are_never_collected(tmp_path):
     sources = [s for ss in clipbuild.collect_texts(packs, []).values() for s in ss]
     assert not [s for s in sources if s.startswith(("overlay:localisation", "overlay:severity_readback"))]
     assert any(s.startswith("overlay:open_prompts") for s in sources)
+
+
+def test_the_committed_manifest_is_in_the_clip_builds_own_form(tmp_path) -> None:
+    """Media deltas name the clip manifest by its sha256: the committed file must be exactly what
+    ``save_manifest`` writes (sorted keys), or the same content after a merge would take no delta."""
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    from onvizit_inference.clipbuild import save_manifest
+
+    repo = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "verify_manifest", repo / "services/inference/scripts/verify_manifest.py"
+    )
+    vm = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(vm)
+    committed = repo / "content" / "clips" / "manifest.json"
+    assert vm.canonical_problems(committed) == []
+    # The same content in another key order is refused; re-saved, it is the committed bytes again.
+    manifest = json.loads(committed.read_text(encoding="utf-8"))
+    shuffled = tmp_path / "manifest.json"
+    shuffled.write_text(
+        json.dumps(dict(reversed(list(manifest.items()))), ensure_ascii=False, indent=2) + "\n"
+    )
+    assert vm.canonical_problems(shuffled)
+    save_manifest(shuffled, json.loads(shuffled.read_text(encoding="utf-8")))
+    assert shuffled.read_bytes() == committed.read_bytes()
+
+
+TOLD_LINE = "Göğsünüzde ağrı olduğunu söylediniz. Doğru anladım mı?"
+
+
+@pytest.mark.parametrize(
+    ("deployment", "told_speaker", "exempt"),
+    [("onprem", "vida", True), ("cloud", "vida", False), ("onprem", "viva", False)],
+)
+async def test_told_confirmations_need_no_clip_only_when_vida_says_them_live_on_the_pod(
+    tmp_path, capsys, deployment, told_speaker, exempt
+):
+    """Owner decision 202 (P11): a told confirmation (``text_told_tr``) without a clip passes only in the
+    on-prem profile with the live route naming Vida; a normal question without its clip still fails."""
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    pack = (FIXTURES / "packs" / "kardiyoloji.yaml").read_text(encoding="utf-8")
+    pack = pack.replace(
+        '    help_tr: "Baskı, sıkışma veya yanma olabilir."\n',
+        f'    help_tr: "Baskı, sıkışma veya yanma olabilir."\n    text_told_tr: "{TOLD_LINE}"\n',
+    )
+    (packs / "kardiyoloji.yaml").write_text(pack, encoding="utf-8")
+    texts = clipbuild.collect_texts(packs, [])
+    assert texts[TOLD_LINE] == ["kardiyoloji.yaml.items[0].text_told_tr"]
+    manifest = tmp_path / "m.json"
+    manifest.write_text("{}")  # no clip at all: the normal questions must still fail
+    problems = await verify_manifest.verify(
+        packs,
+        manifest,
+        [],
+        spoken_double,
+        voice_id="NNn9dv8zq2kUo7d3JSGG",
+        model_id="eleven_v4",
+        deployment=deployment,
+        told_speaker=told_speaker,
+    )
+    told = clip_key(spoken_double(TOLD_LINE))[:12]
+    question = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))[:12]
+    assert any(question in p and "no clip" in p for p in problems)
+    assert any(told in p for p in problems) is (not exempt)
+    out = capsys.readouterr().out
+    assert ("1 told lines live via Vida" in out) is exempt

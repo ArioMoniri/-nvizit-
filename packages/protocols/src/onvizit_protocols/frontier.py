@@ -12,7 +12,10 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .answer_support import _NEGATION_WORDS, _UNCERTAIN, _content, _tokens
 from .compiler import CompiledPack
+from .item_mentions import clauses
+from .item_vocab import term_score
 from .red_core import RED_CORE_ONLY_ITEMS, predicate_items
 from .triage import evaluate_predicate
 
@@ -24,8 +27,13 @@ __all__ = [
     "Frontier",
     "HISTORY_BLOCK",
     "FrontierInput",
+    "T0Reason",
     "active_modules",
     "apply_plan",
+    "complaint_words",
+    "t0_order_of_state",
+    "t0_red_order",
+    "told_yes",
     "apply_rank",
     "arank_with_deadline",
     "compute_frontier",
@@ -253,6 +261,21 @@ class FrontierInput:
     #: even where their own module is not open yet ("dünden beri kafası karışık" in dahiliye, whose
     #: module only a polyuria answer opens). Ordering only (P2): triage reads the answer.
     pinned: frozenset[str] = frozenset()
+    #: Site finding 2026-12-22 (item 4): the folded words of the told complaint (:func:`complaint_words`).
+    #: The T0 red flags they name are asked first among the T0 red flags (:func:`t0_red_order`); empty:
+    #: the signed pack order. Ordering only (P2, P6): every T0 red flag is still asked.
+    complaint: tuple[str, ...] = ()
+    #: The items told "yes" (pending facts and answers confirmed from them): the ``told`` reason only.
+    told_yes: frozenset[str] = frozenset()
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6, ``declined.py``): the patient
+    #: declined to talk (``finish_early_requested`` reason ``declined_to_talk``): only the open red flags are
+    #: still asked.
+    safety_only: bool = False
+    #: C-MED ruling 8020546853 (C-SIM finding 2, ``TOLD_GATE_KEPT``, off until the owner's revision-30
+    #: sign-off): the story's told value of an item the patient's answer then contradicted ("düştüm" told,
+    #: "düşmedim" answered). The red-flag questions that told value opens stay asked (:func:`told_gate_kept`);
+    #: the answer stays as given and triage reads only answers (P2), so this can only raise triage.
+    told_denied: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -275,6 +298,9 @@ class Frontier:
     #: Sim review r16 m12: how many of ``askable`` can still be asked: every required one, and only as
     #: many optional ones as the question budget has room for (progress display only). None: all.
     expected_left: int | None = None
+    #: Site finding 2026-12-22 (item 4): the eligible T0 red flags in the order the told complaint gave
+    #: them, with the reason for each (:func:`t0_red_order`), for the ordering log.
+    t0_order: tuple[T0Reason, ...] = ()
 
 
 def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -288,12 +314,20 @@ def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[
     return modules, items
 
 
+#: Owner finding 16 (kit 3f.1, kardiyoloji): the pack's own "Önemli belirtiler" section.
+WARNING_SECTION = "warning_signs"
+
+
 def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
-    """Tier first, red flags first within a tier, then catalogue order."""
+    """Tier first, red flags first within a tier, then catalogue order. Owner finding 16: a question of the
+    pack's "Önemli belirtiler" section (``warning_signs``: kardiyoloji's ``cp_breathless``, a RED-rule input
+    that is no red flag) is asked with the red flags of its tier, so the section is not opened again after
+    the medicines and the allergies. Ordering only, and only ever earlier (P2, P6)."""
 
     def key(i: str) -> tuple[int, int, int]:
         item = pack.items[i]
-        return (_TIER_RANK[item.tier], 0 if item.red_flag else 1, pack.order_index(i))
+        first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
+        return (_TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
 
     return sorted(ids, key=key)
 
@@ -313,6 +347,113 @@ def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[s
     if not related:
         return ordered
     return sorted(ordered, key=lambda i: follow_up_group(pack, related, i))
+
+
+#: Site finding 2026-12-22 (item 4): the item whose told text is the patient's complaint.
+COMPLAINT_ITEM = "chief_complaint"
+#: The least ``item_vocab.term_score`` that names a flag: a synonym stem, a label word pair or the whole
+#: label. One label word or its stem alone (weight 1) is too weak ("gelmesi" → "gel" of "dün geldim").
+MIN_NAMED_SCORE = 2
+
+
+@dataclass(frozen=True)
+class T0Reason:
+    """Why a T0 red flag sits where it does (:func:`t0_red_order`): ``score`` is how well the told
+    complaint names it (``item_vocab.term_score``, 0: not at all), ``reason`` one of ``told`` (the
+    patient told the flag itself), ``named`` (the complaint's words name it) or ``pack_order``. Item ids,
+    numbers and codes only: never the patient's words (PHI)."""
+
+    item_id: str
+    score: int
+    reason: str
+    pack_index: int
+
+    def as_log(self) -> str:
+        return f"{self.item_id}:{self.reason}:{self.score}"
+
+
+def told_yes(answers: Mapping[str, Mapping[str, Any]], told: Mapping[str, Any]) -> set[str]:
+    """Items the patient told "yes" to: a pending story or reply fact, or an answer confirmed from one."""
+    out = {i for i, v in told.items() if v == "yes"}
+    out |= {
+        i
+        for i, a in answers.items()
+        if isinstance(a, Mapping)
+        and a.get("value") == "yes"
+        and str(a.get("source") or "").startswith("narrative")
+    }
+    return out
+
+
+def complaint_words(
+    pack: CompiledPack, answers: Mapping[str, Mapping[str, Any]], told: Mapping[str, Any]
+) -> tuple[str, ...]:
+    """Site finding 2026-12-22 (item 4): the folded content words of what the patient told: the chief
+    complaint (a pending told value, else its answer) and the signed Turkish labels of the items told
+    "yes" (``answers``: item → ``{"value", "source"}``; ``told``: item → pending value). A clause with a
+    negation or a hedge word ("baş ağrım yok") tells nothing. Ordering only (P2): never triage, never an
+    answer; a function of the log, so replay gives the same words (P15)."""
+    texts: list[str] = []
+    said = told.get(COMPLAINT_ITEM)
+    if not isinstance(said, str):
+        answered = answers.get(COMPLAINT_ITEM)
+        said = answered.get("value") if isinstance(answered, Mapping) else None
+    if isinstance(said, str):
+        texts.append(said)
+    texts += [pack.items[i].label_tr for i in sorted(told_yes(answers, told)) if i in pack.items]
+    words: list[str] = []
+    for text in texts:
+        for clause in clauses(text):
+            if any(_NEGATION_WORDS.match(w) or _UNCERTAIN.match(w) for w in _tokens(clause)):
+                continue
+            words += [w for w in _content(clause) if w not in words]
+    return tuple(words)
+
+
+def t0_order_of_state(
+    pack: CompiledPack, state: Any, ids: Iterable[str] | None = None
+) -> tuple[T0Reason, ...]:
+    """The ordering reasons of the T0 red flags of ``ids`` (default: the state's eligible items), from an
+    :class:`~onvizit_protocols.engine.EngineState`: its answers and its pending told facts give the
+    complaint (:func:`complaint_words`). The engine's eligible order is already this order, so this only
+    explains it (for the ordering log and the decision model); applying it again changes nothing."""
+    answers = {k: v for k, v in (getattr(state, "answers", None) or {}).items() if isinstance(v, Mapping)}
+    told = {
+        str(f.get("item_id")): f.get("value")
+        for f in getattr(state, "pending_confirmations", None) or []
+        if isinstance(f, Mapping) and not f.get("conflict")
+    }
+    order = [i for i in (getattr(state, "eligible", None) or [] if ids is None else ids) if i in pack.items]
+    return t0_red_order(pack, order, complaint_words(pack, answers, told), told_yes(answers, told))[1]
+
+
+def t0_red_order(
+    pack: CompiledPack,
+    ordered: Iterable[str],
+    words: Iterable[str],
+    told_yes: Iterable[str] = (),
+) -> tuple[tuple[str, ...], tuple[T0Reason, ...]]:
+    """Site finding 2026-12-22 (item 4: a stroke story asked the thunderclap headache first): the T0 red
+    flags of ``ordered`` sorted by how well the told complaint (``words``, :func:`complaint_words`) names
+    them, highest first; ties (and every flag when nothing is named) keep their place in ``ordered``,
+    which is the signed pack order. Only the places the T0 red flags already hold are refilled: no other
+    item moves, none is added or dropped, no rule changes (P6, P8). Deterministic: the same pack, order
+    and words give the same order and reasons."""
+    ids = list(ordered)
+    words = tuple(words)
+    yes = set(told_yes)
+    slots = [n for n, i in enumerate(ids) if pack.items[i].tier == "T0" and pack.items[i].red_flag]
+    reasons: list[T0Reason] = []
+    for n in slots:
+        i = ids[n]
+        score = term_score(i, (pack.items[i].label_tr,), words) if words else 0
+        score = score if score >= MIN_NAMED_SCORE else 0
+        reason = "told" if i in yes else "named" if score else "pack_order"
+        reasons.append(T0Reason(i, score, reason, n))
+    ranked = sorted(reasons, key=lambda r: (-r.score, r.pack_index))
+    for n, r in zip(slots, ranked, strict=True):
+        ids[n] = r.item_id
+    return tuple(ids), tuple(ranked)
 
 
 #: Pack revision 23 (sign-off items H1 to H8, P1 to P3): the family and history block every adult and
@@ -348,12 +489,87 @@ def _ratio(done: int, total: int) -> float:
     return 1.0 if total == 0 else done / total
 
 
+def module_shut(
+    pack: CompiledPack, answers: Mapping[str, Any], item_id: str, _seen: frozenset[str] = frozenset()
+) -> bool:
+    """``item_id`` belongs to a module (or is opened by a trigger) that the confirmed ``answers`` keep
+    shut for good: no opening trigger can hold any more, its items answered, or unanswered and shut
+    themselves ("Dinlenince geçen göğüs ağrısı" opens on the chest pain's timing, which a "no" to chest
+    pain shuts). False for an item no trigger opens."""
+    item = pack.items.get(item_id)
+    if item is None or item_id in _seen:
+        return False
+    opening = [
+        t
+        for t in pack.triggers
+        if item_id in t.activate_items or (item.module is not None and item.module in t.activate_modules)
+    ]
+    if not opening:
+        return False
+    seen = _seen | {item_id}
+
+    def still_open(i: str) -> bool:
+        return i not in answers and not module_shut(pack, answers, i, seen)
+
+    return all(
+        may_hold(t.when, answers, {i for i in predicate_items(t.when) if still_open(i)}) is False
+        for t in opening
+    )
+
+
+_RED_RELEVANT: dict[str, frozenset[str]] = {}
+
+
+def red_relevant(pack: CompiledPack) -> frozenset[str]:
+    """The red flags, the RED-rule inputs and, until nothing changes, the items of every trigger that opens
+    one of them or their module (the head strike in front of the head-injury red flags). Cached per pack."""
+    cached = _RED_RELEVANT.get(pack.hash)
+    if cached is None:
+        found = {i for i, item in pack.items.items() if item.red_flag} | set(red_rule_inputs(pack))
+        while True:
+            modules = {pack.items[i].module for i in found if pack.items[i].module is not None}
+            grown = set(found)
+            for t in pack.triggers:
+                if grown.intersection(t.activate_items) or modules.intersection(t.activate_modules):
+                    grown.update(i for i in predicate_items(t.when) if i in pack.items)
+            if grown == found:
+                break
+            found = grown
+        cached = frozenset(found)
+        _RED_RELEVANT[pack.hash] = cached
+    return cached
+
+
+def told_gate_kept(
+    pack: CompiledPack, answers: Mapping[str, Any], told_denied: Mapping[str, Any]
+) -> frozenset[str]:
+    """C-MED ruling 8020546853: the red-relevant items (:func:`red_relevant`) a trigger opens over the told
+    values the patient's answers contradicted (``told_denied``) and no longer opens over the answers alone.
+    They stay asked; a "no" to one of them is an ordinary answer. Never triage (P2)."""
+    if not told_denied:
+        return frozenset()
+    told = {**answers, **told_denied}
+    relevant = red_relevant(pack)
+    kept: set[str] = set()
+    for t in pack.triggers:
+        if not evaluate_predicate(t.when, told) or evaluate_predicate(t.when, answers):
+            continue
+        modules = set(t.activate_modules)
+        opened = set(t.activate_items) | {i for i, item in pack.items.items() if item.module in modules}
+        kept.update(opened & relevant)
+    return frozenset(kept)
+
+
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     modules, trigger_items = active_modules(pack, {**inp.provisional, **inp.answers})
+    kept = told_gate_kept(pack, inp.answers, inp.told_denied)
     sure_modules, sure_items = (
         active_modules(pack, inp.answers) if inp.provisional else (modules, trigger_items)
     )
-    planned = set(inp.planner_added)
+    # Site retest 2026-12-22 (v4): a planner-added item whose module the confirmed answers have shut for
+    # good (every trigger that opens it reads only answered items and none holds: "no" to chest pain) is
+    # never asked: the chest pain's timing after a "no" to chest pain. The planner still only adds (P5).
+    planned = {i for i in inp.planner_added if not module_shut(pack, inp.answers, i)}
     # Derived items are never asked: never active, so never askable, eligible or "not asked".
     active = tuple(
         i
@@ -368,6 +584,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             or pack.items[i].module in modules
             or i in trigger_items
             or i in planned
+            # C-MED ruling 8020546853: a red-flag question a told, then denied, fact opens stays asked.
+            or i in kept
             # Pack revision 11 ("follow the complaint"): a told item that opens red-flag questions is
             # asked directly even where its own module is closed, so the story's complaint is checked
             # first and its answer opens the set (P2, P6). A told red flag still waits for its opener.
@@ -407,6 +625,9 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             )
         )
         deferred -= ready
+    # C-MED 8023113519: what a told-then-denied gate keeps open is asked now, never left to the end check
+    # (the told week after «hayır» to pregnancy: the input that makes a pre-eclampsia sign RED).
+    deferred -= kept
     exempt = red_rule_inputs(pack)
     # Pack revision 12: optional items a ``protected`` row makes required on the confirmed answers.
     protected = protected_items(pack, inp.answers)
@@ -460,6 +681,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         return t2_allowed and on_time
 
     askable = {i for i in active if askable_item(i)}
+    if inp.safety_only:
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path asks the red
+        # flags only.
+        askable = {i for i in askable if items[i].red_flag}
     # Sim review r16 m12 (P1: progress 0.448 for many questions, then 0.976 at once): the optional items
     # askable now are many more than the budget leaves room for; the progress counts only that room.
     optional = sum(1 for i in askable if not never_cut(i))
@@ -472,6 +697,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     waivers = pack.precedence_waivers
 
     def held(i: str, p: str) -> bool:
+        # C-MED 8023113519 (revision 30 vs decision 161): a red flag kept open by a told-then-denied gate
+        # never holds back what the patient told that must be asked first (the told pre-eclampsia sign and
+        # the told week come before the kept pregnancy flags). Ordering only (P2).
+        if p in kept and i in inp.urgent:
+            return False
         return p in askable and not said_yes.intersection(waivers.get((p, i), ()))
 
     eligible = [
@@ -490,6 +720,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     last = order_last_items(pack, inp.answers)
     if last and any(i not in last for i in ordered):
         ordered = tuple(i for i in ordered if i not in last) + tuple(i for i in ordered if i in last)
+    # Site finding 2026-12-22 (item 4): the T0 red flags the told complaint names come first among the
+    # T0 red flags (the stroke story's speech and weakness flags before the thunderclap headache); ties keep
+    # the signed pack order. Only their own places are refilled: the same set, the same rules (P6, P8).
+    ordered, t0_order = t0_red_order(pack, ordered, inp.complaint, inp.told_yes)
     candidates = ordered
     if inp.related and ordered:
         head = follow_up_group(pack, inp.related, ordered[0])
@@ -506,6 +740,12 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     reads = red_rule_inputs(pack)
     reds = tuple(i for i in first if items[i].red_flag or i in reads or _told_opens_flag(pack, inp, i))
     first = reds + tuple(i for i in first if i not in reds)
+    if kept:
+        # C-MED 8023113519: with a told-then-denied gate, a red-flag sign the story told "yes" (a red flag or
+        # a RED-rule input: the pre-eclampsia sign) is asked first of all (decision 161), then the other
+        # urgent items (the week), then the kept flags. Ordering only.
+        told_flags = tuple(i for i in first if (items[i].red_flag or i in reads) and inp.told.get(i) == "yes")
+        first = told_flags + tuple(i for i in first if i not in told_flags)
     # Sim review r22 C3: a told source of a derived RED input that alone would complete a half-armed
     # rule (the told blood-thinner list once the head strike is confirmed) comes before the other urgent
     # items (the further head-injury flags), so the rule can fire at once.
@@ -543,6 +783,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         stop=not eligible,
         coverage=coverage,
         expected_left=expected_left,
+        t0_order=t0_order,
         provisional_only=frozenset(
             i
             for i in active

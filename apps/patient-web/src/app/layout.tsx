@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { FAVICON_DATA_URL } from "./favicon";
+import { BOOT_CSS } from "@/booth/Boot";
 import "@onvizit/ui/tokens.css";
 import "./booth.css";
 import "./chat-enhance.css";
@@ -18,12 +20,28 @@ import "./arabic.css";
 import "./tiles.css";
 import "./notch.css";
 import "./voice.css";
+// Owner decision 156: the orb logo, its welcome, wipe and halo (own files, after the stage).
+import "@onvizit/ui/brand.css";
+import "@/brand/booth-orb.css";
+// RB-57: the "Sorun bildir" entry and sheet (own file, so the stage layout merges cleanly).
+import "./report.css";
+// The T.C. screen: one centred column, the digit slots, the keypad panel (owner feedback; after the stage it refines).
+import "./tc.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
   description: "Muayene öncesi ön görüşme",
   robots: { index: false, follow: false },
   formatDetection: { telephone: false, email: false, address: false },
+  // The orb alone (owner decision 156): a simplified still orb at favicon sizes.
+  icons: {
+    icon: [
+      { url: FAVICON_DATA_URL, type: "image/svg+xml" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -35,9 +53,14 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Reading request headers keeps every page dynamic so the per-request CSP nonce is applied.
   // The static build has no request: its inline scripts are allowed by hash (scripts/bundle/csp_hashes.py).
-  if (process.env.ONVIZIT_STATIC_EXPORT !== "1") await headers();
+  const nonce = process.env.ONVIZIT_STATIC_EXPORT !== "1" ? ((await headers()).get("x-nonce") ?? undefined) : undefined;
   return (
     <html lang="tr" data-module="patient" data-theme="light">
+      <head>
+        {/* Critical style of the first paint (the boot splash): set before any stylesheet arrives. The
+            browser hides a nonce from the DOM, so hydration sees it empty. */}
+        <style nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: BOOT_CSS }} />
+      </head>
       <body>{children}</body>
     </html>
   );

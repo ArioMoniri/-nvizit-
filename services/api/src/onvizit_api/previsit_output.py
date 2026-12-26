@@ -13,6 +13,7 @@ Nothing here logs a value: a refusal carries problem codes and field paths only.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from collections.abc import Mapping, Sequence
@@ -21,6 +22,7 @@ from datetime import date, datetime
 from typing import Any
 
 from onvizit_protocols import form_map, previsit, previsit_html
+from onvizit_protocols import patient_questions as patient_questions_mod
 from onvizit_protocols.compiler import CompiledPack
 from onvizit_protocols.form_map import FieldMap, Problem
 from onvizit_protocols.story import note_step
@@ -94,6 +96,30 @@ def _followup_notes(
     return out
 
 
+def written_oyku(
+    oyku: str,
+    pack: Any,
+    told_denied_entries: Sequence[Mapping[str, Any]] = (),
+    told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    closing_told: str = "",
+) -> str:
+    """The doctor's öykü as the row writes it: the note's text with the told-and-denied lines of the site
+    retest (a red flag) and of owner decision 161 (a red-flag gate), then (form audit 2026-12-24, C-FORM
+    item 2) what the patient told, not asked, at the closing question, in their own words."""
+    return patient_questions_mod.with_closing(
+        previsit.with_told_denied_gates(
+            previsit.with_told_denied(oyku, told_denied_entries), pack, told_denied_gate_entries
+        ),
+        closing_told,
+    )
+
+
+def oyku_sha256(text: str) -> str:
+    """The hash the approval records of the doctor's Turkish text (:func:`written_oyku`): what the row's
+    öykü says, so it is checked against the row itself (#314)."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def build(
     *,
     pack: CompiledPack,
@@ -117,7 +143,15 @@ def build(
     identifiers: Sequence[str] = (),
     selectors: Mapping[str, Any] | None = None,
     completion: Mapping[str, Any] | None = None,
+    told_denied_entries: Sequence[Mapping[str, Any]] = (),
+    told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    degraded: Mapping[str, Any] | None = None,
+    narrative_verbatim: Sequence[str] = (),
     regions: Mapping[str, Sequence[str]] | None = None,
+    told: Mapping[str, Any] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
+    medicine_checks: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -129,9 +163,18 @@ def build(
     the department's form (``forms_admin.FormChoice``). ``completion`` is the ``_onvizit.completion``
     block of a pre-visit stopped before its end (RB-63; the card then carries its mark). ``regions``
     maps a pack item to the body-map regions the patient tapped for it (RB-59; a map with a region
-    table writes them, any other map reads nothing of it). Raises
+    table writes them, any other map reads nothing of it). ``model_note``
+    (owner decision 207) is the model's note kept after the template texts were shown and approved: it is
+    added for staff, marked as model-written, and never replaces a text of the row. ``medicine_checks``
+    (kit 3e.1) are the staff summary's signed medicine checks (``staff_view.row_medicine_checks``): their
+    text goes to ``_onvizit.staff_lines`` as it is, each with its ``medcheck_*`` id, never a level. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
+    # Form audit 2026-12-24 (C-FORM item 2): a Turkish session only; the öykü is Turkish.
+    closing_told = ""
+    if language == "tr":
+        patient_questions, closing_told = patient_questions_mod.split_closing(patient_questions)
+    oyku = written_oyku(str(note["oyku"]), pack, told_denied_entries, told_denied_gate_entries, closing_told)
     inputs = previsit.build_inputs(answers)
     placed = _for_record(inputs, field_map, identifiers)
     built = form_map.build_form(
@@ -139,7 +182,10 @@ def build(
         visit_date=visit_date,
         field_map=field_map,
         complaint=str(note["yakinma"]["text"]),
-        story=str(note["oyku"]),
+        # Owner (site retest 2026-12-22): a red flag the story told and the patient denied is named in
+        # the doctor's note too, in the staff line's words. Owner decision 161: a red-flag gate (the chest
+        # pain) told and denied is a note in the öykü only, in the same words.
+        story=oyku,
         obstetric=form_map.obstetric_visit(inputs.values, pack.department_code, field_map),
         statuses=placed.statuses,
         placed_status="template" if note["yakinma"].get("origin") == "template" else "model",
@@ -164,12 +210,27 @@ def build(
         note=note.get("note"),
         story_sha256=str(story["story_sha256"]),
         approved_at=approved_at,
+        note_sha256=oyku_sha256(oyku) if note.get("oyku_sha256") else None,
+        story_fact_ids=[str(i) for sentence in story.get("sentences") or () for i in sentence["fact_ids"]],
         respondent=respondent,
         used_previous_context=used_previous_context,
         followups=followups,
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
+        staff_lines=previsit.row_staff_lines(
+            pack,
+            inputs.values,
+            told,
+            red=bool(sources),
+            rows=sheets.rows,
+            medicine_checks=[
+                {**x, "text_tr": scrub_for_record(str(x["text_tr"]), identifiers, keep_numbers=True)}
+                for x in medicine_checks
+            ],
+        ),
+        told_denied_entries=told_denied_entries,
+        told_denied_gate_entries=told_denied_gate_entries,
         facts=[
             {
                 **fact,
@@ -184,6 +245,10 @@ def build(
         selectors=selectors,
         diagnosis=field_map.diagnosis,
         completion=completion,
+        degraded=degraded,
+        narrative_verbatim=[scrub_for_record(t, identifiers) for t in narrative_verbatim],
+        model_note=model_note,
+        model_alerts=model_alerts,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:

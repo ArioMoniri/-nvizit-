@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import { I18nProvider } from "@/i18n/context";
@@ -58,7 +58,8 @@ function mockApi(state: Record<string, unknown>, presentation: unknown = STAGE, 
 }
 const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(path)).map((c) => c.body);
 const stage = () => document.querySelector<HTMLElement>(".stg");
-const line = (re: RegExp) => screen.findByText(re, { selector: ".sg-line .sg-sr" }, { timeout: 9000 });
+// The line is one copy of the sentence, its words in spans (walkthrough item 11): matched by its whole text.
+const line = (re: RegExp) => screen.findByText((_, el) => !!el?.matches(".sg-line") && re.test(el.textContent ?? ""), undefined, { timeout: 9000 });
 /** The stage with the intro already behind it. */
 const started = () => window.sessionStorage.setItem(`onvizit.stage.intro.${sid}`, "1");
 
@@ -85,10 +86,12 @@ describe("which view shows the session", () => {
     started();
     mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
+    // Hotfix 1.0.0a: the question has no lip-synced video here, so Vela asks it, after her signed introduction
+    // (3f.2): one more line before it, so this waits as long as the other stage tests do.
     await line(/kolunuza/);
     expect(stage()).toHaveAttribute("data-stage", "call");
     expect(document.querySelector(".pw-bubble__text")).toBeNull();
-  });
+  }, 20_000);
 });
 
 describe("the stage, wired to the same session", () => {
@@ -104,6 +107,14 @@ describe("the stage, wired to the same session", () => {
     expect(screen.queryByText(tr.chat.phrases.how_it_works)).toBeNull();
   }, 20_000);
 
+  it("her name already said on the T.C. screen is not said again: the stage intro begins at its next line", async () => {
+    window.sessionStorage.setItem("onvizit.stage.tcIntro", INTRO[0]!);
+    mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/ekip arkadaşım/);
+    expect(screen.queryByText(/Ben Viva/, { selector: ".sg-line .sg-sr" })).toBeNull();
+  }, 20_000);
+
   it("Evet posts the same answer body as the chat view's tap", async () => {
     started();
     const calls = mockApi(await stateFixture("question_1"));
@@ -112,6 +123,32 @@ describe("the stage, wired to the same session", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Evet" }));
     await waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
     expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "yes", mode: "typed", skipped: false });
+  }, 20_000);
+
+  it("the closing question for the doctor (dq-1) goes straight to /answers, never through /interpret (kit 3f.2d, C-SIM finding 5)", async () => {
+    started();
+    const closing = await stateFixture("question_2");
+    closing.question = {
+      ...(closing.question as Record<string, unknown>),
+      item_id: "dq-1",
+      kind: "free_text",
+      text_tr: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım.",
+      help_tr: null,
+      unit: null,
+      allow_unknown: false,
+    };
+    const asked = "Bu ilaçları birlikte kullanabilir miyim?";
+    const calls = mockApi(closing, STAGE, {
+      "/interpret": () => json({ error: { code: "question_mismatch", message_tr: "x", retryable: false } }, 409),
+      "/answers": () => json(closing),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/Doktorunuza sormak/);
+    const open = screen.queryByRole("button", { name: tr.stage.typeAnswer });
+    if (open) await userEvent.click(open);
+    await userEvent.type(screen.getByRole("textbox", { name: tr.stage.field }), `${asked}{Enter}`);
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "dq-1", value: asked, text: asked, skipped: false })]));
+    expect(calls.filter((c) => c.url.includes("/interpret"))).toHaveLength(0);
   }, 20_000);
 
   it("typing is always one tap away: the field, Enter sends, the answer goes through the same reader", async () => {
@@ -126,6 +163,26 @@ describe("the stage, wired to the same session", () => {
     await line(/miligram/);
   }, 20_000);
 
+  it("on-site spec D3: a key typed outside any field opens the typed answer with it; Enter sends, Escape goes back to voice", async () => {
+    started();
+    const q2 = await stateFixture("question_2");
+    const calls = mockApi(await stateFixture("question_1"), STAGE, { "/answers": () => json(q2) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/kolunuza/);
+    await screen.findByRole("button", { name: "Evet" });
+    // "y": the field opens with the first character kept.
+    fireEvent.keyDown(window, { key: "y" });
+    const field = await screen.findByRole("textbox", { name: tr.stage.field });
+    expect((field as HTMLInputElement).value).toBe("y");
+    expect(document.activeElement).toBe(field);
+    // Escape: back to voice, the answer buttons again.
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull());
+    fireEvent.keyDown(window, { key: "y" });
+    await userEvent.type(await screen.findByRole("textbox", { name: tr.stage.field }), "ok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no", text: "yok" })]));
+  }, 20_000);
+
   it("options are tiles with an icon each; a multi-choice is sent with 'Devam'", async () => {
     started();
     const calls = mockApi(await stateFixture("question_3"));
@@ -133,13 +190,19 @@ describe("the stage, wired to the same session", () => {
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
     // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
+    // The tap movement is on by default (v1.0.0): a picture with a tap clip stands as its still inside the clip box.
+    const pic = sweat.querySelector(".sg-gl--obj");
+    expect(pic).toHaveClass("sg-clip");
+    expect(pic!.querySelector("img.sg-still")).toHaveAttribute("src", "/stage/icons/droplets.webp");
+    expect(pic!.querySelector("img.sg-still")).toHaveAttribute("alt", "");
     expect(sweat.querySelector('[data-mark="check"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
+    // the answer follows when the movement ends (CLIP_MS), one movement at a time
     await userEvent.click(sweat);
-    expect(sweat).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Çarpıntı" }));
+    await waitFor(() => expect(sweat).toHaveAttribute("aria-pressed", "true"), { timeout: 4000 });
+    const heart = screen.getByRole("button", { name: "Çarpıntı" });
+    await userEvent.click(heart);
+    await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "true"), { timeout: 4000 });
     await userEvent.click(screen.getByRole("button", { name: tr.stage.next }));
     await waitFor(() => expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat", "palpitation"] }));
   }, 20_000);
@@ -197,12 +260,14 @@ describe("the stage, wired to the same session", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     const sr = await line(/kolunuza/);
     expect(sr.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
-    expect(sr.nextElementSibling).toHaveAttribute("aria-hidden", "true");
+    // Walkthrough item 11: one copy of the sentence, no hidden duplicate beside it.
+    expect(sr.querySelector("[aria-hidden='true'], .sg-sr")).toBeNull();
+    expect(sr).toHaveTextContent(/^Ağrı kolunuza.*mu\?$/);
   }, 20_000);
 });
 
 describe("the colleague", () => {
-  // Vida speaks only her own cached clips (owner decision 103): her follow-up comes with one.
+  // Vida speaks only his own cached clips (owner decision 103): his follow-up comes with one.
   const followup = async () => {
     const st = await stateFixture("question_2");
     return { ...st, question: { ...(st.question as Record<string, unknown>), clip_url: "/api/v1/clips/vida-followup.mp3" }, utterance: { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } } };
@@ -213,9 +278,11 @@ describe("the colleague", () => {
     mockApi(await followup());
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/Meslektaşımın size bir sorusu var/);
-    expect(document.querySelector(".sg-who")).toBeNull();
+    // Owner hotfix 1.0.0a (30a6329c): a hand-over line without its own lip-synced video is said by Vela, so
+    // her card may show for it; his card comes only with his question
+    expect(document.querySelector('.sg-who[data-speaker="vida"]')).toBeNull();
     await line(/miligram/);
-    const who = document.querySelector(".sg-who")!;
+    const who = document.querySelector('.sg-who[data-speaker="vida"]')!;
     expect(who).toHaveTextContent("Vida");
     expect(who.querySelector(".sg-wave")).not.toBeNull();
     expect(who.querySelector("img, video, svg")).toBeNull();
@@ -235,7 +302,7 @@ describe("the colleague", () => {
     const who = document.querySelector(".sg-who")!;
     expect(who).toHaveAttribute("data-speaker", "vela");
     expect(who).toHaveTextContent("Vela soruyor");
-    expect(who.querySelector(".vox")).not.toBeNull();
+    expect(who.querySelector(".wv")).not.toBeNull();
     expect(who.querySelector(".tab")).toBeNull();
   }, 25_000);
 
@@ -265,9 +332,14 @@ describe("the colleague", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/miligram/);
     expect(screen.queryByText(/Meslektaşımın/)).toBeNull();
-    expect(document.querySelector(".sg-who")).toBeNull();
+    // no colleague: never his card or name; her question without a lip-synced video is voiced by Vela
+    // (owner hotfix 1.0.0a, 30a6329c), so the only card that may show is Vela's
+    expect(document.querySelector('.sg-who[data-speaker="vida"]')).toBeNull();
+    for (const who of document.querySelectorAll(".sg-who")) expect(who).toHaveAttribute("data-speaker", "vela");
+    expect(screen.queryByText(/Vida/)).toBeNull();
     expect(document.querySelector(".sg-col")).toBeNull();
-    expect(stage()).not.toHaveAttribute("data-by");
+    // the caption is marked as the cast's only while Vela's card stands for her voice
+    if (!document.querySelector(".sg-who")) expect(stage()).not.toHaveAttribute("data-by");
   }, 25_000);
 });
 
@@ -347,11 +419,12 @@ describe("settings applied", () => {
   it("a clip that fails to load is reported and removed: the still stays, never a broken video", () => {
     const failed: string[] = [];
     const settings = { clips: true, penSound: true, penVolume: 0.15, rate: 1.2 };
-    render(<Mascot className="sg-viva" frame={frame(initialMascot, settings)} onFailed={(c) => failed.push(c)} />);
+    const writing = { ...initialMascot, want: "listening_notes" as const, playing: "listening_notes" as const };
+    render(<Mascot className="sg-viva" frame={frame(writing, settings)} onFailed={(c) => failed.push(c)} />);
     const video = document.querySelector("video")!;
-    expect(video).toHaveAttribute("src", "/stage/clips/idle.mp4");
+    expect(video).toHaveAttribute("src", "/stage/clips/notes.mp4");
     video.dispatchEvent(new Event("error"));
-    expect(failed).toEqual(["idle"]);
+    expect(failed).toEqual(["notes"]);
     return waitFor(() => {
       expect(document.querySelector("video")).toBeNull();
       expect(document.querySelector(".sg-viva img")).toHaveClass("is-on");
@@ -664,18 +737,44 @@ describe("the first screens: T.C. number and the appointment", () => {
     for (const d of digits) await userEvent.click(screen.getByRole("button", { name: d }));
   };
 
+  it("on-site spec D2: digits from a physical keyboard or a card reader fill the boxes without a tap", async () => {
+    const calls = mockApi({}, null, { "/booth/lookup": () => json(two) });
+    mount();
+    // A reader types fast: eleven digits, a letter it may add (ignored), a Backspace, the digit again, Enter.
+    for (const k of [..."1000000014", "x", "7"]) fireEvent.keyDown(window, { key: k });
+    expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Backspace" });
+    expect(screen.getByRole("img", { name: /10\/11/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "6" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    await screen.findByText(tr.stage.onboarding.pick);
+    expect(posts(calls, "/booth/lookup")).toEqual([{ tc: "10000000146" }]);
+    // The number never reaches the address.
+    expect(window.location.href).not.toContain("10000000146");
+    // The on-screen pad works beside it (the number step again after "Benim değil" is covered below).
+  });
+
   it("eleven digits, the lookup, a choice between two appointments, the verification screen", async () => {
     const calls = mockApi({}, null, { "/booth/lookup": () => json(two) });
     const done = mount();
     const go = screen.getByRole("button", { name: tr.stage.onboarding.go });
     expect(go).toBeDisabled();
     await key("1000000014");
-    expect(go).toBeDisabled();
-    await key("6");
-    // The number is shown as dots only, never as digits.
-    expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
-    expect(document.querySelector(".sg-tc")!.textContent).toBe("");
+    // Ten digits: "Devam" says what is missing instead of doing nothing (no lookup is sent).
     await userEvent.click(go);
+    expect(await screen.findByRole("alert")).toHaveTextContent(tr.boothErrors.tc.short.title);
+    expect(posts(calls, "/booth/lookup")).toEqual([]);
+    // "Numarayı düzelt" brings the keypad back with the ten digits kept.
+    await userEvent.click(screen.getByRole("button", { name: tr.boothErrors.tc.fix }));
+    await key("6");
+    // The number in 11 slots (3-3-3-2), its digits shown (decision 9: no masking); a screen reader hears only
+    // how many digits are in, as before (the slots are presentational inside role="img").
+    expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
+    expect(document.querySelectorAll(".sg-tc i")).toHaveLength(11);
+    expect(document.querySelector(".sg-tc")!.textContent).toBe("10000000146");
+    expect([...document.querySelectorAll(".sg-tc i")].map((c) => c.hasAttribute("data-g"))).toEqual([false, false, false, true, false, false, true, false, false, true, false]);
+    // "Numarayı düzelt" drew the keys again: the button of now.
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
     await screen.findByText(tr.stage.onboarding.pick);
     expect(posts(calls, "/booth/lookup")).toEqual([{ tc: "10000000146" }]);
     const next = screen.getByRole("button", { name: tr.stage.onboarding.go });
@@ -689,6 +788,20 @@ describe("the first screens: T.C. number and the appointment", () => {
     expect(done).toHaveBeenCalledWith({ lookupId: two.lookup_id, appointment: expect.objectContaining({ choice_id: "c2" }) }, false);
   });
 
+  it("the colourful Ö stands on the T.C. screen only (never on the appointment pages or in the pre-visit)", async () => {
+    mockApi({}, null, { "/booth/lookup": () => json(two) });
+    mount();
+    const brand = document.querySelector("[data-testid='orb-tc-fill']");
+    expect(brand).not.toBeNull();
+    expect(brand!.getAttribute("aria-hidden")).toBe("true");
+    // No words of its own: the screen reader hears the page as before.
+    expect(screen.queryByRole("img", { name: "Önvizit" })).toBeNull();
+    await key("10000000146");
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
+    await screen.findByText(tr.stage.onboarding.pick);
+    expect(document.querySelector("[data-testid='orb-tc-fill']")).toBeNull();
+  });
+
   it("'Benim değil' deletes the lookup and returns to the number; refusals are said plainly", async () => {
     let answer: () => Response = () => json({ ...two, appointments: [two.appointments[0]] });
     const calls = mockApi({}, null, { "/reject": () => new Response(null, { status: 204 }), "/booth/lookup": () => answer() });
@@ -699,12 +812,21 @@ describe("the first screens: T.C. number and the appointment", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.notMine }));
     await screen.findByText(tr.stage.onboarding.ask);
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/booth/lookup/${two.lookup_id}/reject`))).toBe(true);
-    for (const [code, status, text] of [["tc_invalid", 422, tr.stage.onboarding.invalid], ["lookup_no_result", 404, tr.stage.onboarding.notFound], ["lookup_rate_limited", 429, tr.stage.onboarding.busy]] as const) {
+    const e = tr.boothErrors.tc;
+    for (const [code, status, text] of [["tc_invalid", 422, e.checksum.title], ["lookup_no_result", 404, e.notFound.title]] as const) {
       answer = () => json({ error: { code, message_tr: "x", retryable: false } }, status);
       await key("10000000146");
       await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
-      expect(await screen.findByRole("alert")).toHaveTextContent(text);
-      expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(text);
+      expect(alert).not.toHaveTextContent(code);
+      // The number stays for a correction, masked but for its last two digits.
+      expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
+      // The screen reader is told its last two digits (signed, owner decision 166).
+      expect(screen.getByRole("img", { name: /11\/11/ }).getAttribute("aria-label")).toContain(e.masked("4", "6"));
+      expect(document.querySelector(".sg-tc")!.textContent).toBe("46");
+      await userEvent.click(within(alert).getByRole("button", { name: e.fix }));
+      for (let i = 0; i < 11; i += 1) await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.erase }));
     }
   });
 });

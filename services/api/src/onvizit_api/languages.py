@@ -1,8 +1,9 @@
 """Patient languages: which the booth offers, the startup safety gate, and patient-facing texts.
 
 BLUF: Turkish is always offered. Another language is offered only when ONVIZIT_BOOTH_LANGUAGES lists
-it AND every pack has a complete, current translation. Unsigned (AI draft) translations also need
-ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS=true, which production refuses. Production also refuses to start
+it AND every pack has a complete, current translation AND the read-back has every signed line in it.
+Unsigned (AI draft) translations also need ONVIZIT_ALLOW_UNREVIEWED_TRANSLATIONS=true, which production
+refuses. Production also refuses to start
 while the Turkish pack wording is not signed (content/packs/SIGNOFF.md); staging logs a warning.
 """
 
@@ -47,6 +48,13 @@ def check_startup(registry: RegistryFacade, settings: Any) -> list[str]:
     for code in configured(settings.booth_languages):
         if code == "tr":
             continue
+        gaps = read_back_gaps(code)
+        if gaps:
+            # The read-back is built in the patient's language from signed lines only; a line it cannot
+            # say there is never said in Turkish instead.
+            raise LanguageGateError(
+                f"language {code}: the read-back lacks signed lines ({'; '.join(gaps[:3])})"
+            )
         status = _status(registry, code)
         if status is None or not status.complete:
             problems = "; ".join(status.problems[:3]) if status else "no translations loaded"
@@ -69,6 +77,13 @@ def check_startup(registry: RegistryFacade, settings: Any) -> list[str]:
     return warnings
 
 
+def read_back_gaps(code: str) -> list[str]:
+    """The signed read-back lines with no wording in ``code`` (``summary.readback_gaps``)."""
+    from onvizit_protocols.summary import readback_gaps
+
+    return readback_gaps(code)
+
+
 def unsigned_wording(registry: RegistryFacade, packs_dir: Path) -> dict[str, str]:
     """Department → ``pending``/``unsigned`` for packs whose hash is not in SIGNOFF.md's signed table."""
     from onvizit_protocols.signoff import read_signoff_record, wording_status
@@ -81,8 +96,20 @@ def unsigned_wording(registry: RegistryFacade, packs_dir: Path) -> dict[str, str
     return {code: s for code, s in status.items() if s != "signed"}
 
 
+def installed(settings: Any, code: str) -> bool:
+    """Whether the booth's own texts of ``code`` are on this server (``ui_phrases_<code>.yaml``): with the
+    pack translations, what a language needs to be offered (site N6)."""
+    if code == "tr":
+        return True
+    try:
+        return (phrases_dir(settings) / f"ui_phrases_{code}.yaml").is_file()
+    except (AttributeError, TypeError):
+        return True  # a settings object without content paths (unit tests of the gate): the packs decide
+
+
 def enabled(registry: RegistryFacade, settings: Any) -> list[str]:
-    """Languages offered right now (the startup gate already refused bad configurations)."""
+    """Languages offered right now: configured, with complete (and signed, or allowed) pack translations
+    and the booth's texts installed (the startup gate already refused bad configurations)."""
     out = []
     for code in configured(settings.booth_languages):
         status = _status(registry, code) if code != "tr" else None
@@ -90,6 +117,7 @@ def enabled(registry: RegistryFacade, settings: Any) -> list[str]:
             status is not None
             and status.complete
             and (status.reviewed or settings.allow_unreviewed_translations)
+            and installed(settings, code)
         ):
             out.append(code)
     return out

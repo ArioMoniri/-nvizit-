@@ -43,7 +43,13 @@ printf '%s\n' "$*" >>"$FAKE_SYSTEMCTL_LOG"
 ctl="$FAKE_SYSTEMCTL_PREFIX/bin/onvizitctl"
 up() { "$ctl" status >/dev/null 2>&1; }
 out="$FAKE_SYSTEMCTL_PREFIX/var/log/fake-systemd.out"
-start() { up || (setsid nohup "$ctl" run >>"$out" 2>&1 </dev/null &); }
+# FAKE_SYSTEMCTL_DEAD_RELEASE=<version>: while `current` is that release, a start starts nothing (a release
+# whose own processes never become ready, for the installer's switch back).
+dead() {
+  [ -n "${FAKE_SYSTEMCTL_DEAD_RELEASE:-}" ] &&
+    [ "$(basename "$(readlink "$FAKE_SYSTEMCTL_PREFIX/current")")" = "$FAKE_SYSTEMCTL_DEAD_RELEASE" ]
+}
+start() { dead || up || (setsid nohup "$ctl" run >>"$out" 2>&1 </dev/null &); }
 stop() {
   "$ctl" stop >/dev/null 2>&1
   i=0
@@ -91,7 +97,7 @@ def build(out: Path, version: str, *extra: str) -> subprocess.CompletedProcess[s
         env["ONVIZIT_POSTGRES_CACHE"] = str(Path(os.environ["ONVIZIT_TEST_BUNDLE_CACHE"]) / "postgres")
     return subprocess.run(  # noqa: S603
         ["bash", script, "--version", version, "--out", str(out), "--no-clips",  # noqa: S607
-         "--keep-tree", *extra],
+         "--keep-tree", "--no-dep-scan", *extra],
         cwd=REPO, capture_output=True, text=True, timeout=3600, check=False, env=env,
     )  # fmt: skip
 
@@ -330,6 +336,15 @@ def _me() -> str:
     return pwd.getpwuid(os.geteuid()).pw_name
 
 
+def tone_mp3(freq: int, seconds: float = 0.3) -> bytes:
+    """A short sine tone as mp3 bytes (ffmpeg), so a pack's clips decode like real ones."""
+    return subprocess.run(  # noqa: S603
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}",  # noqa: S607
+         "-ac", "1", "-ar", "22050", "-b:a", "32k", "-f", "mp3", "pipe:1"],
+        capture_output=True, check=True, timeout=60,
+    ).stdout  # fmt: skip
+
+
 def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
     """A media pack made by ``media_pack.sh`` from a small made-up clip manifest and video index.
 
@@ -354,9 +369,10 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
         return {"object_key": name, "sha256": hashlib.sha256(body).hexdigest()}
 
     manifest: dict[str, dict[str, object]] = {}
-    for text in ("Merhaba.", "Teşekkürler."):
+    for n, text in enumerate(("Merhaba.", "Teşekkürler.")):
         key = hashlib.sha256(text.encode()).hexdigest()
-        audio = f"audio of {text}".encode()
+        # A real (short) mp3: with videos the pack makes each clip's mouth envelope by decoding it (ffmpeg).
+        audio = tone_mp3(440 + 220 * n)
         (store / f"{key}.mp3").write_bytes(audio)
         manifest[key] = {"object_key": f"{key}.mp3", "speaker": "viva", "settings_sha": "0123456789abcdef",
                          "bytes": len(audio), "audio_sha256": hashlib.sha256(audio).hexdigest()}  # fmt: skip

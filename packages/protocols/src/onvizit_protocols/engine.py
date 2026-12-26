@@ -16,12 +16,13 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
-from .compiler import CompiledPack, derived_sources
+from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip_text
+from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
     Frontier,
@@ -29,11 +30,16 @@ from .frontier import (
     active_modules,
     apply_plan,
     apply_rank,
+    complaint_words,
     compute_frontier,
     follow_up_group,
 )
 from .frontier import may_hold as _may_hold
+from .frontier import module_shut as _module_shut_for_good
+from .frontier import red_completing_items as _red_completing
+from .frontier import told_yes as _told_yes_items
 from .i18n import LocalizedPack
+from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
@@ -46,7 +52,7 @@ from .summary import (
     told_from_pending,
     told_related_from_pending,
 )
-from .told_derivations import same_site
+from .told_derivations import same_site, triage_inputs
 from .triage import TriageResult, evaluate, evaluate_predicate, matched_items
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
@@ -119,6 +125,9 @@ class EngineState(BaseModel):
     triage: dict[str, Any]
     red: dict[str, str] | None
     pending_confirmations: list[dict[str, Any]]
+    #: C-MED ruling 8020546853 (``TOLD_GATE_KEPT``): ``{item_id: told value}`` of story facts the patient's
+    #: answer contradicted; the staff view shows the contradiction instead of the bare "no". Empty while off.
+    told_denied: dict[str, Any] = Field(default_factory=dict)
     stop: bool
     coverage: dict[str, float]
     can_finish_early: bool
@@ -179,6 +188,32 @@ class EngineState(BaseModel):
     #: items whose answers satisfied it then. Latched: a later correction removes nothing. Never part
     #: of what the patient is shown.
     red_marks: list[dict[str, Any]] = []
+    #: Flow 2: every signed rule with the ``{yanitlar}`` staff line (a red flag left unknown:
+    #: ``y_red_flag_unknown``, ...) that held at some point, as ``red_marks``. Latched; never shown to
+    #: the patient; red only where the site counts an unknown red flag as red (``triage.unknown_red_flag``).
+    unknown_marks: list[dict[str, Any]] = []
+    #: Every red flag the patient's story told as "yes" and the patient then answered "no" (site retest
+    #: 2026-12-22, k1 "kan kustum", then "Hayır"; owner: non-red, with a staff line): ``item_id``, ``at``
+    #: and ``seq`` of the answer. Latched; never shown to the patient, never triage.
+    told_denied_marks: list[dict[str, Any]] = []
+    #: Every red-flag gate (:func:`red_flag_gates`, not itself a red flag: kardiyoloji's chest pain) the
+    #: story told as "yes" and the patient then answered "no" (site round 5): ``item_id``, ``at``, ``seq``.
+    #: Owner decision 161: no staff line and no change to severity; the doctor's öykü carries a note.
+    #: Latched; never shown to the patient, never triage.
+    told_denied_gate_marks: list[dict[str, Any]] = []
+    #: Flow 2 only (the pod): the visit's clinical severity for staff surfaces (owner, site retest
+    #: 2026-12-22: two values, ``red`` or ``non_red``; green and yellow are no levels), never for the
+    #: patient, the question order or a stop. ``clinical_severity`` is ``red`` once any rule of
+    #: ``red_marks`` held (latched like the row's red), else ``non_red``; ``rules_fired`` those RED rules;
+    #: ``unknown_rules`` the signed rules with the "Yanıtlanmadı: {yanitlar}" line that held (a red flag
+    #: left unknown, ``unknown_marks``), which the runtime setting ``triage.unknown_red_flag`` may count as
+    #: red. None in flow 1, whose ``triage`` carries the level itself.
+    staff_triage: dict[str, Any] | None = None
+    #: Owner decision 203: every fact the patient confirmed, once each (``item_id``, ``value``, ``path``,
+    #: ``seq``): ``told_check`` (the question put as the check of a told value, answered with it),
+    #: ``end_check`` (the told facts' screen) or ``restated`` (a told fact that a fact the patient already
+    #: confirmed or answered states, never put to them again; ``by`` names that item). Audit only.
+    confirmed_facts: list[dict[str, Any]] = []
     #: Flow 2: the patient's decision on the story they heard (``decision``, ``story_sha256``); None
     #: before it, and again after any answer changed since.
     story_decision: dict[str, str] | None = None
@@ -187,6 +222,60 @@ class EngineState(BaseModel):
     answerer: str | None = None
     #: RB-47: every change of answerer, in order (``{"answerer", "reason", "seq"}``).
     answerer_log: list[dict[str, Any]] = []
+
+
+_GATES: dict[str, frozenset[str]] = {}
+
+
+_FLAG_MODULE_GATES: dict[str, frozenset[str]] = {}
+
+
+def _flag_module_gates(pack: CompiledPack) -> frozenset[str]:
+    """MED-DIRECTOR (kit 3f.1, #271): the items (any kind) a trigger that opens a red-flag question reads
+    ("Başınızı çarptınız mı?" opens the head-injury flags). Issue #438's deferral of a told item whose
+    module a "no" shut never applies to them: the flags behind them would never be asked."""
+    cached = _FLAG_MODULE_GATES.get(pack.hash)
+    if cached is not None:
+        return cached
+    found: set[str] = set()
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            found |= _predicate_items(trigger.when)
+    result = frozenset(i for i in found if i in pack.items)
+    _FLAG_MODULE_GATES[pack.hash] = result
+    return result
+
+
+def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
+    """The yes/no items whose "yes" opens a red-flag question (kardiyoloji's chest pain opens the chest-pain
+    red flags). One the story told and the patient then denied (site round 5, "Göğsümde sıkışma oluyor ama
+    şimdi yok", then "Hayır") is a note in the doctor's öykü, never a staff line nor a change to severity
+    (owner decision 161; decision 148's staff line is for red flags only)."""
+    cached = _GATES.get(pack.hash)
+    if cached is not None:
+        return cached
+    gates: set[str] = set()
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            read = _predicate_items(trigger.when)
+            gates |= {
+                i
+                for i in read
+                if i in pack.items and pack.items[i].kind == "yes_no" and not pack.is_derived(i)
+            }
+    found = frozenset(gates)
+    _GATES[pack.hash] = found
+    return found
+
+
+#: The slot of a signed staff line naming the answers left unknown ("Yanıtlanmadı: {yanitlar}").
+UNKNOWN_SLOT = "{yanitlar}"
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -224,6 +313,8 @@ class _Fact:
     #: Sim review r12 M4: a reply fact that adds to an answered free-text list (``Fact.appends``): the
     #: whole new list, recorded over the answer only when the patient confirms it.
     appends: bool = False
+    #: Told by the model's late reading of a story turn (``facts_extracted`` ``origin: "late"``, R6-M1).
+    late: bool = False
 
 
 #: Item kinds a reply fact may add to (``Fact.appends``): a free-text list (sim review r12 M4) and, sim
@@ -272,6 +363,9 @@ class _Acc:
     presented: list[dict[str, str]] = field(default_factory=list)
     questions_answered: int = 0
     finish_early: bool = False
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6): the patient declined to talk; only
+    #: red flags are asked.
+    safety_only: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
     #: The question count's estimated total as shown once the questions began (sim review r9 m5: "37 →
@@ -327,6 +421,14 @@ class _Acc:
     flow: int = 1
     #: Flow 2: RED rule id → when it first held (``EngineState.red_marks``).
     red_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Flow 2: unknown-red-flag rule id → when it first held (``EngineState.unknown_marks``).
+    unknown_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Told red flag answered "no" → when (``EngineState.told_denied_marks``).
+    told_denied_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Told red-flag gate answered "no" → when (``EngineState.told_denied_gate_marks``).
+    told_denied_gate_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Owner decision 203: item → how its fact was confirmed (``EngineState.confirmed_facts``).
+    confirmed: dict[str, dict[str, Any]] = field(default_factory=dict)
     story_decision: tuple[str, str] | None = None
 
 
@@ -451,6 +553,17 @@ def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
     return out
 
 
+#: Owner finding 13: the onset numbers, one asked at most (:meth:`SessionEngine._waived`). Never red flags
+#: and never read by a RED rule (``test_flow_owner_3f2``).
+ONSET_NUMBERS = ("onset_amount", "onset_days_count", "onset_weeks_count", "onset_months_count")
+#: Kit 3f.2e: the separate onset count questions, never asked (:meth:`SessionEngine._waived`).
+ONSET_COUNT_QUESTIONS = ("onset_days_count", "onset_weeks_count", "onset_months_count")
+#: Pack revision 43 (dahiliye, owner approval 2026-12-24, SIGNOFF.md row 43): the urine screen and the items a
+#: told or answered "yes" of which skips it (:meth:`SessionEngine._waived`). The screen is no red flag and no
+#: RED-rule input (checked in ``test_urine_screen``); the red flag ``low_urine`` is never one of them.
+URINE_SCREEN = ("urine_change_screen", ("polyuria", "urination_change", "nocturia"))
+
+
 class SessionEngine:
     """Stateless engine over a :class:`PackRegistry`; all state lives in the event log.
 
@@ -465,13 +578,14 @@ class SessionEngine:
         self._resumes: OrderedDict[bytes, _Resume] = OrderedDict()
 
     def _token(self, acc: _Acc) -> tuple[Any, ...]:
-        """What a resumed replay depends on besides the log: the session's pack and its ask-direct list."""
+        """What a resumed replay depends on besides the log: the session's pack, its ask-direct list and
+        the ``TOLD_DENIED_RED`` switch (a RED it decided is latched in the snapshot)."""
         if acc.department is None or not self.registry.has(acc.department):
             return (acc.department,)
         pack = self.registry.pack(acc.department)
         direct = getattr(self.registry, "ask_direct", None)
         extra = direct(pack.department_code) if callable(direct) else frozenset()
-        return (acc.department, pack.hash, tuple(sorted(extra)))
+        return (acc.department, pack.hash, tuple(sorted(extra)), TOLD_DENIED_RED)
 
     def _resume(self, digests: Sequence[bytes]) -> tuple[int, _Resume | None]:
         for k in range(len(digests), 0, -1):
@@ -532,6 +646,25 @@ class SessionEngine:
             return self.registry.localized(department, language)
         except KeyError:
             return self.registry.localized(department, "tr")
+
+    def _video_key_tr(
+        self, pack: CompiledPack, item_id: str, text_key: str, answerer: str, red_core: bool
+    ) -> str | None:
+        """The Turkish clip key of the wording asked in another language (decision A: its line video), or None
+        when the Turkish wording cannot be picked."""
+        try:
+            tr = self.registry.localized(pack.department_code, "tr")
+            worded = select_wording(
+                tr,
+                item_id,
+                text_key,
+                answerer,
+                getattr(self.registry, "answerer_wordings", EMPTY_WORDINGS),
+                red_core=red_core,
+            )
+        except (KeyError, ValueError):
+            return None
+        return worded.sha256
 
     def _pack(self, state: EngineState) -> CompiledPack:
         if state.department is None:
@@ -643,6 +776,18 @@ class SessionEngine:
 
     def _reject(self, acc: _Acc, e: Any, reason: str) -> None:
         acc.rejected.append({"seq": e.seq, "reason": reason})
+
+    @staticmethod
+    def _drop_fact(acc: _Acc, e: Any, index: int, reason: str, related: list[int] | None = None) -> None:
+        """One fact of a ``facts_extracted`` event refused (site walkthrough 2026-12-22): the rest of the
+        event stands. ``fact`` is the fact's position in the event's ``facts``; ``related`` (with
+        ``related_dropped``) the positions of its refused derived values, the fact itself standing. The
+        API leaves such facts out of the event it stores (``BoothService.append``), so one bad fact never
+        costs the turn's other facts."""
+        entry: dict[str, Any] = {"seq": e.seq, "reason": reason, "fact": index}
+        if related is not None:
+            entry["related"] = related
+        acc.rejected.append(entry)
 
     def _record(
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
@@ -849,16 +994,16 @@ class SessionEngine:
                 acc.review.extend(e.yellow_review)
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
-                for f in e.facts:
+                for n, f in enumerate(e.facts):
                     if pack.is_derived(f.item_id):
-                        self._reject(acc, e, "derived_item")  # filled only from an answer's words
+                        self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
                     elif f.item_id in RED_CORE_ONLY_ITEMS:
                         # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
-                        self._reject(acc, e, "fact_dropped")
+                        self._drop_fact(acc, e, n, "fact_dropped")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         fact = _Fact(f.item_id, f.value, spans, ref, voice)
-                        fact.related = self._story_related(acc, pack, e, f)
+                        fact.related = self._story_related(acc, pack, e, n, f)
                         head = next(
                             (
                                 h
@@ -876,7 +1021,7 @@ class SessionEngine:
                         if head is not None:
                             self._fold_fact(pack, head, fact)
                     else:
-                        self._reject(acc, e, "fact_dropped")
+                        self._drop_fact(acc, e, n, "fact_dropped")
                 self._maybe_close_narrative(acc, e.at, "patient_done")
             case ev.FactDecided():
                 assert pack is not None
@@ -895,6 +1040,8 @@ class SessionEngine:
                     # the answer as recorded; a reject takes it back, so its question is asked again
                     # (once: no new check is added after the end check began).
                     fact.status = "confirmed" if e.decision == "confirm" else "rejected"
+                    if e.decision == "confirm":
+                        self._mark_confirmed(acc, fact.item_id, fact.value, "end_check", e.seq)
                     if e.decision == "reject" and fact.item_id in acc.answers:
                         del acc.answers[fact.item_id]
                         self._drop_orphaned_follow_ups(acc, {fact.item_id})
@@ -906,6 +1053,7 @@ class SessionEngine:
                         self._drop_child_list(acc, fact.item_id)
                 elif e.decision == "confirm":
                     fact.status = "confirmed"
+                    self._mark_confirmed(acc, fact.item_id, fact.value, "end_check", e.seq)
                     evidence = self._span_evidence(fact)
                     before = acc.answers.get(fact.item_id) if fact.appends else None
                     if before is not None:
@@ -926,6 +1074,7 @@ class SessionEngine:
                         return
                 elif self._value_ok(pack, fact.item_id, e.value):
                     fact.status = "edited"
+                    self._mark_confirmed(acc, fact.item_id, e.value, "end_check", e.seq)
                     evidence = [*self._span_evidence(fact), {"kind": "answer", "ref": f"event:{e.seq}"}]
                     if e.note is not None:
                         evidence.append({"kind": "note", "ref": e.note})
@@ -963,6 +1112,8 @@ class SessionEngine:
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
+                if e.reason == DECLINED_REASON:
+                    acc.safety_only = True
             case ev.ToldCheckRequested():
                 if (
                     pack is not None
@@ -1100,10 +1251,17 @@ class SessionEngine:
             if e.note is not None and e.value != "unknown":
                 evidence.append({"kind": "note", "ref": e.note})
             was_yes = self._said_yes(acc, e.item_id)
+            # Owner decision 203: the answer is the told value a pending told fact of the item holds (the
+            # question put as the told check, "Evet"; or a told red flag asked again as itself).
+            told = self._told_same(acc, e.item_id, e.value)
             self._record(acc, e.item_id, e.value, evidence, "answer")
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
-            if e.check:
+            if told:
+                self._mark_confirmed(acc, e.item_id, e.value, "told_check", e.seq)
+            if e.check and not (told and not e.uncertain):
+                # Owner decision 203: a told value the patient has just confirmed at its check is not put
+                # to them again in the end check; a hedged reply ("evet galiba") still is.
                 self._answer_check(acc, e)
             if core:
                 acc.core_asked.append(e.item_id)
@@ -1145,6 +1303,78 @@ class SessionEngine:
         for f in acc.facts.values():
             if f.item_id == child and f.status == "pending":
                 f.status = "retracted"
+
+    @staticmethod
+    def _told_same(acc: _Acc, item_id: str, value: Any) -> bool:
+        """Owner decision 203: a pending told fact of ``item_id`` (never an answer's own end-check copy)
+        holds exactly ``value``, so an answer with it confirms that told fact."""
+        if _special(value):
+            return False
+        return any(
+            f.item_id == item_id
+            and f.status == "pending"
+            and f.origin != ANSWER_CHECK
+            and not f.conflict
+            and _same_value(f.value, value)
+            for f in acc.facts.values()
+        )
+
+    @staticmethod
+    def _mark_confirmed(
+        acc: _Acc, item_id: str, value: Any, path: str, seq: int, by: str | None = None
+    ) -> None:
+        """Owner decision 203: the patient confirmed ``item_id`` = ``value`` through ``path``. The first
+        confirmation of a fact stays; a different value is a new fact."""
+        old = acc.confirmed.get(item_id)
+        if old is not None and _same_value(old["value"], value):
+            return
+        acc.confirmed[item_id] = {"value": value, "path": path, "seq": seq}
+        if by is not None:
+            acc.confirmed[item_id]["by"] = by
+
+    def _settle_restated(self, acc: _Acc, pack: CompiledPack, seq: int) -> None:
+        """Owner decision 203: a pending told fact that a fact the patient has already confirmed or
+        answered states (:func:`restated_by`: the told "Baş" among the pain sites once "Başınız ağrıyor
+        mu?" is "Evet"; the told "Bel" once the orthopaedic "where" is "Bel") is not put to them again:
+        it is confirmed through that confirmation, its record citing the told words as at the end check.
+        Never a red flag, an item a RED or YELLOW rule reads (triage never reads a restated fact, as
+        decision 117's rule for derivations), a derived item, a conflict or an answer's own end-check
+        copy; never once the end check began (one card, one confirmation), after RED or at the end. From
+        the log only (P15)."""
+        if acc.final_check or acc.red is not None or acc.closed:
+            return
+        stated = {
+            item: answer["value"]
+            for item, answer in acc.answers.items()
+            if answer.get("source") in _PATIENT_SOURCES and not _special(answer["value"])
+        }
+        if not stated:
+            return
+        inputs = triage_inputs(pack)
+        for fact in list(acc.facts.values()):
+            item = pack.items.get(fact.item_id)
+            if (
+                fact.status != "pending"
+                or item is None
+                or item.red_flag
+                or fact.item_id in inputs
+                or item.derived_from is not None
+                or fact.origin == ANSWER_CHECK
+                or fact.conflict
+                or fact.item_id in acc.answers
+                or _special(fact.value)
+            ):
+                continue
+            by = restated_by(fact.item_id, fact.value, stated)
+            if by is None:
+                continue
+            fact.status = "confirmed"
+            evidence = self._span_evidence(fact)
+            self._record(acc, fact.item_id, fact.value, evidence, "narrative")
+            for item_id, value in fact.related:
+                self._record(acc, item_id, value, list(evidence), "narrative")
+            self._mark_confirmed(acc, fact.item_id, fact.value, "restated", seq, by=by)
+            self._implied_facts(acc, pack, fact.item_id, fact.value, f"restated:{seq}:{fact.item_id}")
 
     @staticmethod
     def _answer_check(acc: _Acc, e: ev.AnswerRecorded) -> None:
@@ -1322,24 +1552,24 @@ class SessionEngine:
             self._reject(acc, e, "final_check_started")
             return
         ref = e.text_ref or "implied"
-        for f in e.facts:
+        for n, f in enumerate(e.facts):
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value) or _special(f.value):
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
                 continue
             head = next(
                 (h for h in acc.facts.values() if h.item_id == f.item_id and h.status == "pending"), None
             )
             if item.derived_from is not None or item.red_flag:
-                self._reject(acc, e, "not_implied")
+                self._drop_fact(acc, e, n, "not_implied")
             elif f.item_id == acc.open_presentation:
-                self._reject(acc, e, "item_presented")
+                self._drop_fact(acc, e, n, "item_presented")
             elif f.item_id in acc.answers or f.item_id in acc.skipped or f.item_id in acc.waived:
-                self._reject(acc, e, "item_covered")
+                self._drop_fact(acc, e, n, "item_covered")
             elif f.fact_id in acc.facts:
-                self._reject(acc, e, "duplicate_fact")
+                self._drop_fact(acc, e, n, "duplicate_fact")
             elif head is not None and item.kind != "multi_choice":
-                self._reject(acc, e, "item_pending")
+                self._drop_fact(acc, e, n, "item_pending")
             else:
                 fact = _Fact(f.item_id, f.value, [], ref, False, origin="implied")
                 acc.facts[f.fact_id] = fact
@@ -1347,14 +1577,14 @@ class SessionEngine:
                     self._fold_fact(pack, head, fact)
 
     def _story_related(
-        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, f: ev.Fact
+        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, index: int, f: ev.Fact
     ) -> list[tuple[str, Any]]:
         """Derived values a story fact carries (pack revision 7, A4a, README "Derived items"): only
         items derived from the fact's own item, with a valid, definite value. Anything else is
         dropped (``related_dropped``); the fact itself stands."""
         out: list[tuple[str, Any]] = []
-        dropped = False
-        for r in f.related:
+        dropped: list[int] = []
+        for k, r in enumerate(f.related):
             item = pack.items.get(r.item_id)
             if (
                 item is None
@@ -1362,11 +1592,11 @@ class SessionEngine:
                 or _special(r.value)
                 or not self._value_ok(pack, r.item_id, r.value)
             ):
-                dropped = True
+                dropped.append(k)
             else:
                 out.append((r.item_id, r.value))
         if dropped:
-            self._reject(acc, e, "related_dropped")
+            self._drop_fact(acc, e, index, "related_dropped", related=dropped)
         return out
 
     def _related_values(
@@ -1489,25 +1719,25 @@ class SessionEngine:
             return
         acc.review.extend(e.yellow_review)
         ref = e.text_ref or "reply"
-        for f in e.facts:
+        for n, f in enumerate(e.facts):
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif item.derived_from is not None:
-                self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+                self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
             elif f.item_id in RED_CORE_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif item.red_flag and not (f.flag_check and f.value == "yes"):
-                self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
+                self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
-                self._reject(acc, e, "item_presented")
+                self._drop_fact(acc, e, n, "item_presented")
             elif f.appends and (item.kind not in _APPENDABLE or f.item_id not in acc.answers):
-                self._reject(acc, e, "nothing_to_append")
+                self._drop_fact(acc, e, n, "nothing_to_append")
             elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
-                self._reject(acc, e, "item_covered")
+                self._drop_fact(acc, e, n, "item_covered")
             elif f.fact_id in acc.facts:
-                self._reject(acc, e, "duplicate_fact")
+                self._drop_fact(acc, e, n, "duplicate_fact")
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
                 voice = e.source == "voice"
@@ -1544,27 +1774,27 @@ class SessionEngine:
         ref = e.text_ref or acc.narrative_ref or "narrative"
         voice = acc.narrative_voice if e.source is None else e.source == "voice"
         told = {f.item_id for f in acc.facts.values()}
-        for f in e.facts:
+        for n, f in enumerate(e.facts):
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif item.derived_from is not None:
-                self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+                self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
             elif f.item_id in RED_CORE_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
-                self._reject(acc, e, "item_covered")
+                self._drop_fact(acc, e, n, "item_covered")
             elif f.item_id == acc.open_presentation:
-                self._reject(acc, e, "item_presented")
+                self._drop_fact(acc, e, n, "item_presented")
             elif f.item_id in told:
-                self._reject(acc, e, "item_told")
+                self._drop_fact(acc, e, n, "item_told")
             elif f.fact_id in acc.facts:
-                self._reject(acc, e, "duplicate_fact")
+                self._drop_fact(acc, e, n, "duplicate_fact")
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
-                fact = _Fact(f.item_id, f.value, spans, ref, voice)
-                fact.related = self._story_related(acc, pack, e, f)
+                fact = _Fact(f.item_id, f.value, spans, ref, voice, late=True)
+                fact.related = self._story_related(acc, pack, e, n, f)
                 acc.facts[f.fact_id] = fact
                 told.add(f.item_id)
 
@@ -1596,7 +1826,77 @@ class SessionEngine:
             # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
             # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
             return False
+        if self._told_opens_nothing(acc, pack, fact):
+            return False
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        if (
+            fact.item_id in self.urgent_items(pack)
+            and not pack.items[fact.item_id].red_flag
+            and fact.item_id not in _flag_module_gates(pack)
+            and _module_shut_for_good(pack, answers, fact.item_id)
+            and not self._red_partner_known(acc, pack, fact.item_id, answers)
+        ):
+            # Issue #438 (POD-EVAL, kit 3c): the story said "Hamileyim, 26 haftalığım", the patient then
+            # answered "no" to the pregnancy question, and the told week was still asked next ("Kaç
+            # haftalık gebesiniz?"). A told item whose module the confirmed answers shut for good is not
+            # asked first: it waits for the end check, with the rest of the story (ordering only, P2).
+            # A told red flag, or an item that would complete a half-armed RED rule, is still asked first.
+            # MED-DIRECTOR (kit 3f.1, #271): never a trigger input of a red-flag module either, and a RED
+            # rule's partner counts as known when it is derived from a told or answered source: the told
+            # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
+            # are asked and r_anticoag_head_strike fires with the told Coumadin.
+            return False
         return fact.item_id in self.urgent_items(pack)
+
+    def _red_partner_known(
+        self, acc: _Acc, pack: CompiledPack, item_id: str, answers: Mapping[str, Any]
+    ) -> bool:
+        """Issue #438, MED-VERIFY: ``item_id`` is an input of a RED rule whose other input is answered or
+        told (pending), or its answer alone would complete a half-armed RED rule. kadin_dogum's
+        pre-eclampsia rules read the sign and the week, not ``pregnancy``: a told sign with the told week
+        after a "no" to pregnancy is still asked at once (P10)."""
+        told = {k: v for k, v in self._told_values(acc).items() if k != item_id}
+        known = set(answers) | set(told)
+        # MED-DIRECTOR (kit 3f.1): a derived partner is known once a source it is derived from is (the
+        # blood thinner from the told medicine list "Coumadin").
+        known |= {
+            i
+            for i, item in pack.items.items()
+            if i != item_id and any(src in known for src in derived_sources(item))
+        }
+        for rule in pack.red_rules:
+            reads = set(_predicate_items(rule.when))
+            if item_id in reads and (reads - {item_id}) & known:
+                return True
+        return bool(_red_completing(pack, {**told, **answers}, [item_id]))
+
+    def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
+        """Pack revision 36 (owner decision 167): ``fact`` is urgent only as an input of red-flag triggers
+        marked ``told_opens_only``, and its told value makes none of them hold on the confirmed answers
+        (noroloji's back-pain screen and a told "Baş"): it waits for the end check. Ordering only (P2)."""
+        item = pack.items.get(fact.item_id)
+        if (
+            item is None
+            or item.red_flag
+            or any(fact.item_id in _predicate_items(r.when) for r in pack.red_rules)
+        ):
+            return False
+        direct = getattr(self.registry, "ask_direct", None)
+        if callable(direct) and fact.item_id in direct(pack.department_code):
+            return False
+        opening = []
+        for t in pack.triggers:
+            if fact.item_id not in _predicate_items(t.when):
+                continue
+            opened = set(t.activate_items) | {
+                i for i, it in pack.items.items() if it.module in t.activate_modules
+            }
+            if any(pack.items[i].red_flag for i in opened if i in pack.items):
+                opening.append(t)
+        if not opening or not all(t.told_opens_only for t in opening):
+            return False
+        trial = {**{k: v["value"] for k, v in acc.answers.items()}, fact.item_id: fact.value}
+        return not any(evaluate_predicate(t.when, trial) for t in opening)
 
     @staticmethod
     def _module_shut(acc: _Acc, pack: CompiledPack, item_id: str) -> bool:
@@ -1685,11 +1985,43 @@ class SessionEngine:
     @staticmethod
     def _waived(acc: _Acc) -> frozenset[str]:
         """Items another answer covers (``item_covered``), and pack revision 23's guard (H6): no daughters
-        and no sons answered (0 and 0) never asks a child's health problem. Never who answers (RB-47, P16)."""
+        and no sons answered (0 and 0) never asks a child's health problem. Never who answers (RB-47, P16).
+
+        Owner finding 13 (kit 3f.1, kardiyoloji): the onset number is asked once (pack revision 11: "the
+        number, asked once, only when the onset answer gave a bucket and no number"). Once one onset number
+        is answered or told and not rejected ("İki gündür": ``onset_days_count`` 2), the other onset numbers
+        are not asked: a two-day onset is never asked "Yaklaşık kaç hafta önce başladı?" (1 to 8 weeks), a
+        question it cannot answer. None of them is a red flag or a RED-rule input (checked at load,
+        :data:`ONSET_NUMBERS`); a conflicting bucket stays for the end check."""
         waived = set(acc.waived)
         counts = [acc.answers.get(i, {}).get("value") for i in ("children_daughters", "children_sons")]
         if all(isinstance(c, int | float) and not isinstance(c, bool) and c == 0 for c in counts):
             waived.add("children_health")
+        facts = getattr(acc, "facts", None) or {}
+        told = {f.item_id for f in facts.values() if f.status == "pending" and not f.conflict}
+        known = {i for i in ONSET_NUMBERS if _is_number(acc.answers.get(i, {}).get("value")) or i in told}
+        if known:
+            waived |= {i for i in ONSET_NUMBERS if i not in known and i not in acc.answers}
+        # Kit 3f.2e (owner test, cardiology): onset is ONE question ("Göğüs ağrınız ne zaman başladı?").
+        # Its count and unit come from the patient's own words in that answer ("3 gün önce", "2 aydır":
+        # ``onset_amount``/``onset_unit``), else the form keeps the chosen bucket's text; the day, week
+        # and month counts are never asked as questions of their own (their ids stay for the form map,
+        # filled only when answered or told).
+        waived |= {i for i in ONSET_COUNT_QUESTIONS if i not in acc.answers}
+        # Pack revision 43 (dahiliye, SIGNOFF.md row 43): a told (pending, not rejected) or answered "yes" of
+        # frequent urination, night urination or burning skips the urine screen; the told item is confirmed as
+        # before. A told item the patient then denies brings the screen back.
+        screen, said = URINE_SCREEN
+        if screen not in acc.answers and any(
+            acc.answers.get(i, {}).get("value") == "yes"
+            or any(
+                f.item_id == i and f.value == "yes"
+                for f in facts.values()
+                if f.status == "pending" and not f.conflict
+            )
+            for i in said
+        ):
+            waived.add(screen)
         return frozenset(waived)
 
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
@@ -1699,6 +2031,7 @@ class SessionEngine:
         planned = acc.extraction_done or preview
         elapsed = _active_s(acc, acc.first_at, acc.last_at)
         provisional = self._provisional(acc, pack) if planned else {}
+        told = self._told_values(acc) if planned else {}
         inp = FrontierInput(
             answers={k: v["value"] for k, v in acc.answers.items()},
             skipped=frozenset(acc.skipped),
@@ -1706,13 +2039,18 @@ class SessionEngine:
             elapsed_s=elapsed,
             questions_answered=acc.questions_answered,
             finish_early=acc.finish_early,
+            safety_only=acc.safety_only,
             deferred=self._deferred(acc, pack),
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
             waived=self._waived(acc),
-            told=self._told_values(acc) if planned else {},
+            told=told,
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
+            # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
+            complaint=complaint_words(pack, acc.answers, told) if planned else (),
+            told_yes=frozenset(_told_yes_items(acc.answers, told)) if planned else frozenset(),
+            told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
         )
         frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
@@ -1733,15 +2071,21 @@ class SessionEngine:
         ``red_flag``), the red flags it told as "yes", still pending and agreeing, whose module neither the
         answers nor the told facts open (dahiliye's confusion flag, opened only by a polyuria answer): the
         next question (:attr:`FrontierInput.pinned`). A flag whose opener was told too ("karnım ağrıyor"
-        beside "kalkınca başım dönüyor") keeps its order: the opener first. Ordering only (P2)."""
-        if acc.narrative_closed != "red_flag":
+        beside "kalkınca başım dönüyor") keeps its order: the opener first. Ordering only (P2).
+
+        Owner decision 159: so is a red flag the model's late reading of a story turn told as "yes" (a reading
+        that came after the booth had gone on, ``origin: "late"``), whatever closed the story: had it come in
+        time, it would have closed the story on that flag."""
+        closed_on_flag = acc.narrative_closed == "red_flag"
+        if not closed_on_flag and not any(f.late for f in acc.facts.values()):
             return frozenset()
         told = SessionEngine._told_values(acc)
         modules, opened = active_modules(pack, {**told, **{k: v["value"] for k, v in acc.answers.items()}})
         return frozenset(
             f.item_id
             for f in acc.facts.values()
-            if f.status == "pending"
+            if (closed_on_flag or f.late)
+            and f.status == "pending"
             and not f.conflict
             and f.value == "yes"
             and f.item_id in pack.items
@@ -1790,6 +2134,26 @@ class SessionEngine:
         return list(self._frontier(acc, pack, preview=True).askable)
 
     @staticmethod
+    def _told_denied(acc: _Acc) -> dict[str, Any]:
+        """C-MED ruling 8020546853 (``TOLD_GATE_KEPT``): the value a story fact told ("düştüm": the recent
+        injury "yes") for an item the patient's own answer then contradicted ("düşmedim"). Read only to keep
+        the red-flag questions that told value opens (``frontier.told_gate_kept``); the answer stays as given
+        and never triage (P2)."""
+        out: dict[str, Any] = {}
+        for f in acc.facts.values():
+            if f.origin not in _STORY_ORIGINS or f.status != "superseded" or f.conflict or _special(f.value):
+                continue
+            answer = acc.answers.get(f.item_id)
+            # Only a question's own answer contradicts the story; a value the patient set by correcting the
+            # story fact itself (an edit, a reply fact) is their correction, not a contradiction.
+            if answer is None or answer.get("source") != "answer":
+                continue
+            if _special(answer["value"]) or _same_value(answer["value"], f.value):
+                continue
+            out[f.item_id] = f.value
+        return out
+
+    @staticmethod
     def _told_values(acc: _Acc) -> dict[str, Any]:
         """Every pending, agreeing fact's value (urgent ones too): lifts ``unless_told`` precedence
         rows only (pack revision 10, round-8 F18); never triage (P2)."""
@@ -1810,15 +2174,113 @@ class SessionEngine:
         }
 
     def _triage(self, acc: _Acc, pack: CompiledPack) -> TriageResult:
-        return evaluate(
+        result = evaluate(
             pack, {k: v["value"] for k, v in acc.answers.items()}, [*acc.review, *_conflict(acc, pack)]
         )
+        if result.level == "RED":
+            return result
+        told = self._told_red(acc, pack)
+        if not told:
+            return result
+        rule = next(r for r in pack.red_rules if r.id in told)
+        fired = (*told, *result.rules_fired)
+        return TriageResult("RED", fired, rule.id, rule.script_id, result.yellow_review)
+
+    def _told_red_values(
+        self, acc: _Acc, pack: CompiledPack, rule: Any
+    ) -> tuple[dict[str, Any], list[str]] | None:
+        """``TOLD_DENIED_RED``: the values one listed RED rule may read with the story's told values of its
+        denied inputs (the patient's own answers, ``source == "answer"``, and nothing else), and those
+        inputs; None when the rule is not listed or no yes/no input of it was told «evet» and answered
+        «hayır»."""
+        if not TOLD_DENIED_RED or rule.id not in TOLD_DENIED_RED_RULES:
+            return None
+        reads = _predicate_items(rule.when)
+        told = {
+            i: v
+            for i, v in self._told_denied(acc).items()
+            if i in reads
+            and i in pack.items
+            and pack.items[i].kind == "yes_no"
+            and v == "yes"
+            and acc.answers[i].get("value") == "no"
+        }
+        if not told:
+            return None
+        own = {k: v["value"] for k, v in acc.answers.items() if v.get("source") == "answer" and k not in told}
+        return own | told, sorted(told)
+
+    def _told_red(self, acc: _Acc, pack: CompiledPack) -> dict[str, list[str]]:
+        """The listed RED rules that hold only with a told-then-denied input (rule id → those inputs), in
+        rule order. Never a rule that holds on the answers alone (that one fires as before)."""
+        out: dict[str, list[str]] = {}
+        values = {k: v["value"] for k, v in acc.answers.items()}
+        for rule in pack.red_rules:
+            read = self._told_red_values(acc, pack, rule)
+            if read is None or evaluate_predicate(rule.when, values):
+                continue
+            told_values, items = read
+            if not evaluate_predicate(rule.when, told_values):
+                continue
+            # C-MED decision A (#271 8028086632): at least one input of the rule is the patient's own
+            # answer, and the rule needs it. A rule held up by told-then-denied inputs alone (dahiliye
+            # with low urine and fever both denied, nefroloji's single-input r_low_urine) is no RED: the
+            # staff get the «Çelişki» lines only.
+            own_reads = (_predicate_items(rule.when) - set(items)) & told_values.keys()
+            if evaluate_predicate(rule.when, {k: v for k, v in told_values.items() if k not in own_reads}):
+                continue
+            # Only the told inputs the rule needs (verifier note C): one it holds without is dropped.
+            needed = list(items)
+            for item_id in items:
+                without = {k: v for k, v in told_values.items() if k != item_id}
+                if len(needed) > 1 and evaluate_predicate(rule.when, without):
+                    needed.remove(item_id)
+                    told_values = without
+            out[rule.id] = needed
+        return out
 
     def _derive(self, acc: _Acc) -> Frontier | None:
         if acc.department is None:
             return None
         pack = self.registry.pack(acc.department)
+        self._settle_restated(acc, pack, acc.last_seq)
         result = self._triage(acc, pack)
+        told_red = self._told_red(acc, pack)
+        for rule_id, items in told_red.items():
+            # TOLD_DENIED_RED: the told input a RED rule read gets the staff «Çelişki» line (decision 148's),
+            # a red-flag gate too (instead of decision 161's öykü note: this visit's RED rests on it).
+            for item_id in items:
+                mark = acc.told_denied_marks.get(item_id)
+                if mark is None:
+                    acc.told_denied_marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq, "rule": rule_id}
+                elif "rule" not in mark:
+                    mark["rule"] = rule_id  # a denied red flag marked before the rule held (verifier note B)
+                acc.told_denied_gate_marks.pop(item_id, None)
+        # Site retest 2026-12-22 (k1, k2b): a red flag the story told as "yes" and the patient then
+        # answered "no", in either flow (data for the staff line, never triage).
+        values_now = {k: v["value"] for k, v in acc.answers.items()}
+        told_yes = {
+            f.item_id
+            for f in acc.facts.values()
+            if f.value == "yes" and f.origin not in ("implied", ANSWER_CHECK) and f.source_item is None
+        }
+        for item_id in told_yes:
+            item = pack.items.get(item_id)
+            if item is None or values_now.get(item_id) != "no":
+                continue
+            # A red flag: decision 148's staff line. A red-flag gate (the chest pain): decision 161's
+            # öykü note.
+            marks = (
+                acc.told_denied_marks
+                if item.red_flag
+                else acc.told_denied_gate_marks
+                if item_id in red_flag_gates(pack)
+                else None
+            )
+            if marks is acc.told_denied_gate_marks and item_id in acc.told_denied_marks:
+                continue  # the staff line of a told input a RED rule read (above)
+            if marks is not None and item_id not in marks:
+                marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq}
         if acc.flow == 2:
             # Red is only recorded (owner decision, onprem-v1 section 3.1): no RED screen, no core,
             # every remaining question is still asked. Each rule is kept from the event it first held at.
@@ -1826,6 +2288,26 @@ class SessionEngine:
             for rule in pack.red_rules:
                 if rule.id not in acc.red_marks and evaluate_predicate(rule.when, values):
                     acc.red_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, values)],
+                    }
+                elif rule.id not in acc.red_marks and rule.id in told_red:
+                    read = self._told_red_values(acc, pack, rule)
+                    assert read is not None
+                    acc.red_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, read[0])],
+                    }
+            for rule in pack.yellow_rules:
+                note = rule.staff_note_tr or ""
+                if (
+                    UNKNOWN_SLOT in note
+                    and rule.id not in acc.unknown_marks
+                    and evaluate_predicate(rule.when, values)
+                ):
+                    acc.unknown_marks[rule.id] = {
                         "at": acc.last_at,
                         "seq": acc.last_seq,
                         "items": [item for item, _ in matched_items(rule.when, values)],
@@ -2027,6 +2509,10 @@ class SessionEngine:
             acc.answerer or "patient",
             getattr(self.registry, "answerer_wordings", EMPTY_WORDINGS),
             red_core=acc.red is not None,
+            # Arabic speaks to a child in a gendered form: the recorded sex (the appointment's), the
+            # masculine when it is not known.
+            girl=(acc.answers.get("sex") or {}).get("value") == "kadin",
+            source_tr=item.text_tr,
         )
         labels = worded.options or {}
         # Same keys in every language: ``*_tr`` fields carry the session language's text.
@@ -2045,7 +2531,7 @@ class SessionEngine:
                 {"code": o.code, "text_tr": labels.get(o.code) or loc.options[item.id][o.code]}
                 for o in item.options
             ],
-            "unit": None if item.unit is None else {"code": item.unit.code, "text_tr": loc.units[item.id]},
+            "unit": None if item.unit is None else _unit(item.unit.code, loc.units[item.id], loc.language),
             "allow_skip": item.allow_skip and not item.red_flag,
             "allow_unknown": item.allow_unknown,
             "tier": item.tier,
@@ -2054,17 +2540,78 @@ class SessionEngine:
             "max": item.max,
             "clarified": clarified,
             "clip_sha256": worded.sha256,
+            # Owner decision A (the admin's media banners, #481): a line in another language with no lip-sync
+            # video of its own plays the Turkish line's video under its own voice. The booth finds that video
+            # by this key: the Turkish clip key of the same wording (same answerer, same red-core choice).
+            # Null in Turkish, where ``clip_sha256`` is that key. Text only: rules and triage never read it.
+            "video_key_tr": None
+            if loc.language == "tr"
+            else self._video_key_tr(pack, item_id, text_key, acc.answerer or "patient", acc.red is not None),
             "context": self._context(acc, pack, item_id),
             "told": told,
             # Pack revision 10 (round-8 F7): the question put as a check of what the story told, from
             # the signed template, the item's signed label and the told value's signed text. The
             # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the
             # question is asked as usual. Null when nothing is told.
-            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language, pack),
+            "confirm_tr": None
+            if clarified
+            else self._confirm_text(item, told, loc.language, pack, loc=loc, acc=acc),
         }
+        named = self._onset_named(acc, pack, item_id, loc.language, clarified, worded.source)
+        if named is not None:
+            # Kit 3f.2e (owner test): the onset question names what started ("Göğüs ağrınız ne zaman
+            # başladı?"); wording only, keyed as its own clip (said live until one is made).
+            question["text_tr"] = named
+            question["clip_sha256"] = clip_sha256(normalise_clip_text(named, "tr"), "tr")
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
+        page = pack.pages.get(item_id)
+        if page is not None and acc.answerer != "child":
+            # Pack revision 41 (owner decision 214): the numbers this gate opens, shown on the same screen.
+            # Each is still its own item: the booth answers the gate, then each number (P2: triage reads the
+            # answers).
+            question["page"] = {
+                "id": page.id,
+                "text_tr": loc.clips[
+                    f"page:{page.id}:proxy"
+                    if acc.proxy and f"page:{page.id}:proxy" in loc.clips
+                    else f"page:{page.id}:text"
+                ].text,
+                "help_tr": loc.clips[f"page:{page.id}:help"].text
+                if f"page:{page.id}:help" in loc.clips
+                else None,
+                "items": [
+                    {
+                        "item_id": i,
+                        "label_tr": loc.clips[f"page:{page.id}:label:{i}"].text,
+                        "min": pack.items[i].min,
+                        "max": pack.items[i].max,
+                    }
+                    for i in page.items
+                ],
+            }
         return question
+
+    @staticmethod
+    def _onset_named(
+        acc: _Acc, pack: CompiledPack, item_id: str, language: str, clarified: bool, source: str | None
+    ) -> str | None:
+        """The onset question naming the told or confirmed complaint (:mod:`onset_subject`), or None:
+        not an onset item, not Turkish, a rephrasing after "Anlamadım", or a child answering in their own
+        signed words. A paediatric pack (its onset asked of the parent) says "Çocuğunuzun …", a relative
+        typing for the patient "Hastanın …"."""
+        if item_id not in ONSET_ITEMS or language != "tr" or clarified or source == "child":
+            return None
+        onset = pack.items.get("onset")
+        if onset is not None and str(onset.text_tr or "").startswith("Çocuğunuzun"):
+            whose: str | None = "Çocuğunuzun"
+        elif acc.proxy:
+            whose = "Hastanın"
+        else:
+            whose = None
+        answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
+        text = onset_text(item_id, answers, whose=whose)
+        return text if text in SIGNED_TR else None  # only the signed table's words (C-MED gate 3f.2e)
 
     @staticmethod
     def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:
@@ -2096,7 +2643,14 @@ class SessionEngine:
         return f"item:{item_id}:text", False
 
     def _confirm_text(
-        self, item: Any, told: dict[str, Any] | None, language: str, pack: CompiledPack | None = None
+        self,
+        item: Any,
+        told: dict[str, Any] | None,
+        language: str,
+        pack: CompiledPack | None = None,
+        *,
+        loc: LocalizedPack | None = None,
+        acc: _Acc | None = None,
     ) -> str | None:
         """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" or "no"
         ("Evet" must mean the told value), or no phrase file with the template. Pack revision 22 (sign-off
@@ -2105,8 +2659,13 @@ class SessionEngine:
         asked as its own question (a check invites "evet", and a wrong "no" on a red flag must never be
         confirmed by habit). Review of revision 22: nor an item a RED rule reads whose "yes" opens a red flag
         (``guards_red_flag``: dahiliye's fever opens ``low_urine``), read as carefully as a red flag."""
+        if told is None:
+            return None
+        own = self._told_wording(item, told, loc, acc)
+        if own is not None:
+            return own
         directory = getattr(self.registry, "phrases_dir", None)
-        if told is None or directory is None:
+        if directory is None:
             return None
         if item.kind == "yes_no" and told["value"] == "no":
             if item.red_flag or (pack is not None and guards_red_flag(pack, item.id)):
@@ -2115,6 +2674,26 @@ class SessionEngine:
         if item.kind == "yes_no" and told["value"] != "yes":
             return None
         return told_confirm_text(directory, language, told["label_tr"], told["value_tr"])
+
+    @staticmethod
+    def _told_wording(
+        item: Any, told: Mapping[str, Any], loc: LocalizedPack | None, acc: _Acc | None
+    ) -> str | None:
+        """Pack revision 33 (owner decision 152, signed in decision 160): the item's own confirmation of a
+        told "yes" ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım mı?") in the
+        session language, the relative's in a relative's session; None for anything else (no wording, a told
+        "no" or another value, a child answering: the child's own words are signed for the question only).
+        Wording only: "Evet" is the told "yes", "Hayır" asks the signed question, triage reads the answer
+        (P2)."""
+        if loc is None or item.kind != "yes_no" or told.get("value") != "yes":
+            return None
+        if acc is not None and acc.answerer == "child":
+            return None
+        keys = [f"item:{item.id}:told"]
+        if acc is not None and acc.proxy:
+            keys.insert(0, f"item:{item.id}:told_proxy")
+        clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
+        return None if clip is None else clip.text
 
     @staticmethod
     def _fact_value_tr(pack: CompiledPack, fact: _Fact, loc: LocalizedPack) -> str:
@@ -2160,7 +2739,20 @@ class SessionEngine:
         booked = None
         if acc.booked is not None and self.registry.has(acc.booked):
             booked = {"code": acc.booked, "name_tr": self.registry.pack(acc.booked).name_tr}
-        triage: dict[str, Any] = {"level": "GREEN", "rules_fired": [], "yellow_review": []}
+        # The pod (flow 2) has no level at any point (owner decision 145).
+        triage: dict[str, Any] = {
+            "level": None if acc.flow == 2 else "GREEN",
+            "rules_fired": [],
+            "yellow_review": [],
+        }
+        staff_triage: dict[str, Any] | None = None
+        if acc.flow == 2:
+            staff_triage = {
+                "clinical_severity": "non_red",
+                "rules_fired": [],
+                "unknown_rules": [],
+                "told_then_denied": [],
+            }
         red = None
         pending: list[dict[str, Any]] = []
         time_left = None
@@ -2182,7 +2774,15 @@ class SessionEngine:
                 }
             triage = {"level": level, "rules_fired": fired, "yellow_review": list(result.yellow_review)}
             if acc.flow == 2:
-                triage = {"level": "GREEN", "rules_fired": [], "yellow_review": []}  # no level exists
+                marked = list(acc.red_marks)
+                staff_triage = {
+                    "clinical_severity": "red" if marked else "non_red",
+                    "rules_fired": marked,
+                    "unknown_rules": list(acc.unknown_marks),
+                    "told_then_denied": list(acc.told_denied_marks),
+                }
+                # Owner decision 145: the pod has no level; its severity is staff_triage, red or non_red.
+                triage = {"level": None, "rules_fired": [], "yellow_review": []}
             loc = self._localized(pack.department_code, acc.language)
             for fid in self._pending(acc):
                 f = acc.facts[fid]
@@ -2234,7 +2834,10 @@ class SessionEngine:
             precedence=self._precedence(acc, pack, frontier),
             deferred=sorted(self._deferred(acc, pack)) if pack is not None else [],
             narrative=self._narrative(acc, pack)
-            | {"follow_waiting": self._follow_waiting(acc, pack, frontier, screen)},
+            | {
+                "follow_waiting": self._follow_waiting(acc, pack, frontier, screen),
+                "story_reopen": self._story_reopen(acc, pack, frontier, screen),
+            },
             active_items=list(frontier.active) if frontier else [],
             provisional_items=sorted(frontier.provisional_only) if frontier else [],
             progress={
@@ -2247,6 +2850,7 @@ class SessionEngine:
             triage=triage,
             red=red,
             pending_confirmations=pending,
+            told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
             stop=stop,
             coverage=dict(frontier.coverage)
             if frontier
@@ -2278,6 +2882,24 @@ class SessionEngine:
             red_marks=[
                 {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
                 for rule_id, mark in acc.red_marks.items()
+            ],
+            unknown_marks=[
+                {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
+                for rule_id, mark in acc.unknown_marks.items()
+            ],
+            told_denied_marks=[
+                {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
+                | ({"rule": mark["rule"]} if "rule" in mark else {})
+                for item_id, mark in sorted(acc.told_denied_marks.items(), key=lambda kv: kv[1]["seq"])
+            ],
+            told_denied_gate_marks=[
+                {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
+                for item_id, mark in sorted(acc.told_denied_gate_marks.items(), key=lambda kv: kv[1]["seq"])
+            ],
+            staff_triage=staff_triage,
+            confirmed_facts=[
+                {"item_id": item_id, **mark}
+                for item_id, mark in sorted(acc.confirmed.items(), key=lambda kv: kv[1]["seq"])
             ],
             story_decision=(
                 {"decision": acc.story_decision[0], "story_sha256": acc.story_decision[1]}
@@ -2428,6 +3050,39 @@ class SessionEngine:
                 return n
         return None
 
+    def _story_reopen(
+        self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None, screen: str
+    ) -> str | None:
+        """Site retest P0 (sim review r13 M6 with owner decision 111's order): the told red flag whose
+        "no" lets the story that red flag closed open again (``narrative_reopened`` with ``item_id``), or
+        None. Only in the question phase (or at the batched check, before it began) once no red-flag
+        question is due (:meth:`_red_flags_due`): what the same story told beside the denied flag (a chest
+        pain and its red flags) is asked before the story screen comes back. Never after RED, once the end
+        check began, a second time, with no turn left, while another told red flag waits for its check or
+        once a red flag was answered "yes"."""
+        if (
+            pack is None
+            or frontier is None
+            or screen not in ("question", "confirm")  # as the API's M6 check: the end check's turn too
+            or acc.red is not None
+            or acc.final_check
+            or acc.closed
+            or acc.narrative_closed != "red_flag"
+            or acc.narrative_reopened
+            or acc.narrative_turns >= acc.narrative_max_turns
+        ):
+            return None
+        red = {i for i, item in pack.items.items() if item.red_flag}
+        if any(a.get("value") == "yes" for i, a in acc.answers.items() if i in red):
+            return None
+        told = [f for f in self._described(acc) if f.item_id in red and f.value == "yes"]
+        if any(f.item_id not in acc.answers for f in told):
+            return None  # another told red flag is still to be asked
+        if self._red_flags_due(acc, pack, frontier):
+            return None
+        denied = [f.item_id for f in told if acc.answers[f.item_id].get("value") == "no"]
+        return denied[0] if denied else None
+
     def _red_flags_due(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> frozenset[str]:
         """Sim review r26 N1: the questions that must come before the story opens again for a follow
         prompt (owner decision 111: the red flags first). A red flag still to ask (eligible now or held
@@ -2510,7 +3165,9 @@ class SessionEngine:
             state.answers,
             state.skipped,
             set(state.approved_sections),
-            state.triage["level"],
+            # The pod (flow 2) has no level (owner decision 145); its callers show the clinical
+            # severity instead, so the text the summary picks for a level is never read there.
+            state.triage["level"] or "GREEN",
             self._localized(pack.department_code, language or state.language),
             told=told_from_pending(state.pending_confirmations),
             told_label=TOLD_PATIENT_TEXT,
@@ -2536,11 +3193,14 @@ class SessionEngine:
             state.answers,
             state.skipped,
             set(state.approved_sections),
-            state.triage["level"],
+            # The pod (flow 2) has no level (owner decision 145); its callers show the clinical
+            # severity instead, so the text the summary picks for a level is never read there.
+            state.triage["level"] or "GREEN",
             self._localized(pack.department_code, "tr"),
             told=told_from_pending(state.pending_confirmations),
             told_related=told_related_from_pending(state.pending_confirmations),
             voice="staff",
+            contradicted=state.told_denied,
             lists=lists,
             said=said,
         )
@@ -2631,6 +3291,79 @@ class SessionEngine:
 
 #: Sim review r13 M4: the origin of the pending fact an answer read with a check leaves in the end check.
 ANSWER_CHECK = "answer_check"
+#: C-MED ruling 8020546853 (C-SIM finding 2, P0): a fact the story told ("Dün evde düştüm") that gates red
+#: flags keeps them asked after the patient's answer to the gate says "no" ("düşmedim"); the answer is stored
+#: as given, the red flags' own answers decide triage, so this only raises it. It widens the signed
+#: revision 29 S1 scope ("never for a told fall"); the owner signed it off as revision 30 (#271 8022577785),
+#: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
+TOLD_GATE_KEPT = True
+
+#: C-MED proposal 8026271250, approved by the owner behind this switch (on: C-MED gate #271 8028086632): RED
+#: rules below may read the story's told value of an input the patient then denied (``_told_denied``: the
+#: «düştüm» a «düşmedim» contradicted), only when every other input they read is the patient's own answer and
+#: the rule needs at least one of those own answers (decision A: never on denied told inputs alone).
+#: Escalation only: a rule that holds on the answers alone fires as before, a told value never lowers a level,
+#: the stored answer stays as given and the item gets the staff «Çelişki» line (``told_denied_marks``).
+TOLD_DENIED_RED = True
+TOLD_DENIED_RED_RULES = frozenset(
+    {
+        "r_fall_hip_cannot_bear",  # ortopedi
+        "r_septic_joint",  # ortopedi
+        "r_uro_fever_colic",  # uroloji
+        "r_infant_fever",  # çocuk packs
+        "r_low_urine",  # dahiliye, nefroloji
+        "r_cp_breathless",  # kardiyoloji
+        "r_ectopic_signs",  # kadın doğum
+        "r_reliever_failing_severe",  # göğüs hastalıkları
+    }
+)
+#: The fact origins that are the patient's own story (``narrative`` and a later story turn).
+_STORY_ORIGINS = frozenset({"narrative", "late"})
+#: Owner decision 203: the answer sources that are the patient's own statement of a fact (an answer, a
+#: told fact confirmed or edited); never the appointment's data or a derivation.
+_PATIENT_SOURCES = frozenset({"answer", "narrative", "narrative_edit", "edit"})
+#: Owner decision 203: the pain-site codes a yes to a pain gate states ("Başınız ağrıyor mu?" → "Baş").
+_GATE_SITES = {"headache_present": "bas", "chest_pain_present": "gogus", "abdominal_pain": "karin"}
+#: Owner decision 203: the orthopaedic ``pain_location`` codes that name one pain site with no side.
+_LOCATION_SITE = {"back": "bel", "neck": "boyun"}
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    if isinstance(a, list) and isinstance(b, list):
+        return sorted(map(str, a)) == sorted(map(str, b))
+    return a == b
+
+
+def restated_by(item_id: str, value: Any, stated: Mapping[str, Any]) -> str | None:
+    """Owner decision 203: the item of ``stated`` (the patient's confirmed or answered facts) that already
+    states the told fact ``item_id`` = ``value``, or None. Only the same fact said twice, never an
+    inference: the told pain sites every one of which a yes to its pain gate or the orthopaedic "where"
+    names ("Baş" after "Başınız ağrıyor mu?" "Evet"; "Bel" after "Bel"), the orthopaedic "where" the
+    confirmed pain sites name, and "a pain now" after a yes to a pain gate or a real pain site."""
+    if item_id == "pain_sites" and isinstance(value, list) and value:
+        named = {site for gate, site in _GATE_SITES.items() if stated.get(gate) == "yes"}
+        # The orthopaedic "where" names a site with no side only ("Bel", "Boyun"): a told "Sağ diz" after
+        # "Diz" carries a side the patient has not confirmed, so it stays on the end-check card.
+        unsided = _LOCATION_SITE.get(str(stated.get("pain_location")))
+        if unsided is not None:
+            named.add(unsided)
+        if all(s in named for s in value):
+            return next(
+                (g for g, site in _GATE_SITES.items() if site in value and stated.get(g) == "yes"),
+                "pain_location",
+            )
+        return None
+    if item_id == "pain_location" and isinstance(value, str):
+        sites = stated.get("pain_sites")
+        return "pain_sites" if same_site(value, sites) else None
+    if item_id == "pain_present" and value == "yes":
+        gate = next((g for g in _GATE_SITES if stated.get(g) == "yes"), None)
+        if gate is not None:
+            return gate
+        sites = stated.get("pain_sites")
+        if isinstance(sites, list) and any(s not in _NONE_CODES for s in sites):
+            return "pain_sites"
+    return None
 
 
 def _predicate_items(p: Predicate) -> set[str]:
@@ -2665,3 +3398,12 @@ def _conflict(acc: _Acc, pack: CompiledPack) -> list[str]:
         if told_yes and (acc.answers.get(f.item_id) or {}).get("value") == "no":
             return [STORY_CONFLICT_CODE]
     return []
+
+
+def _unit(code: str, text: str, language: str) -> dict[str, Any]:
+    """A question's unit in the session language; ``forms`` (by CLDR plural category) when the word agrees
+    with its number, so the booth's receipt reads "2 дня", never "2 дней"."""
+    from .plurals import unit_forms
+
+    forms = unit_forms(text, language)
+    return {"code": code, "text_tr": text, **({"forms": forms} if forms else {})}

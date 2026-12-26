@@ -46,8 +46,9 @@ async function signIn(page: Page, username: string, roles: string[]) {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible();
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
+  // The dashboard reads its series first; on a busy runner that takes more than the default five seconds.
+  await expect(page.getByRole("heading", { level: 1, name: "Genel bakış" })).toBeVisible({ timeout: 20_000 });
 }
 
 /** The question routes of the API, answered from the fixtures; every request is kept (bodies too). */
@@ -81,8 +82,11 @@ async function questionRoutes(page: Page, replies: Record<string, unknown> = {})
 test("the question tree: sections, modules, red flags, signed status, hashes and clip status", async ({ page }) => {
   await signIn(page, "yazar-a", ["content_author"]);
   const sent = await questionRoutes(page);
-  await page.getByRole("link", { name: "Soru yönetimi" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Soru yönetimi" })).toBeVisible();
+  // On-site spec C3: one Sorular page; the tree is its "Soru ağacı" view.
+  await page.getByRole("link", { name: "Sorular" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sorular" })).toBeVisible();
+  await page.getByRole("radio", { name: "Soru ağacı" }).click();
+  await expect(page).toHaveURL(/gorunum=agac/);
   const head = page.getByRole("region", { name: "Paket" });
   await expect(head.getByText("İmzalı paket", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: /^Modül: / })).toContainText("t_chest_pain");
@@ -139,13 +143,18 @@ test("tracking: the dashboard card, the reminder on every page, the alert lists 
     "POST clips/delta": { kit_id: "k1", accepted: 1, refused: 0, results: [{ line_id: "a".repeat(64), kind: "voice", key: "item:smoking:text", status: "accepted", reason: null }] },
   });
   await page.reload();
-  await expect(page.getByRole("complementary", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
+  // The reminder is in the notifications of every page (the bell), not a banner over it.
+  await page.getByRole("button", { name: /^Bildirimler: \d/ }).click();
+  await expect(page.getByRole("note", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
+  // The old address opens where the alerts live now: Sorular › İmza ve geçmiş.
   await page.goto(`${server.origin}/soru-yonetimi/?view=alerts`);
-  await expect(page.getByRole("region", { name: "Soru yönetimi özeti" })).toBeVisible();
+  await expect(page).toHaveURL(/\/sorular\/\?.*sekme=imza/);
+  await expect(page.getByRole("tab", { name: "İmza ve geçmiş" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Uyarı özeti" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Protokol denetiminden geçmeyen" })).toContainText("coughing_blood");
   await axe(page);
   await shot(page, "qa-05-alerts", true);
-  await page.getByRole("radio", { name: "Klipler" }).click();
+  await page.getByRole("tab", { name: "Ses ve video" }).click();
   const outdated = page.getByRole("region", { name: "Klibi güncel olmayan satırlar" });
   await expect(outdated.getByText("Klip güncel değil")).toBeVisible();
   const download = page.waitForEvent("download");

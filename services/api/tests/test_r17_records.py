@@ -209,20 +209,32 @@ async def test_m7_staff_read_the_severity_now_and_at_worst(
         assert "en kötü" not in own["severity"]["value_tr"], own["severity"]
 
 
-async def test_m3_minor_the_onset_range_is_read_back(make_app, staff_headers, inference):
+@pytest.mark.parametrize(
+    "story,replies",
+    [
+        # Kit 3f.2e: onset is one question; a range told in the story is the onset (signed bucket) ...
+        ("merhaba. 4 5 aydir merdiven cikarken bogrum sikisiyi, durunca geciyi", {}),
+        # ... and so is a range said to the onset question (the words kept as its note).
+        ("merhaba. merdiven cikarken bogrum sikisiyi, durunca geciyi", {"onset": ("months", "4 5 ay oldi")}),
+    ],
+)
+async def test_m3_minor_the_onset_range_is_read_back(make_app, staff_headers, inference, story, replies):
+    """C-TRAIN (v1.0.0 hotfix): the range told reads back as told, never the bucket's words; the stored
+    onset stays the signed bucket."""
     app = make_app()
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "kardiyoloji")
-        state = await say(
-            client,
-            sid,
-            text="merhaba. birkac aydur merdiven cikarken bogrum sikisiyi, durunca geciyi",
-            done=True,
-        )
-        state = await answer_rest(client, sid, state, {"onset_months_count": (5, "4 5 ay oldi")})
+        state = await say(client, sid, text=story, done=True)
+        state = await answer_rest(client, sid, state, replies)
         await _confirm_all(client, sid, state)
-        readback = (await patient_summary(client, sid))["readback_text_tr"]
-        assert "4-5 ay önce" in readback, readback
+        summary = await patient_summary(client, sid)
+        readback = summary["readback_text_tr"]
+        assert "Şikâyetiniz 4-5 ay önce başladı" in readback, readback
+        assert "birkaç ay önce ya da daha da önce" not in readback, readback
+        onset = [
+            i for sec in summary["sections"] for i in sec.get("items") or [] if i.get("item_id") == "onset"
+        ]
+        assert [o["value_tr"].split(" (")[0] for o in onset] == ["Birkaç ay önce ya da daha da önce"]
 
 
 # ------------------------------------------------------------------ M9 read-back order and the complaint

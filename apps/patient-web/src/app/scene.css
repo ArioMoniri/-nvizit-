@@ -31,6 +31,8 @@
 .sg-press,
 .sg-desk,
 .sg-paperwrap {
+  /* the seal's size: the head keeps this much room on its end and this much height once approved */
+  --seal: clamp(5.5rem, 19%, 7.25rem);
   position: relative;
   min-height: 0;
   display: flex;
@@ -79,15 +81,361 @@
   min-width: 48px;
 }
 
+/* ───────── #449: the report as a printed document, and the approved stamp ─────────
+   The sheet reads like an A4 page of a PDF report: square-cut paper, print margins, a head with the
+   report's title and the day over a rule, the story's lines in print type with their numbers. Exactly the
+   lines that were confirmed, nothing added or hidden. */
+.sg-paper {
+  border-radius: 0.2rem;
+  padding: 1.6rem clamp(1.4rem, 5.5%, 2.6rem) 1.8rem;
+  box-shadow:
+    0 0 0 0.5px rgba(29, 29, 31, 0.1),
+    0 1px 2px rgba(29, 29, 31, 0.07),
+    0 0.4rem 0.8rem -0.4rem rgba(29, 29, 31, 0.12),
+    0 1.2rem 2.6rem -1rem rgba(29, 29, 31, 0.3);
+}
+/* the head: the title and the day on the inline start, the listen control (before approval) on the end;
+   the room on the end is where the stamp lands, so the seal never sits on a line of the report */
+.sg-paper__doc {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.6rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.7rem;
+  padding-inline-end: var(--seal-room, 0);
+  border-bottom: 1.5px solid rgba(29, 29, 31, 0.78);
+}
+.sg-paper__title {
+  margin: 0;
+  font: 750 0.8rem / 1.2 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.stg:lang(ar) .sg-paper__title {
+  letter-spacing: 0;
+  font-size: 0.95rem;
+}
+.sg-paper__date {
+  margin: 0.3rem 0 0;
+  font: 500 0.8rem / 1.2 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-paper__dept {
+  margin: 0.2rem 0 0;
+  font: 500 0.8rem / 1.3 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.sg-paper__dept > span {
+  color: var(--ink-3);
+}
+/* the document's sections: a small ruled heading, as on a printed report */
+.sg-paper__section {
+  margin: 0 0 0.55rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid rgba(29, 29, 31, 0.1);
+  font: 700 0.72rem / 1.2 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.stg:lang(ar) .sg-paper__section {
+  letter-spacing: 0;
+  font-size: 0.85rem;
+}
+.sg-paper__asks {
+  margin-top: 1.1rem;
+}
+.sg-paper__asks > ul {
+  margin: 0;
+  padding-inline-start: 1.2em;
+  list-style: disc;
+}
+.sg-paper__asks li {
+  overflow-wrap: anywhere;
+  margin: 0 0 0.35rem;
+}
+.sg-paper__doc .sg-paper__head {
+  margin: -0.35rem 0 0;
+}
+.sg-paper .sg-story {
+  counter-reset: sg-line;
+}
+.sg-paper .sg-story > li {
+  counter-increment: sg-line;
+}
+.stg:not([data-table]) .sg-paper .sg-story > li::before {
+  content: counter(sg-line, decimal) ".";
+  display: inline-block;
+  min-width: 1.6em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* once approved, the head keeps room on its end for the seal */
+.sg-paperwrap:has(.sg-stamp) {
+  --seal-room: calc(var(--seal) - 0.4rem);
+}
+.sg-paperwrap:has(.sg-stamp) .sg-paper__doc {
+  min-height: calc(var(--seal) - 0.6rem);
+}
+/* a narrow sheet (owner v1.0.1, 360 px): the head stacks, the listen control under the title on its own
+   line at the end, the title a little tighter, and the seal smaller so the head keeps its room */
+@media (max-width: 30rem) {
+  .sg-paperwrap {
+    --seal: 4.6rem;
+  }
+  .sg-paper {
+    padding-inline: 1.1rem;
+  }
+  .sg-paper__doc {
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .sg-paper__doc .sg-paper__head {
+    margin: 0;
+    align-self: flex-end;
+  }
+  .sg-paper__doc .sg-storyfix {
+    white-space: nowrap;
+  }
+  .sg-paper__title {
+    letter-spacing: 0.04em;
+    font-size: 0.74rem;
+  }
+}
+
+/* the seal: at the head's inline end, tilted, in the booth's blue ink, pressed into the paper */
+.sg-stamp {
+  position: absolute;
+  /* inside the sheet (owner v1.0.1): the tilted square's corners stay in too */
+  top: 0.55rem;
+  inset-inline-end: 0.55rem;
+  z-index: 3;
+  width: var(--seal);
+  aspect-ratio: 1;
+  pointer-events: none;
+  transform: rotate(-14deg);
+  will-change: transform, opacity;
+}
+.sg-stamp svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sg-stamp__seal {
+  stroke: var(--sg-accent);
+  opacity: 0.96;
+  mix-blend-mode: multiply;
+}
+.sg-stamp__fill {
+  fill: var(--sg-accent);
+  stroke: none;
+}
+.sg-stamp__band {
+  fill: var(--sg-accent);
+  stroke: none;
+}
+.sg-stamp__word {
+  fill: #fff;
+  stroke: none;
+  font-family: "Inter Stage", Inter, sans-serif;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.stg:lang(ar) .sg-stamp__word {
+  letter-spacing: 0;
+}
+.sg-stamp__ink {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 3;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sg-stamp__streak {
+  stroke: var(--sg-accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  opacity: 0;
+}
+.sg-stamp__star {
+  fill: #ffc531;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* rested (after the scene, or under reduced motion): the seal alone, no sparkle */
+.sg-stamp:not([data-play]) :is(.sg-stamp__streak, .sg-stamp__ink) {
+  display: none;
+}
+.sg-stamp:not([data-play]) .sg-stamp__star {
+  opacity: 1;
+  transform: scale(0.9);
+}
+/* the signature (v1.0.0 redo): signed across the seal's place, the seal then settles over it */
+.sg-sign {
+  position: absolute;
+  top: calc(-1.1rem + clamp(7.5rem, 24%, 9.5rem) * 0.36);
+  inset-inline-end: calc(-0.9rem - clamp(7.5rem, 24%, 9.5rem) * 0.08);
+  z-index: 2;
+  width: calc(clamp(7.5rem, 24%, 9.5rem) * 1.16);
+  aspect-ratio: 200 / 80;
+  pointer-events: none;
+  direction: ltr;
+}
+.sg-sign > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sg-sign__ink {
+  fill: none;
+  stroke: #262e48;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  opacity: 0.92;
+}
+.sg-pen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  z-index: 4;
+}
+.sg-sign .sg-pen__svg {
+  position: absolute;
+  display: block;
+  max-width: none;
+  left: -12px;
+  top: -124px;
+  width: 24px;
+  height: 130px;
+  overflow: visible;
+  transform-origin: 12px 124px;
+  filter: drop-shadow(0.35rem 0.4rem 0.35rem rgba(29, 29, 31, 0.18));
+}
+.sg-plane__sig {
+  fill: none;
+  stroke: #262e48;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.8;
+}
+.sg-plane__flap {
+  opacity: 0;
+  stroke: rgba(38, 46, 72, 0.12);
+  stroke-width: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.sg-plane__crease {
+  fill: none;
+  stroke: rgba(38, 46, 72, 0.18);
+  stroke-width: 0.75;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+}
+/* the seal goes with the sheet: hidden while the sheet flies or drifts, back on the table */
+.stg:is([data-scene="plane"], [data-scene="drift"], [data-scene="land"]) :is(.sg-stamp, .sg-sign) {
+  opacity: 0;
+}
+.stg[data-scene="zoom"] :is(.sg-stamp, .sg-sign) {
+  animation: sg-scene-fade var(--sc-zoom) linear both;
+}
+.sg-plane__seal {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+/* once approved the keys have done their job: they fade out under the stamp, before the fold (owner
+   v1.0.1: no washed-out keys left standing under «Onaylandı»); the sheet drops its «Düzelt» chips */
+.stg.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt, .sg-alt:disabled) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 220ms linear,
+    visibility 0s 220ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt, .sg-alt:disabled) {
+    transition: none;
+  }
+}
+
 /* ───────── the printer (drawn; a bundled clip replaces it) ───────── */
 /* it stands under the sheet's slot edge, over where the keys will be (they come in once it has gone) */
 .sg-printer {
   position: absolute;
   top: 100%;
-  inset-inline: -1.5rem;
-  margin-top: calc(-5.3% - 0.16rem);
+  inset-inline: 0;
+  margin-top: -0.7rem;
   pointer-events: none;
   z-index: 1;
+}
+/* v1.0.1: the slot the sheet feeds up out of (the jacket's navy), and the clay body under it */
+.sg-printer__slot {
+  position: relative;
+  z-index: 1;
+  height: 1.05rem;
+  border-radius: 0.55rem;
+  background: linear-gradient(180deg, #3a4566, #262e48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.sg-printer__slot::after {
+  content: "";
+  position: absolute;
+  inset: 0.38rem 0.9rem auto;
+  height: 0.28rem;
+  border-radius: 0.14rem;
+  background: #141a2c;
+}
+.sg-printer__body {
+  position: relative;
+  height: 2.6rem;
+  margin: -0.35rem 0.55rem 0;
+  border-radius: 0 0 1.2rem 1.2rem;
+  background: linear-gradient(180deg, #ffffff, #f1efea 55%, #dedad2);
+  box-shadow:
+    inset 0 -1px 0 rgba(120, 96, 70, 0.12),
+    0 0.9rem 1.6rem -0.8rem rgba(29, 29, 31, 0.3);
+}
+.sg-printer__led {
+  position: absolute;
+  inset-inline-end: 1.1rem;
+  top: 1.05rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #c9c5bd;
+  box-shadow: inset 0.08rem 0.08rem 0 rgba(255, 255, 255, 0.7);
+}
+.stg[data-scene="print"] .sg-printer__led {
+  background: var(--sg-accent);
+}
+.stg[data-scene="print"][data-hold] .sg-printer__led {
+  animation: sg-led-soft 900ms ease-in-out infinite alternate;
+}
+@keyframes sg-led-soft {
+  to {
+    opacity: 0.45;
+  }
 }
 .sg-printer svg,
 .sg-printer video {
@@ -98,20 +446,6 @@
 .sg-printer.is-clip video {
   mix-blend-mode: multiply;
 }
-.sg-printer__led {
-  fill: #c9c5bd;
-}
-.stg[data-scene="print"] .sg-printer__led {
-  fill: var(--sg-accent);
-}
-.stg[data-scene="print"][data-hold] .sg-printer__led {
-  animation: sg-led 900ms ease-in-out infinite alternate;
-}
-@keyframes sg-led {
-  to {
-    fill: #9db8ee;
-  }
-}
 
 /* with her clips she turns to the printer on her left (the screen's right) in every language, so the
    printer and the room come in from that side in Arabic too (the clip is never mirrored: her hair would
@@ -121,7 +455,8 @@
 }
 /* gather: she looks down at her notes; the printer waits off the frame, on the inline end */
 .stg[data-scene="gather"] .sg-printer {
-  transform: translateX(calc(var(--pan) * var(--dir, 1)));
+  opacity: 0;
+  transform: translateY(0.8rem);
 }
 .stg[data-scene="gather"]:not([data-walkclip]) .sg-viva {
   animation: sg-gather var(--sc-gather) ease-in-out both;
@@ -133,13 +468,16 @@
 }
 /* walk: she steps toward it, the camera following (the printer and the room slide in) */
 .stg[data-scene="walk"] .sg-printer {
-  animation: sg-pan-in var(--sc-walk) var(--ease-cam) both;
+  animation: sg-printer-in var(--sc-walk) cubic-bezier(0.65, 0, 0.35, 1) both;
 }
-@keyframes sg-pan-in {
-  from {
-    transform: translateX(calc(var(--pan) * var(--dir, 1)));
+@keyframes sg-printer-in {
+  0%,
+  35% {
+    opacity: 0;
+    transform: translateY(0.8rem);
   }
-  to {
+  100% {
+    opacity: 1;
     transform: none;
   }
 }
@@ -211,12 +549,12 @@
     transform: none;
   }
 }
-.stg[data-scene="print"]:not([data-hold]) .sg-printer svg {
-  animation: sg-hum 70ms linear infinite alternate;
+.stg[data-scene="print"]:not([data-hold]) :is(.sg-printer svg, .sg-printer__body) {
+  animation: sg-hum 160ms ease-in-out infinite alternate;
 }
 @keyframes sg-hum {
   to {
-    transform: translateY(0.12rem);
+    transform: translateY(1px);
   }
 }
 /* settle: the printer steps out of the frame, the sheet stays in the column, the keys come in */
@@ -224,9 +562,10 @@
   animation: sg-printer-out var(--sc-settle) var(--e-in) both;
 }
 @keyframes sg-printer-out {
-  to {
+  50%,
+  100% {
     opacity: 0;
-    transform: translateY(35%) scale(0.96);
+    transform: translateY(0.8rem);
   }
 }
 .stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) :is(.sg-dock, .sg-alt) {
@@ -234,10 +573,18 @@
   visibility: hidden;
 }
 .stg[data-scene="settle"] :is(.sg-dock, .sg-alt) {
-  animation: sg-keys-in var(--sc-settle) var(--e-emph) both;
+  animation: sg-keys-after var(--sc-settle) var(--e-emph) both;
 }
 @keyframes sg-keys-in {
   from {
+    opacity: 0;
+    transform: translateY(0.8rem);
+  }
+}
+/* after the printing the keys wait until the printer has gone: never the two in one place */
+@keyframes sg-keys-after {
+  0%,
+  45% {
     opacity: 0;
     transform: translateY(0.8rem);
   }
@@ -246,6 +593,7 @@
 /* ───────── the paper plane (approved, no research) ───────── */
 .stg[data-scene="plane"] .sg-paper {
   opacity: 0;
+  transition: opacity 0s 34ms;
 }
 .stg[data-scene="plane"] :is(.sg-dock, .sg-alt) {
   opacity: 0;
@@ -257,21 +605,10 @@
   z-index: 20;
   pointer-events: none;
 }
-.sg-plane__trail {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-}
-.sg-plane__trail path {
-  fill: none;
-  stroke: var(--sg-accent);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  opacity: 0;
-}
 .sg-plane__sheet {
   position: absolute;
   transform-origin: 50% 50%;
+  backface-visibility: hidden;
   filter: drop-shadow(0 0.5rem 0.9rem rgba(29, 29, 31, 0.22));
   will-change: transform;
 }
@@ -292,7 +629,19 @@
   opacity: 0;
 }
 .sg-plane__lines rect {
-  fill: rgba(29, 29, 31, 0.12);
+  fill: rgba(29, 29, 31, 0.2);
+}
+.sg-plane__lines .sg-plane__title {
+  fill: rgba(29, 29, 31, 0.55);
+}
+.sg-plane__lines .sg-plane__meta {
+  fill: rgba(29, 29, 31, 0.3);
+}
+.sg-plane__rule {
+  fill: none;
+  stroke: rgba(29, 29, 31, 0.18);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
 }
 
 /* ───────── the table and the read-aloud (approved, with research) ───────── */
@@ -787,4 +1136,205 @@
 }
 .sg-proxy {
   font-weight: 600;
+}
+
+/* ───────────── #440: the summary is the whole page ───────────── */
+/* Behind the grown page: the stage's own page colour, so neither her enlarged clip nor its edge (the
+   video's outline, its matte) is seen at the margins. It fades with the page, never a snap. */
+.sg-note-scrim {
+  background: var(--page, #f5f4f2);
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.stg[data-pad-full] .sg-note-scrim {
+  opacity: 1;
+}
+/* Grown: plain paper over the backdrop (no longer multiplied into her clip), her notes at reading size,
+   even margins (no fingers to keep clear of). */
+.sg-note[data-full] {
+  mix-blend-mode: normal;
+  background: #fffdf9;
+  border-radius: 28px;
+  box-shadow:
+    0 0 0 1px rgba(29, 29, 31, 0.06),
+    0 18px 48px rgba(29, 29, 31, 0.12);
+}
+.sg-note[data-full]::after {
+  display: none;
+}
+.sg-note[data-full] .sg-note__page {
+  top: clamp(16px, 3.2cqi, 44px);
+  bottom: clamp(12px, 2.4cqi, 32px);
+  left: clamp(18px, 4.2cqi, 64px);
+  right: clamp(18px, 4.2cqi, 64px);
+  font-size: clamp(18px, 2.7cqi, 30px);
+}
+/* The close button: outside the page, so it is seen in every state from the first frame (the page itself
+   is invisible until the writing comes). The page's own button gives way to it. */
+.sg-note .sg-x {
+  visibility: hidden;
+}
+.sg-note-x {
+  position: absolute;
+  z-index: 9;
+  top: max(40px, env(safe-area-inset-top));
+  inset-inline-end: max(40px, env(safe-area-inset-right));
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink, #1d1d1f);
+  box-shadow:
+    0 0 0 1px rgba(29, 29, 31, 0.1),
+    0 8px 24px rgba(29, 29, 31, 0.16);
+}
+.sg-note-x svg {
+  width: 28px;
+  height: 28px;
+}
+@media (max-width: 599px) {
+  .sg-note-x {
+    width: 56px;
+    height: 56px;
+    top: max(16px, env(safe-area-inset-top));
+    inset-inline-end: 16px;
+  }
+}
+
+/* #442/#440: the question page's tools, in their own sheet (from the round slot beside the journey). */
+.sg-tools-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 19px;
+}
+.sg-tools-sheet .sg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sg-tools-sheet .sg-live {
+  font-weight: 600;
+}
+.sg-tools-sheet .sg-key {
+  min-height: 56px;
+}
+.sg-tools-sheet .sg-key--sq {
+  width: 56px;
+  height: 56px;
+}
+/* The notepad's page is never held by another .sg-note rule (the release train's stage.css has a short
+   note of that name with a max width and a top margin). */
+.sg-note-dlg > .sg-note,
+.sg-turnpad > .sg-note {
+  max-width: none;
+  margin: 0;
+}
+
+/* ───────────── #440 (decision 210): the sharp notepad clips ───────────── */
+/* The whole stage is the notepad, on the booth's page colour (the clips' own background): no edge. */
+.sg-turnpad {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 280ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.sg-turnpad[data-phase="closing"] {
+  opacity: 0;
+}
+.sg-turnpad__clip,
+.sg-turnpad__still {
+  position: absolute;
+  max-width: none;
+  object-fit: fill;
+  pointer-events: none;
+}
+/* Kit 3f.2 (owner finding 10): the camera, her clip and its own last frame in one box that moves as one; the
+   two fill it alike, so the frame the clip ends on and the still are the same picture at the same place. */
+.sg-turnpad__cam {
+  position: absolute;
+  pointer-events: none;
+}
+.sg-turnpad__cam > .sg-turnpad__clip,
+.sg-turnpad__cam > .sg-turnpad__still {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* 3f.1 (owner, desktop Safari): every edge of the clip and of the still feathers into the page (7 %), so a
+   contained frame shows no rectangle (Safari colour-manages video apart from the page: the clip's own
+   #f4f4f1..#f5f5f2 became a visible box) and her arms or jacket, cut by the frame (the portrait still's sides,
+   the landscape still's bottom), fade out instead of ending in a line. The page stays inside 14 %..86 % across
+   and 9 %..91 % down, clear of the fade; the clip and the still carry the same mask, so the still still lies
+   exactly over the clip's last frame. */
+.sg-turnpad__cam,
+.sg-turnpad__still {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(transparent, #000 7%, #000 93%, transparent);
+  mask-composite: intersect;
+}
+/* the sharp still lies over the clip's last frame, then the writing comes onto its page */
+.sg-turnpad__still {
+  opacity: 0;
+  transition: opacity 220ms linear;
+}
+.sg-turnpad__still[data-on] {
+  opacity: 1;
+}
+.sg-turnpad .sg-note[data-full] {
+  position: absolute;
+  z-index: 1;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 260ms ease 140ms;
+}
+.sg-turnpad .sg-note[data-arrived] {
+  opacity: 1;
+}
+/* written clear of her fingers, which hold both sides of the page about halfway down (measured on the
+   still: the left hand reaches 12% into the page, the right one 11%; physical sides, the same in Arabic) */
+.sg-turnpad .sg-note[data-full] .sg-note__page {
+  top: 5%;
+  bottom: 4%;
+  left: 13%;
+  right: 12%;
+  font-size: clamp(16px, 4.4cqi, 28px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-turnpad,
+  .sg-turnpad[data-phase="closing"][data-back],
+  .sg-turnpad__still,
+  .sg-turnpad .sg-note[data-full] {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+}
+/* Kit 3f.1: during the camera move the clip's own edges may come onto the screen (it moves out a little in
+   landscape, and up on the phone): they melt into the page colour through the camera's own feather (above),
+   the same before, during and after the move (3f.2: a mask that changed when the move began was a change on
+   the screen too). */
+/* Kit 3f.2: the way out is the way in reversed: the writing goes, the camera moves back out to her clip's last
+   frame, and only then the notepad fades (data-back). */
+.sg-turnpad[data-phase="closing"] .sg-note[data-full] {
+  transition-duration: 200ms;
+  transition-delay: 0ms;
+}
+.sg-turnpad[data-phase="closing"][data-back] {
+  transition-delay: 520ms;
 }

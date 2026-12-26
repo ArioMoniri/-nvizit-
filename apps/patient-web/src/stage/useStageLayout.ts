@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, type Box } from "./place";
+import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
 const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
@@ -76,9 +76,19 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       // Her words: a region down to the nearest thing under them (and her head, when she stands below).
       const say = el.querySelector<HTMLElement>(".sg-say");
       let ceiling = 8;
-      for (const n of el.querySelectorAll<HTMLElement>(".sg-bar, .sg-hist")) {
+      // What her words need, the room they have with her under them, and without her.
+      let need = 0;
+      let room = 0;
+      let bare = 0;
+      // 3f.2 (owner finding 7, #271): the island (the top row: the progress pill, the tools and the flag) never
+      // lies over her video. Her frame starts below it wherever it crosses her, so a clip that frames her face
+      // higher than her rest pose (her notepad held up to the screen) is never under it either.
+      let frameTop = 0;
+      for (const n of el.querySelectorAll<HTMLElement>(".sg-bar, .sg-hist, .sg-top")) {
         const b = box(n);
-        if (getComputedStyle(n).visibility !== "hidden" && crossesHer(rest, b.left, b.right)) ceiling = Math.max(ceiling, b.bottom + 4);
+        if (getComputedStyle(n).visibility === "hidden" || !crossesHer(rest, b.left, b.right)) continue;
+        ceiling = Math.max(ceiling, b.bottom + 4);
+        frameTop = Math.max(frameTop, b.bottom + 4);
       }
       // the top band alone, before her words: where a question of the reference height starts its room
       const bandCeiling = ceiling;
@@ -87,7 +97,16 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const under = crossesHer(rest, s0.left, s0.right);
         let below = H - 12;
         for (const c of sheetBox ? [...covers, sheetBox] : covers) if (c.left < s0.right && c.right > s0.left && c.top > s0.top) below = Math.min(below, c.top);
-        el.style.setProperty("--cap", `${captionRoom(s0.top, below, under && !away ? anchors : null)}px`);
+        // The patient's echoed answer stands above her words, in the same region (walkthrough item 10).
+        const echo = say.querySelector<HTMLElement>(".sg-echo");
+        const echoH = echo ? echo.offsetHeight + parseFloat(getComputedStyle(echo).marginBottom || "0") : 0;
+        room = captionRoom(s0.top + echoH, below, under && !away ? anchors : null);
+        bare = under ? captionRoom(s0.top + echoH, below, null) : room;
+        const turn = say.querySelector<HTMLElement>(".sg-say__turn");
+        need = turn ? turn.scrollHeight : 0;
+        // Squeezed under her smallest figure, the words take the room and she leaves (wordsFirst).
+        const squeezed = need > room + 1 && bare > room + 1;
+        el.style.setProperty("--cap", `${squeezed ? bare : room}px`);
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }
@@ -97,7 +116,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       // step (a share of the height, smaller at a larger step, never under her smallest whole figure). The tray is
       // held at that full height, so she is the same size on every question and in every language; the cards sit
       // at its top (right under her, or right under the question beside her) and the keys at its bottom.
-      const opts = dock?.dataset.d === "opts" ? dock : null;
+      // (the body map keeps its own fixed height, owner decision 135: it is not an answer-cards tray)
+      const opts = dock?.dataset.d === "opts" && !dock.querySelector(".sg-bm") ? dock : null;
       const inner = dock?.querySelector<HTMLElement>(":scope > .sg-in") ?? null;
       if (opts && inner) {
         const d = box(opts);
@@ -154,7 +174,13 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         }
       }
 
-      const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
+      if (wordsFirst(p, anchors, ceiling, need, room, bare)) {
+        el.dataset.peek = "gone";
+        lastHair.current = null;
+        return;
+      }
       // Her words grew down toward her: she steps clear at once (no glide through the text), then glides again.
       const hair = p.y + anchors.head * p.size;
       if (lastHair.current !== null && hair > lastHair.current + 2 && p.mode !== "rest") {

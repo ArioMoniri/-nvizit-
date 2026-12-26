@@ -101,7 +101,33 @@ def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32)
+        for n in (
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+        )
     )  # 16, 17: the 2026-12-15 lists
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))
     assert row.endswith(
@@ -416,7 +442,9 @@ def test_item_10_nocturia_and_dry_mouth_in_the_hyperglycaemia_set(repo: PackRegi
     for dept in ("dahiliye", "endokrinoloji"):
         pack = repo.pack(dept)
         for item_id in ("nocturia", "dry_mouth", "polyphagia"):
-            assert pack.items[item_id].module == "hyperglycaemia" and pack.items[item_id].tier == "T2", dept
+            # Pack revision 43 (test_urine_screen): dahiliye asks it only after frequent urination.
+            module = "nocturia_detail" if (dept, item_id) == ("dahiliye", "nocturia") else "hyperglycaemia"
+            assert pack.items[item_id].module == module and pack.items[item_id].tier == "T2", dept
 
 
 def test_item_12_worst_severity_is_asked_when_not_told(repo: PackRegistry) -> None:
@@ -506,17 +534,15 @@ def test_item_16_recent_onset_variant(engine: SessionEngine, repo: PackRegistry)
 
 
 def test_item_17_medicines_said_readback() -> None:
-    assert TEMPLATES["patient"]["tr"]["medicines_said"] == "Kullandığınızı söylediğiniz ilaçlar: {value}."
+    assert TEMPLATES["patient"]["tr"]["medicines_said"] == "Kullandığınız ilaçlar: {value}."
     assert TEMPLATES["staff"]["tr"]["medicines_said"] == "Kullandığını söylediği ilaçlar: {value}."
-    assert CHILD_TEMPLATES["patient"]["tr"]["medicines_said"] == (
-        "Çocuğunuzun kullandığını söylediğiniz ilaçlar: {value}."
-    )
+    assert CHILD_TEMPLATES["patient"]["tr"]["medicines_said"] == ("Çocuğunuzun kullandığı ilaçlar: {value}.")
     for lang in ("en", "ar", "ru"):
         assert "{value}" in TEMPLATES["patient"][lang]["medicines_said"], lang
     regular = brief("kardiyoloji", {"current_medicines": a("yes"), "medicine_list": a("Beloc")})
     said = brief("kardiyoloji", {"current_medicines": a("no"), "medicine_list": a("Beloc")})
     assert "Düzenli olarak şu ilaçları kullanıyorsunuz: Beloc" in regular
-    assert "Kullandığınızı söylediğiniz ilaçlar: Beloc" in said
+    assert "Kullandığınız ilaçlar: Beloc" in said
 
 
 # --------------------------------------------------------------------------- E. options and lexicons
@@ -611,13 +637,17 @@ def test_item_26_atopy_before_surgery_in_dermatology(repo: PackRegistry) -> None
 
 
 def test_item_26_the_dermatology_table_keeps_the_old_likelihoods() -> None:
-    raw = yaml.safe_load((REPO / "content" / "decision" / "dermatoloji.yaml").read_text(encoding="utf-8"))
-    assert raw["version"] == "0.1.3" and raw["signoff"] == {
+    path = REPO / "content" / "decision" / "dermatoloji.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    # Pack revision 33 (decision 155, signed in decision 160; test_signoff_r33): one alert row more,
+    # likelihoods unchanged; the table is signed again in revision 33.
+    assert raw["version"] == "0.1.4" and raw["signoff"] == {
         "role": "clinician",
         "recorded_by": "Vivax Teknoloji",
         "on_instruction_of": "clinical owner",
-        "at": "2026-12-14",
-        "revision": 15,
+        "at": "2026-12-23",
+        "revision": 33,
+        "decision": 160,
     }
     look = raw["likelihoods"]["skin_appearance"]
     red, raised = look["options"].index("kirmizi"), look["options"].index("kabarik")

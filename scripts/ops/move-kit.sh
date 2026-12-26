@@ -13,6 +13,9 @@
 #                   install.sh inside: on the server `tar --no-same-owner -xf` it and run `sh install.sh`
 #                   as root (offline; `sudo sh install.sh` where you are not root)
 #   --offline       download nothing: check (and with --bundle pack) the files already in --out
+#   --media ID      the media pack onvizit-media-ID.tar (ID: the 12 characters the installer names, the
+#                   first of the kit's clip manifest sha256) instead of the one the install file pins, from
+#                   the tip of media/pack or, when the tip no longer holds it, the newest commit that does
 #   --no-media      no media pack at all: none downloaded, checked, packed or copied. For a kit whose install
 #                   needs none (a hotfix that pins the media pack the server already has): the kit's install.sh
 #                   then runs only `--upgrade`, without --media, and the server keeps its installed pack
@@ -33,7 +36,7 @@
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
-release="" run="" dest="" bundle=0 offline=0 media=1
+release="" run="" dest="" bundle=0 offline=0 media=1 media_id=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) release=$2; shift ;;
@@ -42,12 +45,16 @@ while [[ $# -gt 0 ]]; do
     --to) dest=$2; shift ;;
     --bundle) bundle=1 ;;
     --offline) offline=1 ;;
+    --media) media_id=$2; shift ;;
     --no-media) media=0 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "move-kit: unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
+[[ -z "$media_id" || "$media_id" =~ ^[0-9a-f]{12}$ ]] ||
+  { echo "move-kit: --media takes the pack's 12-character id, e.g. --media 5f82d1007a8f" >&2; exit 2; }
+[[ -z "$media_id" || $media -eq 1 ]] || { echo "move-kit: --media and --no-media exclude each other" >&2; exit 2; }
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 # macOS: no AppleDouble (._*) copies of extended attributes in anything tar or cp writes.
@@ -111,6 +118,11 @@ pinned_sha() {
   sed -n 's/^CLIP_MANIFEST_SHA256=\([0-9a-f]\{64\}\)$/\1/p' <<<"$env" | head -n 1
 }
 sha=$(pinned_sha)
+# The pack this kit carries: the one --media names, else the one the install file pins.
+pick=${media_id:-${sha:0:12}}
+if [[ -n "$media_id" && -n "$sha" && "$media_id" != "${sha:0:12}" ]]; then
+  echo "move-kit: --media $media_id, but $run_file pins clip manifest ${sha:0:12}: the installer will refuse a pack that does not fit" >&2
+fi
 # 2. The media pack it pins, from the branch media/pack: only that one. It comes from the raw file host,
 # resumed after a dropped connection and retried until it matches its sum, so a cut stream never reaches
 # the kit. A pack over GitHub's 100 MB file limit is kept in parts (<pack>.parts: each part's sha256 and the
@@ -164,9 +176,20 @@ if [[ $media -eq 0 ]]; then
   echo "move-kit: --no-media: no media pack in this kit; the server keeps its installed one" \
     "(this install file pins clip manifest ${sha:0:12}; onvizitctl media status on the server shows its own)"
 elif [[ $offline -eq 0 ]]; then
-  [[ -n "$sha" ]] || die "$run_file names no clip manifest (BUNDLE.env CLIP_MANIFEST_SHA256): which media pack is unknown"
-  want="onvizit-media-${sha:0:12}.tar"
+  [[ -n "$pick" ]] || die "$run_file names no clip manifest (BUNDLE.env CLIP_MANIFEST_SHA256): which media pack is unknown (name it with --media ID)"
+  want="onvizit-media-$pick.tar"
   commit=$(gh api "repos/$repo/branches/media/pack" --jq '.commit.sha')
+  # --media: a pack no longer at the tip of media/pack comes from the newest commit that still holds it.
+  holds() { gh api "repos/$repo/contents/$want.sha256?ref=$1" --jq .name >/dev/null 2>&1 ||
+    gh api "repos/$repo/contents/$want.parts?ref=$1" --jq .name >/dev/null 2>&1; }
+  if [[ -n "$media_id" ]] && ! holds "$commit"; then
+    commit=""
+    for older in $(gh api "repos/$repo/commits?sha=media/pack&per_page=100" --jq '.[].sha'); do
+      if holds "$older"; then commit=$older; break; fi
+    done
+    [[ -n "$commit" ]] || die "$want is not on branch media/pack nor in its last 100 commits"
+    echo "move-kit: $want is no longer at the tip of media/pack; taking it from commit ${commit:0:12}"
+  fi
   if raw "$want.sha256" > "$want.sha256" && [[ -s "$want.sha256" ]]; then
     fetch "$want" "$want.sha256"
   elif raw "$want.parts" > "$want.parts" && [[ -s "$want.parts" ]]; then
@@ -183,28 +206,33 @@ elif [[ $offline -eq 0 ]]; then
     rm -f $parts "$want.parts"
   else
     rm -f "$want.sha256" "$want.parts"
-    die "media/pack has no $want (the media pack of clip manifest ${sha:0:12})"
+    die "media/pack has no $want (the media pack of clip manifest $pick)"
   fi
 fi
 
 # 3. Both against their .sha256 (the pack the install file pins; any other pack in --out is left out).
-packs=(onvizit-media-*.tar)
+# Full packs only: a media delta (onvizit-media-delta-*.tar) is never the pack.
+packs=() found=0
+for file in onvizit-media-*.tar; do
+  [[ "$file" == onvizit-media-delta-* || ! -f "$file" ]] || { packs+=("$file"); found=$((found + 1)); }
+done
+[[ $found -gt 0 ]] || packs=("no-pack") # never empty (bash 3.2 on macOS: an empty array is unbound)
 media_file=""
 if [[ $media -eq 0 ]]; then
   for other in "${packs[@]}"; do
     [[ ! -f "$other" ]] || echo "move-kit: left out $other (--no-media)"
   done
-elif [[ -n "$sha" ]]; then
-  media_file="onvizit-media-${sha:0:12}.tar"
-  [[ -f "$media_file" ]] || die "no $media_file in $out: the install file needs the media pack of clip manifest ${sha:0:12}"
-elif [[ -f "${packs[0]}" && ${#packs[@]} -eq 1 ]]; then
+elif [[ -n "$pick" ]]; then
+  media_file="onvizit-media-$pick.tar"
+  [[ -f "$media_file" ]] || die "no $media_file in $out: the install file needs the media pack of clip manifest $pick"
+elif [[ $found -eq 1 ]]; then
   media_file=${packs[0]}
 else
-  die "the install file names no clip manifest and $out holds ${#packs[@]} media packs: keep the one to install"
+  die "the install file names no clip manifest and $out holds $found media packs: keep the one to install (or name it with --media ID)"
 fi
 if [[ -n "$media_file" ]]; then
   for other in "${packs[@]}"; do
-    [[ "$other" == "$media_file" || ! -f "$other" ]] || echo "move-kit: left out $other (not the pack $run_file pins)"
+    [[ "$other" == "$media_file" || ! -f "$other" ]] || echo "move-kit: left out $other (not the pack this kit carries)"
   done
 fi
 # The files this kit carries: the install file and, unless --no-media, the media pack (each with its .sha256).
@@ -226,7 +254,6 @@ if [[ $bundle -eq 1 ]]; then
 #   sh install.sh --upgrade         a newer kit over an installed pod (keeps the previous version)
 #                                   a kit without a media pack (move-kit.sh --no-media): only --upgrade,
 #                                   and the installed voices and videos are kept
-#   sh install.sh --upgrade --remove-kit   ... and, once healthy, delete this kit folder and its .tar
 # Any other option is passed to the installer (docs/ops/install.md), e.g. --prefix /data/onvizit.
 # After a container restart: <prefix>/bin/onvizitctl boot (default prefix /opt/onvizit)
 set -eu
@@ -235,7 +262,7 @@ sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
 }
 run=$(ls onvizit-*-linux-x86_64.run | head -n 1)
-media=$(ls onvizit-media-*.tar 2>/dev/null | head -n 1 || true)
+media=$(ls onvizit-media-*.tar 2>/dev/null | grep -v -e "-delta-" | head -n 1 || true)
 # Every checksum file of the kit; AppleDouble files (._*) a Mac may have added are not ours: skipped.
 for sum in ./*.sha256; do
   name=${sum##*/}
@@ -246,6 +273,13 @@ done
 for file in $run $media; do
   [ -f "./$file.sha256" ] || { echo "install.sh: the kit's .sha256 files are missing" >&2; exit 11; }
 done
+prefix=/opt/onvizit
+prev=""
+for arg in "$@"; do
+  case "$arg" in --prefix=*) prefix=${arg#--prefix=} ;; esac
+  [ "$prev" = "--prefix" ] && prefix=$arg
+  prev=$arg
+done
 if [ -z "$media" ]; then
   if [ "${1:-}" != "--upgrade" ]; then
     echo "install.sh: this kit carries no media pack (made with --no-media): it only upgrades an installed pod: sh install.sh --upgrade" >&2
@@ -253,13 +287,28 @@ if [ -z "$media" ]; then
   fi
   shift
   echo "install.sh: this kit carries no media pack: the installed voices and videos are kept"
-  exec sh "./$run" --upgrade "$@"
-fi
-if [ "${1:-}" = "--upgrade" ]; then
+  sh "./$run" --upgrade "$@"
+elif [ "${1:-}" = "--upgrade" ]; then
   shift
-  exec sh "./$run" --upgrade --media "./$media" "$@"
+  sh "./$run" --upgrade --media "./$media" "$@"
+else
+  sh "./$run" --local-db --media "./$media" "$@"
 fi
-exec sh "./$run" --local-db --media "./$media" "$@"
+# #317: each media delta beside the kit adds the clips of a newer clip manifest to the pack, in the order they
+# chain (from -> to); one already applied, or for another pack, changes nothing.
+pending=$(ls onvizit-media-delta-*.tar 2>/dev/null || true)
+added=0
+for _pass in 1 2 3 4 5 6 7 8; do
+  [ -n "$pending" ] || break
+  left=""
+  for delta in $pending; do
+    if "$prefix/bin/onvizitctl" media apply-delta "./$delta" 2>/dev/null; then added=1; else left="$left $delta"; fi
+  done
+  [ "$left" = "$pending" ] && break
+  pending=$left
+done
+[ -z "$pending" ] || echo "install.sh: not applied (for another media pack):$pending" >&2
+[ "$added" -eq 0 ] || "$prefix/bin/onvizitctl" restart
 KIT
   chmod +x "$tmp/$kit/install.sh"
   find "$tmp/$kit" -name '._*' -exec rm -f {} +

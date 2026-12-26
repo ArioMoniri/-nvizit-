@@ -57,6 +57,8 @@ ENGINE_EVENT_TYPES = frozenset(
 # (revision and digests only) or a write failed and waits for its retry (a closed code only).
 # RB-47: ``appointment_bound`` (the age of the confirmed appointment, for the child-mode age band) and
 # ``parent_check_confirmed`` (a parent confirmed the child's red-flag, medicine and allergy answers).
+# ``staff_called``: written by earlier kits' "Görevli çağır" (removed, owner decision: the hospital has no
+# staff-call feature). Nothing writes it now; it stays listed so those sessions' logs still replay.
 API_ONLY_EVENTS = frozenset(
     {
         "red_acknowledged",
@@ -78,6 +80,14 @@ API_ONLY_EVENTS = frozenset(
         "premise_check_answered",
         # Owner decision 106: the reply to the closing question (vault reference, or skipped).
         "closing_question_answered",
+        # One pre-visit per appointment (on-site request 2026-12-23): a session resumed after a booth reset
+        # whose consent texts changed since asks the consent again (the screen is ``consent`` until then),
+        # and the renewed consent. The engine never reads them: the interview goes on where it stopped.
+        "consent_renewal_required",
+        "consent_renewed",
+        # Owner decision 207 (T2-VERIFY note 3): a late story reading that came once the patient could no
+        # longer be asked: the items it found, for the staff lines of the row (never an answer).
+        "late_story_alert",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS

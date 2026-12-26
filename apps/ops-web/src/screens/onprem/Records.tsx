@@ -6,6 +6,8 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { adminApi, isAdminApiError, type PrevisitDetail, type PrevisitFilters, type PrevisitIdentity, type PrevisitList, type PrevisitSummary } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type Lang, type MessageKey } from "@/onprem/i18n";
 import { pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
+import { presetRange, VisitFilterBar } from "@/onprem/visitFilter";
+import { DataTable, DetailList } from "@/components/data";
 
 /**
  * The pre-visit rows the booth wrote (`/admin/v1/previsit`), read-only (decision 82). The list shows no
@@ -57,12 +59,13 @@ const FILTERS = ["from", "to", "department", "red", "status"] as const;
 
 function RecordList({ params }: { params: URLSearchParams }) {
   const { t, lang } = useI18n();
-  const ids = useId();
   const filters: PrevisitFilters = {};
   for (const name of FILTERS) {
     const v = params.get(name);
     if (v) (filters as Record<string, string>)[name] = v;
   }
+  // On-site spec C5: with no range in the address the list opens on the last 24 hours, at once (no "Süz").
+  if (!filters.from && !filters.to) Object.assign(filters, presetRange("24h"));
   const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
   if (offset) filters.offset = offset;
   const key = JSON.stringify(filters);
@@ -87,67 +90,28 @@ function RecordList({ params }: { params: URLSearchParams }) {
         <p className="onp-audit" role="note">
           {t("records.audit")}
         </p>
-        <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-fh`}>
-          <h2 className="onp-group__title" id={`${ids}-fh`}>
-            {t("records.filters")}
-          </h2>
-          {/* A plain GET form: the filters are the page address, nothing is sent to the API from here. */}
-          {/* Mounted again once the departments are known, so the chosen one shows as chosen. */}
-          <form key={load.status} className="ops-form onp-filters" method="get" action="/kayitlar/">
-            <div className="onp-filters__grid">
-              <label>
-                <span>{t("records.filter.from")}</span>
-                <input type="date" name="from" defaultValue={filters.from ?? ""} />
-              </label>
-              <label>
-                <span>{t("records.filter.to")}</span>
-                <input type="date" name="to" defaultValue={filters.to ?? ""} />
-              </label>
-              <label>
-                <span>{t("records.filter.department")}</span>
-                <select name="department" defaultValue={filters.department ?? ""}>
-                  <option value="">{t("records.filter.any")}</option>
-                  {(load.status === "ready" ? load.data.departments : []).map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name ?? d.code}
-                    </option>
-                  ))}
-                  {/* A code in the address that the list no longer knows stays choosable. */}
-                  {filters.department && load.status === "ready" && !load.data.departments.some((d) => d.code === filters.department) ? (
-                    <option value={filters.department}>{filters.department}</option>
-                  ) : null}
-                </select>
-              </label>
-              <label>
-                <span>{t("records.filter.red")}</span>
-                <select name="red" defaultValue={filters.red ?? ""}>
-                  <option value="">{t("records.filter.any")}</option>
-                  <option value="true">{t("records.yes")}</option>
-                  <option value="false">{t("records.no")}</option>
-                </select>
-              </label>
-              <label>
-                <span>{t("records.filter.status")}</span>
-                <select name="status" defaultValue={filters.status ?? ""}>
-                  <option value="">{t("records.filter.any")}</option>
-                  {(["empty", "in_progress", "filled"] as const).map((s) => (
-                    <option key={s} value={s}>
-                      {statusText(lang, s)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="ops-actions">
-              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
-                {t("records.filter.apply")}
-              </button>
-              <a className="onp-link" href="/kayitlar/">
-                {t("records.filter.clear")}
-              </a>
-            </div>
-          </form>
-        </Card>
+        {/* Mounted again once the departments are known, so the chosen one shows as chosen. */}
+        <VisitFilterBar
+          key={load.status}
+          action="/kayitlar/"
+          from={filters.from ?? ""}
+          to={filters.to ?? ""}
+          department={filters.department}
+          departments={load.status === "ready" ? load.data.departments : []}
+          red={filters.red ?? ""}
+        >
+          <label className="onp-vfilter__field">
+            <span>{t("records.filter.status")}</span>
+            <select className="ov-input" name="status" defaultValue={filters.status ?? ""}>
+              <option value="">{t("records.filter.any")}</option>
+              {(["empty", "in_progress", "filled"] as const).map((st) => (
+                <option key={st} value={st}>
+                  {statusText(lang, st)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </VisitFilterBar>
 
         {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {load.status === "error" ? <InlineError title={t("records.loadError")} reason={load.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}
@@ -167,77 +131,68 @@ function RecordTable({ data, listAddress, here }: { data: PrevisitList; listAddr
       </p>
     );
   }
-  const first = data.offset + 1;
   const last = data.offset + data.items.length;
   const prev = data.offset > 0 ? Math.max(0, data.offset - data.limit) : null;
   const next = last < data.total ? data.offset + data.limit : null;
+  const open = (r: PrevisitSummary) => `/kayitlar/?id=${encodeURIComponent(r.id)}&geri=${encodeURIComponent(listAddress)}`;
+  const query = listAddress.includes("?") ? listAddress.slice(listAddress.indexOf("?") + 1) : "";
+  const patient = (r: PrevisitSummary) => (r.erased ? t("records.erased") : `${r.tc_masked}${r.initials ? ` · ${r.initials}` : ""}`);
   return (
     <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-th`}>
       <h2 className="onp-group__title" id={`${ids}-th`}>
         {t("records.table")}
       </h2>
-      <div className="ops-table-scroll" tabIndex={0} role="region" aria-labelledby={`${ids}-th`}>
-        <table className="ops-table onp-records">
-          <thead>
-            <tr>
-              <th scope="col">{t("records.col.id")}</th>
-              <th scope="col">{t("records.col.visitDate")}</th>
-              <th scope="col">{t("records.col.department")}</th>
-              <th scope="col">{t("records.col.patient")}</th>
-              <th scope="col">{t("records.col.status")}</th>
-              <th scope="col">{t("records.col.red")}</th>
-              <th scope="col" className="num">
-                {t("records.col.revision")}
-              </th>
-              <th scope="col">{t("records.col.updated")}</th>
-              <th scope="col">{t("records.col.story")}</th>
-              <th scope="col">{t("records.col.icd")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((r) => (
-              <RecordRow key={r.id} row={r} back={listAddress} lang={lang} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <nav className="onp-pager" aria-label={t("records.pages")}>
-        <span>{t("records.page", { from: first, to: last, total: data.total })}</span>
-        {prev !== null ? (
-          <a className="onp-link" href={here({ offset: prev || null })}>
-            {t("records.prev")}
-          </a>
-        ) : null}
-        {next !== null ? (
-          <a className="onp-link" href={here({ offset: next })}>
-            {t("records.next")}
-          </a>
-        ) : null}
-      </nav>
+      {/* No CSV here, and the in-page search is not kept with a saved filter: the rows name patients (masked). */}
+      <DataTable
+        id="kayitlar"
+        title={t("records.table")}
+        rows={data.items}
+        rowKey={(r) => r.id}
+        noun="records"
+        csv={false}
+        saveSearch={false}
+        server={{ total: data.total, offset: data.offset, prev: prev !== null ? here({ offset: prev || null }) : null, next: next !== null ? here({ offset: next }) : null, query, base: "/kayitlar/" }}
+        openLabel={(r) => shortId(r.id)}
+        drawer={{
+          title: (r) => t("records.detail.title", { id: shortId(r.id) }),
+          description: (r) => visitDate(lang, r.visit_date),
+          body: (r) => (
+            <>
+              <DetailList
+                items={[
+                  [t("records.col.visitDate"), visitDate(lang, r.visit_date)],
+                  [t("records.col.department"), r.department ?? t("records.none")],
+                  [t("records.col.patient"), <span key="p" className="onp-mono">{patient(r)}</span>],
+                  [t("records.col.status"), statusText(lang, r.status)],
+                  [t("records.col.red"), yesNo(t, r.red)],
+                  [t("records.col.revision"), String(r.revision)],
+                  [t("records.col.updated"), fmtDateTime(r.updated_at)],
+                  [t("records.col.story"), yesNo(t, r.story_approved)],
+                  [t("records.col.icd"), yesNo(t, r.icd_present)],
+                ]}
+              />
+              <div className="dt-actions">
+                <a className="ops-btn ops-btn--primary ops-btn--md" href={open(r)}>
+                  {t("records.open", { id: shortId(r.id) })}
+                </a>
+              </div>
+            </>
+          ),
+        }}
+        columns={[
+          { id: "id", header: t("records.col.id"), value: (r) => shortId(r.id), sortable: false, cell: (r) => <span className="onp-mono">{shortId(r.id)}</span> },
+          { id: "visit", header: t("records.col.visitDate"), value: (r) => visitDate(lang, r.visit_date), sortValue: (r) => r.visit_date, nowrap: true },
+          { id: "department", header: t("records.col.department"), value: (r) => r.department ?? t("records.none") },
+          { id: "patient", header: t("records.col.patient"), value: patient, searchable: false, sortable: false, cell: (r) => (r.erased ? t("records.erased") : <Masked row={r} />) },
+          { id: "status", header: t("records.col.status"), value: (r) => statusText(lang, r.status) },
+          { id: "red", header: t("records.col.red"), value: (r) => yesNo(t, r.red) },
+          { id: "revision", header: t("records.col.revision"), value: (r) => r.revision, align: "end" },
+          { id: "updated", header: t("records.col.updated"), value: (r) => fmtDateTime(r.updated_at), sortValue: (r) => r.updated_at, nowrap: true },
+          { id: "story", header: t("records.col.story"), value: (r) => yesNo(t, r.story_approved) },
+          { id: "icd", header: t("records.col.icd"), value: (r) => yesNo(t, r.icd_present) },
+        ]}
+      />
     </Card>
-  );
-}
-
-function RecordRow({ row, back, lang }: { row: PrevisitSummary; back: string; lang: Lang }) {
-  const { t } = useI18n();
-  const href = `/kayitlar/?id=${encodeURIComponent(row.id)}&geri=${encodeURIComponent(back)}`;
-  return (
-    <tr data-id={row.id}>
-      <th scope="row">
-        <a className="onp-link onp-mono" href={href} aria-label={t("records.open", { id: shortId(row.id) })}>
-          {shortId(row.id)}
-        </a>
-      </th>
-      <td>{visitDate(lang, row.visit_date)}</td>
-      <td>{row.department ?? t("records.none")}</td>
-      <td>{row.erased ? t("records.erased") : <Masked row={row} />}</td>
-      <td>{statusText(lang, row.status)}</td>
-      <td>{yesNo(t, row.red)}</td>
-      <td className="num">{row.revision}</td>
-      <td>{fmtDateTime(row.updated_at)}</td>
-      <td>{yesNo(t, row.story_approved)}</td>
-      <td>{yesNo(t, row.icd_present)}</td>
-    </tr>
   );
 }
 
@@ -490,6 +445,14 @@ function TabBody({ name, row }: { name: Tab; row: PrevisitDetail }) {
       <div className="onp-story">
         <p className="onp-hint">{row.patient_story_approved_at ? t("records.story.approved", { at: fmtDateTime(row.patient_story_approved_at) }) : t("records.story.notApproved")}</p>
         <div className="onp-story__text">{row.patient_story}</div>
+        {row.model_note ? (
+          <section className="onp-story__model" data-origin="model" aria-label={t("records.story.modelNote")}>
+            <h3>{t("records.story.modelNote")}</h3>
+            <p className="onp-hint">{row.model_note.label_tr}</p>
+            {row.model_note.complaint ? <p>{row.model_note.complaint}</p> : null}
+            <div className="onp-story__text">{row.model_note.oyku}</div>
+          </section>
+        ) : null}
       </div>
     );
   }

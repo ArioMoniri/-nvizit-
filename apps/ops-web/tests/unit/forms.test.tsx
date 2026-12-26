@@ -62,12 +62,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const renderScreen = () =>
+const renderScreen = (part: "forms" | "routes" = "forms") =>
   render(
     <RefreshProvider>
-      <FormsScreen />
+      <FormsScreen part={part} />
     </RefreshProvider>,
   );
+/** "Bölüm eşlemesi": the routing part of the page (its own page of the panel). */
+const renderRoutes = () => renderScreen("routes");
 
 describe("Bölüm formları", () => {
   it("is a configuration tab of the panel", () => {
@@ -108,7 +110,7 @@ describe("Bölüm formları", () => {
     ];
     PAGE.aliases = [{ match_key: "kalp damar", label: "Kalp Damar Polikliniği", department: "kardiyoloji", updated_at: "2099-01-10T09:00:00Z" }];
     try {
-      renderScreen();
+      renderRoutes();
       const warning = await screen.findByRole("note", { name: "Eşlenmemiş bölümler" });
       expect(warning).toHaveTextContent("4401 (Nükleer Tıp Polikliniği): 3 kez");
       expect(warning).toHaveTextContent("Göz: 1 kez");
@@ -147,7 +149,7 @@ describe("Bölüm formları", () => {
       },
     };
     try {
-      renderScreen();
+      renderRoutes();
       const card = (await screen.findByRole("heading", { level: 3, name: "Randevu servisinin bölüm listesi" })).closest("section")!;
       expect(card).toHaveTextContent("4 bölümden 3 tanesi kullanımda; 3 yönlendirme, 2 ad eşlemesi yazıldı.");
       expect(within(card).getByRole("list", { name: "Formu bulunan bölümler" })).toHaveTextContent("33 / 7140 Örnek Kalp Bölümü: Kardiyoloji (listede); form 33");
@@ -162,7 +164,7 @@ describe("Bölüm formları", () => {
   });
 
   it("says how to import the department list before the first import", async () => {
-    renderScreen();
+    renderRoutes();
     const card = (await screen.findByRole("heading", { level: 3, name: "Randevu servisinin bölüm listesi" })).closest("section")!;
     expect(card).toHaveTextContent("onvizitctl department-route import");
   });
@@ -197,7 +199,7 @@ describe("Yeni görülen bölümler", () => {
       seen({ match_key: "33", code: "33", name: "Kardiyoloji", state: "routed", routed_to: "kardiyoloji", via: "pack" }),
     ];
     try {
-      renderScreen();
+      renderRoutes();
       const card = (await screen.findByRole("heading", { level: 3, name: "Yeni görülen bölümler" })).closest("section")!;
       const fresh = within(card).getByRole("list", { name: "Eşlenmemiş yeni bölümler" });
       expect(within(fresh).getAllByRole("listitem")).toHaveLength(2);
@@ -220,8 +222,9 @@ describe("Yeni görülen bölümler", () => {
   });
 
   it("is not shown before any lookup, and words a suggestion only when there is one", async () => {
-    renderScreen();
-    await screen.findByRole("table", { name: "Hizmet kodları" });
+    renderRoutes();
+    await screen.findByRole("heading", { level: 1, name: "Bölüm eşlemesi" });
+    await waitFor(() => expect(screen.queryByRole("table", { name: "Hizmet kodları" })).toBeNull()); // on Bölüm formları
     expect(screen.queryByRole("heading", { name: "Yeni görülen bölümler" })).toBeNull();
     expect(suggestionText(seen({}), PAGE.packs)).toBe("");
     expect(suggestionText(seen({ suggested: "kardiyoloji", suggestion: "exact" }), PAGE.packs)).toBe("Öneri: Kardiyoloji — adı aynı");

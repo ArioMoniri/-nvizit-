@@ -120,9 +120,7 @@ def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]
 
 # ``premise_denied`` (live booth 2026-12-12): the patient corrects the question's premise ("basim agriyo
 # dedim belim degil" to "Bel ağrınızla birlikte …"); read by the rules only.
-ANSWER_INTENTS = frozenset(
-    {"why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"}
-)
+ANSWER_INTENTS = frozenset({"why_asked", "not_understood", "repeat", "stop", "off_topic", "premise_denied"})
 # Why the deterministic reader deliberately gives no answer (``onvizit_protocols.understand.Abstain``):
 # the booth asks again; neither the model lane nor the keyword reader may answer instead.
 ANSWER_ABSTAINS = frozenset(
@@ -159,6 +157,9 @@ class AnswerCase:
     tags: tuple[str, ...] = ()
     department: str = "dahiliye"  # the pack whose item is asked
     abstain: str | None = None  # the rules abstain on purpose (no candidates, no intent, no model)
+    #: C-MED ruling on #271 (8015390773): a checked "no" that may also be no reading at all (the item is asked
+    #: again), never a yes. Only with ``values: [no]``, ``needs_check`` and layer rules.
+    or_no_reading: bool = False
 
 
 def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
@@ -174,6 +175,11 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
             raise FixtureError(f"{r['id']}: expected needs values, a known intent, or both")
         if r["layer"] not in {"rules", "model"}:
             raise FixtureError(f"{r['id']}: layer must be rules or model")
+        or_no_reading = bool(exp.get("or_no_reading", False))
+        if or_no_reading and (
+            exp.get("values") != ["no"] or exp.get("confidence") != "needs_check" or r["layer"] != "rules"
+        ):
+            raise FixtureError(f"{r['id']}: or_no_reading goes with a checked no alone, layer rules")
         cases.append(
             AnswerCase(
                 r["id"],
@@ -187,6 +193,7 @@ def load_answers(path: Path = DATASETS / "answers_tr.yaml") -> list[AnswerCase]:
                 tuple(r.get("tags") or ()),
                 r.get("department", "dahiliye"),
                 abstain,
+                or_no_reading,
             )
         )
     return cases

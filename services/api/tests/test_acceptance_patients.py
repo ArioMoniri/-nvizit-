@@ -48,8 +48,12 @@ async def test_the_operator_creates_changes_and_removes_test_patients(app_factor
         r = await c.post(PATH, json=_patient(tc), headers=h)
         assert r.status_code == 201, r.text
         made = r.json()
-        assert made["tc_masked"] == "*" * 9 + tc[-2:] and "tc" not in made
+        assert made["tc_masked"] == "*" * 7 + tc[-4:] and "tc" not in made
         assert made["appointment_id"] == "TEST-kabul-1" and made["appointment_time"] == "10:30"
+        # "Göster" (on-site spec A): the whole number of one test identity, on request, never cached.
+        shown = await c.post(f"{PATH}/{made['id']}/reveal", headers=h)
+        assert shown.status_code == 200 and shown.json()["tc"] == tc
+        assert shown.headers["cache-control"] == "no-store"
         # A number whose checksum fails is refused; so is a second row with the same label or number.
         bad = tc[:10] + str((int(tc[10]) + 1) % 10)
         r = await c.post(PATH, json=_patient(bad, "kabul-2"), headers=h)
@@ -67,6 +71,7 @@ async def test_the_operator_creates_changes_and_removes_test_patients(app_factor
     )
     assert [r["action"] for r in rows] == [
         "acceptance_patient.created",
+        "acceptance_patient.revealed",
         "acceptance_patient.updated",
         "acceptance_patient.deleted",
     ]
@@ -78,11 +83,19 @@ async def test_the_operator_creates_changes_and_removes_test_patients(app_factor
         assert (await viewer.get(PATH)).status_code == 403
         r = await viewer.post(PATH, json=_patient(GEN.tc()), headers={"Origin": ORIGIN, "X-CSRF": csrf})
         assert r.status_code == 403
+        r = await viewer.post(f"{PATH}/{made['id']}/reveal", headers={"Origin": ORIGIN, "X-CSRF": csrf})
+        assert r.status_code == 403
 
 
 async def test_a_test_patient_is_looked_up_from_the_table_and_its_row_is_marked(pod_factory, capsys, raw_dsn):
     pod: Pod = pod_factory()
     await research_on(pod)
+    # With research.allow_test_patients off (it defaults on since 2026-12-24), a test session is left out.
+    await pod.execute(
+        "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+        " VALUES ('research.allow_test_patients', 'false'::jsonb, 1, now(), 'test')"
+    )
+    pod.services.live._values = None
     tc = GEN.tc()
     await pod.execute(
         "INSERT INTO acceptance_patient (label, tc, first_name, last_name, sex, age_years, department_code,"
@@ -97,7 +110,7 @@ async def test_a_test_patient_is_looked_up_from_the_table_and_its_row_is_marked(
     sid = r.json()["session_id"]
     row = await pod.row(tc)
     assert row["is_test"] is True and row["appointment_id"] == "TEST-kabul-1"
-    # Research is never offered to a test patient, even when ticked.
+    # Research is not offered to that test patient, even when ticked.
     r = await pod.client.post(
         f"/api/v1/sessions/{sid}/consent",
         json={
@@ -111,6 +124,8 @@ async def test_a_test_patient_is_looked_up_from_the_table_and_its_row_is_marked(
     (given,) = await pod.fetch("SELECT payload FROM events WHERE type = 'consent_given'")
     scopes = json.loads(given["payload"])["scopes"]
     assert ENGINE_RESEARCH_ASK not in scopes and "care" in scopes
+    # ...and the booth is told not to show the research tick there (it would do nothing).
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/state")).json()["research_offered"] is False
     # The admin tool gives the identities to onvizitctl acceptance.
     url = pod.services.settings.database_url
     assert await asyncio.to_thread(admin_main, ["acceptance", "identities", "--database-url", url]) == 0
@@ -140,7 +155,7 @@ def test_the_admin_tool_adds_lists_and_removes_test_patients_with_the_tc_on_stdi
         == 0
     )
     out = capsys.readouterr()
-    assert "added kabul-cli: *********" in out.out and "TEST-kabul-cli" in out.out
+    assert f"added kabul-cli: *******{tc[-4:]}" in out.out and "TEST-kabul-cli" in out.out
     assert tc not in out.out + out.err
     # A wrong check digit is refused, test pod or not: no bypass.
     wrong = tc[:-1] + str((int(tc[-1]) + 1) % 10)
@@ -165,3 +180,35 @@ def test_the_admin_tool_adds_lists_and_removes_test_patients_with_the_tc_on_stdi
         ("local-cli", "acceptance_patient.deleted"),
     ]
     assert all(tc not in a["d"] for a in audit)
+
+
+async def test_with_research_on_a_test_session_is_offered_research_by_default(pod_factory):
+    """Owner 2026-12-24 (supersedes decision 99's exclusion): with research on, a test patient's session is
+    offered
+    research like a real one (the tick shows, the research question follows signing); its record is marked
+    is_test."""
+    pod: Pod = pod_factory()
+    await research_on(pod)  # research.allow_test_patients is on by default
+    tc = GEN.tc()
+    await pod.execute(
+        "INSERT INTO acceptance_patient (label, tc, first_name, last_name, sex, age_years, department_code,"
+        " department_name, doctor_name, updated_by) VALUES ('kabul-b', $1, 'Test', 'Hasta', 'F', 44,"
+        " 'dahiliye', 'Dahiliye', 'Test Hekim', 'test')",
+        tc,
+    )
+    found = await pod.lookup(tc)
+    sid = (await pod.session(found["lookup_id"])).json()["session_id"]
+    assert (await pod.row(tc))["is_test"] is True
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/state")).json()["research_offered"] is True
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/consent",
+        json={
+            "terms_version": "kvkk-2026-01",
+            "scopes": SCOPES,
+            "text_sha256": dict.fromkeys(SCOPES, TEXT_HASH),
+            "research_interest": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+    (given,) = await pod.fetch("SELECT payload FROM events WHERE type = 'consent_given'")
+    assert ENGINE_RESEARCH_ASK in json.loads(given["payload"])["scopes"]

@@ -228,7 +228,6 @@ async def test_empty_ops_data_is_null_not_invented(client):
     safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
     assert safety == {
         "red_events_today": [],
-        "staff_calls_today": [],
         "story_red_flags_today": [],  # pack revision 13 (sim review r12 M9)
         "under_triage": [],
         "agreement": [],
@@ -269,7 +268,7 @@ async def test_stage_less_medlog_record_from_inference_writer(client):
     record = {
         "run_id": run,
         "lane": "planner",
-        "model_id": "qwen",
+        "model_id": "test-model-a",
         "model_version": "q1+prompt:p1",
         "input_ref": "sha256:in",
         "output_ref": "sha256:out",
@@ -308,7 +307,7 @@ async def test_judgement_waits_for_remote_validated_stage(client, app):
     record = {
         "run_id": str(run),
         "lane": "planner",
-        "model_id": "qwen",
+        "model_id": "test-model-a",
         "model_version": "q1",
         "input_ref": "sha256:in",
         "output_ref": "sha256:out",
@@ -425,7 +424,7 @@ async def test_internal_role_is_bound_to_the_token(app, client, tmp_path):
     record = {
         "run_id": str(uuid.uuid4()),
         "lane": "ranker",
-        "model_id": "qwen",
+        "model_id": "test-model-a",
         "model_version": "q1+prompt:p1",
         "input_ref": "sha256:in",
         "output_ref": "sha256:out",

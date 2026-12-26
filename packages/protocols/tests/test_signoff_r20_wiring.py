@@ -23,8 +23,10 @@ from test_r9_reader import REG
 from test_r22_reader import RELIEVER, read
 from test_r22_story import told_story
 from test_signoff_r19 import PROXY
+from test_signoff_r33 import NEW_YES_NO as R33_NEW_YES_NO
 
-from onvizit_protocols import SessionEngine
+from onvizit_protocols import SessionEngine, onset_subject
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.decision_model import (
     STORY_CLOSE_ONLY_ROWS,
     load_tables,
@@ -397,6 +399,11 @@ def test_item_7_the_other_questions_keep_their_wording() -> None:
             # RB-22 (owner decision 99): the signed open prompt is the opening wording.
             assert q["text_tr"] == REG.open_prompts.prompts["dahiliye"]
             continue
+        if item_id == "onset":
+            # Kit 3f.2e: the onset question names the complaint, from the signed onset table.
+            assert q["text_tr"] in onset_subject.SIGNED_TR
+            assert q["clip_sha256"] == clip_sha256(normalise_clip_text(q["text_tr"], "tr"), "tr")
+            continue
         assert q["clip_sha256"] == pack.clips[f"item:{item_id}:text"].sha256 or ":variant:" in str(
             [k for k, c in pack.clips.items() if c.sha256 == q["clip_sha256"]]
         ), item_id
@@ -433,7 +440,9 @@ def test_item_7_the_relatives_wording_is_asked_in_the_flow_and_in_the_red_core()
     for item_id, text in seen.items():
         assert text == str(pack.items[item_id].text_proxy_tr or text), item_id
     assert seen["age_years"] == "Hastanın yaşı kaç?"
-    assert seen["onset"] == str(pack.items["onset"].text_tr)  # no third-person wording: as signed
+    # Kit 3f.2e: the relative's onset question from the signed onset table (no complaint told here).
+    assert seen["onset"] == "Hastanın şikâyeti ne zaman başladı?"
+    assert seen["onset"] in onset_subject.SIGNED_TR
     # RED: the core's questions and its closing question are the relative's too.
     red = _proxy_log("dahiliye").answer("severe_bleeding", "yes")
     red.add(
@@ -599,12 +608,13 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     # revision-22 record (the revision-20 record is kept as written).
     # Pack revision 23 (sign-off items H3, H6): the two new yes/no items, listed by the revision-23 record.
     later = {("low_urine", "Çok az idrar yapma"), ("children_any", "Çocuk sahibi")}
+    # Pack revision 43 (SIGNOFF row 43): the urine screen, a new yes/no item.
+    later |= {("urine_change_screen", "İdrar değişikliği (sıklık, gece, yanma)")}
     later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}
     # Pack revision 31 (decision 134): the child belly questions and the second half of the dehydration
     # question, listed by docs/review/signoff-r31.md (the revision-20 record is kept as written).
     later |= {
         ("child_belly_pain", "Karın ağrısı"),
-        ("child_bilious_vomit", "Yeşil renkte kusma"),
         ("child_stool_blood", "Kakada kan ya da kapkara kaka"),
         ("child_belly_distension", "Karında belirgin şişlik"),
         ("child_pain_migration", "Göbek çevresinden sağ alta geçen ağrı"),
@@ -613,6 +623,9 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     r22 = (root / "docs" / "review" / "clinical-signoff-r22-2026-12-19.md").read_text(encoding="utf-8")
     assert "| `low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? |" in r22
     labelled -= later
+    # Pack revision 33 (decision 160; test_signoff_r33): its new yes/no items are recorded in
+    # docs/review/signoff-r33.md, not in that record.
+    labelled = {(i, label) for i, label in labelled if i not in R33_NEW_YES_NO}
     assert len(rows) == len(labelled) == 198
     assert {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows} == {i for i, _ in labelled}  # type: ignore[union-attr]
     kept = {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows if "old form kept by the build" in ln}  # type: ignore[union-attr]

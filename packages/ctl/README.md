@@ -86,12 +86,20 @@ variables they read today; this tool is the only place that turns the bootstrap 
 - starts the processes in order, each once the ones before it answer on their readiness address;
 - restarts a process that exits, waiting 1 s, 2 s, 4 s and so on up to 30 s between tries, and starting
   from 1 s again once a process has stayed up for a minute;
+- restarts a process that is alive but hung: once ready, its liveness address (`/healthz`, which needs no
+  database; the bundled PostgreSQL's `pg_isready`) is asked every 15 s, and after six misses in a row
+  (90 s) the process is stopped (SIGKILL after the grace) and started again with the same growing wait
+  (`child_unresponsive` in the supervisor's output);
 - passes SIGTERM and SIGINT on to the children, last started first, and kills what is still there after
   15 s;
 - gives each child only the rendered environment (plus `PATH`, `HOME`, the locale and `TZ`);
 - writes `var/run/<name>.pid`, `var/run/supervisor.json` and one owner-only log per process under
   `var/log`, rotated at 10 MB with three older files kept;
-- switches core dumps off for itself and every child.
+- switches core dumps off for itself and every child;
+- samples each child's process group every 10 s (resident memory, CPU) for `onvizitctl status` and the
+  health line `resources`, and restarts a child that stays over its `[limits.<name>] memory_mb` for 30 s
+  (`child_over_memory`, the growing wait of a crash). `cpu_percent` (100 = one core) is reported against;
+  without writable cgroups user space cannot cap CPU. Under systemd both become `MemoryMax=`/`CPUQuota=`.
 
 `onvizitctl status`, `stop` and `restart [process]` talk to it. `restart <process>` is what the settings
 store calls after a change that needs one (a new port, a new database address).
@@ -128,6 +136,16 @@ handed over yet. It is switched to `production` by editing the file once the rea
 
 `onvizitctl health [--json]` exits 0 unless a required check fails. The JSON form follows
 `src/onvizit_ctl/health_report.schema.json`.
+
+`onvizitctl health --ready [--require-external] [--json]` is the installer's ready gate
+(`health.ready_gate`): exit 0 once **our own** processes and data are ready, that is every `process.*` is
+`ok` and none of `secrets`, `database`, `database.owner`, `keys`, `content`, `knowledge` fails (a warning
+does not shut it). The outside endpoints (`endpoint.model`, `.stt`, `.tts`, `.appointments`) are listed but
+never waited on, so the hospital's model service refusing connections in the production phase fails
+`health` and not the gate; `--require-external` makes a failing endpoint shut it too. Advisory checks
+(`tls`, `disk`, `certificate.*`, `clock_offset`, `libc`, `department_routes`) are not part of the gate.
+`install.sh` applies the same function to the report (`install_helper.py health-ready`), with the copy of
+the release it came with, also when it switches back to an older release.
 
 | Check | Required | What it asks |
 | --- | --- | --- |
@@ -173,6 +191,10 @@ lane code against the inference process's model endpoint, compares it with `eval
 a pass/fail table; exit 1 when a metric is outside its bound, 2 when the run cannot start. The result (names
 and numbers only) is stored with `onvizit-admin eval record` for the admin panel's "Model değerlendirmesi"
 table. `onvizitctl acceptance --evals` adds one row per lane to the go-live table.
+
+`onvizitctl load-test --kiosks 10` runs that interview on ten virtual kiosks at once, each from its own
+loopback address and with its own temporary test patient (added and removed by the command), and prints
+p50/p95/p99 per route with a PASS/FAIL verdict (docs/runbooks/load-test.md).
 
 ## Ports and access links
 

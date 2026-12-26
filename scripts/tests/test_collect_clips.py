@@ -359,3 +359,20 @@ def test_runs_as_a_plain_script_with_the_standard_library_only(store) -> None:
     )
     assert done.returncode == 0, done.stderr
     assert "3/3" in done.stdout
+
+
+def test_a_clips_letter_timing_travels_with_it_and_is_checked(store, tmp_path) -> None:
+    root, manifest, clips = store
+    key = sorted(clips)[0]
+    timing = b'{"format":"onvizit.char-alignment","version":1}'
+    (root / "clips" / f"{key}.align.json").write_bytes(timing)
+    out = tmp_path / "export"
+    assert cc.main(["export", "--clips", str(root), "--manifest", str(manifest), "--out", str(out)]) == 0
+    assert (out / "clips" / f"{key}.align.json").read_bytes() == timing
+    assert f"{_sha(timing)}  clips/{key}.align.json" in (out / "SHA256SUMS").read_text(encoding="utf-8")
+    target = tmp_path / "pod-store"
+    assert cc.main(["import", "--from", str(out), "--clips", str(target)]) == 0
+    assert (target / "clips" / f"{key}.align.json").read_bytes() == timing
+    # a changed timing file is refused, like a changed clip
+    (out / "clips" / f"{key}.align.json").write_bytes(b"{}")
+    assert cc.main(["import", "--from", str(out), "--clips", str(tmp_path / "other")]) == 1

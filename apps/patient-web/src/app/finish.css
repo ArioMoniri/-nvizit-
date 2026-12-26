@@ -1,50 +1,8 @@
 /*
- * Finish flow: readback/sign checklist, Done "all set", staff-call sheet and pill.
+ * Finish flow: readback/sign checklist, Done "all set", the bottom sheet.
  * Logical properties only (Arabic mirrors); every animation sits behind prefers-reduced-motion: no-preference
  * and is also off under [data-motion="reduce"]. Contrast: text on solid fills only (no glass behind text).
  */
-
-/* ── Staff call: solid, high-contrast pill, always visible (never glass) ── */
-.fin-staffpill {
-  border: 2px solid var(--c-ink);
-  border-radius: var(--r-pill);
-  background: var(--c-ink);
-  color: var(--c-ink-on);
-  font-weight: 800;
-  box-shadow: var(--shadow-float);
-}
-.fin-staffpill:hover {
-  background: color-mix(in srgb, var(--c-ink) 88%, var(--c-ink-on));
-}
-.fin-staffpill:focus-visible {
-  outline: 3px solid var(--c-focus);
-  outline-offset: 3px;
-}
-/* Staff are on the way: green status pill (white on #1F7A35 is 5.4:1). */
-.fin-staffpill--coming,
-.fin-staffpill--coming:hover {
-  border-color: var(--c-green);
-  background: var(--c-green);
-  color: var(--c-green-on);
-}
-.fin-staffpill__dot {
-  inline-size: 12px;
-  block-size: 12px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .fin-staffpill__dot {
-    animation: fin-pulse 1600ms ease-in-out infinite;
-  }
-}
-@keyframes fin-pulse {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-}
 
 /* ── Bottom sheet (Dialog variant="sheet") ── */
 .pw-dialog.fin-sheet {
@@ -58,10 +16,6 @@
   border-end-end-radius: 0;
   padding: var(--s-8) var(--s-8) calc(var(--s-8) + env(safe-area-inset-bottom, 0px));
   background: var(--c-surface);
-}
-.fin-sheet__actions {
-  justify-content: flex-end;
-  flex-wrap: wrap;
 }
 @media (prefers-reduced-motion: no-preference) {
   .pw-dialog.fin-sheet[open] {
@@ -360,9 +314,12 @@
 .fin-confirm__choices .ov-btn {
   flex: 1 1 280px;
 }
+/* The chosen answer's ring follows the key's own shape (a box-shadow; an outline is drawn square by some engines). */
 .fin-confirm__choices .ov-btn[aria-pressed="true"] {
-  outline: 3px solid var(--c-green);
-  outline-offset: 3px;
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 3px var(--c-surface),
+    0 0 0 6px var(--c-green);
 }
 .fin-confirm__status {
   margin: 0;
@@ -469,15 +426,14 @@
   .fin-ring__arc {
     display: none;
   }
-  .pw-dialog.fin-sheet[open],
-  .fin-staffpill__dot {
+  .pw-dialog.fin-sheet[open] {
     animation: none;
   }
 }
 [data-motion="reduce"] .fin-ring__arc {
   display: none;
 }
-[data-motion="reduce"] :is(.fin-staffpill__dot, .pw-dialog.fin-sheet[open]) {
+[data-motion="reduce"] .pw-dialog.fin-sheet[open] {
   animation: none !important;
 }
 

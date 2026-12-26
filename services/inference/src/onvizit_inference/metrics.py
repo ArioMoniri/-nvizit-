@@ -51,6 +51,12 @@ class Metrics:
             ["reason"],
             registry=r,
         )
+        self.extraction_truncated = Counter(
+            "onvizit_inference_extraction_truncated_total",
+            "Extraction answers cut at their output token budget, by what was done (partial, retry, empty)",
+            ["action"],
+            registry=r,
+        )
         self.icd_codes = Counter(
             "onvizit_inference_icd_codes_total",
             "Codes the ICD council handled, by stage (a stage word: never a code or a title)",
@@ -140,6 +146,28 @@ class Metrics:
             "onvizit_inference_stt_sessions_total",
             "STT relay sessions by outcome",
             ["outcome"],
+            registry=r,
+        )
+        self.stt_hearing = Counter(
+            "onvizit_inference_stt_hearing_total",
+            "Hearing events (one per utterance) by verdict and its main reason",
+            ["result", "reason"],
+            registry=r,
+        )
+        self.stt_gate_dropped = Counter(
+            "onvizit_inference_stt_gate_dropped_seconds_total",
+            "Seconds of voice under the STT gate's level, never sent to the endpoint",
+            registry=r,
+        )
+        self.stt_gate_missed = Counter(
+            "onvizit_inference_stt_gate_missed_total",
+            "Stretches of voice under the STT gate's level ended by a pause (utterances never transcribed)",
+            registry=r,
+        )
+        self.stt_relay_errors = Counter(
+            "onvizit_inference_stt_relay_errors_total",
+            "STT relay task failures other than the adapter's, by stage",
+            ["stage"],
             registry=r,
         )
         self.clip_cache = Counter(

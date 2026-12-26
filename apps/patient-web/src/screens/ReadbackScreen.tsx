@@ -1,32 +1,44 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { legalFor, speechAllowed } from "@/i18n/legal";
+import { DICTS, type Lang } from "@/i18n";
 import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
 import { ScreenHead } from "@/components/Shell";
 import { AnswerChecklist, answerText } from "@/components/AnswerChecklist";
 import { useReadProgress } from "@/hooks/useReadProgress";
-import { StaffCall } from "@/components/StaffCall";
 import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
-import { applySpeechRate } from "@/lib/speechRate";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
-import { sentenceAt, sentenceBounds, splitSentences } from "@/lib/readAlong";
 import { ReadAlongText } from "@/components/ReadAlongText";
+import { ReadAloud } from "@/components/ReadAloud";
 import { LeanAttest } from "@/components/LeanAttest";
 import type { ScreenProps } from "@/booth/types";
 
 /**
  * P8 (second half) — readback: the patient reads `readback_text_tr` aloud while it is recorded
  * (only with voice_recording consent), checks the answer checklist and says "Evet, doğru" (or
- * "Düzeltmek istiyorum": the summary is already approved, so a staff member corrects it with them),
+ * "Düzeltmek istiyorum": the summary is already approved, so it is not changed here and nobody is called),
  * then attestations + finger signature, then the signed receipt.
  */
 /** How long "✓ İmzalandı" stays on the button before the signed view (motion2 P4). */
 export const SIGNED_HOLD_MS = 700;
+
+/**
+ * Where `finish.fixDoctor` (the "Düzeltmek istiyorum" card's line) is signed: the Turkish by owner decision 162,
+ * en/ar/ru by owner decision 165 (AI-draft basis of decision 144). A language switched off here shows no extra
+ * line, never the Turkish.
+ */
+export const FIX_DOCTOR_SIGNED: Readonly<Record<Lang, boolean>> = { tr: true, en: true, ar: true, ru: true };
+
+/** The signed correction line for `lang`, or null while its translation is unsigned. */
+export function fixDoctorLine(lang: Lang, signed: Readonly<Record<Lang, boolean>> = FIX_DOCTOR_SIGNED): string | null {
+  return signed[lang] ? DICTS[lang].finish.fixDoctor : null;
+}
 
 export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents, booth }: ScreenProps) {
   const { t, lang } = useI18n();
@@ -49,8 +61,6 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const [signed, setSigned] = useState<SignatureResponse | null>(null);
   // The patient's answer to "Bu bilgiler doğru mu?"; the pad and attestations open on "yes".
   const [choice, setChoice] = useState<"yes" | "fix" | null>(null);
-  /** The sentence "Dinle" is reading now (null when not reading). */
-  const [spoken, setSpoken] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const rows = (data?.sections ?? []).flatMap((s) => s.items).map((it) => `${it.label_tr} ${answerText(it, t)}`);
   const readIndex = useReadProgress(rows, { aloud, recording: rec.status === "recording", uploaded: upload.state === "done", list });
@@ -129,7 +139,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
                 <dd>
                   <ul className="pw-consent-list">
                     {consents.map((c) => (
-                      <li key={c}>{t.consent.scopeNames[c]}</li>
+                      <li key={c}>{legalFor(t, booth.deployment).consent.scopeNames[c]}</li>
                     ))}
                   </ul>
                 </dd>
@@ -155,12 +165,13 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         id="rb-title"
       />
       <Card variant="focal" padding="lg" className="glass-thick">
-        <ReadAlongText text={data.readback_text_tr} current={spoken} lang={lang} />
         {/* The booth reads the summary aloud before signing (typed or voice); nothing is recorded. The speech
             service is abroad, so "Dinle" is offered only with the AI / abroad consent (owner decision, G3). */}
-        {consents.includes("ai_processing_cross_border") ? (
-          <ListenButton sessionId={sessionId} text={data.readback_text_tr} disabled={rec.status === "recording"} onSentence={setSpoken} />
-        ) : null}
+        {speechAllowed(consents, booth.deployment) ? (
+          <ListenButton sessionId={sessionId} text={data.readback_text_tr} disabled={rec.status === "recording"} />
+        ) : (
+          <ReadAlongText text={data.readback_text_tr} current={null} lang={lang} />
+        )}
       </Card>
 
       {aloud ? (
@@ -227,8 +238,9 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
           {t.finish.confirmQuestion}
         </p>
         <div className="fin-confirm__choices">
+          {/* Equal weight with "Düzeltmek istiyorum": approving is never the emphasised answer. */}
           <Button
-            variant="accent"
+            variant="secondary"
             size="booth"
             hidden={lean}
             aria-pressed={choice === "yes"}
@@ -251,8 +263,8 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
           <Card padding="lg" className="fin-fix glass-thick">
             <h2 className="pw-card-title">{t.finish.fixTitle}</h2>
             <p className="pw-lead">{t.finish.fixBody}</p>
+            {fixDoctorLine(lang) ? <p className="pw-lead">{fixDoctorLine(lang)}</p> : null}
             <div className="pw-row">
-              <StaffCall sessionId={sessionId} variant="inline" label={t.finish.fixCall} onCalled={() => void refresh()} />
               <Button variant="ghost" size="lg" onClick={() => setChoice(null)}>
                 {t.finish.fixBack}
               </Button>
@@ -320,105 +332,18 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
 }
 
 /**
- * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language). Only played, never
- * recorded; it stops when the patient starts their own recorded read-back, leaves, or taps "Durdur".
- * The api speaks its own copy of the read-back (`text` only paces the read-along highlight).
+ * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language) with the letter-level
+ * read-along (components/ReadAloud.tsx). Only played, never recorded; it pauses when the patient starts
+ * their own recorded read-back. The api speaks its own copy of the read-back (`text` is what is lit).
  */
-export function ListenButton({
-  sessionId,
-  text,
-  disabled,
-  onSentence,
-}: {
-  sessionId: string;
-  text: string;
-  disabled?: boolean;
-  onSentence?: (index: number | null) => void;
-}) {
-  const { t } = useI18n();
-  const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const abort = useRef<AbortController | null>(null);
-  // Read-along: the sentence at the playback time, estimated from the clip's duration (no timings from /tts).
-  const sentences = useMemo(() => splitSentences(text), [text]);
-  const bounds = useMemo(() => sentenceBounds(sentences), [sentences]);
-  const follow = useRef(onSentence);
-  useEffect(() => {
-    follow.current = onSentence;
-  }, [onSentence]);
-  const mark = useCallback((i: number | null) => follow.current?.(i), []);
-  // Stops the sound; the state follows from the audio's own pause/abort events (never set inside an effect).
-  const halt = useCallback(() => {
-    abort.current?.abort();
-    abort.current = null;
-    audio.current?.pause();
-    audio.current = null;
-    mark(null);
-  }, [mark]);
-  useEffect(() => halt, [halt]);
-  useEffect(() => {
-    if (disabled) halt();
-  }, [disabled, halt]);
-  const play = async () => {
-    const ctl = new AbortController();
-    abort.current = ctl;
-    setState("loading");
-    try {
-      const r = await api.summaryTts(sessionId, ctl.signal);
-      if (ctl.signal.aborted) return setState("idle");
-      if (!r.clip_url) throw new Error("no clip");
-      const a = new Audio(r.clip_url);
-      applySpeechRate(a);
-      audio.current = a;
-      a.onended = () => {
-        audio.current = null;
-        setState("idle");
-        mark(null);
-      };
-      a.onpause = () => {
-        setState("idle");
-        mark(null);
-      };
-      a.ontimeupdate = () => {
-        if (audio.current === a) mark(sentenceAt(a.currentTime, a.duration, sentences, bounds));
-      };
-      await a.play();
-      if (audio.current === a) {
-        setState("playing");
-        // Follow the clip every frame while it plays: `timeupdate` fires only about every 250 ms, which can
-        // skip a short sentence entirely (it stays as the fallback where frames are throttled).
-        const tick = () => {
-          if (audio.current !== a || a.paused || a.ended) return;
-          mark(sentenceAt(a.currentTime, a.duration, sentences, bounds));
-          requestAnimationFrame(tick);
-        };
-        tick();
-      }
-    } catch {
-      setState(ctl.signal.aborted ? "idle" : "failed");
-    }
-  };
-  const stop = () => {
-    halt();
-    setState("idle");
-  };
-  const busy = state === "loading" || state === "playing";
+export function ListenButton({ sessionId, text, disabled }: { sessionId: string; text: string; disabled?: boolean }) {
   return (
-    <div className="pw-listen">
-      <Button
-        variant="secondary"
-        size="booth"
-        className="pw-listen__btn"
-        disabled={disabled}
-        aria-pressed={busy}
-        icon={<Icon name={busy ? "stop" : "speaker"} size={22} aria-hidden="true" />}
-        onClick={() => (busy ? stop() : void play())}
-      >
-        {busy ? t.readback.listenStop : t.readback.listen}
-      </Button>
-      <p className="pw-listen__hint" aria-live="polite">
-        {state === "failed" ? t.readback.listenFailed : t.readback.listenHint}
-      </p>
-    </div>
-  );
+    <ReadAloud
+      text={text}
+      disabled={disabled}
+      fetchClip={(signal) => api.summaryTts(sessionId, signal)}
+      // The patient's own read-back: its counts only go to the research reading data, never its text.
+      reading={{ sessionId, screen: "readback", wordingId: "readback" }}
+    />
+  )
 }

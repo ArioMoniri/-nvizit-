@@ -396,13 +396,25 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      # The static barge-in e2e (#443) runs the real inference speech relay (tests/static/onprem_stt.py).
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
       - run: pnpm -r build
       # Traces are off: they would capture screenshots of form inputs.
       - run: pnpm -r --if-present e2e
       - name: static export served as plain files (runtime config, hash-only CSP)
         run: |
           scripts/bundle/build_static.sh
-          pnpm -r --if-present e2e:static
+          BARGE_VIDEO=1 pnpm -r --if-present e2e:static
+      # The barge-in e2e's videos (#443): her voice and pose stopping at a tap, a skip and the patient's voice.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bargein-videos
+          path: apps/patient-web/test-results/bargeIn-*/video.webm
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -497,7 +509,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
       - run: uv sync --all-packages --locked
-      - run: uv run --no-sync python services/inference/scripts/verify_manifest.py
+      # The kit ships the on-prem profile (owner decision 198): told confirmations are Vida's live lines
+      # there (decision 202) and need no clip; every other line still does.
+      - run: uv run --no-sync python services/inference/scripts/verify_manifest.py --profile onprem
 
   safety-properties:
     name: safety properties P1–P15 (Hypothesis ci profile)

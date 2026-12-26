@@ -2,8 +2,8 @@
 clinician, and the alerts that track them.
 
 * :func:`tree_view`: the questions of one department as the patient meets them (sections, modules, the
-  follow-up rules that open them, the red flags, the RED and YELLOW rules and the RED scripts), each line
-  with its signed and active wording, their hashes, its sign-off and its clip status;
+  follow-up rules that open them, the red flags, the RED rules, the non-red rules and the RED scripts), each
+  line with its signed and active wording, their hashes, its sign-off and its clip status;
 * structure revisions (``onvizit_protocols.revision``): a draft switches questions and follow-ups off or
   changes a follow-up's condition. It reaches a patient only once a clinician signs it in the panel, after
   the protocol checks pass, on exactly the change set they were shown (``approved_sha256``). The sign-off
@@ -93,7 +93,7 @@ def clip_status(
     # ``changed``: the wording in use comes from a sign-off in the panel (not the signed pack or a signed
     # overlay file such as the RB-22 open prompts, whose clips the offline build makes).
     vivas = voice["state"] == "ready" and voice.get("speaker") == "viva"
-    needs_video = changed and video_eligible(source) and signed.sha256 in media.video
+    needs_video = changed and video_eligible(source) and media.has_video(signed.sha256)
     if changed:
         state = "current" if vivas and (not needs_video or video["state"] == "lip_sync") else "outdated"
     else:
@@ -573,8 +573,15 @@ async def tree_view(
             }
             for r in pack.red_rules
         ],
-        "yellow": [
-            {"rule_id": r.id, "when": _plain_predicate(r.when), "reads": sorted(_predicate_items(r.when))}
+        # Owner decision 145: severity is red or non-red only. The packs' other rules (signed ids kept)
+        # add information and never a level; ``name`` is the id as staff read it, without its prefix.
+        "non_red": [
+            {
+                "rule_id": r.id,
+                "name": r.id.removeprefix("y_"),
+                "when": _plain_predicate(r.when),
+                "reads": sorted(_predicate_items(r.when)),
+            }
             for r in pack.yellow_rules
         ],
     }

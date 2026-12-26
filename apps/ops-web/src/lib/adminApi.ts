@@ -96,6 +96,8 @@ type Options = {
   ifMatch?: string | number;
   /** A call made before or without a session (sign-in, the probe): a 401 is an answer, not a lost session. */
   anonymous?: boolean;
+  /** Statuses whose JSON body is an answer, not an error (the SQL explorer's 422 for a refused query). */
+  accept?: ReadonlyArray<number>;
   signal?: AbortSignal;
 };
 
@@ -163,7 +165,7 @@ export async function adminRequest<T>(method: "GET" | "POST" | "PUT" | "DELETE",
     signedOut("expired");
     throw err;
   }
-  if (!r.ok) throw await toError(r);
+  if (!r.ok && !opts.accept?.includes(r.status)) throw await toError(r);
   if (!opts.anonymous) lastActivity = Date.now();
   if (r.status === 204) return undefined as T;
   const body = (await r.json()) as T;
@@ -248,7 +250,8 @@ export type AccountChange =
   | { status: "pending_approval"; action: PendingAccountAction }
   | { status: "expired" | "rejected"; action: PendingAccountAction };
 
-export type SettingValue = string | number | boolean | null | string[] | Record<string, string | number | boolean>;
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type SettingValue = string | number | boolean | null | string[] | Record<string, JsonValue>;
 export type SettingLimits = {
   type?: string | string[];
   enum?: Array<string | number>;
@@ -264,6 +267,27 @@ export type SettingLimits = {
   /** The values of an object setting: their JSON types (text when not given) and longest text. */
   additionalProperties?: { type?: string | string[]; maxLength?: number };
 };
+/** `GET /admin/v1/backups`: what `onvizitctl` wrote about its last round, and the copy folder setting. */
+export type BackupRound = {
+  status: "ok" | "failed";
+  attempted_at?: string;
+  ok_at?: string;
+  file?: string;
+  bytes?: number;
+  tables?: number;
+  kept?: number;
+  seconds?: number;
+  copied?: string;
+  copy_source?: "settings" | "file" | "none";
+  reason?: string;
+};
+export type BackupView = {
+  available: boolean;
+  last: BackupRound | null;
+  copy_to: { value: string; set: boolean };
+  copy: { result: "ok" | "off" | "failed" | string; code: string | null; at?: string | null; source?: string | null } | null;
+};
+
 export type SettingItem = {
   key: string;
   type: string;
@@ -334,11 +358,18 @@ export type LatencyRow = { day: string; route: string; n: number; p50: number; p
 export type SlowLine = { day: string; route: string; ms: number; item_id: string | null; wording_id: string | null; speaker: string | null; trace_id: string };
 export type Latency = { from: string; to: string; days: LatencyRow[]; slowest: SlowLine[] };
 /** RB-57: a problem reported with a line at the booth: the line and the trace id only. */
+export type LineReportCategory = "no_sound" | "pronunciation" | "not_understood" | "misheard" | "slow" | "display" | "other" | "question" | "media";
 export type LineReport = {
   id: string;
   trace_id: string | null;
   reported_on: string;
-  category: "pronunciation" | "question" | "media" | "other";
+  /** Migration 0029: the full time, the booth screen and build, the pack's hash and the line's key. */
+  reported_at: string;
+  screen: string | null;
+  app_version: string | null;
+  kit_version: string | null;
+  line_key: string;
+  category: LineReportCategory;
   department: string | null;
   item_id: string | null;
   wording_id: string | null;
@@ -394,6 +425,60 @@ export type ResearchTelemetry = {
 };
 export type LineReportFilters = Partial<Record<"category" | "speaker" | "clip" | "language" | "from" | "to" | "handled", string>>;
 export type LineReportList = { items: LineReport[]; total: number; offset: number; limit: number; counts: Record<string, number> };
+/** The reports of one line (`line_key`), the line most reported first. */
+export type LineReportLine = {
+  line_key: string;
+  count: number;
+  open: number;
+  first_at: string;
+  last_at: string;
+  categories: Record<string, number>;
+  department: string | null;
+  item_id: string | null;
+  label: string | null;
+  wording_id: string | null;
+  clip_id: string | null;
+  live: boolean;
+  language: string | null;
+  speaker: string | null;
+  screens: string[];
+  app_versions: string[];
+  kit_versions: string[];
+  notes: Array<{ at: string; category: string; note: string }>;
+  trace_ids: string[];
+};
+export type LineReportLines = { items: LineReportLine[]; total: number; offset: number; limit: number };
+
+/** A booth error ("Kiosk hataları"): its reference code, kiosk, time, class and endpoint; never patient data. */
+export type KioskErrorClass = "rate_limited" | "lookup_failed" | "start_failed" | "network" | "server" | "client";
+export type KioskError = {
+  id: number;
+  reference: string;
+  at: string;
+  kiosk: string;
+  kiosk_label: string;
+  error_class: KioskErrorClass;
+  endpoint: string;
+  method: string;
+  code: string;
+  status: number;
+  correlation_id: string;
+  source: "server" | "booth";
+};
+export type KioskErrorFilters = Partial<Record<"q" | "class" | "kiosk" | "window", string>>;
+export type KioskErrorList = {
+  items: KioskError[];
+  total: number;
+  offset: number;
+  limit: number;
+  counts: Record<KioskErrorClass, number>;
+  kiosks: { kiosk: string; kiosk_label: string; count: number }[];
+  /** Lookup-limit hits per kiosk in the window; `wait_s` > 0: the kiosk is held by the limit right now. */
+  rate_limits: { kiosk: string; kiosk_label: string; hits: number; last_at: string; wait_s: number }[];
+};
+/** Today's figures: the menu badge and Genel bakış. */
+export type KioskErrorSummary = { day: string; today: number; by_class: Record<KioskErrorClass, number>; last_24h: number; latest_at: string | null; kiosks_limited_now: number };
+export type KioskLimitReset = { kiosk: string; cleared: number; reset_by: string; reset_at: string };
 
 /** One acceptance test patient (owner decision 99); the T.C. number comes back masked only. */
 export type TestPatient = {
@@ -413,6 +498,23 @@ export type TestPatient = {
 };
 export type TestPatientInput = Partial<Omit<TestPatient, "id" | "tc_masked" | "appointment_id" | "updated_at">> & { tc?: string };
 
+/** `GET /research/readalong`: how research participants listened to each spoken line (ids, hashes, counts). */
+export type ReadalongLine = {
+  screen: string;
+  wording_id: string | null;
+  text_sha256: string | null;
+  readings: number;
+  participants: number;
+  avg_read_ms: number | null;
+  avg_played_ms: number | null;
+  replays_per_reading: number | null;
+  from_here_per_reading: number | null;
+  pauses_per_reading: number | null;
+  drop_off: number | null;
+  scrolled_ahead: number | null;
+  sources: { provider: number; forced: number; estimated: number; none: number };
+};
+export type ReadalongSummary = { readings: number; participants: number; drop_off: number | null; lines: ReadalongLine[]; retention_days: number | null };
 /** `POST /research/download`: the records by id, or every record made between two days (both inclusive). */
 export type ResearchSelection = { research_ids: string[] } | { from: string; to: string };
 export type ResearchDetail = { research_id: string; created_at: string; language: string; delete_after: string | null; chunks: Array<{ n: number; text: string | null; audio: boolean }> };
@@ -458,6 +560,8 @@ export type PrevisitDetail = PrevisitSummary & {
   patient_story_approved_at: string | null;
   red_detail: { value: boolean; at: string | null; rule_ids: string[] };
   icd: Record<string, unknown> | null;
+  /** Owner decision 207: the model's note added after the patient approved the template texts, marked as model-written. */
+  model_note?: { label_tr: string; complaint: string; oyku: string } | null;
   /** Which required parts of the content document are there (names only); null without content. */
   structure: { complete: boolean; missing: string[]; unknown: string[] } | null;
   /** What the write path checks, run again on what is stored now: codes and field paths, never values. */
@@ -548,6 +652,10 @@ export const adminApi = {
     audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
     /** One zip of the selected records' dated folders with a `manifest.json` (decision 55); audited by the API. */
     download: (selection: ResearchSelection) => adminBlob("/research/download", undefined, selection),
+    /** The reading data per line (read-along, migration 0033); audited by the API. */
+    readalong: (signal?: AbortSignal) => adminRequest<ReadalongSummary>("GET", "/research/readalong", { signal }),
+    /** Every reading as one CSV file; audited by the API with the research ids it carried. */
+    readalongCsv: () => adminBlob("/research/readalong.csv"),
   },
 
   /** RB-50: anonymised conversation traces (`platform_operator` only); opening one and exporting are audited. */
@@ -589,6 +697,23 @@ export const adminApi = {
       return adminRequest<LineReportList>("GET", `/line-reports${q ? `?${q}` : ""}`, { signal });
     },
     handled: (reportId: string, handled: boolean) => adminRequest<LineReport>("POST", `/line-reports/${id(reportId)}/handled`, { body: { handled } }),
+    /** The same filters, grouped by line. */
+    lines: (filters: LineReportFilters & { offset?: number }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+      return adminRequest<LineReportLines>("GET", `/line-reports/lines${q ? `?${q}` : ""}`, { signal });
+    },
+    /** Every report of one line handled (or open again); one audit row. */
+    lineHandled: (lineKey: string, handled: boolean) => adminRequest<{ line_key: string; changed: number; count: number; open: number }>("POST", `/line-reports/lines/${id(lineKey)}/handled`, { body: { handled } }),
+  },
+
+  /** Booth errors ("Kiosk hataları"): every signed-in admin reads them; the limit reset is `platform_operator`'s (audited). */
+  kioskErrors: {
+    list: (filters: KioskErrorFilters & { offset?: number }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+      return adminRequest<KioskErrorList>("GET", `/kiosk-errors${q ? `?${q}` : ""}`, { signal });
+    },
+    summary: (signal?: AbortSignal) => adminRequest<KioskErrorSummary>("GET", "/kiosk-errors/summary", { signal }),
+    resetLimit: (kiosk: string) => adminRequest<KioskLimitReset>("POST", "/kiosk-errors/reset-limit", { body: { kiosk } }),
   },
 
   /** Acceptance test patients (`platform_operator` only; every change is audited by the API). */
@@ -597,6 +722,13 @@ export const adminApi = {
     create: (body: TestPatientInput) => adminRequest<TestPatient>("POST", "/acceptance-patients", { body }),
     update: (patientId: string, body: TestPatientInput) => adminRequest<TestPatient>("PUT", `/acceptance-patients/${id(patientId)}`, { body }),
     remove: (patientId: string) => adminRequest<void>("DELETE", `/acceptance-patients/${id(patientId)}`),
+    /** The whole T.C. number of one test identity, on "Göster" only; the API audits every reveal. */
+    reveal: (patientId: string) => adminRequest<{ id: string; tc: string }>("POST", `/acceptance-patients/${id(patientId)}/reveal`),
+  },
+
+  /** Owner decision 186: the scheduled backups' last round and the copy folder (`backup.copy_to`, changed through `settings.write`). */
+  backups: {
+    read: (signal?: AbortSignal) => adminRequest<BackupView>("GET", "/backups", { signal }),
   },
 
   settings: {

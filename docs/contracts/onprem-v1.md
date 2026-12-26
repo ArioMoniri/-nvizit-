@@ -46,6 +46,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 12 | Admin sign-in, accounts and the read-only records page with the checks of the written rows | RB-10, RB-38 |
 | 13 | Previous-visit context questions asked by the colleague | RB-46 |
 | 14 | Question catalogue: wording overlays, approval, media regeneration | RB-45 |
+| 17 | Pre-visit query API for the hospital's systems (`GET /api/v1/previsit`, `onvizit.previsit/2`) | owner request 2026-12-22 |
 
 ## 1 Migration chain
 
@@ -64,10 +65,22 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
+| `0023_department_aliases` | `department_route_aliases`, `department_route_misses`: the admin's department aliases and the unmapped codes seen | department routing |
+| `0024_department_discovery` | `department_discovered` and `department_route_aliases.source`: the departments seen in the service's answers and where an alias came from | department discovery |
+| `0027_clinical_severity` | `previsit_record.clinical_severity` and `session_projection.clinical_severity` (`red` / `non_red`, default `non_red`, latched with `red`; existing red rows take `red`) | owner, site retest 2026-12-22 |
+| `0027a_backfill_severity` | data only: the pod's sessions projected before `0027` get `clinical_severity` from their old level (RED → `red`, else `non_red`) and an empty `triage_level` (owner decision 145) | owner decision 145 |
+| `0028_previsit_query` | `previsit_record` gains `patient_number`, `doctor_code`, `branch_code` and `link_cancelled_at`, and the index `previsit_by_patient_day` (sections 3.1, 17) | query API |
+| `0029_line_report_detail` | `line_report` gains `reported_at` (the full time), `screen`, `app_version`, `kit_version` and `line_key` (repeated reports of one line counted together; backfilled for rows already kept), and the reasons of the booth's "Sorun bildir" sheet (section 16.1) | RB-57 |
+| `0031_admin_search` | `onvizit_fold(text)` (immutable SQL folding: lower case, ı/İ/I→i, ş→s, ğ→g, ç→c, ö→o, ü→u), `pg_trgm` when the server has it, `search_doc` (questions and ICD codes, with a stored folded column) and `search_source_state`; full-text and trigram expression indexes on the searched tables; b-tree indexes on `previsit_record.session_id` and `.appointment_id` (section 17) | owner request 13 |
+
+TODO (owner decision 145): drop `session_projection.triage_level` in a later migration once no reader is left; the
+pod writes it empty since `0027`.
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
-(NULL on a row or revision written before `0022`; no existing row or revision is updated). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+(NULL on a row or revision written before `0022`; no existing row or revision is updated), and the nullable
+columns of `0028` (NULL on a row written before it; the query finds such a row by `identifiers`), and the new columns
+of `line_report` (`0029`: `reported_at` and `line_key` are filled for the reports already kept). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -168,6 +181,8 @@ CREATE TABLE previsit_record (
   patient_story_approved_at timestamptz,
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
+  clinical_severity         text        NOT NULL DEFAULT 'non_red'
+                            CHECK (clinical_severity IN ('red', 'non_red')),
   research_refs             jsonb,
   is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
@@ -176,6 +191,10 @@ CREATE TABLE previsit_record (
   written_at                timestamptz,
   completion                text        CHECK (completion IN ('complete', 'incomplete')),
   stopped_at                jsonb,
+  patient_number            text,
+  doctor_code               text,
+  branch_code               text,
+  link_cancelled_at         timestamptz,
   CONSTRAINT previsit_one_per_appointment UNIQUE (tc, appointment_id),
   CONSTRAINT previsit_filled_has_content CHECK (
     status <> 'filled'
@@ -186,6 +205,7 @@ CREATE TABLE previsit_record (
 );
 CREATE INDEX previsit_by_person_day ON previsit_record (tc, visit_date);
 CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
+CREATE INDEX previsit_by_patient_day ON previsit_record (patient_number, visit_date);
 ```
 
 | Column | Written by | Meaning |
@@ -209,12 +229,15 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
+| `clinical_severity` | booth (a trigger keeps it with `red`) | The visit's clinical severity, two values only (owner, site retest 2026-12-22): `red` when `red` is true, `non_red` otherwise; green and yellow are no levels. Latched like `red`. A red flag left unknown is `non_red` unless the runtime setting `triage.unknown_red_flag` is `red` (then it makes the row red, with an `unknown_red_flag` source). Migration `0027`. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
 | `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
 | `completion` | booth | RB-63: `complete` when the content is a whole pre-visit, `incomplete` when it stopped before its end (section 10.6); NULL on a row written before migration `0022`. |
+| `patient_number`, `doctor_code`, `branch_code` | booth; the query API follows a moved appointment | The hospital's patient number (Cerebral), the doctor's staff code and the branch (şube) code as the appointment service sent them (migration `0028`); NULL when it sent none. Copies of values in `identifiers`. |
+| `link_cancelled_at` | the query API | When a query found the appointment no longer in the service's answer (section 17): the row is not answered again; cleared when the service lists it again. |
 | `stopped_at` | booth | RB-63: where an `incomplete` pre-visit stopped, NULL otherwise: `{"reason": "finish_early" \| "abandoned" \| "timeout", "screen", "item_id", "minute", "asked", "answered"}` (the last screen, the question on it, minutes since the consent, how many questions were put and answered until then). Ids and counts only. |
 
 The existing-row check at onboarding is `WHERE tc = $1 AND visit_date = $2`, run before the appointment service
@@ -303,12 +326,19 @@ column. The owner grants these roles to the login the service uses.
 
 ### 3.5 SQL for the owner's service
 
+The hospital's systems read a pre-visit either with the query API (section 17, `GET /api/v1/previsit`, the
+approved record of one patient, doctor and day, with `clinicalSeverity`) or with SQL on this table (the column
+`clinical_severity`). Both carry the same two values, `red` and `non_red`; neither has a yellow or a green level.
+The API also follows a moved or cancelled appointment and answers only approved stories; with SQL that is the
+reader's own filter (`patient_story_approved_at IS NOT NULL AND link_cancelled_at IS NULL`).
+
 Read today's rows for one department:
 
 <!-- sql: reader -->
 ```sql
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
-       content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
+       content_json, html, previous_context, red, red_at, clinical_severity, revision, written_on, written_at,
+       research_refs
 FROM previsit_record
 WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
@@ -387,6 +417,11 @@ this contract does not name are kept under `extra`, so nothing is lost.
   "extra": {"protocol_no": "PR-000001"}
 }
 ```
+
+`appointment` also holds `slot` (the service's own slot value, such as its `start_time`, as text), `branch_code`
+and `facility` when the service sends them (null otherwise). Never kept, whatever the field map says: a field
+whose name is an identity number (`tc`, `tckn`, `tckimlik_no`, `kimlik_no`, …) or a phone (`phone`, `telefon`,
+`gsm`, `cep`, …), and any value equal to the number looked up; the number lives in the `tc` column only.
 
 Age and sex come from here and are not asked again. The verification screen shows name, sex, age, department and
 doctor once before the interview starts.
@@ -477,6 +512,21 @@ stores nothing; it needs `research.enabled` and the research line ticked on the 
 the patient, the booth lights the word the voice has reached by the clip's own position, the words shared out
 over the clip by the same weights (the speech service of section 7.1 answers with audio only, no word times).
 
+**Letter timing and reading data (read-along).** A clip may have its letter timing next to it,
+`GET /api/v1/clips/{sha256}.align.json` (`404` when it has none): `{"format": "onvizit.char-alignment",
+"version": 1, "source", "model", "text", "starts_ms", "ends_ms", "duration_ms"}`, one start and end (ms of media
+time) per character of the spoken text. `source` is `provider` (the cloud voice's own alignment, asked for with
+every clip), `forced` (computed in the bundle build over the audio by a CTC aligner and shipped in the media
+pack) or, in the booth only, `estimated` (the hospital voice of section 7.1 has no timestamps: the clip's length
+shared out over the letters, a vowel weighing 1.6, a consonant 1, a space 0.4, a comma 3, a full stop 5, with
+3 % of the clip (at most 120 ms) before the first letter and 5 % (at most 250 ms) after the last).
+`POST /api/v1/sessions/{id}/research/readalong` `{"withdrawal_code", "readings": [...]}` stores, after the patient
+joined the research, how each line read aloud was listened to (`readalong_events`, research id only: the
+wording id, the text's sha256 except for the patient's own read-back and story, the timing source, playback
+start and end, pauses, replays, "read again from here" taps, scrolling ahead); `202 {"stored"}`,
+`403 research_consent_required` without this visit's active `research` consent and its own code, `422` for any
+field outside the closed schema. The rows go with the record (withdrawal, retention).
+
 **Partial readings (RB-63).** A reading stopped mid-way keeps the takes sent so far. `research_reading` counts,
 per record: the story's sentences and words, the sentences and words read, the time taken, the pack code it
 was read in, `completion` (`complete` when every sentence was read to its end) and `stopped_at_word` (the story
@@ -561,7 +611,8 @@ count and bytes) are audited. Metric:
 selects `http` or `fake`.
 
 The `http` adapter sends `POST {appointments.url}` with `Content-Type: application/json`, a timeout of
-`appointments.timeout_ms`, and `Authorization: Bearer <appointments.api_key>` when that secret is set:
+`appointments.timeout_ms`, and `Authorization: Bearer <appointments.api_key>` when that secret is set (the
+canonical shape; "Services of another shape" below changes each part by settings):
 
 <!-- example: appointment-lookup-request.schema.json -->
 ```json
@@ -601,7 +652,8 @@ Canonical `200` response, with one or several appointments for that date:
 }
 ```
 
-- `appointment_id` is required for every appointment; a response without one is `bad_response`.
+- `appointment_id` is required for every appointment; a response without one is `bad_response`, unless
+  `appointments.synthesize_id` is on (below).
 - One of `age_years` and `birth_date` is expected. `sex` is `F`, `M` or null.
 - The real service's field names are not known yet. `appointments.field_map` maps canonical field paths to the
   service's paths (for example `{"patient.first_name": "hasta.ad"}`), so wiring the real service is a settings
@@ -614,19 +666,79 @@ is), and inside each list element `appointments[].appointment_id`, `appointments
 `appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
 `appointments[].department.name`, `appointments[].department.code`, `appointments[].department.id` (the
 service's numeric department id, when it sends one beside or in place of the service code; it is kept apart
-from the code because the two overlap, section 10.5), `appointments[].doctor.name`, `appointments[].doctor.id`
-and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+from the code because the two overlap, section 10.5), `appointments[].doctor.name`, `appointments[].doctor.id`,
+`appointments[].identifiers`, `appointments[].branch_code` (şube kodu), `appointments[].facility`,
+`appointments[].slot` and `appointments[].cancelled` (an appointment whose value is true, `1`, `E`, `evet`, `Y`,
+`yes` or `iptal` is left out, as if the service had not listed it; all left out is `no_match`). The appointment
+number (PAS no) is `appointments[].appointment_id`. A value is the service's dotted path; a key that is
 left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
 `DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
 `onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
+
+#### Services of another shape
+
+A service whose gateway, body or answer differ from the canonical shape is bridged by settings of
+section 8, all on *Ayarlar → Randevu servisi* and in `onvizitctl settings set`. Every default is the
+canonical behaviour above, so a canonical service needs none of them.
+
+| Setting | What it changes |
+| --- | --- |
+| `appointments.method` | `POST` (default) or `GET`. The body is sent with either; the TC never goes in the address or the query. |
+| `appointments.auth_header`, `appointments.auth_prefix` | The header that carries `appointments.api_key` (default `Authorization`) and the word put before the key with one space (default `Bearer`; empty: the key alone). The key itself stays the write-only secret of section 9. |
+| `appointments.request_template` | The JSON body. In its strings `{tc}` is the number, `{date}` the day as `YYYY-MM-DD` and `{date_fmt:<strftime>}` the day in that form (`{date_fmt:%d.%m.%Y}`); every value put in is a string. `{tc}` must appear; no other brace is accepted. Empty (default): `{"tc": "{tc}", "date": "{date}"}`. |
+| `appointments.patient_scope` | `root` (default): the patient fields are read at the root. `appointment`: they are read inside each appointment, the `patient.*` paths of the field map taken relative to the element, and at the root where no element has the field; elements that name the person differently (first name, last name or patient id) are `bad_response`. |
+| `appointments.date_formats` | The formats a date (`date`, `birth_date`, and `starts_at` when it is not ISO) is read in, tried in order: `iso` (`YYYY-MM-DD`), `iso_datetime` (an ISO date and time), or a `strptime` format with a day, a month and a year (`%d.%m.%Y`, `%Y%m%d`, `%d.%m.%Y %H:%M`). A format with a time also gives the appointment's time when the service sends no `time`. Empty (default): `iso`, `%d.%m.%Y`. A number such as `20261219` is read as its digits. |
+| `appointments.doctor_optional` | Off (default): an appointment without `doctor.name` is `bad_response`. On: it is taken with no doctor (`doctor` null on the verification screen and in `identifiers`). |
+| `appointments.synthesize_id` | Off (default): an appointment without `appointment_id` is `bad_response`. On: a missing id is made as below. |
+
+A synthesised appointment id is stable, namespaced and carries no TC in clear:
+
+```text
+"OV1-" + first 32 hex digits of SHA-256(UTF-8 of
+  "onvizit.appointment-id/1|" + tc + "|" + date (YYYY-MM-DD) + "|" + time (HH:MM, or empty) + "|" + department)
+```
+
+`department` is the appointment's department code as sent (trimmed), or its name when the service sends
+no code. The same person, day, time and department give the same id at every lookup, so the rule of one
+row per appointment (`previsit_one_per_appointment`, section 3.1) holds, and the owner's side can compute
+the same id in SQL (`'OV1-' || left(encode(sha256(convert_to('onvizit.appointment-id/1|' || tc || '|' ||
+to_char(visit_date, 'YYYY-MM-DD') || '|' || coalesce(to_char(t, 'HH24:MI'), '') || '|' || department,
+'UTF8')), 'hex'), 32)`). The id is not a secret: it only keeps the number out of the id in clear. Two
+appointments of one answer with the same id are one appointment. Such an appointment's `identifiers.extra`
+holds `onvizit_synthesized_id: true`.
+
+A service that answers a `data` list with the patient in each element, a doctor staff code and no doctor name,
+no appointment number and no branch code (the owner's example of 2026-12-22, values made up:
+`{"count": 1, "data": [{"patient_number": "TEST-0001", "tckimlik_no": "…", "cell_phone": null, "patient_name":
+"Test", "patient_surname": "Hasta", "app_date": "22-12-2026", "start_time": 126, "doctor_id": 123,
+"facility_name": "Örnek Hastane", "specialty_name": "Kadın Hastalıkları ve Doğum", "randevu_saati": "10:30",
+"cinsiyet": "K", "yas": 29}]}`) is read with `appointments.patient_scope = appointment`,
+`appointments.date_formats = ["%d-%m-%Y", "iso"]`, `appointments.doctor_optional` and
+`appointments.synthesize_id` on, and this field map (the test `services/api/tests/test_previsit_query.py`
+keeps it with the example as its fixture):
+
+```text
+appointments=data  patient.patient_id=patient_number  patient.first_name=patient_name
+patient.last_name=patient_surname  patient.sex=cinsiyet  patient.age_years=yas
+appointments[].date=app_date  appointments[].time=randevu_saati  appointments[].slot=start_time
+appointments[].department.name=specialty_name  appointments[].doctor.id=doctor_id
+appointments[].facility=facility_name
+```
+
+There is no department code: the department reaches its question pack by name (section 5.4, the name folding
+of `department_routes`; a code, when one is sent, is matched first). The hospital should add the appointment
+number (`appointments[].appointment_id`) and the branch code (`appointments[].branch_code`): until it does, the
+records carry the synthesised `OV1-` id and an empty branch, a moved appointment is followed by department and
+slot only (section 17), and the health profile and the panel show the warning "PAS no gelmiyor".
 
 | Outcome | Condition | Adapter result |
 | --- | --- | --- |
 | found | `200` with one or more appointments | `LookupResult` |
 | `no_match` | `404`, or `200` with an empty `appointments` list | `LookupNoMatch` |
 | `unavailable` | connect error, timeout, `429`, `5xx` | `LookupUnavailable` |
-| `unauthorized` | `401`, `403` | `LookupUnavailable`, health check shows a configuration fault |
-| `bad_response` | not JSON, a required field missing, a date that is not the requested one | `LookupUnavailable` |
+| `unauthorized` | `401`, `403` | `LookupUnavailable`, health shows the configuration fault `auth` |
+| `request_rejected` | `400`, `405`, `415`, `422`: the body, method or media type is not what the service takes | `LookupUnavailable`, health shows the configuration fault `request` |
+| `bad_response` | not JSON, a required field missing, a date that is not the requested one | `LookupUnavailable`, health shows the configuration fault `response` |
 
 One retry on a connect error only. The TC is passed in memory and in the request body; it is never logged,
 traced or used as a metric label, and never placed in a URL.
@@ -705,7 +817,7 @@ traced or used as a metric label, and never placed in a URL.
 ```
 
 Each lookup writes one `data_access` audit row (`appointment.lookup`) with the kiosk and the outcome (`found`,
-`no_match`, `unavailable`, `unauthorized`, `bad_response`, `not_configured`), never the TC. Staff-started
+`no_match`, `unavailable`, `unauthorized`, `request_rejected`, `bad_response`, `not_configured`), never the TC. Staff-started
 sessions stay as the fallback when the service is down.
 
 The routes sit under the API prefix: `POST /api/v1/booth/lookup`. Every attempt of a kiosk counts towards its
@@ -751,19 +863,47 @@ session state every later call returns (`screen` is `consent` first). `confirmed
   what a pack takes is passed over, not asked. A sex the service did not give is the one thing still asked.
 - The session's events hold no TC, no name and no appointment id: the start event carries the row id, the pack
   code and the kiosk. Nothing of the identity goes to the vault; the scrubbers read the names from the row.
-- A second request for an appointment whose session is still live (open, and used within the idle window):
-  the same kiosk gets that session back (`resumed: true`, a fresh cookie); another kiosk is refused. A session
-  that ended or went idle without writing is replaced by the new one, and can no longer write.
-- A row that is already `filled` needs `on_existing: "restart"`: a new interview whose first write is a
-  `restart` revision. Changing one part of a filled row is not built yet.
+- The owner's rules of 24 Dec 2026 replace "one pre-visit per appointment, refuse when done" (on-site request
+  2026-12-23). A second request for an appointment whose session is still live: the same kiosk gets that
+  session back (`resumed: true`, a fresh cookie), and so does another kiosk (the patient verified their T.C.
+  number there and goes on there; audited `session.resumed` with `after: "other_booth"`). Never
+  `previsit_busy`.
+- An open, unfinished pre-visit (`in_progress`, or written as `incomplete` when it timed out) whose session is
+  open is given back (`resumed: true`, a fresh cookie) on any kiosk, after a booth reset, a new cookie or its
+  resume window having passed: the same session, its answers, the next unanswered item, a red already raised
+  still raised; one whose questions are done but whose row is not written yet comes back at its story. One
+  whose session was closed before its end is followed at once by a new interview on the row (a `restart`
+  revision). The key is the row of (T.C., appointment, visit date) the session is bound to; nothing new holds
+  the number. `consent_sha256` (optional) gives the hashes of the consent texts the booth shows now: when a
+  text the session was given consent to differs, or the field is left out, the session's `screen` is
+  `consent` until the patient consents again (other steps answer `409 consent_renewal_required`); a scope not
+  ticked again is withdrawn. Audited as `session.resumed`.
+- A completed pre-visit (`status = filled`, `completion` not `incomplete`) is answered `previsit_done` unless
+  `on_existing` is `redo` (`restart` is the same; `resume` changes nothing). The booth shows it as an info
+  screen, not an error: "Bu randevu için ön görüşmeniz tamamlandı." (owner decision 168) with «Tamam» (finish)
+  and «Yeniden doldur» (redo). A redo is a new interview whose write is the row's newest revision (`restart`):
+  staff, the summary board and the exports read the row, so the newest replaces the old, which stays only as
+  an earlier revision (audit `previsit.redo` with `superseded_revision`; the admin row marks it
+  `superseded`). The lookup's `existing.state` is `open` or `complete`, so the booth knows which it is. An
+  admin (`platform_operator` or `clinical_approver`) can still reopen a completed row once:
+  `POST /admin/v1/previsit/{id}/reopen` `{"reason": "patient_request" | "wrong_answers" | "clinical_request"
+  | "technical_problem" | "other"}`, one admin audit row `previsit.reopened`; the next request then starts a
+  new interview without asking. The next complete write closes the row again.
+- `onvizitctl test-data purge [--before DATE] [--label PREFIX] [--dry-run]` deletes the `is_test` rows, their
+  revisions and the sessions tied to them (events, projection, cookies, consent ledger, vault texts); it
+  refuses, changing nothing, when a real row or a non-test session would be touched, keeps the hash skeleton
+  of what it deletes (`purged_event`, `purged_revision`) so earlier checkpoints still verify, and writes one
+  audit row with counts only. The append-only triggers stay on and no DDL runs: since migration 0035 they let
+  through only a DELETE inside a transaction that set `onvizit.purge_test_data = on`, of a test visit's row as
+  the database sees it (start event `test`, an `is_test` row, no real row tied to the session); under that
+  setting `previsit_record` refuses a real row. `onvizitctl acceptance-patient remove` deletes that patient's test rows too.
 
 | Status | `error.code` | When |
 | --- | --- | --- |
 | `410` | `lookup_expired` | The ticket is unknown, expired or another kiosk's. |
 | `422` | `choice_unknown` | The ticket holds no such `choice_id`. |
 | `422` | `department_unavailable` | No pack and no general pack. |
-| `409` | `previsit_busy` | Another kiosk's live session holds the row. |
-| `409` | `previsit_exists` | The row is filled and `on_existing` was not given. |
+| `409` | `previsit_done` | The row holds a completed pre-visit that was not reopened, and `on_existing` is not `redo`/`restart` (an info screen at the booth). |
 
 The interview then runs on the same routes as before (`/api/v1/sessions/{id}/consent`, `/narrative`,
 `/answers`, `/confirmations`). What differs on the pod, and only there (`flow: 2` in the start event; a session
@@ -775,7 +915,11 @@ started by staff is flow 1 and is unchanged):
 - the state never carries a red value, a level or a rule.
 
 `GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
-server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
+server; `not_configured`), `appointments_last`, the outcome of the latest call, and `appointments_fault`, the
+configuration fault that outcome shows (`auth`, `request`, `response`, or `none`), and `appointments_warning`:
+`pas_missing` when every appointment seen since the start came without the service's own number, else `none`
+(the panel's *Bağlantılar* page shows it as "PAS no gelmiyor"; `GET /admin/v1/telemetry/endpoints` carries it
+in `warnings`). The in-process double lives
 with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
 `not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
 routes answer the same way without reading or writing anything, so today's deployment is unchanged.
@@ -811,13 +955,18 @@ Content-Type: application/json
 <!-- example: model-request.schema.json -->
 ```json
 {
-  "model": "local-model",
+  "model": "<model-name>",
   "instructions": "Yalnızca verilen bilgilerden kısa bir yakınma cümlesi yaz. Yanıtı JSON olarak ver.",
-  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}"
+  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}",
+  "chat_template_kwargs": {"enable_thinking": false}
 }
 ```
 
-`model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
+`model` is `model.name`. With no name no request is sent at all; when `model.allowed_names` is set (it is
+optional, empty by default), a name not on it is refused the same way. `chat_template_kwargs.enable_thinking` is `false` unless `model.thinking` (or the lane's
+entry in `model.thinking_lanes`) is `on`; the fields of `model.extra_body` (empty by default) are merged in too.
+A `400` that names one of these fields drops them for that endpoint and the request is sent once more without
+them. `model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
 `text.format` (a JSON schema) are sent only after the probe has shown the endpoint accepts them; a `400` on a
 request that used one of them drops that field once and retries without it.
 
@@ -870,7 +1019,8 @@ Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to
   `model.breaker.open_s` seconds; while open every call fails at once with `breaker_open`. One trial call
   half-opens it.
 - Closed error codes: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `bad_response`, `schema_invalid`,
-  `queue_timeout`, `breaker_open`. Codes only; never text.
+  `queue_timeout`, `breaker_open`, and the model guard's `model_not_configured` and `model_not_allowed` (no
+  request was sent). Codes only; never text.
 - One usage row per call: lane, queue time, upstream time, tokens when reported, error code. No text.
   The row goes to `usage_event` with `line = 'model'`, the job in `purpose` (a closed set; an unknown job
   is `other`), the upstream time in `latency_ms`, plus `queue_ms`, `tokens_in`, `tokens_out` (NULL when the
@@ -952,7 +1102,18 @@ Default wire shape of the `http` speech-to-text adapter in `buffered` mode: `POS
 - Booth to server, the STT protocol is unchanged: `WS /api/v1/sessions/{id}/stt`, binary PCM16 16 kHz frames,
   `{"type": "commit"}` and `{"type": "end"}`, events `partial` and `final`.
 - With `stt.mode = buffered` the relay buffers audio, commits on the client's `commit` or `end` or after
-  `stt.silence_commit_ms` of silence, and emits one `final`. No partials is a supported mode.
+  `stt.silence_commit_ms` of silence, and emits one `final`. No partials is a supported mode. Its gate opens
+  `stt.gate_margin_db` over the room's noise floor (between −60 and −36 dBFS); a voice under it, ended by a
+  pause, gives a hearing booth a `hearing` event with `utterance` −1 and no `final`.
+- Hearing: a booth that sends `{"type": "hearing", "on": true}` also gets `{"type": "hearing", "stt_run_id",
+  "utterance", "rms_dbfs", "noise_dbfs", "snr_db", "clipping_pct", "speech_ratio", "speech_ms", "confidence",
+  "quality", "distance", "reason"}` right after each utterance's `final`: the utterance's level, the room's
+  floor, SNR, clipping, speech ratio and the endpoint's confidence (null when it gives none), and the verdict
+  under the `hearing.*` thresholds (`quality` `good`|`poor`, `distance` `far`|`good`|`close`, `reason` one of
+  `ok`, `clipped`, `loud`, `quiet`, `noisy`, `choppy`, `low_confidence`). A booth that does not ask gets the
+  protocol above unchanged. Numbers and words only.
+- With `hearing.interim_ms` > 0 (off by default) a request/response endpoint is also posted the utterance so far
+  every `hearing.interim_ms` while the patient speaks; the answers arrive as `partial`, replaced by the `final`.
 - Text is normalised with the existing no-numeral rule before any adapter sees it.
 - Lines with no pre-rendered clip (model-phrased follow-up questions, the patient story) use the live path:
   synthesised on request within `tts.live_deadline_ms`, kept for that visit only, removed when the visit closes.
@@ -1014,7 +1175,7 @@ What the API sends the booth for each line the host speaks:
   from the previous-visit context, section 13), `story` (the patient story).
 - `speaker` (optional; absent means `viva`): who says the line (owner decisions 103, 104, section 7.6): `viva`
   (the host, on screen, only with a clip of her own cloud voice or her own live cloud voice), `vida` (the
-  colleague, only with a clip of her own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
+  colleague, only with a clip of his own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
   `origin` (optional): `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
@@ -1047,7 +1208,7 @@ Speech to text (`stt.url`), one POST per utterance:
 The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
 converted with ffmpeg. `stt.model` and `stt.response_format`, when set, are sent as `model` and
 `response_format` (form fields, or query parameters for `contract` and `raw`), over a field of the same name
-in `stt.form_fields`; `stt.language`, when set, is sent instead of the visit's language. The key
+in `stt.form_fields`; `stt.language`, when set, is sent for visits in its own language (`tr-TR` for a Turkish visit), `stt.languages` names the code per booth language (`{"en": "en-GB"}`), and any other visit sends its own language: an Arabic visit is never transcribed as Turkish. The key
 (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
 the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
 `segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
@@ -1055,12 +1216,16 @@ the bare key in any other header. The transcript is read from `stt.text_path`, a
 `segments[].text`, `result.segments[].text`, `chunks[].text`. A `text/plain` answer is the transcript.
 
 Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract` (section 7.1),
-`audio_speech` (`{input, language, voice, response_format}`) or `template`: `tts.body_template`, a JSON object
+`audio_speech` or `template`: `tts.body_template`, a JSON object
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
 `{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
 With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
-`speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
-fingerprint only when set. The answer
+`speed`; `tts.language` and `tts.languages` choose the code a line is sent with as `stt.language` and `stt.languages` do, and `tts.voices` the voice per booth language (a language not listed uses `tts.voice`; the text-to-speech probe lists the voice and code of every booth language under `languages` and a note for each language with no voice of its own under `notes`). Either changes a clip's Either changes a clip's
+fingerprint only when set. `audio_speech` with `tts.strict_fields` on (the default) sends `{input,
+response_format}`, `model` when set, `voice` only when `tts.voice` names a voice other than `default`,
+`language` only when `tts.language` is set and `speed` only when `tts.speed` is: an OpenAI-style service
+refuses a field it does not know with 400. Off, it sends `{input, language, voice, response_format}` as
+before. A template stays the way to send anything else. The answer
 (`tts.response`; `auto` tries them in this order):
 
 | Kind | Recognised by | Read |
@@ -1110,7 +1275,7 @@ as `{"text": …}` and reads the answer's `text`, `deidentified_text`, `deidenti
 ran). `POST /admin/v1/probe/deid` sends "Merhaba" and reports `detail.request.mode` and
 `detail.response.text_path`; calls are recorded under the API's endpoint `deid`.
 
-### 7.6 Who speaks a line (owner decisions 103, 104)
+### 7.6 Who speaks a line (owner decisions 103, 104, 177, 178)
 
 A character only ever speaks in her own voice. Viva (the host, on screen) and Vida (the colleague) speak only
 clips made with their own cloud voices, and Viva's lip-sync videos are played only with the Viva clip they were
@@ -1123,6 +1288,19 @@ speaks as Viva or Vida.
   `settings_sha`; a catalogue asset carries `provider` and `fingerprint` (a pod-rendered clip is Vela's, a
   cloud-rendered one Viva's). `verify_manifest.py` fails when a cloud-voiced speaker has an `on_prem` clip or
   Vela a `cloud` one, when a character has two cloud voices and when two characters share one.
+- **Voices by sex** (owner decision 164). Each character has a sex and is never given a voice of the other
+  sex: Viva is female, Vida is male, Vela is female (decision 172; `onvizit_protocols.voices.CHARACTER_SEX`).
+  Each character's voice is a setting of *Settings › Voice*: `voices.viva.cloud_voice_id`,
+  `voices.vida.cloud_voice_id` (cloud voice ids) and `voices.vela.on_prem_voice` (an on-prem voice name; empty:
+  `tts.voice`). The sex of a voice comes from the voice catalogue
+  (`packages/protocols/src/onvizit_protocols/voice_catalogue.json`: cloud voice ids and on-prem voice names), to
+  which `voices.on_prem_sexes` adds the voices installed on this pod (the on-prem endpoint's API reports no
+  sex). A voice known to be of the other sex is refused when it is saved (422 `out_of_bounds`, with the
+  reason in `message_tr`), by both voice generators when they render (the cloud clip build and the catalogue's
+  cloud renders for Viva, the on-prem endpoint for Vela; the line is then shown as text), by
+  `verify_manifest.py` and `onvizitctl verify` on the clip manifest (`vida_voice_is_female_not_male`), and by
+  `onvizitctl acceptance` (row `voices by sex`, from `onvizit-admin voices check`). A voice of unknown sex is
+  a warning (`voice_sex_unknown`), never a pass: add it to the catalogue.
 - **Pin.** `session_started.voices` fixes, for the whole session, each character's provider and voice
   fingerprint and `live`: who says lines that have no clip (`viva` where live speech is her own cloud voice,
   the cloud profile; `vela` on the pod). A clip made with another voice than the pinned one is not that
@@ -1131,6 +1309,19 @@ speaks as Viva or Vida.
   → that character; else Vela, with her clip when it was made with her pinned voice, else live. Lines the
   model phrased (follow-ups, side replies, previous-context questions) are always Vela's unless a cloud clip of
   that exact text exists.
+- **Who asks a signed question** (owner decision 177, `onvizit_protocols.voices.asker`, the single rule;
+  `question.speaker`). Viva asks the main questions. Vida, after the hand-over line ("Meslektaşımın size bir
+  sorusu var."), asks the department's **prepared follow-up questions**: an item written in the department
+  pack itself (`CompiledPack.own_items`: not one of the common or differential packs it includes), in its
+  `details` section, of tier T2 or T3, and not a red flag. Every other signed question (red flags, T0 and T1,
+  the complaint, history, medicines and warning-sign sections, and every item of `common*` and `ddx_*`) is
+  Viva's. Vela asks only the questions the model writes on the spot (follow-ups, previous-context questions).
+  Vida's question is then resolved like any line: his own cloud clip of exactly that text (voice
+  `voices.vida.cloud_voice_id`, decision 176), under a key of its own so that Viva's clip of the same text
+  stays (`onvizit_protocols.compiler.speaker_clip_sha256`: sha256 of `"vida:"` + the usual data, i.e.
+  `sha256("vida:" + spoken)` in Turkish, `sha256("vida:<lang>:" + spoken)` otherwise) → Vida, his figure shown (`colleague.mode: video`) or his card
+  (`voice_only`) only while he speaks; otherwise Vela says it, voice only, until his clip is rendered. On the
+  cloud profile, and with `colleague.mode: off`, every signed question is Viva's.
 - **Dialogue lines** (owner decisions 105, 106) use the same rule (`voice_identity.session_line`): the side
   replies, the off-topic redirect and the check of an earlier yes are written for Vela (`source: side`,
   `dialogue.VELA_PHRASES`; never rendered as the host's cloud clips, and `verify_manifest.py` fails on a
@@ -1141,6 +1332,36 @@ speaks as Viva or Vida.
   text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
   mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
   only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **Viva's live voice on the pod** (owner decision 183): `voices.viva.on_prem_voice` names a female voice of
+  the on-prem text-to-speech. A host line with no clip of hers (the summary read-back, a live line of hers)
+  is asked of `POST /tts` with no speaker; on the pod the speech service answers with her shipped clip, else
+  her own on-prem voice (`speaker: viva`, a visit clip under its own key), else Vela; the api's session speech
+  takes the speaker the service names. Empty: those lines are Vela's, as before.
+- **Vela's cloud clips** (owner decision 181): her fixed lines (side replies, the off-topic redirect, the check
+  of an earlier yes, `vela_intro`) may ship as cloud clips in her own voice, under her own key
+  (`speaker_clip_sha256(spoken, lang, "vela")` = sha256(`"vela:"` + the usual data)), `speaker: vela`,
+  `provider: cloud`. They are played on the **cloud profile only** (the api's session speech and
+  services/inference `POST /tts` with `speaker: vela`); on the pod Vela stays the on-prem live voice
+  (decision 103) and her cloud clips are never played. `verify_manifest.py` refuses a cloud clip of hers
+  under the host's key of the text.
+- **Mouths.** A line said by Viva (or Vida) with no lip-sync video moves the mouth from the voice itself
+  (the clip's mouth envelope on the audio clock, `mascot/mouth/<clip sha>.json`, else decoded in the booth),
+  only while it sounds; "Dinle" on the summary (the read-back of the patient's story) does the same
+  (decision 178) when the read-back is Viva's; Vela's voice moves no mouth.
+- **Told confirmations: Vida, live on the pod (owner decision 202).** The check of what the story already
+  told (the signed templates `told_confirm` and `told_confirm_absent`, the told-list check, and a pack item's
+  own told line `text_told_tr` / `text_told_proxy_tr`, "…söylediniz. Doğru anladım mı?") is in no clip list.
+  The session speech endpoint (`/sessions/{id}/tts`, and the pod's `POST /api/v1/tts` where it exists) recognises it by its text and, in the on-prem profile with
+  `colleague.mode` not `off`, ask the speech service with `speaker: vida`: the on-prem provider says it in
+  Vida's own male voice (`voices.vida.on_prem_voice`; empty, not listed by the service or listed as female:
+  the first voice the service lists as male at `…/voices`, `/v1/audio/voices` or `/voices`). The clip is kept
+  on the pod as a visit clip under `speaker_clip_sha256(spoken, language, "vida")` with the voice's
+  fingerprint, so the same text, language and voice plays again at once. The answer is `{clip_url,
+  speaker: "vida"}`; with no male voice the line is Vela's, as before. The booth shows Vida speaking (his
+  figure with his mouth on the live audio's envelope on video, his card by voice) while Viva listens.
+  `GET /voice/vida` of the speech service and the health row `voice.vida_on_prem` say `set`, `default` or
+  `missing` (a warning), never a voice name. `verify_manifest.py --profile onprem` needs no clip of a told
+  line (it prints "N told lines live via Vida"); every other line still needs its clip.
 - **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
   off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
   audio-wave icon; the text bubble is attributed to Vela. Child mode the same.
@@ -1164,11 +1385,26 @@ and the database connection are needed before the table can be read.
 | `model.base_url` | string | `http(s)` URL without path, loopback or private address; ≤ 2048 chars | `"http://127.0.0.1:8790"` | Settings › Model | live |
 | `model.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Model | live |
 | `model.api_style` | enum | one of `responses`, `chat_completions` | `"responses"` | Settings › Model | live |
-| `model.name` | string | 1–128 chars, sent as `model` | `"local-model"` | Settings › Model | live |
+| `model.name` | string | ≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no model call | `""` | Settings › Model | live |
+| `model.allowed_names` | list | ≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name` | `[]` | Settings › Model | live |
+| `model.thinking` | enum | one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking` | `"off"` | Settings › Model | live |
+| `model.thinking_lanes` | object | lane name → `off` or `on`, ahead of `model.thinking` | `{}` | Settings › Model | live |
+| `model.extra_body` | object | JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt` | `{}` | Settings › Model | live |
+| `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own) | `{}` | Settings › Model | live |
+| `model.interactive_budget_ms` | integer | 1000–30000; the longest a patient waits for a model call between answers | `3500` | Settings › Model | live |
+| `model.summary_budget_ms` | integer | 1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207) | `6000` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
 | `model.timeout_ms.background` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.timeout_ms.planner` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.timeout_ms.extraction` | integer | 1000–120000 | `25000` | Settings › Model | live |
+| `model.timeout_ms.summary` | integer | 1000–120000 | `45000` | Settings › Model | live |
+| `model.json_mode` | enum | one of `json_schema`, `json_object`, `off` | `"json_schema"` | Settings › Model | live |
+| `model.max_output.extraction` | integer | 64–4096 | `256` | Settings › Model | live |
+| `model.max_output.summary` | integer | 64–4096 | `1500` | Settings › Model | live |
+| `model.note.model_text` | enum | one of `on`, `off`, `auto` | `"auto"` | Settings › Model | live |
+| `model.story_reading` | enum | one of `wait`, `background` | `"wait"` | Settings › Model | live |
 | `model.retries.interactive` | integer | 0–3 | `1` | Settings › Model | live |
 | `model.retries.background` | integer | 0–3 | `2` | Settings › Model | live |
 | `model.queue_timeout_ms.interactive` | integer | 100–60000 | `1500` | Settings › Model | live |
@@ -1181,6 +1417,15 @@ and the database connection are needed before the table can be read.
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
+| `stt.gate_margin_db` | number | 3–30 dB over the room's noise floor; the gate stays between −60 and −36 dBFS | `9` | Settings › Speech to text | live |
+| `hearing.quiet_dbfs` | number | −70 to −20 dBFS; speech under it is too quiet (too far) | `-34` | Settings › Speech to text | live |
+| `hearing.loud_dbfs` | number | −20 to 0 dBFS; speech over it is too loud (too close) | `-8` | Settings › Speech to text | live |
+| `hearing.min_snr_db` | number | 0–40 dB; speech less far over the room is heard poorly | `12` | Settings › Speech to text | live |
+| `hearing.max_clipping_pct` | number | 0–20 %; more clipped samples is too close | `1` | Settings › Speech to text | live |
+| `hearing.min_speech_ratio` | number | 0–1; a voice that is speech for less of its span keeps dropping out | `0.35` | Settings › Speech to text | live |
+| `hearing.min_confidence` | number | 0–1; a transcript the endpoint is less sure of is checked | `0.55` | Settings › Speech to text | live |
+| `hearing.interim_ms` | integer | 0–10000; 0 = no interim transcripts | `0` | Settings › Speech to text | live |
+| `hearing.prompts` | boolean | true or false; the hearing hint and lines (signed, owner decision 162) | `true` | Settings › Voice | live |
 | `stt.wire` | enum | one of `contract`, `multipart`, `raw` | `"contract"` | Settings › Speech to text | live |
 | `stt.file_field` | string | form field name, 1–64 chars; `multipart` only | `"file"` | Settings › Speech to text | live |
 | `stt.form_fields` | object | ≤ 16 extra fields, text values ≤ 256 chars; form fields (`multipart`) or query parameters | `{}` | Settings › Speech to text | live |
@@ -1192,10 +1437,13 @@ and the database connection are needed before the table can be read.
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
 | `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
+| `voices.viva.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines are Vela's) | `""` | Settings › Voice | live |
+| `voices.vida.on_prem_voice` | string | 0–64 chars, a male voice of the text-to-speech, sent as `voice`; empty = the service's default male voice | `""` | Settings › Voice | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
 | `tts.wire` | enum | one of `contract`, `audio_speech`, `template` | `"contract"` | Settings › Text to speech | live |
+| `tts.strict_fields` | boolean | true or false; with `audio_speech`, only `input`, `response_format` and the fields that are set | `true` | Settings › Text to speech | live |
 | `tts.body_template` | object | JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}` | `{"text": "{text}"}` | Settings › Text to speech | live |
 | `tts.response` | enum | one of `auto`, `audio`, `base64`, `url`, `file` | `"auto"` | Settings › Text to speech | live |
 | `tts.audio_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Text to speech | live |
@@ -1210,14 +1458,27 @@ and the database connection are needed before the table can be read.
 | `voice.rate_step` | number | 0.05–0.25 | `0.1` | Settings › Voice | live |
 | `voice.barge_in` | boolean | true or false | `true` | Settings › Voice | live |
 | `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
+| `voices.viva.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's | `"NNn9dv8zq2kUo7d3JSGG"` | Settings › Voice | live |
+| `voices.vida.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks) | `""` | Settings › Voice | live |
+| `voices.vela.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice` | `""` | Settings › Voice | live |
+| `voices.on_prem_sexes` | object | ≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue | `{}` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
 | `appointments.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Appointment service | live |
 | `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
 | `appointments.field_map` | object | object, canonical field path → service field path, ≤ 64 entries | `{}` | Settings › Appointment service | live |
+| `appointments.method` | enum | one of `POST`, `GET`; the body is sent either way, the number never in the address | `"POST"` | Settings › Appointment service | live |
+| `appointments.auth_header` | string | HTTP header name, 1–64 chars; carries `appointments.api_key` | `"Authorization"` | Settings › Appointment service | live |
+| `appointments.auth_prefix` | string | ≤ 32 chars, letters, digits, `-` and `_`; put before the key with a space; empty = the key alone | `"Bearer"` | Settings › Appointment service | live |
+| `appointments.request_template` | object | JSON object with `{tc}`, optionally `{date}` and `{date_fmt:<strftime>}`; ≤ 32 fields, ≤ 64 values, depth ≤ 4; empty = the canonical body | `{}` | Settings › Appointment service | live |
+| `appointments.patient_scope` | enum | one of `root`, `appointment` (patient fields inside each appointment, else at the root) | `"root"` | Settings › Appointment service | live |
+| `appointments.date_formats` | list | ≤ 8 entries: `iso`, `iso_datetime` or a strptime format with day, month and year; empty = `iso`, `%d.%m.%Y` | `[]` | Settings › Appointment service | live |
+| `appointments.doctor_optional` | boolean | true or false | `false` | Settings › Appointment service | live |
+| `appointments.synthesize_id` | boolean | true or false | `false` | Settings › Appointment service | live |
 | `lookup.ticket_ttl_s` | integer | 60–3600 | `600` | Settings › Limits | live |
 | `lookup.rate_per_kiosk_per_min` | integer | 1–60 | `5` | Settings › Limits | live |
-| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
+| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `300` | Settings › Limits | live |
+| `lookup.kiosk_limits` | object | kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; ≤ 64 kiosks | `{}` | Settings › Limits | live |
 | `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
 | `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
 | `previsit.save_incomplete` | boolean | true or false | `true` | Settings › Features | live |
@@ -1237,6 +1498,7 @@ and the database connection are needed before the table can be read.
 | `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
 | `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
 | `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
+| `research.allow_test_patients` | boolean | true or false | `true` | Settings › Features | live |
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
 | `research.deid_mode` | enum | one of `off`, `json`, `text`; not `off` only with `research.deid_url` set | `"off"` | Settings › Features | live |
 | `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
@@ -1247,7 +1509,7 @@ and the database connection are needed before the table can be read.
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
 | `colleague.name` | string | ≤ 40 chars, no line break; empty = not named | `"Vida"` | Settings › Host and colleague | live |
-| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
+| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"video"` | Settings › Host and colleague | live |
 | `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
 | `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
@@ -1261,9 +1523,13 @@ and the database connection are needed before the table can be read.
 | `media.video.cloud_sync_mode` | enum | one of `bounce`, `loop`, `cut_off`, `silence`, `remap` | `"bounce"` | Settings › Questions and media | live |
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
+| `media.render.max_parallel` | integer | 1–8 lines rendered at once per provider | `2` | Settings › Questions and media | live |
+| `media.render.pace_ms` | integer | 0–10000 ms between two render starts at one provider | `250` | Settings › Questions and media | live |
 | `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
 | `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
+| `triage.unknown_red_flag` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
+| `triage.told_then_denied` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
@@ -1275,22 +1541,29 @@ and the database connection are needed before the table can be read.
 | `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
-| `stage.icon_animations` | boolean | true or false | `false` | Settings › Mascot and sound | live |
+| `stage.icon_animations` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
-| `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
+| `stt.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
 | `tts.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Text to speech | live |
 | `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
-| `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
+| `tts.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Text to speech | live |
+| `stt.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `stt.language` when that is of its language) | `{}` | Settings › Speech to text | live |
+| `tts.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `tts.language` when that is of its language) | `{}` | Settings › Text to speech | live |
+| `tts.voices` | object | booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is spoken with `tts.voice` and the speech probe notes it | `{}` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
+| `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
+| `voice.heard_pick_ms` | integer | 500–5000 ms | `1500` | Settings › Voice | live |
+| `voice.barge_level` | number | 0.03–0.6 (microphone level, 0..1) | `0.12` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
 | `readback.lean_confirm` | boolean | true or false | `false` | Settings › Features | live |
 | `options.icons` | boolean | true or false | `true` | Settings › Features | live |
+| `backup.copy_to` | string | absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, never a URL or a user name; empty = no copy off this server | `""` | Settings › Backups | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -1299,6 +1572,16 @@ below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two acces
 `0.25`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
+
+Backups (owner decision 186): `backup.copy_to` is the folder each scheduled database backup is copied to, off
+the server's database volume (another disk or a mounted share). Empty, the default, means no copy: the dumps
+stay on the server, and the panel says "kopya yok: yedekler yalnızca sunucuda". The key is the on-prem
+profile's only (`409 onprem_only` elsewhere) and `platform_operator` sets it like every key; on a change the
+folder must exist on this server and lie outside the backups folder (`ONVIZIT_BACKUP_DIR`), else `422
+out_of_bounds`. The backup job of `onvizitctl` reads it at each round (no restart); while no row is stored
+the bootstrap file's `[backup] copy_to` applies. `GET /admin/v1/backups` (every signed-in admin) returns
+`{available, last, copy_to: {value, set}, copy: {result, code, at, source}}`: `last` is the known fields of
+`var/backups/last.json` (times, file name, size, tables, kept, `copied`, `copy_source`), never a path.
 
 Research recordings (owner decision 69): they are kept for 10 years, so `research.retention_days` is `3650` by
 default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
@@ -1318,17 +1601,22 @@ trace of each booth session for the admin panel's "Görüşme izleri" page; `tra
 is how long a trace is kept. Both are read live. The cloud profile has no runtime settings and keeps no traces.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
-window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
-colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
+window opens; `colleague.mode` is `video` by default (the owner's "video and voice for Viva and Vida", decision 177: his
+figure on screen only while he speaks; `voice_only` shows his card instead, `off` removes the colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
 question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
-`GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
+`GET /api/v1/booth/presentation`: `{version, deployment, host: {intro_lines}, colleague: {mode, name, handover_line,
 return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, stage: {icon_animations, text_size_default, icon_size_default}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
 done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
+`deployment` is the api's profile (`onprem` here; `ONVIZIT_DEPLOYMENT`). It picks the booth's legal texts
+(`apps/patient-web/src/i18n/legal.ts`: the KVKK notice, the consent hints and the research screen), so the pod
+never shows the cloud's wording about processing abroad; a booth that reads an answer without it takes the pod's.
+On the pod speech (the host's lines, live speech, "Dinle", speech to text) needs no AI consent: the voice is the
+hospital's own. The AI consent gates the model lanes only, as the on-prem consent text says.
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
-`stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
+`stage.icon_animations` (default `true`, v1.0.0) lets an answer tile's object picture make one short movement when
 tapped: a 1.5 s bundled clip made from the picture itself (starts and ends on the still; WebM with alpha, an
 opaque MP4 for Safari), the answer following when it ends; never with reduced motion; a picture without a clip
 makes a ≤ 400 ms whole-picture movement instead. Only the clips the owner approved are bundled.
@@ -1346,6 +1634,15 @@ level, nothing celebrates once a red-flag fact was told, in the RED core or afte
 A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
 
+How a story turn is read (`model.story_reading`, owner decision 159): `wait`, the default, makes every story turn
+wait for the model's reading before the booth goes on, so a red flag only the model reads in the story is asked
+before any other question. The wait ends at the extraction lane's deadline (`model.timeout_ms.extraction` plus
+3 s); the booth then goes on with the rules' reading (`narrative_wait_cut` in the api log, codes only) and the
+model reads the turn in the background, its facts landing as the turn's late read (a red flag it finds closes a
+story still open, or is the next question once the one on screen is answered). `background` reads a turn the
+rules see no red flag in while the booth goes on: faster, but a red flag only the model reads in such a turn
+comes in when its reading does, after the first questions. It is never the default.
+
 The booth's timers and switches (RB-67): `booth.idle_s` is how long a patient screen may sit without input
 before the visit ends, the "are you still here?" prompt showing for the last `booth.idle_warn_s` of it (a RED
 screen never times out); `booth.done_reset_s` is the done screen's countdown back to the start.
@@ -1358,6 +1655,17 @@ What we heard (RB-67, `voice.confirm_heard`, on at install; its words are signed
 (`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
 what the text-only model reads. Unchanged, it goes as a spoken reply with its words (`stt_words`); corrected,
 as a mixed reply without them (the words no longer describe it). The chat view always works this way: dictation lands in the field, the patient sends.
+
+On a choice question (yes/no, single or multi choice) the options always stay on screen (#429). The option a
+spoken reply names is shown pressed: with `voice.confirm_heard` on, the words stand in the field under the
+options until the patient sends them or taps an option; with it off, the option is sent after
+`voice.heard_pick_ms` (default 1500 ms, owner decision 208) unless a tap or the keyboard replaces it. A
+multi-choice tick waits for the patient's "İleri".
+
+Barge-in (#443, owner decision 210, with `voice.barge_in` on): Viva's voice, a stored clip or a live line,
+stops within 300 ms when the patient starts speaking (the booth's voice activity detector says speech and the
+microphone's level clears `voice.barge_level`, default 0.12), touches or types in the answer dock, or skips.
+Her speaking pose stops with the sound. The answer options are on screen with the question's first frame.
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
 kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
@@ -1388,7 +1696,11 @@ setting while one is sent (`presentation.celebration_level`).
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `tts.secondary_url`, `appointments.url`,
 `mascot.generator_url`, `research.deid_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
-mistake cannot send patient text off the pod.
+mistake cannot send patient text off the pod. A host name is accepted when every address it resolves to is
+loopback, RFC 1918 or a unique local IPv6 address (link-local only for a name listed in `[network]
+allowed_hosts` of the bootstrap file; with that list set, only the names on it). The name is resolved and every
+address checked when it is set and again on every connection, which goes to a checked address with TLS and the
+`Host` header still on the name.
 
 Takes effect: `live` means within one settings pull (15 s) with no restart; `gateway restart` restarts only the
 two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
@@ -1413,11 +1725,26 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.base_url": "http://127.0.0.1:8790",
   "model.tls_pin_sha256": "",
   "model.api_style": "responses",
-  "model.name": "local-model",
+  "model.name": "",
+  "model.allowed_names": [],
+  "model.thinking": "off",
+  "model.thinking_lanes": {},
+  "model.extra_body": {},
+  "model.max_output": {},
+  "model.interactive_budget_ms": 3500,
+  "model.summary_budget_ms": 6000,
   "model.max_parallel": 64,
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
   "model.timeout_ms.background": 20000,
+  "model.timeout_ms.planner": 20000,
+  "model.timeout_ms.extraction": 25000,
+  "model.timeout_ms.summary": 45000,
+  "model.json_mode": "json_schema",
+  "model.max_output.extraction": 256,
+  "model.max_output.summary": 1500,
+  "model.note.model_text": "auto",
+  "model.story_reading": "wait",
   "model.retries.interactive": 1,
   "model.retries.background": 2,
   "model.queue_timeout_ms.interactive": 1500,
@@ -1430,6 +1757,15 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
+  "stt.gate_margin_db": 9,
+  "hearing.quiet_dbfs": -34,
+  "hearing.loud_dbfs": -8,
+  "hearing.min_snr_db": 12,
+  "hearing.max_clipping_pct": 1,
+  "hearing.min_speech_ratio": 0.35,
+  "hearing.min_confidence": 0.55,
+  "hearing.interim_ms": 0,
+  "hearing.prompts": true,
   "stt.wire": "contract",
   "stt.file_field": "file",
   "stt.form_fields": {},
@@ -1441,10 +1777,13 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.url": "",
   "tts.tls_pin_sha256": "",
   "tts.voice": "default",
+  "voices.viva.on_prem_voice": "",
+  "voices.vida.on_prem_voice": "",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
   "tts.wire": "contract",
+  "tts.strict_fields": true,
   "tts.body_template": {"text": "{text}"},
   "tts.response": "auto",
   "tts.audio_path": "",
@@ -1459,14 +1798,28 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "voice.rate_step": 0.1,
   "voice.barge_in": true,
   "vela.name": "Vela",
+  "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG",
+  "voices.vida.cloud_voice_id": "",
+  "voices.vela.on_prem_voice": "",
+  "voices.on_prem_sexes": {},
   "appointments.adapter": "fake",
   "appointments.url": "",
   "appointments.tls_pin_sha256": "",
   "appointments.timeout_ms": 5000,
   "appointments.field_map": {},
+  "appointments.method": "POST",
+  "appointments.auth_header": "Authorization",
+  "appointments.auth_prefix": "Bearer",
+  "appointments.request_template": {},
+  "appointments.patient_scope": "root",
+  "appointments.date_formats": [],
+  "appointments.doctor_optional": false,
+  "appointments.synthesize_id": false,
+  "backup.copy_to": "",
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
-  "lookup.rate_per_kiosk_per_hour": 60,
+  "lookup.rate_per_kiosk_per_hour": 300,
+  "lookup.kiosk_limits": {},
   "lookup.rate_global_per_min": 120,
   "previsit.retention_days": null,
   "previsit.save_incomplete": true,
@@ -1486,6 +1839,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "icd.max_suggestions": 3,
   "guard.judge_votes": 3,
   "research.enabled": false,
+  "research.allow_test_patients": true,
   "research.retention_days": 3650,
   "research.deid_mode": "off",
   "research.deid_url": "",
@@ -1500,7 +1854,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
     "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
   ],
   "colleague.name": "Vida",
-  "colleague.mode": "voice_only",
+  "colleague.mode": "video",
   "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,
@@ -1514,9 +1868,13 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.video.cloud_sync_mode": "bounce",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
+  "media.render.max_parallel": 2,
+  "media.render.pace_ms": 250,
   "media.voice.quality": "studio",
   "media.video.quality": "original",
   "followup.blocked_items": [],
+  "triage.unknown_red_flag": "non_red",
+  "triage.told_then_denied": "non_red",
   "child.mode_enabled": false,
   "child.min_age": 6,
   "child.playful_max_age": 12,
@@ -1528,7 +1886,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
-  "stage.icon_animations": false,
+  "stage.icon_animations": true,
   "stage.text_size_default": "normal",
   "stage.icon_size_default": "normal",
   "stt.model": "",
@@ -1537,8 +1895,14 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.model": "",
   "tts.speed": 0,
   "tts.language": "",
+  "stt.languages": {},
+  "tts.languages": {},
+  "tts.voices": {},
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
+  "voice.answer_max_s": 20,
+  "voice.heard_pick_ms": 1500,
+  "voice.barge_level": 0.12,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
   "booth.done_reset_s": 45,
@@ -1587,6 +1951,7 @@ row (`secret.set`, `secret.rotate`, `secret.delete`) names the secret only.
 | `model.api_key` | Model endpoint, when it needs a key. | inference |
 | `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. | inference |
 | `appointments.api_key` | Appointment service. | api |
+| `previsit_query.token` | The service token the hospital's systems present to the query API (section 17); at least 32 characters. | api |
 | `mascot.generator_key` | On-prem mascot generator. | inference |
 | `elevenlabs.api_key` | Cloud voice provider (question catalogue clips). | inference |
 | `higgsfield.api_key` | Cloud video provider, written `<key id>:<key secret>`. | inference |
@@ -1618,6 +1983,20 @@ store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it e
 table (`onvizit_api.slo_burn`, the same report as `onvizitctl slo`): `{schema: "onvizit.slo/1", status, min_calls,
 slos: [{name, kind, objective, threshold_ms, status, windows: [{window, calls, bad, burn, page_at, status}]}]}`;
 `status` is `pass`, `fail` (a window burns at 14.4 over 1 h or 6 over 6 h) or `no_data`. Counts only.
+
+`GET /admin/v1/telemetry/pod-health` answers the pod's last `onvizitctl health` as alerts
+(`onvizit_api.pod_health`). The api runs `onvizitctl --config <ONVIZIT_POD_BOOTSTRAP_FILE> health --json`
+every 15 minutes and keeps the report in `ONVIZIT_POD_HEALTH_FILE` (`var/run/health.json`). The answer is
+`{configured, status, phase, generated_at, stale, alerts: [{kind, check, status, required, code, note?,
+days_left?, free_percent?, skew_s?, offset_s?, age_h?, reason?, revision?, expected?}]}`, with one alert per
+`warn`/`fail` check, failing and required ones first.
+- `kind` is one of `migration_pending`, `service_down`, `disk`, `backup`, `clock`, `certificate`,
+  `endpoint`, `resources` or `other`.
+- `stale` is true when the report is older than 45 minutes.
+- Off the pod the answer is `{configured: false, alerts: []}`.
+- It is an operator's concern: only `platform_operator` and `auditor` may read it; other roles get `403`, and
+  the panel neither asks for it nor shows the banner to them.
+- The panel shows one line on every page (read once per page, never polled) and the list on *Bağlantılar*.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
 the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`
@@ -1771,7 +2150,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. A content whose `value` disagrees with the column is refused at the write. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id, the first item that satisfied it (`item_id`), the signed labels of every such item (`label`, also `label_tr`) and the answer each gave in the pack's words (`answer`, e.g. "Evet"), `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end, `unknown_red_flag` (a signed "Yanıtlanmadı" rule, with its id) when a red flag was left unknown and `triage.unknown_red_flag` is `red`, or `told_denied` (with `item_id`) when a told red flag was denied and `triage.told_then_denied` is `red`. The model never sets or clears red by itself. No level exists anywhere: the severity is `clinical_severity`, red or non-red. A content whose `value` disagrees with the column is refused at the write. |
+| `clinicalSeverity` | `red` or `non_red`, as the column `clinical_severity`: `red` exactly when `red.value` is true. A content where they differ is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
 | `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
@@ -1779,8 +2159,12 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
-| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". A red flag (or an item a signed YELLOW rule reads as unknown, such as `y_red_flag_unknown`) answered "Bilmiyorum" is listed too, with `unknown`: a red flag left open is never an answer. |
+| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); a red flag that ended with no confirmed answer (skipped, never asked because the visit was cut, or a told reading never confirmed) is named the same way (decision 145), in the signed `y_red_flag_unknown` note when no signed rule names it; then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Then one line per signed "Doktor dikkatine" staff line of the pack that holds on the confirmed answers (the `d_*` lines, such as ortopedi's `d_fall_hip_no_weight` and `d_anticoag_head_strike`; K3E-STAFFLINES, Medical Directorate ruling 2026-12-23), in pack order, with its own `rule_id` (the line's signed id), `item_ids` (the items it read) and the signed text exactly as the staff view shows it ("Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin"); the page shows them in their own "Dikkat" block (`data-block="doctor_attention"`, one `data-rule` per line) after the told-denied one. In a red row, a line the pack marks `told_in_red` may also hold with a told fact not yet confirmed (the visit stopped first); it then ends with the signed "(doğrulanmadı: {labels})", as the staff view writes it. Then (kit 3e.1, Medical Directorate ruling A) one line per signed medicine check the staff summary shows (code `medicine_check`: the allergy groups, condition checks and symptom checks of `content/lexicon/medicine_checks_tr.yaml`, such as a medicine of a group the patient is allergic to), in the staff summary's order, with its own `rule_id` `medcheck_<check id>_<side>[_<side>]` (the signed check's id, then the allergy, condition or symptom key and the medicine's key, in ASCII: `medcheck_penicillin_penisilin_amoksisilin`), `item_ids` (the items its sides were read from) and the signed text exactly as the staff summary shows it ("Doktor dikkatine: penisilin grubu alerjisi bildirildi (penisilin); kullandığı ilaç aynı grupta: Largopen"), shown in the same "Dikkat" block. A line is written once, and none has a level or changes `clinicalSeverity`. Last, one line per item a late story reading of the model found once the patient could no longer be asked (owner decision 207: a red flag told "yes" the answers do not say, or a fact of an item nobody answered, skipped or told), with its own `rule_id` `model_story_<item_id>`: "Modelin hikâye okuması: {label}: kontrol edin." (wording for the Medical Directorate's sign-off). Staff only, Turkish; read from the answers alone (the model lines from the model's reading), whatever the booth's flags. It never makes the row red. |
+| `told_denied` | Present only when the patient denied a red flag the story told: one entry per item, shaped like a red source (`kind` `told_denied`, `item_id`, `label`, `answer`, `at`), for audit. The visit stays non-red unless `triage.told_then_denied` is `red` (then the same entry is also a red source). |
+| `told_denied_gate` | Present only when the patient denied a red-flag gate the story told (a yes/no item that is no red flag itself but opens red-flag questions, such as kardiyoloji's chest pain; owner decision 161): one entry per item, `kind` `told_denied_gate`, `item_id` and `at` only, never the patient's words, for audit. No staff line and no change to severity, whatever `triage.told_then_denied` says; the doctor's öykü (the story field of the form map) closes its "Şikâyet ve seyir" line with "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label. |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
+| `model_note` | Present only when the model's note came after the end of the confirmations had already shown the signed template texts (owner decision 207, `model.summary_budget_ms`): `origin` `model`, `label_tr` "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", `complaint`, `oyku`, `prompt`, `run_id`. For staff only; the patient approved the template story, and the form fields, the patient story and `approval` keep exactly that text: this block never replaces them. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |
 | `context_followups` | Present only when the row had a previous-visit context and questions were planned from it (section 13): the confirmed answers and the audit trail. Absent otherwise. |
@@ -2003,13 +2387,16 @@ revision (section 3.2).
 | --- | --- |
 | A signed RED rule holds after an answer | `red` and `red_at`, in the transaction that stores that answer. No content yet. |
 | The questions and the end check are done (screen `story`) | Revision 1: `content_json`, `html`, `patient_story`, `written_on`, `written_at`, `status = filled`. `patient_story_approved_at` is NULL. |
-| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. |
+| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. The approval names the story's `language` (the session's), the `note_sha256` of the Turkish `9900_TC` written from the same confirmed facts and the `fact_ids` the story states. |
 | A fact is corrected while the story is read back | A revision from the corrected answers; the approval is gone until the new story is approved. |
 | The ICD suggestions arrive | A revision whose `_onvizit.icd_suggestions` is `ok` (they are asked for after a write and nobody waits for them; until then the status is `unavailable`). |
 
 - The same state written again (a retry, a reload, a second device) is no new revision.
+- A session not held in Turkish reads back the story from the signed template lines in its language (the
+  packs' signed translations; never a model, never Turkish); its note is Turkish as always, with the patient's
+  own free-text words as said and marked "(hastanın kendi dilinde)".
 - The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
-  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (12 s) and pass the checks; otherwise both are the signed
+  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (20 s on the pod) and pass the checks; otherwise both are the signed
   template texts. A model text the last check refuses is replaced by the template text; it never refuses the
   write.
 - `_onvizit.red.sources` lists every signed rule that held at some point in the session, from the event it first
@@ -2241,7 +2628,7 @@ Sign-in and the signed-in account:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings, server_time}` (the panel warns when the browser's clock differs by more than 60 s) |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings, server_time, totp_clock_offset_s, clock_offset_source, ntp_status, ntp_checked_at}` (the panel warns when the browser's clock differs by more than 60 s; `clock_offset_source` is `none`, `bootstrap` or `ntp`, `ntp_status` is `off`, `pending`, `ok`, `failed` or `out_of_range`) |
 | `POST /admin/v1/auth/clock-probe` | `{token, browser_time_ms}`, no session | `204`; once per token of `onvizitctl auth clock-offset --from-browser`, which shows root the measured offset and applies nothing without a typed `yes`; `404 probe_unknown` |
 | `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
 | `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |
@@ -2321,6 +2708,7 @@ rows still reach the doctor's side only through the owner's own SQL.
       "department_code": "dahiliye",
       "status": "filled",
       "red": true,
+      "clinicalSeverity": "red",
       "revision": 3,
       "updated_at": "2026-12-21T06:58:31Z",
       "story_approved": true,
@@ -2848,27 +3236,43 @@ CREATE TABLE conversation_trace_event (
 measured for a line, kept as `timing` events of the session's trace (nothing when there is none): `route`
 `clip` (a pre-made clip, `cached: true`; the time from asking it to play to its first audio), `live_tts` (a
 line said live, `cached: false`; from asking for it to its first audio), `stt` (a speech-to-text turn: the
-last words heard to their final text), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_id` and
+last words heard to their final text), `silent` (a line heard neither from its clip nor live: the booth showed its text
+only; `ms` 0), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_id` and
 `speaker` where known. Ids only, never text. Model calls carry their own latency (section 16).
 
 **Latency view.** `GET /admin/v1/traces/latency?from=&to=` (default the last 14 days; `platform_operator`):
 `{from, to, days: [{day, route, n, p50, p95, max}], slowest: [{route, ms, item_id, wording_id, speaker, day,
 trace_id}]}`; a model call's route is `model:<lane>`.
 
-**Reports.** `POST /api/v1/sessions/{id}/line-reports` (`201 {reported: true}`) with `category`
-(`pronunciation`, `question`, `media`, `other`), the line's `item_id`, `wording_id`, `clip_id`, `live`,
-`speaker`, and an optional `note` (≤ 280 characters). The API stores the line, the session's department and
-language, the trace id while the trace is still linked (else none) and the note **de-identified** (as in
-section 16); never the session, the visit or an identity. The booth's control is in the stage view's top band
-(pod only), next to the history and microphone buttons, shown with `reports.enabled` (default `true`: its
-patient texts in tr/en/ar/ru are signed, owner decision 121); it never pauses the interview.
+**Reports.** `POST /api/v1/sessions/{id}/line-reports` (`201 {reported: true}`) with `category` (`no_sound`
+"Ses yok / duyulmuyor", `pronunciation` "Yanlış telaffuz", `not_understood` "Soruyu anlamadım", `misheard`
+"Yanıtımı yanlış anladı / yanlış yazdı", `slow` "Çok yavaş / bekletti", `display` "Görüntü sorunu", `other`
+"Başka bir şey"; an older booth's `question` and `media` are still taken), the line's `item_id`, `wording_id`,
+`clip_id`, `live`, `speaker`, the booth `screen` (`^[a-z][a-z0-9_]{0,31}$`) and build (`app_version`), and an
+optional `note` (the booth allows 200 characters; up to 280 are taken from an older booth, 200 are kept). The
+API stores the line, the full time (`reported_at`), the session's department and language, the department
+pack's hash (`kit_version`, 16 hex), a key of the line (`line_key`: sha256 of item, wording, clip, clip or live
+and language, 32 hex), the trace id while the trace is still linked (else none) and the note **de-identified**
+(as in section 16); never the session, the visit or an identity. The booth's labelled "Sorun bildir" button is
+in the stage view's control row (pod only), in the same place on every stage screen, never on the RED screen,
+shown with `reports.enabled` (default `true`); its sheet quotes the line being reported (or the one before),
+offers to hear it again, and never pauses the interview. A voice note is not offered.
 
 `GET /admin/v1/line-reports` (filters `category`, `speaker`, `clip` = `live` / `clip` / a clip id,
 `language`, `from`, `to`, `handled` = `true` / `false`; `{items, total, offset, limit, counts}`) and
 `POST /admin/v1/line-reports/{id}/handled` `{handled: true|false}` (audited `line_report.handled` /
-`line_report.reopened`); `platform_operator` only. The admin page "Satır bildirimleri" (`/bildirimler/`) links
-each line to the question catalogue (`/sorular/?department=&item=`), where its clip is made again (section
-14.3). Reports are deleted with the traces of the same age (`traces.retention_days`).
+`line_report.reopened`); `platform_operator` only. `GET /admin/v1/line-reports/lines` (the same filters;
+`{items, total, offset, limit}`) groups them by `line_key`, the line reported most first: `{line_key, count,
+open, first_at, last_at, categories, department, item_id, label, wording_id, clip_id, live, language, speaker,
+screens, app_versions, kit_versions, notes (the latest 3), trace_ids}`; `POST
+/admin/v1/line-reports/lines/{line_key}/handled` marks every report of one line (one audit row,
+`line_report.line_handled` / `line_report.line_reopened`, with the number changed). The admin page "Satır
+bildirimleri" (`/bildirimler/`) lists by line with the count, plays the clip, links each line to the question
+catalogue (`/sorular/?department=&item=`) and asks a quote to make the line's clip again (section 14.3).
+`GET /admin/v1/telemetry/endpoints` carries `booth_reports` `{no_sound_1h, no_sound_24h, lines_24h, last_at,
+alert}` (also on the `tts` row): `warn` from one "Ses yok" report in the last hour, `alarm` from three; the
+"Bağlantılar" page shows it on the speech row. Reports are deleted with the traces of the same age
+(`traces.retention_days`).
 
 <!-- sql: ddl -->
 ```sql
@@ -2886,7 +3290,12 @@ CREATE TABLE line_report (
   language                  varchar(8)  NOT NULL,
   note                      text,
   handled_at                timestamptz,
-  handled_by                varchar(128)
+  handled_by                varchar(128),
+  reported_at               timestamptz NOT NULL,
+  screen                    varchar(32),
+  app_version               varchar(64),
+  kit_version               varchar(64),
+  line_key                  varchar(32) NOT NULL
 );
 ```
 
@@ -2914,3 +3323,369 @@ in the range (with or without a reading; null under a department filter); the ch
 readings not `complete`; `stop_words` buckets `stopped_at_word` by 10 words (`100+` last) and `stop_share` by the
 share of the story read (tenths).
 
+## 17 Pre-visit query for the hospital's systems
+
+The hospital's systems fetch the approved pre-anamnesis of one patient for one doctor on one day. Built in
+`onvizit_api.previsit_query` and `onvizit_api.routes_query`; the tests are
+`services/api/tests/test_previsit_query.py` (on PostgreSQL).
+
+- **Who may ask.** A system on the hospital network: the request must come from a loopback or private address
+  (behind the gateway, the address the gateway saw), else `403 forbidden_network`; and it presents the service
+  token `previsit_query.token` (section 9) as `Authorization: Bearer <token>`, else `401 unauthorized`. With no
+  token set the route answers `503 query_not_configured`. The route is on the pod only, beside the booth routes
+  (`/api/v1`), and needs no kiosk.
+- **What is answered.** Only a row whose story the patient approved (`patient_story_approved_at` set, status
+  `filled`), never an acceptance test row (`is_test`) or an erased row. The row is the latest revision. One
+  record per appointment, in appointment time order; several forms for one appointment (a moved appointment
+  filled again): the one written last.
+- **No record** is `200` with `status` `kayit_yok` and an empty list, never an error.
+- **Moved and cancelled appointments.** The rows of the patient number within 30 days of the day are read;
+  with none, the answer is `kayit_yok` and the appointment service is not asked. Otherwise the service is asked
+  for the patient's appointments on that day (with the TC number the rows hold, in the request body only).
+  Each appointment it lists is matched to its row by the appointment number (PAS) on any of those days; an
+  appointment with a synthesised id (no PAS number) also by the same department and the same slot
+  (`identifiers.appointment.slot`, else the time) when the row's own appointment is no longer listed on the
+  row's day. A matched row whose date, time, doctor, branch or id differ is brought up to the service's values
+  (`previsit_store.relink`, audit `previsit.link_updated` with the column names). A row on that day whose
+  appointment is not listed (or is listed with the cancel flag of section 5.1) is cancelled
+  (`link_cancelled_at`, audit `previsit.link_cancelled`) and is not answered, now or later from the stored link.
+  Only appointments of the asked doctor (`doctor_code` against the service's doctor id; equal ignoring case,
+  or equal numbers) are answered.
+- **Service down.** The stored link answers: the rows on that day with that doctor, not cancelled; the answer
+  and every record carry `verified: false`.
+- Each query writes one `data_access` audit row (`previsit.query`, the caller's address, the day, the outcome
+  and the row ids) and counts `onvizit_api_previsit_queries_total{outcome}` (`found`, `kayit_yok`,
+  `unverified`, `unauthorized`, `forbidden_network`, `invalid`, `not_configured`).
+
+```yaml
+openapi: 3.1.0
+info:
+  title: Önvizit pre-visit query
+  version: "2"
+paths:
+  /api/v1/previsit:
+    get:
+      summary: The approved pre-visit records of one patient for one doctor on one day
+      security:
+        - previsitToken: []
+      parameters:
+        - name: patient_number
+          in: query
+          required: true
+          description: The hospital's patient number (Cerebral).
+          schema: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$"}
+        - name: doctor_code
+          in: query
+          required: true
+          description: The doctor's staff code (personel kodu).
+          schema: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$"}
+        - name: date
+          in: query
+          required: true
+          description: The appointment day, YYYY-MM-DD or DD.MM.YYYY.
+          schema: {type: string}
+        - name: schema
+          in: query
+          required: false
+          description: 2 (default) for onvizit.previsit/2; 1 for the first shape, onvizit.previsit-query/1.
+          schema: {type: string, enum: ["1", "2"]}
+      responses:
+        "200":
+          description: The records, or status kayit_yok with none.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/json:
+              schema: {$ref: "schemas/previsit-query-v2.schema.json"}
+        "401": {description: "unauthorized: no or a wrong token", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+        "403": {description: "forbidden_network: not from the hospital network", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+        "422": {description: "invalid_field (ids.field: patient_number, doctor_code, date or schema)", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+        "503": {description: "query_not_configured: no token is set", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+components:
+  securitySchemes:
+    previsitToken:
+      type: http
+      scheme: bearer
+      description: The secret previsit_query.token (Settings › Anahtarlar, or onvizitctl secrets set).
+```
+
+### 17.1 The answer, `onvizit.previsit/2`
+
+The hospital's form blocks come exactly as the row holds them, under `form`, keyed by the form's own field ids
+(section 10), in the field map's order: `frmnewcomplaint` (with the signed story `9900_TC`),
+`ExaminationNoteForm`, `other`, `diagnosisPopup_TaniEkle`, and a department's own parts after them. The
+identity block is on top: `appointmentNo` (PAS no, or the synthesised `OV1-` id: `appointmentNoSource` says
+`PAS` or `Önvizit`), `patientNo` (Cerebral), `doctorCode`, `date` (`DD.MM.YYYY`), `time` (`HH:MM`),
+`branchCode` (şube kodu, empty when the service sends none), `department` (the question pack's code and the
+department name as the service sent it), `writtenAt`, `revision`, `verified` and `clinicalSeverity`: `red` or
+`non_red`, the column `clinical_severity` (owner decision 145: two values only, no triage level, no yellow or
+green anywhere in the answer). `html` is the doctor's hover
+card (section 10.4).
+
+`summary` is for the doctor, English keys and Turkish values:
+
+| Key | Content |
+| --- | --- |
+| `redReasons` | Why the visit is red: each source of `_onvizit.red.sources` as its signed `label` and the `answer` given (`"Gebelikte vajinal kanama: Evet"`; the label alone when a source has no answer, `Kırmızı bayrak` when none is labelled); empty when `clinicalSeverity` is `non_red`. |
+| `storyApprovedAt` | When the patient approved the story. |
+| `completion` | `tamamlandı` or `yarım kaldı` (section 10.6). |
+| `respondent` | `hasta`, `ebeveyn`, `çocuk` or `hasta yakını`. |
+| `important` | The must-know chips: `{type, label, value}`. |
+| `patientQuestions` | The patient's questions for the doctor, one per line: `{text, source}`, `source` `görüşme sırasında` or `sonda`. |
+| `followUps` | `{question, answer}`. |
+| `unanswered` | `{label, reason}`, `reason` `atlandı`, `sorulmadı` or `bilmiyor`. |
+| `unconfirmed` | What the patient told and did not confirm: `{label, value}`. |
+| `missingFields` | The form's own labels of the required fields left empty. |
+| `history` | Only from form map `muayene-2` (pending sign-off): `allergies`, `medicines`, `surgeries`, `smoking`, `alcohol`, each the story's sentences of that topic, for the owner's service to place (the general form has no field for them). |
+
+`icd` is `{version, suggestions: [{icd10: {code, title}, icd11: {code, title}, kind: "öneri"}]}` (a side with
+no code is null). Left out as internal: field provenance, hashes, validator names, the pack hash, the filler map,
+the note's mode, prompt and run id, the previous-context flag, the verbatim narrative, the booth's own side
+replies, the language and the `_onvizit` block itself. The whole committed example is
+`services/api/tests/fixtures/previsit_query_v2_example.json`; shortened:
+
+<!-- example: previsit-query-v2.schema.json -->
+```json
+{
+  "schema": "onvizit.previsit/2",
+  "status": "ok",
+  "verified": true,
+  "records": [
+    {
+      "appointmentNo": "RANDEVU-0001",
+      "appointmentNoSource": "PAS",
+      "patientNo": "TEST-0001",
+      "doctorCode": "PILOT-HEKIM",
+      "date": "22.12.2026",
+      "time": "10:30",
+      "branchCode": "TEST",
+      "department": {
+        "code": "kadin_dogum",
+        "name": "Kadın Hastalıkları ve Doğum"
+      },
+      "writtenAt": "2026-12-21T12:42:05+03:00",
+      "revision": 1,
+      "verified": true,
+      "clinicalSeverity": "red",
+      "form": {
+        "formMapVersion": "muayene-2",
+        "frmnewcomplaint": {
+          "complaintdefination": "İki gündür kasıklarımda kramp gibi ağrı var, dün akşamdan beri de hafif lekelenme şeklinde kanamam oldu",
+          "checkIsSecretComplaint": "",
+          "calcDate": "2",
+          "chkTime": "G",
+          "dtStartTime": "19.12.2026",
+          "9900_TC": "Şikâyet ve seyir: Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: İki gündür kasıklarımda kramp gibi ağrı var, dün akşamdan beri de hafif lekelenme şeklinde kanamam oldu. Şikâyeti 2 gün önce başlamış.\nAlerjiler: Şunlara alerjisi olduğunu söylüyor: penisilin (kaşıntı ve kızarıklık)."
+        },
+        "ExaminationNoteForm": {
+          "281008_LS": "2",
+          "633_LS": "1",
+          "4229_LS": "4",
+          "4232_LS": "1",
+          "4231_LM": [
+            "7",
+            "999"
+          ],
+          "4231_LM_D": "Alt karın",
+          "4233_LM": [
+            "1",
+            "11"
+          ],
+          "6000110_LS": "1",
+          "337_TC": ""
+        },
+        "other": {
+          "momBlood": "4",
+          "dadBlood": "5"
+        },
+        "diagnosisPopup_TaniEkle": {
+          "icdVersion": "11",
+          "rows": [],
+          "hdnPatientDiagnosisCode": ""
+        }
+      },
+      "summary": {
+        "redReasons": [
+          "Gebelikte vajinal kanama"
+        ],
+        "storyApprovedAt": "2026-12-21T12:41:50+03:00",
+        "completion": "tamamlandı",
+        "respondent": "hasta",
+        "important": [
+          {
+            "type": "Kırmızı bayrak",
+            "label": "Gebelikte vajinal kanama",
+            "value": "Evet"
+          },
+          {
+            "type": "Alerji",
+            "label": "Alerji",
+            "value": "Evet"
+          },
+          {
+            "type": "Alerji",
+            "label": "Alerjiler",
+            "value": "penisilin (kaşıntı ve kızarıklık)"
+          }
+        ],
+        "patientQuestions": [
+          {
+            "text": "Bu kanama bebeğe zarar verir mi?",
+            "source": "görüşme sırasında"
+          },
+          {
+            "text": "Ultrason ne zaman yapılacak?",
+            "source": "sonda"
+          },
+          {
+            "text": "Folik asidi ne kadar süre kullanmam gerekiyor?",
+            "source": "sonda"
+          }
+        ],
+        "followUps": [
+          {
+            "question": "Kanamanın rengi ve miktarı nasıl, günde kaç ped değiştiriyorsunuz?",
+            "answer": "Kahverengi, lekelenme gibi; ped değiştirmem gerekmedi"
+          }
+        ],
+        "unanswered": [
+          {
+            "label": "Yüksek kolesterol",
+            "reason": "atlandı"
+          },
+          {
+            "label": "Bebek hareketlerinde azalma",
+            "reason": "sorulmadı"
+          }
+        ],
+        "unconfirmed": [
+          {
+            "label": "Son rahim ağzı taraması (yıl önce)",
+            "value": "2 yıl"
+          }
+        ],
+        "missingFields": [
+          "Muayene Notu (Fizik muayene)"
+        ],
+        "history": {
+          "allergies": "Şunlara alerjisi olduğunu söylüyor: penisilin (kaşıntı ve kızarıklık).",
+          "medicines": "Düzenli olarak şu ilaçları kullanıyor: folik asit 400 mcg günde 1 tablet. Kan sulandırıcı ya da kan pulcuğu ilacı kullanımı olmadığını belirtiyor.",
+          "surgeries": "Daha önce şu ameliyatları geçirdiğini belirtiyor: sezaryen, 2023.",
+          "smoking": "Hiç sigara içmediğini belirtiyor.",
+          "alcohol": "Alkol kullanımı: Hiç kullanmıyorum."
+        }
+      },
+      "icd": {
+        "version": "11",
+        "suggestions": [
+          {
+            "icd10": {
+              "code": "O20.0",
+              "title": "Abortus tehdidi"
+            },
+            "icd11": {
+              "code": "JA40.0",
+              "title": "Abortus tehdidi"
+            },
+            "kind": "öneri"
+          }
+        ]
+      },
+      "html": "<!DOCTYPE html><html lang=\"tr\">…</html>"
+    }
+  ]
+}
+```
+
+No record:
+
+<!-- example: previsit-query-v2.schema.json -->
+```json
+{"schema": "onvizit.previsit/2", "status": "kayit_yok", "verified": true, "records": []}
+```
+
+`?schema=1` answers the first shape, `onvizit.previsit-query/1`: `{schema, status, verified, items: [{appointment_id,
+appointment_id_source (service | synthesized), patient_number, doctor_code, appointment_date (YYYY-MM-DD),
+appointment_time, branch_code, verified, clinical_severity (red | non_red), red_at, revision,
+written_at, story_approved_at, content_json, html}]}`, the row's `content_json` as it is stored.
+
+## 18 Admin search (owner request 13)
+
+One search box in the admin panel's top bar (`/` or Ctrl/Cmd+K). The panel searches its own pages, safe actions,
+runtime settings (key, Turkish and English name and help) and endpoints in the browser; the API searches the rest.
+The sources, the roles that see each, its fields and the indexes that serve them are one registry
+(`onvizit_api.search_sources`; `apps/ops-web/src/search/searchSources.json` declares the same per admin page; the
+tests fail when the two differ, a page declares nothing, or a declared field has no index).
+
+| Route | Answer |
+| --- | --- |
+| `POST /admin/v1/search` `{q, type, department, from, to, severity, completion}` | `{groups: [{source, count, more, results: [{source, ref, title, detail, href, …}]}], total, refused, audited, filters, took_ms}` |
+| `GET /admin/v1/search/facets` | `{sources, patient_sources, departments, severities, completions}` |
+
+- The query is in the body of a `POST` (origin and CSRF checked), so it is in no address or access log. Text is
+  matched folded (`onvizit_fold`): word prefixes on the full-text indexes, infixes on the trigram indexes.
+- Sources: questions (item id, label, Turkish wording, wording id, department), ICD codes (code, Turkish and English
+  title of the active tables), department forms (service code and name, `medicalServiceId`, pack code, form code),
+  prompts, accounts (username, role names), media jobs, line reports, the audit log (action, target), traces and
+  pre-visit rows. A result a role cannot open is not answered; a link to a page the role cannot open is null.
+- Pre-visit rows and traces are found only by an id or its first characters (rows also by session id and
+  appointment id), a day, and the filters `department`, `severity` (`red` | `non_red`) and `completion`
+  (`complete` | `incomplete`, rows only). A word never reaches them. Eleven digits, in one token or typed apart, may
+  be a T.C. number: they are dropped, nothing searches them, and the answer says `refused: "tc_not_searchable"`.
+  Acceptance test rows (`is_test`) are never returned. A result carries no T.C. number, name or initials.
+- A search that reads pre-visit rows or traces is one `data_access.v1` row (`search.patient_data`, target
+  `admin_search`): the roles, the sources, how many ids, appointment ids and days were typed, the filters and the
+  counts found; never the query text.
+- `search_doc` is refreshed by fingerprint (the packs' hashes and the approved wording; the active ICD version)
+  once a minute by the API process. Counts are capped at 100 (`more: true` beyond).
+
+
+## 19 Step spans: where a trace broke
+
+Every request of a visit is traced by step (`onvizit_obs.steps`; research and ranking in
+`docs/handoff/error-localisation-research.md`), so an error is named by the step it **began** at, not the one
+it showed in. On the pod and in the cloud alike; the table and the panel page are the pod's only.
+
+**Steps.** `booth.<screen>` -> `gateway.static` / `gateway.proxy` -> `api.route` -> `engine.frontier`,
+`engine.planner`, `engine.extraction`, `engine.judge`, `engine.merge`, `engine.projection`, `engine.note`,
+`engine.story` -> `call.<endpoint>` -> `lane.<name>` (speech service) -> `adapter.model`, `adapter.stt`,
+`adapter.tts`, `adapter.appointments` -> `db.write`, `log.write`.
+
+**Wire.** The booth sends W3C `traceparent` on every API call to its own origin (one trace id per visit, a new span
+id per call) and `tracestate: onvizit=s:booth.<screen>`; to an API on another origin it sends neither (no CORS
+preflight to fail), and the api starts the trace; the api sends both to the speech service, naming its own step.
+Each response carries `traceresponse` (`00-<trace id>-<span id>-01`). The speech service hands the spans it
+recorded back in `onvizit-steps` (base64url JSON, at most 48 spans and 12 000 bytes). The gateway passes them
+through; a static page it does not have logs `step_check_failed step=gateway.static check=gateway.route_known
+trace_id=<id>`.
+
+**A span** (`onvizit.step_span`): `trace_id` (32 hex), `span_id`, `parent_id` (16 hex), `service`, `step`,
+`started_at`, `duration_ms`, `status` (`ok` | `error`), `error_class`, `error_code` (a closed code: digits
+folded to `N`), `check` (the first verifier that failed in it), `check_at`, `origin_step` (the step a check
+blames, such as the caller for a request the contract does not know), `origin`, `fingerprint`, `links` (span
+ids the error came from) and `attrs` (`route` as its template, `method`, `status_code`, `lane`, `endpoint`,
+`wire`, `adapter`, `configured`, `event`, `reason`, `offered`, `accepted`, `rejected`, `fields`, `outcome`,
+`bytes`, `mime`, `logger`, `checks`, `value`). Every string is a closed token (`[A-Za-z0-9_.:/{}-]`, at most 96
+characters, never five digits in a row) or `redacted`; no session id, no patient text, no message.
+
+**Checks** (`onvizit_obs.verifiers.CHECKS`): `openapi.route_known`, `openapi.request_shape`,
+`gateway.route_known`, `wire.fields_allowed`, `adapter.matches_config`, `lane.output_schema`,
+`extraction.fact_schema`, `extraction.turn_current`, `merge.accounted`, `engine.event_accepted`,
+`projection.severity_binary`, `tts.audio`, `log.reachable`. A check never blocks the patient's flow.
+
+**Origin.** The trace's first failing check (by `check_at`); with none, the deepest step an exception surfaced in
+first; with none, the earliest error. Later errors link to it. **Group** = origin step + error class + check +
+normalised code (16 hex).
+
+**Table** `step_spans` (migration `0032_step_spans`): the spans of traces in which something failed, from the
+first failure on, with the ones held before it; a trace where nothing failed is never written. Kept 14 days and
+at most 200 000 rows (hourly).
+
+| Route (`platform_operator`) | Answer |
+| --- | --- |
+| `GET /admin/v1/steps/groups?days=1..14` (default 7) | `{days, groups: [{fingerprint, origin_step, origin_label, check, check_label, error_class, error_code, count, first_seen, last_seen, example_trace_id, timeline: [{day, count}]}], steps, checks, retention_days}` |
+| `GET /admin/v1/steps/traces/{trace_id}` | `{trace_id, status, origin_step, origin_label, surfaced_step, check, check_label, error_class, error_code, fingerprint, chain, downstream, waterfall: [{span_id, parent_id, service, step, label, depth, offset_ms, duration_ms, status, check, error_class, error_code, origin, links, attrs}]}`; `404 not_found` for an unknown or malformed id |
+
+The panel's page is **Hata kaynağı** (`/hata-kaynagi/`). On the server: `onvizitctl trace explain <trace-id>
+[--json]` prints the chain and the first failing check (exit 0 nothing failed, 1 no spans kept, 3 an origin
+named).

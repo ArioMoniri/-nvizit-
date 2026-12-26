@@ -13,6 +13,7 @@ on plain folders (no object store, no network, standard library only):
 
           <out>/clips/<sha>.mp3     the audio, byte-identical
           <out>/clips/<sha>.voice   voice fingerprint sidecar, when the store has one
+          <out>/clips/<sha>.align.json  the clip's letter timing (read-along), when the store has one
           <out>/manifest.json       the manifest the copy was verified against
           <out>/SHA256SUMS          hash index; ``sha256sum --check SHA256SUMS`` works in <out>
 
@@ -48,6 +49,8 @@ INDEX_NAME = "SHA256SUMS"
 MANIFEST_NAME = "manifest.json"
 EXPORT_CLIPS = "clips"
 DEFAULT_PREFIX = "clips/"
+#: The letter timing kept next to a clip (services/inference voice/alignment.py).
+ALIGN_SUFFIX = ".align.json"
 _CHUNK = 1 << 20
 
 
@@ -236,6 +239,13 @@ def cmd_export(args: argparse.Namespace) -> int:
             lines[f"{EXPORT_CLIPS}/{sidecar.name}"] = digest
         else:
             (out / EXPORT_CLIPS / sidecar.name).unlink(missing_ok=True)
+        timing = folder / f"{entry.sha}{ALIGN_SUFFIX}"
+        if timing.is_file():
+            digest = sha256_file(timing)[0]
+            _copy_verified(timing, out / EXPORT_CLIPS / timing.name, digest)
+            lines[f"{EXPORT_CLIPS}/{timing.name}"] = digest
+        else:
+            (out / EXPORT_CLIPS / timing.name).unlink(missing_ok=True)
     _write_atomic(out / MANIFEST_NAME, manifest_bytes)
     _write_atomic(out / INDEX_NAME, index_text(lines).encode("utf-8"))
     print(f"collect_clips: {len(entries)}/{len(entries)} clips exported ({copied} copied): OK")
@@ -249,6 +259,7 @@ def check_export(source: Path, entries: list[Entry]) -> list[str]:
     for entry in entries:
         allowed.add(f"{EXPORT_CLIPS}/{entry.sha}.mp3")
         allowed.add(f"{EXPORT_CLIPS}/{entry.sha}.voice")
+        allowed.add(f"{EXPORT_CLIPS}/{entry.sha}{ALIGN_SUFFIX}")
     problems: list[str] = []
     if any(name not in allowed for name in index):
         problems.append("index: lists a file that is not a manifest clip")
@@ -259,11 +270,14 @@ def check_export(source: Path, entries: list[Entry]) -> list[str]:
         name = f"{EXPORT_CLIPS}/{entry.sha}.mp3"
         if index.get(name) != entry.audio_sha256:
             problems.append(f"{entry.short}: index does not match the manifest")
-        sidecar = f"{EXPORT_CLIPS}/{entry.sha}.voice"
-        if sidecar in index:
-            path = source / sidecar
-            if not path.is_file() or sha256_file(path)[0] != index[sidecar]:
-                problems.append(f"{entry.short}: voice sidecar does not match the index")
+        for sidecar, what in (
+            (f"{EXPORT_CLIPS}/{entry.sha}.voice", "voice sidecar"),
+            (f"{EXPORT_CLIPS}/{entry.sha}{ALIGN_SUFFIX}", "letter timing"),
+        ):
+            if sidecar in index:
+                path = source / sidecar
+                if not path.is_file() or sha256_file(path)[0] != index[sidecar]:
+                    problems.append(f"{entry.short}: {what} does not match the index")
     done = {p.split(":", 1)[0] for p in problems}
     problems += [p for p in check_folder(source / EXPORT_CLIPS, entries) if p.split(":", 1)[0] not in done]
     return problems
@@ -293,6 +307,9 @@ def cmd_import(args: argparse.Namespace) -> int:
             fingerprint = entry.fingerprint.encode("utf-8") if entry.fingerprint else b""
         if fingerprint and not (sidecar.is_file() and sidecar.read_bytes() == fingerprint):
             _write_atomic(sidecar, fingerprint)
+        timing = f"{EXPORT_CLIPS}/{entry.sha}{ALIGN_SUFFIX}"
+        if timing in index:
+            _copy_verified(source / timing, folder / f"{entry.sha}{ALIGN_SUFFIX}", index[timing])
         # A manifest clip is static: it must not carry the mark that lets the retention job delete it.
         clip.with_suffix(".session").unlink(missing_ok=True)
     problems = check_folder(folder, entries)

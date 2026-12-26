@@ -6,10 +6,19 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-22, pack revision 33, signed in decision 160; on-site sim item 2): the alert row and the
+# likelihood of `retinal_detachment_signs`. Signed in revision 33 (decision 160).
+# 0.1.2 (2026-12-23, pack revision 39, owner decision 195): the sudden vision loss alert row also says
+# "gorme kayb" ("görme kaybı", "görme kaybım", "aniden görme kaybı oldu"; as a word start also "görmemi
+# kaybettim"), so a story that tells it is a told red flag. No prior, likelihood, other cue, alert or dedupe
+# rule changed.
+# 0.1.3 (2026-12-23, combined at integration on the hospital line, no wording change): revision 33's 0.1.2 (the
+# `retinal_detachment_signs` row and likelihood, decision 160) and revision 39's 0.1.2 (the "gorme kayb" cue, decision
+# 195) were each one step on from 0.1.1; 0.1.3 carries both, recorded with the later signature (revision 39).
 department: goz_hastaliklari
-version: "0.1.1"
+version: "0.1.3"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 39, decision: 195}
 sources:
   - "AAO 2023 Preferred Practice Pattern: Conjunctivitis"
   - "AAO 2020 Preferred Practice Pattern: Primary Open-Angle Glaucoma"
@@ -52,14 +61,20 @@ hypotheses:
     aliases: ["goz travmasi", "eye trauma", "kimyasal yanik", "chemical burn", "yabanci cisim"]
     cues: ["carpti", "kimyasal", "kacti", "darbe"]
 alerts:
-  - cues: ["aniden goremiyor", "birden gormez", "gozum karard", "perde in"]
+  - cues: ["aniden goremiyor", "birden gormez", "gozum karard", "perde in", "gorme kayb"]
     items: [sudden_vision_loss]
   - cues: ["gozume kimyasal", "gozume camasir", "gozume kirec", "gozume deterjan", "gozume ilac kac"]
     items: [chemical_eye_injury]
   - cues: ["gozum cok agri"]
     items: [painful_red_eye_vision]
+  # 0.1.2 (pack revision 33, signed in decision 160; on-site sim item 2): a curtain, shadow, flashes or floaters.
+  - cues: ["perde in", "perde gibi", "golge in", "golge var", "isik cak", "simsek cak", "ucusan cisim", "ucusan nokta", "sinek ucus"]
+    items: [retinal_detachment_signs]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["gozume batti", "gozume capak", "gozume metal", "taslama", "gozume cubuk"]
+    items: [penetrating_eye_injury]
 likelihoods:
   sudden_vision_loss:
     p_yes: {retinal_vascular: 0.8, glaucoma: 0.15, uveitis_keratitis: 0.2, eye_trauma: 0.2, default: 0.02}
@@ -67,6 +82,9 @@ likelihoods:
     p_yes: {uveitis_keratitis: 0.75, glaucoma: 0.3, eye_trauma: 0.5, conjunctivitis_surface: 0.08, default: 0.02}
   chemical_eye_injury:
     p_yes: {eye_trauma: 0.6, default: 0.01}
+  # 0.1.2 (pack revision 33, signed in decision 160).
+  retinal_detachment_signs:
+    p_yes: {retinal_vascular: 0.7, default: 0.02}
   pain_present:
     p_yes: {conjunctivitis_surface: 0.5, uveitis_keratitis: 0.85, glaucoma: 0.45, eye_trauma: 0.9, retinal_vascular: 0.15, cataract: 0.05, refractive_routine: 0.15}
   onset:

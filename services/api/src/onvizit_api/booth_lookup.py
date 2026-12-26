@@ -14,11 +14,12 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import re
 import uuid
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from onvizit_obs import SafeError
@@ -26,14 +27,24 @@ from onvizit_obs.tlspin import pin_key
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import acceptance_patients, audit, department_discovery, settings_store, tc
+from onvizit_api import (
+    acceptance_patients,
+    audit,
+    department_discovery,
+    kiosk_errors,
+    previsit_store,
+    settings_store,
+    tc,
+)
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
     LookupResult,
     LookupUnavailable,
+    UnavailableReason,
     identifiers_document,
     lookup_for,
+    start_values,
 )
 from onvizit_api.canonical import utcnow
 from onvizit_api.metrics import APPOINTMENT_LOOKUPS
@@ -52,12 +63,33 @@ APPOINTMENT_KEYS = (
     "appointments.url",
     "appointments.timeout_ms",
     "appointments.field_map",
+    "appointments.method",
+    "appointments.auth_header",
+    "appointments.auth_prefix",
+    "appointments.request_template",
+    "appointments.patient_scope",
+    "appointments.date_formats",
+    "appointments.doctor_optional",
+    "appointments.synthesize_id",
     "appointments.tls_pin_sha256",
 )
+#: The outcome of the latest call -> the configuration fault the health profile names (none otherwise):
+#: the key refused, the request refused (body template, method), the answer not readable (field map,
+#: date formats, a missing id or doctor).
+FAULTS = {"unauthorized": "auth", "request_rejected": "request", "bad_response": "response"}
 API_KEY = "appointments.api_key"
+#: The health and panel warning when the service never sends its own appointment number.
+PAS_MISSING = "pas_missing"
 _MINUTE, _HOUR = 60.0, 3600.0
 #: Top-level keys of the form JSON that are not parts of the form.
 _NOT_PARTS = frozenset({"schema", "form_map_version"})
+
+
+def appointment_values(snap: settings_store.Snapshot, settings: Any) -> dict[str, Any]:
+    """The ``appointments.*`` values in force: the panel's where it set a key, else the start value."""
+    values = {**snap.values, **start_values(settings)}
+    values.update({k: snap.values[k] for k in APPOINTMENT_KEYS if k in snap.changed})
+    return values
 
 
 def _no_result() -> SafeError:
@@ -74,13 +106,56 @@ class LookupLimits:
     global_per_min: int
 
 
-def lookup_limits(settings: Any) -> LookupLimits:
-    """The limits as they are set now; read on every lookup, so a changed setting applies at once."""
+#: Panel key -> start setting of each limit.
+LIMIT_KEYS = {
+    "lookup.ticket_ttl_s": "lookup_ticket_ttl_s",
+    "lookup.rate_per_kiosk_per_min": "lookup_rate_per_kiosk_per_min",
+    "lookup.rate_per_kiosk_per_hour": "lookup_rate_per_kiosk_per_hour",
+    "lookup.rate_global_per_min": "lookup_rate_global_per_min",
+}
+KIOSK_LIMITS_KEY = "lookup.kiosk_limits"
+#: What a kiosk is counted by (``deps.kiosk_id``): its enrolled device, else its source address.
+_KIOSK = re.compile(r"^(addr|device):[A-Za-z0-9.:_%\[\]-]{1,80}$")
+#: The bounds of a kiosk's own limits: the same as the limits for every kiosk.
+KIOSK_BOUNDS = {"per_min": (1, 60), "per_hour": (1, 1000)}
+
+
+def validate_kiosk_limits(value: Any) -> dict[str, dict[str, int]]:
+    """``lookup.kiosk_limits``: kiosk (``addr:<ip>`` or ``device:<id>``) -> ``{per_min, per_hour}`` (either
+    or both, each within the bounds of the limit for every kiosk). ValueError otherwise."""
+    if not isinstance(value, dict) or len(value) > 64:
+        raise ValueError("lookup.kiosk_limits: an object of at most 64 kiosks")
+    for kiosk, limits in value.items():
+        if not isinstance(kiosk, str) or not _KIOSK.match(kiosk):
+            raise ValueError("lookup.kiosk_limits: a kiosk is addr:<address> or device:<id>")
+        if not isinstance(limits, dict) or not limits or set(limits) - set(KIOSK_BOUNDS):
+            raise ValueError("lookup.kiosk_limits: per_min and/or per_hour for each kiosk")
+        for name, n in limits.items():
+            low, high = KIOSK_BOUNDS[name]
+            if type(n) is not int or not low <= n <= high:
+                raise ValueError(f"lookup.kiosk_limits: {name} is {low}-{high}")
+    return value
+
+
+def lookup_limits(
+    settings: Any, snap: settings_store.Snapshot | None = None, kiosk: str | None = None
+) -> LookupLimits:
+    """The limits as they are set now, read on every lookup so a change applies at once: a key set in the
+    admin panel wins over the start setting, and a kiosk named in ``lookup.kiosk_limits`` has its own
+    per-minute and per-hour limit (the others keep the limit for every kiosk). The limit is never off."""
+    values = {attr: getattr(settings, attr) for attr in LIMIT_KEYS.values()}
+    if snap is not None:
+        values |= {attr: snap.values[key] for key, attr in LIMIT_KEYS.items() if key in snap.changed}
+    own: Mapping[str, int] = {}
+    if snap is not None and kiosk is not None:
+        table = snap.values.get(KIOSK_LIMITS_KEY) or {}
+        found = table.get(kiosk) if isinstance(table, dict) else None
+        own = found if isinstance(found, dict) else {}
     return LookupLimits(
-        ticket_ttl_s=settings.lookup_ticket_ttl_s,
-        per_kiosk_per_min=settings.lookup_rate_per_kiosk_per_min,
-        per_kiosk_per_hour=settings.lookup_rate_per_kiosk_per_hour,
-        global_per_min=settings.lookup_rate_global_per_min,
+        ticket_ttl_s=values["lookup_ticket_ttl_s"],
+        per_kiosk_per_min=int(own.get("per_min", values["lookup_rate_per_kiosk_per_min"])),
+        per_kiosk_per_hour=int(own.get("per_hour", values["lookup_rate_per_kiosk_per_hour"])),
+        global_per_min=values["lookup_rate_global_per_min"],
     )
 
 
@@ -115,6 +190,19 @@ class RateLimiter:
 
     def tracked(self) -> int:
         return len(self._kiosks)
+
+    def reset(self, kiosk: str) -> int:
+        """Forget ``kiosk``'s attempts (the admin's "reset the limit for this kiosk"); the limits stay as
+        they are. Returns how many attempts were forgotten."""
+        return len(self._kiosks.pop(kiosk, ()))
+
+    def waiting(self, kiosk: str, now: float, limits: LookupLimits) -> float:
+        """Seconds until ``kiosk`` may look up again by its own windows (0: it may now). Counts nothing."""
+        hits = self._kiosks.get(kiosk, deque())
+        return max(
+            self._wait(hits, now, _MINUTE, limits.per_kiosk_per_min),
+            self._wait(hits, now, _HOUR, limits.per_kiosk_per_hour),
+        )
 
     @staticmethod
     def _wait(hits: deque[float], now: float, window: float, limit: int) -> float:
@@ -179,6 +267,10 @@ class LookupService:
         self.now = now
         self.limiter = RateLimiter()
         self.last_outcome = "none"
+        #: Appointments seen since the process started with the service's own number (PAS no) and with
+        #: a synthesised one: only synthesised ones is the panel's warning "PAS no gelmiyor".
+        self.ids_from_service = 0
+        self.ids_synthesized = 0
         # Today's cloud deployment has no appointment lookup: unless a service is set there, the route
         # answers "no result" without reading or writing anything.
         self.enabled = settings.deployment == "onprem" or settings.appointments_adapter == "http"
@@ -186,15 +278,51 @@ class LookupService:
     def status(self) -> dict[str, str]:
         """For the health profile: ``appointments`` is ``http``, ``fake`` (the in-process double, or an
         http address answered by the stand-in server) or ``not_configured``; ``appointments_last`` is the
-        outcome code of the latest call (``unauthorized`` and ``bad_response`` are configuration faults)."""
+        outcome code of the latest call, and ``appointments_fault`` the configuration fault it shows
+        (``auth`` on 401/403, ``request`` on 400/405/415/422, ``response`` on an unreadable answer);
+        ``appointments_warning`` is ``pas_missing`` when every appointment seen since the start came
+        without the service's own number (the id was synthesised), else ``none``."""
         name = "fake" if getattr(self.adapter, "stand_in", False) else self.adapter.name
-        return {"appointments": name, "appointments_last": self.last_outcome}
+        return {
+            "appointments": name,
+            "appointments_last": self.last_outcome,
+            "appointments_fault": FAULTS.get(self.last_outcome, "none"),
+            "appointments_warning": self.warning(),
+        }
+
+    def warning(self) -> str:
+        return PAS_MISSING if self.ids_synthesized and not self.ids_from_service else "none"
+
+    def _seen(self, result: LookupResult) -> None:
+        for appointment in result.appointments:
+            if appointment.synthesized:
+                self.ids_synthesized += 1
+            else:
+                self.ids_from_service += 1
+
+    async def find(self, number: str, on: dt.date) -> LookupResult:
+        """The service's answer for one person and day, for the query API (contract section 17): the
+        adapter the settings select now, and the outcome kept for the health profile. Raises
+        :class:`LookupNoMatch` or :class:`LookupUnavailable` (``not_configured`` without a service)."""
+        if not self.enabled:
+            raise LookupUnavailable("not_configured")
+        async with self.sessionmaker() as db, db.begin():
+            await self._configure(db)
+        outcome, result = await self._ask(number, on)
+        self.last_outcome = outcome
+        if result is not None:
+            return result
+        if outcome == "no_match":
+            raise LookupNoMatch
+        raise LookupUnavailable(cast("UnavailableReason", outcome))
 
     # ── lookup ──────────────────────────────────────────────────────────────────────────────────────
 
     async def lookup(self, kiosk: str, number: str) -> dict[str, Any]:
         """The body of ``200``; raises the ``SafeError`` of section 5.3 otherwise."""
-        limits = lookup_limits(self.settings)
+        async with self.sessionmaker() as db:
+            snap = await settings_store.snapshot(db)
+        limits = lookup_limits(self.settings, snap, kiosk)
         now = self.now()
         wait = self.limiter.acquire(kiosk, now.timestamp(), limits)
         if wait is not None:
@@ -253,58 +381,64 @@ class LookupService:
             )
         APPOINTMENT_LOOKUPS.labels(outcome=outcome).inc()
         if body is None:
-            raise _no_result()
+            # "No such appointment" is a normal outcome; a failed appointment service is a booth error for
+            # the admin panel (the patient's answer is the same either way).
+            failed = outcome not in ("no_match", "disabled", "found", "test")
+            raise kiosk_errors.mark(_no_result(), "lookup_failed") if failed else _no_result()
         return body
 
     async def _configure(self, db: AsyncSession) -> None:
         """Follow the panel: once an ``appointments.*`` key has been set there, the adapter is the one
-        those settings select (rebuilt when they change), with the key from the secrets store."""
+        those settings select (rebuilt when they change), with the key from the secrets store. A key the
+        panel never set keeps the value the process was started with."""
         if self.secrets is not None:
             await self.secrets.refresh()
         snap = await settings_store.snapshot(db)
         if not any(k in snap.changed for k in APPOINTMENT_KEYS):
             return
-        config = json.dumps([snap.values[k] for k in APPOINTMENT_KEYS], sort_keys=True)
+        values = appointment_values(snap, self.settings)
+        config = json.dumps([values[k] for k in APPOINTMENT_KEYS], sort_keys=True)
         if config != self._config:
             self.pins.clear()
-            address = pin_key(snap.values["appointments.url"])
-            if address and snap.values["appointments.tls_pin_sha256"]:
-                self.pins[address] = snap.values["appointments.tls_pin_sha256"]
+            address = pin_key(values["appointments.url"])
+            if address and values["appointments.tls_pin_sha256"]:
+                self.pins[address] = values["appointments.tls_pin_sha256"]
             key = self.secrets.getter(API_KEY) if self.secrets is not None else ""
-            self.adapter = lookup_for(snap.values, self.client, key)
+            self.adapter = lookup_for(values, self.client, key)
             self._config = config
 
     async def _ask(self, number: str, today: dt.date) -> tuple[str, LookupResult | None]:
         try:
-            return "found", await self.adapter.find(number, today)
+            result = await self.adapter.find(number, today)
         except LookupNoMatch:
             return "no_match", None
         except LookupUnavailable as exc:
             return exc.reason, None
+        self._seen(result)
+        return "found", result
 
     @staticmethod
     async def _existing(db: AsyncSession, number: str, today: dt.date) -> dict[str, dict[str, Any]]:
+        """The person's rows from today on, by appointment id (the row's visit date is its appointment's
+        date, which need not be today). ``state``: ``complete`` for a whole pre-visit no admin reopened,
+        else ``open`` (owner rules, 24 Dec 2026): the same rule ``start_from_ticket`` applies."""
         rows = (
             await db.execute(
-                select(
-                    PrevisitRecord.appointment_id,
-                    PrevisitRecord.status,
-                    PrevisitRecord.revision,
-                    PrevisitRecord.written_at,
-                    PrevisitRecord.content_json,
-                ).where(PrevisitRecord.tc == number, PrevisitRecord.visit_date == today)
+                select(PrevisitRecord).where(PrevisitRecord.tc == number, PrevisitRecord.visit_date >= today)
             )
-        ).all()
+        ).scalars()
         out: dict[str, dict[str, Any]] = {}
         for row in rows:
             if row.status == "empty":
                 continue  # identifiers or context only: nothing the patient filled
+            complete = previsit_store.is_complete(row) and not await previsit_store.reopened(db, row)
             written = row.written_at.astimezone(ISTANBUL).isoformat() if row.written_at else None
             out[row.appointment_id] = {
                 "status": row.status,
                 "written_at": written,
                 "revision": row.revision,
                 "parts": _filled_parts(row.content_json),
+                "state": "complete" if complete else "open",
             }
         return out
 

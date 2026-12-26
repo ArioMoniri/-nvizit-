@@ -156,6 +156,22 @@ describe("the guide (reducer)", () => {
     expect(all.filter((x) => x === tr.booth2.guide.about("Ağrı"))).toHaveLength(1);
   });
 
+  it("owner finding 15: right after the story, the transition line alone, never a topic lead-in on top of it", async () => {
+    const narrative = SessionState.parse(await stateFixture("narrative"));
+    const first = await onsetUnit({ item_id: "pain_site", context: { about_label: "Ağrının yeri" } });
+    const later = await onsetUnit({ item_id: "pain_character", context: { about_label: "Ağrının yeri" } });
+    const st = shown(run([
+      { type: "server", state: narrative, copy }, { type: "wait" },
+      { type: "server", state: first, copy }, { type: "wait" },
+      { type: "server", state: later, copy },
+    ]));
+    const all = texts(st);
+    const at = all.indexOf(first.question!.text_tr);
+    expect(all.slice(at - 1, at)).toEqual([tr.chat.phrases.transition_questions]);
+    // The topic counts as introduced: not said later either.
+    expect(all.filter((x) => x === tr.booth2.guide.about("Ağrının yeri"))).toHaveLength(0);
+  });
+
   it("sim r3 M6: a question whose item the patient already told is put as a check (question.told)", async () => {
     const q3 = SessionState.parse(await stateFixture("question_3"));
     const told = { label_tr: "Tek tarafta ani güçsüzlük veya uyuşma", value_tr: "Evet" };
@@ -209,7 +225,8 @@ describe("direct answers and intents (pure)", () => {
     expect(intentOf("ne alakası var", tr, "tr")).toBe("why_asked");
     expect(intentOf("Ne demek?", tr, "tr")).toBe("not_understood");
     expect(intentOf("tekrar", tr, "tr")).toBe("repeat");
-    expect(intentOf("görevli çağırın", tr, "tr")).toBe("call_staff");
+    // No staff-call feature (owner decision): asking for staff is not an intent.
+    expect(intentOf("görevli çağırın", tr, "tr")).toBeNull();
     expect(intentOf("yoruldum", tr, "tr")).toBe("stop");
     expect(intentOf("yok", tr, "tr")).toBeNull();
     expect(intentOf("üç gündür başım ağrıyor", tr, "tr")).toBeNull();
@@ -403,15 +420,15 @@ describe("the guide on the page", () => {
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
-  it("'görevli çağırın' opens the staff-call sheet; 'yoruldum' opens the finish-early dialog", async () => {
+  it("'görevli çağırın' opens no staff-call sheet; 'yoruldum' opens the finish-early dialog", async () => {
     const q1 = await stateFixture("question_1");
     q1.can_finish_early = true;
     mockApi(q1);
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(composer(), "görevli çağırın{Enter}");
-    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Evet, çağır" })).toBeInTheDocument();
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Vazgeç" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("dialog")).toBeNull();
     await userEvent.type(composer(), "yoruldum{Enter}");
     expect(await screen.findByRole("dialog", { name: tr.common.tiredConfirmTitle })).toBeInTheDocument();
   });

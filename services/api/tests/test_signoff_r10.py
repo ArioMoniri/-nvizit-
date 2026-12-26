@@ -64,9 +64,9 @@ def test_f19_no_red_note_without_red_or_for_another_rule(repo) -> None:
     assert _notes(repo, "kardiyoloji", ["r_cp_breathless"], "RED") == []
 
 
-def test_f1_exertional_breathlessness_yellow_note(repo) -> None:
+def test_f1_exertional_breathlessness_rule_note(repo) -> None:
     got = _notes(repo, "kardiyoloji", ["y_cp_exertional_breathless"], "YELLOW")
-    assert got == [{"code": "yellow_note", "text_tr": EXERTIONAL}]
+    assert got == [{"code": "rule_note", "text_tr": EXERTIONAL}]
 
 
 def test_red_note_is_a_schema_prompt_code() -> None:
@@ -118,7 +118,12 @@ async def test_f7_told_red_flag_is_asked_as_the_signed_check(make_app, staff_hea
         assert q["item_id"] == "sudden_one_side_weakness"
         told = q["told"]
         assert told["value"] == "yes" and told["fact_id"]
-        assert q["confirm_tr"] == f"Anlattığınıza göre: {told['label_tr']}: {told['value_tr']}. Doğru mu?"
+        # Pack revision 33 (decision 152, signed in decision 160): the item's own confirmation of the told
+        # "yes".
+        assert q["confirm_tr"] == (
+            "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu "
+            "söylediniz. Doğru anladım mı?"
+        )
         # "Evet" answers with the told value: RED, with the onset prompt for staff.
         state = await answer(client, sid, q["item_id"], told["value"], "c1")
         assert state["screen"] == "red_core"

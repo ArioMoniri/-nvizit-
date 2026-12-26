@@ -1,20 +1,23 @@
 "use client";
 import { useState, type InputHTMLAttributes } from "react";
+import { submitWhenComplete } from "@/onprem/typeAnywhere";
 
 const LENGTH = 6;
 
 /**
  * The six digits of a one-time code, drawn as six boxes. It is one real input underneath (one label,
  * one value, the platform's one-time-code autofill and paste), so a pasted "123 456" or "123-456" lands
- * whole: everything but digits is dropped and the rest cut at six.
+ * whole: everything but digits is dropped and the rest cut at six. At six digits the form is sent by itself
+ * once every other field of it is filled (on-site spec D1; `autoSubmit={false}` to keep it waiting).
  */
 export function CodeInput({
   id,
   value,
   onChange,
   className,
+  autoSubmit = true,
   ...rest
-}: { id: string; value: string; onChange: (digits: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "id">) {
+}: { id: string; value: string; onChange: (digits: string) => void; autoSubmit?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "id">) {
   const [focused, setFocused] = useState(false);
   const toEnd = (el: HTMLInputElement) => {
     const n = el.value.length;
@@ -33,7 +36,11 @@ export function CodeInput({
         spellCheck={false}
         required
         value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, LENGTH))}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "").slice(0, LENGTH);
+          onChange(digits);
+          if (autoSubmit && digits.length === LENGTH && value.length !== LENGTH) submitWhenComplete(e.currentTarget, digits);
+        }}
         onFocus={(e) => {
           setFocused(true);
           toEnd(e.currentTarget);

@@ -42,6 +42,15 @@ objects = "var/objects"
 [api]
 # Any api setting by its field name (the ONVIZIT_<NAME> variable, lower case, without the prefix).
 inference_url = "http://127.0.0.1:8001"
+# How long the end of a visit waits for the model's doctor note and story before the signed templates
+# (default 20 on the pod, 0.1 to 120; the variable ONVIZIT_PREVISIT_TEXT_DEADLINE_S is the same setting).
+# previsit_text_deadline_s = 20
+
+[booth]
+# The patient languages the booth offers (Turkish always). A language listed here is offered only when its
+# pack translations and booth texts are in this release's knowledge directory and signed; any other is
+# never shown. Unset: Turkish only.
+languages = ["tr"]   # e.g. ["tr", "en", "ar", "ru"]
 
 [services]
 # Loopback listeners of the two inner processes; the gateways are the only doors from outside.
@@ -61,7 +70,9 @@ log = "var/log"                   # one rotated log per process under `onvizitct
 [defaults.model]
 base_url = "http://127.0.0.1:8790"   # loopback example; the pod's address is typed in the admin panel
 api_style = "responses"              # responses | chat_completions
-name = "local-model"                 # sent as `model`
+name = ""                            # sent as `model`; empty = no model call (the booth runs on its rules)
+allowed_names = []                   # optional: when set, the only names that may be called
+thinking = "off"                     # off | on: chat_template_kwargs.enable_thinking
 max_parallel = 64                    # 1-256
 
 [defaults.stt]
@@ -95,6 +106,43 @@ appointment = 8793
 # clock is behind and has no time server (NTP) yet, between -3600 and 3600. Root sets it with
 # `onvizitctl auth clock-offset`; health warns while it is not 0. Fix the clock, then set it back to 0.
 totp_clock_offset_s = 0
+# The hospital's time source; empty = none. A time server, "host" or "host:port" (SNTP, UDP 123), or, where
+# UDP 123 is closed, an "https://<host>[:port]" address of a hospital server whose clock is right (the
+# appointment service's): its Date header is read, good to about a second. Set: the api measures
+# the offset from it at start and every hour and uses that one when it differs by more than 5 s (bounded to
+# -3600..3600, logged and audited; a failed query keeps the last value). Once by hand:
+# `onvizitctl auth clock-offset --from-ntp`.
+ntp_host = ""
+
+[backup]
+# Scheduled database backups (onvizitctl db backup --scheduled; under `onvizitctl run` the supervisor runs
+# it every hour, under systemd onvizit-backup.timer does). A backup is taken when the last good one is
+# interval_hours old, read back (pg_restore --list) and checksummed; the newest `keep` stay in
+# var/backups. copy_to: an absolute folder on another disk or a mounted share each new dump is copied to
+# (the same number kept there); empty = none. The admin panel's `backup.copy_to` (Ayarlar › Yedekler, read
+# every round) wins over this once it is set there. `onvizitctl health` warns when the last one failed or is
+# older than the interval. Restore: onvizitctl stop; onvizitctl db restore FILE --yes.
+enabled = true
+interval_hours = 24
+keep = 7
+copy_to = ""
+
+[limits]
+# Memory and CPU per process: memory_mb is the resident memory of the whole process group, cpu_percent is
+# CPU (100 = one core); 0 = none. Under `onvizitctl run` the supervisor restarts a process that stays over
+# memory_mb for 30 s and reports CPU (`onvizitctl status`, health `resources`); under systemd they are the
+# units' MemoryMax= and CPUQuota=. Defaults: postgres 4096 MB / 800 %, api 3072 / 400, inference 2048 / 400,
+# gateway-booth 768 / 200, gateway-admin 512 / 100, stand-ins 512 / 100. Override one per table:
+# [limits.api]
+# memory_mb = 4096
+# cpu_percent = 800
+
+[network]
+# Endpoint addresses (`*.url` in the admin panel or `onvizitctl settings set`) may name a host when every
+# address it resolves to is loopback or private (10/8, 172.16/12, 192.168/16, fc00::/7); a public answer is
+# refused when the address is set and again on every connection. Leave empty to accept any such name, or
+# list the exact names to accept only those (they may also resolve to link-local addresses).
+allowed_hosts = []
 
 [logging]
 # The api's application log levels, logger=LEVEL pairs (onvizit and below), comma separated; the lines go

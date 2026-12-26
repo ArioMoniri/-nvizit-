@@ -1,0 +1,370 @@
+/*
+ * The orb in the booth (owner decision 156): the welcome (OrbIntro), the onboarding page transition
+ * (OrbWipe) and the halo behind the onboarding pages' main card. Its own file and its own components, with
+ * one small mount point each, so the stage's other work merges cleanly. Once the pre-visit starts there is
+ * no orb and no halo: Viva floats blended into the page as before.
+ */
+
+/* ---------- The welcome ---------- */
+.ob-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  /* A tap skips it; nothing under it can be pressed while it covers the page. */
+  pointer-events: auto;
+  touch-action: none;
+}
+.ob-intro__wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(55% 50% at 12% 8%, #ddf5ef 0%, transparent 70%),
+    radial-gradient(50% 45% at 92% 18%, #ece6fb 0%, transparent 70%),
+    radial-gradient(60% 50% at 78% 100%, #fbe7f1 0%, transparent 72%),
+    radial-gradient(55% 45% at 6% 96%, #e3eefc 0%, transparent 70%),
+    #f8f8fb;
+}
+.ob-intro__lockup {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+.ob-intro__wm {
+  --ob-fs: clamp(64px, 9vw, 132px) !important;
+}
+.ob-intro__hello {
+  margin: 0;
+  max-width: 34ch;
+  font: 600 clamp(1.15rem, 1.8vw, 1.45rem) / 1.35 var(--font-sans);
+  color: #48484a;
+}
+.ob-intro__flyer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 480px;
+  opacity: 0;
+  line-height: 0;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+.ob-intro__video {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  opacity: 0;
+}
+.ob-intro[data-video] .ob-intro__video {
+  opacity: 1;
+}
+.ob-intro[data-video] .ob-intro__css {
+  visibility: hidden;
+}
+/* Still: the lockup holds with a still orb (no flight), then one 120 ms cross-fade. */
+.ob-intro[data-mode="still"] .ob-intro__flyer {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-intro__flyer {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ob-intro__video {
+    display: none;
+  }
+  .ob-intro[data-video] .ob-intro__css {
+    visibility: visible;
+  }
+}
+
+/* ---------- The onboarding page transition ---------- */
+.ob-wipe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 55;
+  width: 600px;
+  height: 600px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background:
+    radial-gradient(34% 30% at 34% 30%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(40% 34% at 70% 34%, color-mix(in srgb, #3cc4c6 45%, transparent), transparent 70%),
+    radial-gradient(40% 36% at 30% 70%, color-mix(in srgb, #f4bcd8 55%, transparent), transparent 70%),
+    radial-gradient(36% 32% at 68% 70%, color-mix(in srgb, #b9a8f4 55%, transparent), transparent 70%),
+    radial-gradient(closest-side, #f3f1fb 0 62%, color-mix(in srgb, #f3f1fb 60%, transparent) 82%, transparent 100%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ob-wipe {
+    background: #f3f1fb;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-wipe {
+    display: none;
+  }
+}
+
+/* ---------- The halo behind the onboarding pages' main card ---------- */
+/* The T.C. and appointment pages: behind the keypad or the confirm tray, tied to it by CSS anchor
+   positioning (it follows the tray wherever the stage puts it, with no script). */
+.stg .sg-dock {
+  anchor-name: --ob-dock;
+}
+.stg > .ob-halo--dock {
+  --ob-halo-out: 26px;
+  position-anchor: --ob-dock;
+  inset: auto;
+  top: calc(anchor(top) - var(--ob-halo-out));
+  bottom: calc(anchor(bottom) - var(--ob-halo-out));
+  left: calc(anchor(left) - var(--ob-halo-out));
+  right: calc(anchor(right) - var(--ob-halo-out));
+  z-index: 0;
+}
+@supports not (anchor-name: --ob-dock) {
+  .stg > .ob-halo--dock {
+    display: none;
+  }
+}
+/* The consent page: around its card (a band only: no tint under the text). */
+.pw-panel > .ob-halo--panel {
+  /* Narrower on a phone, so the band stays inside the screen (a 360 px phone has ~18 px beside the card). */
+  --ob-halo-out: clamp(10px, 3vw, 22px);
+  border-radius: 40px;
+}
+/* On a phone the page's side margin is 16–18 px: a narrower band, or it ran 4 px off a 360 px screen and the
+   consent page scrolled sideways (kit hotfix 3b's check). */
+@media (max-width: 480px) {
+  .pw-panel > .ob-halo--panel {
+    --ob-halo-out: 12px;
+    border-radius: 32px;
+  }
+}
+
+/* ---------- The colourful Ö of the T.C. screen (OrbTcFill) ---------- */
+/* The Önvizit logo in the header corner opposite the Vivax mark (which keeps its own place, .sg-foot):
+   top inline-start, over nothing (the keypad, the number, the notice and Viva are all below or beside it). */
+.stg > .ob-tcbrand {
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: 0.75rem;
+  height: 3.25rem;
+  display: flex;
+  align-items: center;
+  z-index: 2;
+  pointer-events: none;
+  /* The logo and its fill are drawn left to right in every language (it is a word mark). */
+  direction: ltr;
+  /* On the Vivax mark's baseline (.sg-foot: the same top and height, centred, at --t-s): the two centred
+     lines differ by these fractions of their font sizes (measured on Manrope 700 and Inter). */
+  transform: translateY(calc(0.327 * var(--t-s, 0.9375rem) - 0.374 * clamp(26px, 1.9rem, 50px)));
+}
+.ob-tcbrand .ob-tcbrand__wm {
+  --ob-fs: clamp(26px, 1.9rem, 50px) !important;
+}
+.ob-fill {
+  position: absolute;
+  left: var(--fx, 0);
+  top: var(--fy, 0);
+  width: var(--fw, 0);
+  height: var(--fh, 0);
+  opacity: 0;
+  visibility: hidden;
+  line-height: 0;
+  pointer-events: none;
+  --ob-mint: #a8ebdd;
+  --ob-teal: #3cc4c6;
+  --ob-aqua: #8ec5ff;
+  --ob-lilac: #b9a8f4;
+  --ob-pink: #f4bcd8;
+  --ob-pearl: #f8f6ff;
+  --ob-depth: #0062d6;
+  --wave-rough: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='h' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23a8ebdd'/%3E%3Cstop offset='.25' stop-color='%238ec5ff'/%3E%3Cstop offset='.5' stop-color='%23b9a8f4'/%3E%3Cstop offset='.75' stop-color='%23f4bcd8'/%3E%3Cstop offset='1' stop-color='%23a8ebdd'/%3E%3C/linearGradient%3E%3ClinearGradient id='v' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.2' stop-color='%23fff'/%3E%3Cstop offset='.95' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='100' height='40' fill='url%28%23v%29'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M0 16 C25 4 25 4 50 16 S75 28 100 16 V40 H0Z' fill='%239fc8f7'/%3E%3Cpath d='M0 16 C25 4 25 4 50 16 S75 28 100 16 V40 H0Z' fill='url%28%23h%29' mask='url%28%23m%29'/%3E%3Cpath d='M0 16 C25 4 25 4 50 16 S75 28 100 16' fill='none' stroke='%23fff' stroke-opacity='0.9' stroke-width='2.4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --wave-calm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='h' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23a8ebdd'/%3E%3Cstop offset='.25' stop-color='%238ec5ff'/%3E%3Cstop offset='.5' stop-color='%23b9a8f4'/%3E%3Cstop offset='.75' stop-color='%23f4bcd8'/%3E%3Cstop offset='1' stop-color='%23a8ebdd'/%3E%3C/linearGradient%3E%3ClinearGradient id='v' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.2' stop-color='%23fff'/%3E%3Cstop offset='.95' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='100' height='40' fill='url%28%23v%29'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M0 16 C25 13 25 13 50 16 S75 19 100 16 V40 H0Z' fill='%239fc8f7'/%3E%3Cpath d='M0 16 C25 13 25 13 50 16 S75 19 100 16 V40 H0Z' fill='url%28%23h%29' mask='url%28%23m%29'/%3E%3Cpath d='M0 16 C25 13 25 13 50 16 S75 19 100 16' fill='none' stroke='%23fff' stroke-opacity='0.75' stroke-width='2.4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+.ob-fill[data-on] {
+  visibility: visible;
+}
+.ob-fill span {
+  position: absolute;
+  display: block;
+}
+/* The whole Ö as a small glass: it rocks on its base, its dots with it. */
+.ob-fill__glass {
+  inset: 0;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+/* The body of the Ö: the lower 74 of the glyph's 96 hundredths of an em; a round glass that holds the liquid. */
+.ob-fill__clip {
+  left: 0;
+  top: 22.917%;
+  width: 100%;
+  height: 77.083%;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(closest-side, #fbfaff 60%, color-mix(in srgb, var(--ob-lilac) 22%, #f6f4fe) 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ob-lilac) 50%, transparent);
+}
+/* The liquid's level (translateY, a fraction of the glass's height) ... */
+.ob-fill__level {
+  inset: 0;
+  will-change: transform;
+}
+/* ... its slosh (rotate about the middle of its surface; it lags the glass) ... */
+.ob-fill__tilt {
+  left: -100%;
+  top: 0;
+  width: 300%;
+  height: 260%;
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+/* ... the waves on its surface, travelling (translateX over two tiles: seamless), rough, then calm ... */
+.ob-fill__wave {
+  left: 0;
+  top: -7.7%;
+  width: 200%;
+  height: 19.2%;
+  background-repeat: repeat-x;
+  background-size: 25% 100%;
+  will-change: transform, opacity;
+}
+.ob-fill__wave--back {
+  top: -10.5%;
+  opacity: 0.55;
+  background-image: var(--wave-rough);
+  background-position: 6% 0;
+}
+.ob-fill__wave--rough {
+  background-image: var(--wave-rough);
+}
+.ob-fill__wave--calm {
+  opacity: 0;
+  background-image: var(--wave-calm);
+}
+/* ... and the body under them: the colours deepen downwards, the hues turn slowly inside. */
+.ob-fill__liquid {
+  left: 0;
+  top: 7.7%;
+  width: 100%;
+  height: 96%;
+  overflow: hidden;
+  background: linear-gradient(to bottom, #9fc8f7 0%, var(--ob-lilac) 18%, var(--ob-pink) 34%, color-mix(in srgb, var(--ob-lilac) 80%, var(--ob-depth)) 60%);
+}
+.ob-fill__swirl {
+  left: 26%;
+  top: -10%;
+  width: 48%;
+  height: 46%;
+  border-radius: 50%;
+  opacity: 0.42;
+  background:
+    radial-gradient(closest-side at 42% 58%, color-mix(in srgb, var(--ob-aqua) 85%, transparent) 0%, transparent 60%),
+    conic-gradient(from 20deg at 42% 58%, var(--ob-mint), var(--ob-teal), var(--ob-aqua), var(--ob-lilac), var(--ob-pink), var(--ob-aqua), var(--ob-mint));
+  will-change: transform;
+}
+/* The glass's own light, painted once: the specular spot, a curved refraction on the far side, the rim. */
+.ob-fill__gloss {
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(14% 9% at 34% 23%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(30% 22% at 38% 32%, rgba(255, 255, 255, 0.42), transparent 80%),
+    radial-gradient(10% 34% at 82% 58%, rgba(255, 255, 255, 0.5), transparent 100%),
+    radial-gradient(closest-side, transparent 72%, color-mix(in srgb, var(--ob-depth) 14%, transparent) 91%, transparent 98%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.8),
+    inset -0.12em -0.14em 0.3em rgba(255, 255, 255, 0.35);
+}
+/* A sheen runs round the rim as it fills (the mask is painted once). */
+.ob-fill__ring {
+  left: -6%;
+  top: calc(22.917% - 6% * 74 / 96);
+  width: 112%;
+  height: calc(77.083% * 1.12);
+  border-radius: 50%;
+  opacity: 0;
+  background: conic-gradient(from 0deg, var(--ob-teal), var(--ob-lilac), var(--ob-pink), var(--ob-aqua), var(--ob-mint), var(--ob-teal));
+  -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 87% 95%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 84%, #000 87% 95%, transparent 100%);
+  will-change: transform, opacity;
+}
+/* A soft glow behind the glass while it moves (small: it never reaches far past the logo). */
+.ob-fill__glow {
+  left: -18%;
+  top: calc(22.917% - 18% * 74 / 96);
+  width: 136%;
+  height: calc(77.083% * 1.36);
+  border-radius: 44% 56% 52% 48% / 55% 46% 54% 45%;
+  opacity: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ob-aqua) 45%, transparent) 40%, color-mix(in srgb, var(--ob-lilac) 26%, transparent) 70%, transparent 100%);
+  will-change: transform, opacity;
+}
+/* The dots: 15 hundredths of an em, 34 apart, at the top of the glyph; two tiny glasses that fill last. */
+.ob-fill__dot {
+  top: 0;
+  width: 20.27%;
+  height: 15.625%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fbfaff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ob-lilac) 55%, transparent);
+}
+.ob-fill__dot--l {
+  left: 16.89%;
+}
+.ob-fill__dot--r {
+  left: 62.84%;
+}
+.ob-fill__drop {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  background:
+    radial-gradient(40% 36% at 36% 30%, rgba(255, 255, 255, 0.9), transparent 75%),
+    linear-gradient(140deg, var(--ob-mint), var(--ob-aqua) 40%, var(--ob-lilac) 70%, var(--ob-pink));
+}
+/* Reduced motion: the still logo (the view never plays it; this keeps it hidden in any case). */
+@media (prefers-reduced-motion: reduce) {
+  .ob-fill {
+    display: none;
+  }
+}
+html:is([data-motion="reduce"], [data-orb-motion="still"]) .ob-fill {
+  display: none;
+}
+/* Reduced transparency: no glow, no translucent back wave or swirl. */
+@media (prefers-reduced-transparency: reduce) {
+  .ob-fill .ob-fill__glow,
+  .ob-fill .ob-fill__wave--back,
+  .ob-fill .ob-fill__swirl {
+    display: none;
+  }
+}
+html[data-transparency="reduce"] .ob-fill :is(.ob-fill__glow, .ob-fill__wave--back, .ob-fill__swirl) {
+  display: none;
+}
+@media (forced-colors: active) {
+  .ob-fill {
+    display: none;
+  }
+}
+/* What is left of the band past the screen's edge is clipped, never a sideways scroll. */
+.pw-screen:has(.ob-halo--panel) {
+  overflow-x: clip;
+}

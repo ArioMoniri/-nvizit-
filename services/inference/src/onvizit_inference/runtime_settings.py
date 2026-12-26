@@ -19,6 +19,7 @@ on save, and they are checked again here so a bad row can never reach the pool.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -29,6 +30,9 @@ import httpx
 
 from onvizit_inference.config import Settings
 from onvizit_inference.mascot.higgsfield import SYNC_MODES
+from onvizit_inference.model import guard as mg
+from onvizit_inference.voice.adapters.shapes import BOOTH_LANGUAGES
+from onvizit_inference.voice.hearing import HearingThresholds
 
 log = logging.getLogger(__name__)
 
@@ -51,10 +55,16 @@ class Key:
     #: A JSON object of ≤ 16 entries: string values only (``strings``) or strings, numbers and booleans.
     obj: bool = False
     strings: bool = False
+    #: An object's keys must be among ``names`` (when given) and its string values match ``pattern``.
+    names: tuple[str, ...] = ()
     #: A number (whole or not) in ``span``.
     span: tuple[float, float] | None = None
+    #: Or: a check of its own (the model guard's lists and objects, model/guard.py).
+    custom: Callable[[Any], bool] | None = None
 
     def fits(self, value: Any) -> bool:
+        if self.custom is not None:
+            return self.custom(value)
         if self.flag:
             return type(value) is bool
         if self.span is not None:
@@ -68,6 +78,11 @@ class Key:
                 isinstance(value, dict)
                 and len(value) <= 16
                 and all(isinstance(k, str) and self._scalar(v) for k, v in value.items())
+                and (not self.names or set(value) <= set(self.names))
+                and (
+                    not self.pattern
+                    or all(isinstance(v, str) and re.fullmatch(self.pattern, v) for v in value.values())
+                )
             )
         if self.url:
             return (
@@ -101,6 +116,8 @@ _INPUT = r"[a-z][a-z0-9_]{0,63}"  # an input name of the cloud video model (masc
 _NAME = r"[^\s{}<>]*"  # a model or format name, sent as it is
 _LANGUAGE = r"|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?"
 _PIN = r"|[0-9a-f]{64}"
+_CODE = r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?"
+_VOICE = r"[^\s{}<>]{1,64}"
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -115,12 +132,32 @@ KEYS: dict[str, Key] = {
     "model.retries.background": Key(0, 3),
     "stt.timeout_ms": Key(500, 30000),
     "stt.silence_commit_ms": Key(300, 2000),
+    # The gate of a request/response endpoint follows the room (voice/stt.py SilenceGate, mic fix 24 Dec).
+    "stt.gate_margin_db": Key(span=(3.0, 30.0)),
+    # The hearing service of the STT lane (voice/hearing.py): the thresholds of its verdict, and the
+    # interim transcripts of a request/response endpoint (0 = off).
+    "hearing.quiet_dbfs": Key(span=(-70.0, -20.0)),
+    "hearing.loud_dbfs": Key(span=(-20.0, 0.0)),
+    "hearing.min_snr_db": Key(span=(0.0, 40.0)),
+    "hearing.max_clipping_pct": Key(span=(0.0, 20.0)),
+    "hearing.min_speech_ratio": Key(span=(0.0, 1.0)),
+    "hearing.min_confidence": Key(span=(0.0, 1.0)),
+    "hearing.interim_ms": Key(0, 10000),
     "tts.voice": Key(),
+    # Owner decision 164: each character's voice (voice/characters.py), by the character's sex.
+    "voices.viva.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
+    "voices.vida.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
+    "voices.vela.on_prem_voice": Key(min_len=0, pattern=_NAME),
+    "voices.on_prem_sexes": Key(obj=True, strings=True),
+    "voices.viva.on_prem_voice": Key(min_len=0, pattern=_NAME),
+    # Owner decision 202: Vida's male voice of the pod's text-to-speech; empty = the service's default male.
+    "voices.vida.on_prem_voice": Key(min_len=0, pattern=_NAME),
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
     "model.base_url": Key(url=True),
-    "model.name": Key(max_len=128),
+    # Empty = no model call at all (no built-in name); else it must be on model.allowed_names to be called.
+    "model.name": Key(min_len=0, max_len=128),
     "model.api_style": Key(options=("responses", "chat_completions")),
     "stt.adapter": Key(options=("fake", "http")),
     "tts.adapter": Key(options=("fake", "http")),
@@ -135,6 +172,7 @@ KEYS: dict[str, Key] = {
     "stt.auth_header": Key(pattern=_HEADER),
     "stt.text_path": Key(min_len=0, max_len=128, pattern=_PATH),
     "tts.wire": Key(options=("contract", "audio_speech", "template")),
+    "tts.strict_fields": Key(flag=True),
     "tts.body_template": Key(obj=True),
     "tts.response": Key(options=("auto", "audio", "base64", "url", "file")),
     "tts.audio_path": Key(min_len=0, max_len=128, pattern=_PATH),
@@ -155,19 +193,55 @@ KEYS: dict[str, Key] = {
     "model.auth_header": Key(pattern=_HEADER),
     "model.timeout_ms.interactive": Key(500, 60000),
     "model.timeout_ms.background": Key(1000, 120000),
+    # Per-lane model call timeouts and how a chat_completions endpoint is asked for JSON (llm.py).
+    "model.timeout_ms.planner": Key(1000, 120000),
+    "model.timeout_ms.extraction": Key(1000, 120000),
+    "model.timeout_ms.summary": Key(1000, 120000),
+    "model.json_mode": Key(options=("json_schema", "json_object", "off")),
+    # Sim review r31: output token budgets per lane and whether the doctor's note asks the model.
+    "model.max_output.extraction": Key(64, 4096),
+    "model.max_output.summary": Key(64, 4096),
+    "model.note.model_text": Key(options=("on", "off", "auto")),
     "stt.model": Key(min_len=0, max_len=128, pattern=_NAME),
     "stt.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
     "stt.response_format": Key(min_len=0, max_len=32, pattern=_NAME),
     "tts.model": Key(min_len=0, max_len=128, pattern=_NAME),
     "tts.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
+    # The code and the voice per booth language (shapes.visit_language, LiveSpeech.voice_for).
+    "stt.languages": Key(obj=True, strings=True, names=BOOTH_LANGUAGES, pattern=_CODE),
+    "tts.languages": Key(obj=True, strings=True, names=BOOTH_LANGUAGES, pattern=_CODE),
+    "tts.voices": Key(obj=True, strings=True, names=BOOTH_LANGUAGES, pattern=_VOICE),
     # 0 = not sent; services/api refuses 0 < speed < 0.25.
     "tts.speed": Key(span=(0.0, 4.0)),
     # The key an endpoint may keep using past its certificate's expiry (onvizit_obs.tlspin).
     "model.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
     "stt.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
     "tts.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
+    # Site P0 2026-12-23 (model/guard.py): which names may be called, thinking, extra fields, output budgets.
+    "model.allowed_names": Key(custom=mg.valid_names),
+    "model.thinking": Key(options=mg.THINKING),
+    "model.thinking_lanes": Key(custom=lambda v: mg.valid_thinking_lanes(v, mg.GUARD_JOBS)),
+    "model.extra_body": Key(custom=mg.valid_extra_body),
+    "model.max_output": Key(custom=lambda v: mg.valid_max_tokens(v, mg.GUARD_JOBS)),
+}
+#: The model guard's keys and the argument of ``ModelGateway.set_guard`` each one is.
+GUARD_KEYS = {
+    "model.allowed_names": "allowed",
+    "model.thinking": "thinking",
+    "model.thinking_lanes": "thinking_lanes",
+    "model.extra_body": "extra_body",
+    "model.max_output": "max_tokens",
 }
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
+#: Each ``hearing.*`` threshold and the field of ``voice.hearing.HearingThresholds`` it sets.
+HEARING_FIELDS = {
+    "hearing.quiet_dbfs": "quiet_dbfs",
+    "hearing.loud_dbfs": "loud_dbfs",
+    "hearing.min_snr_db": "min_snr_db",
+    "hearing.max_clipping_pct": "max_clipping_pct",
+    "hearing.min_speech_ratio": "min_speech_ratio",
+    "hearing.min_confidence": "min_confidence",
+}
 #: The keys :class:`Endpoints` applies (addresses, the model, the cloud video model).
 ENDPOINT_KEYS = (
     "stt.adapter",
@@ -192,6 +266,7 @@ ENDPOINT_KEYS = (
     "stt.auth_header",
     "stt.text_path",
     "tts.wire",
+    "tts.strict_fields",
     "tts.body_template",
     "tts.response",
     "tts.audio_path",
@@ -204,6 +279,8 @@ ENDPOINT_KEYS = (
     "stt.response_format",
     "tts.model",
     "tts.language",
+    "stt.languages",
+    "tts.languages",
     "tts.speed",
     "model.auth_header",
     "model.tls_pin_sha256",
@@ -234,13 +311,17 @@ def apply_settings(
     live: Any,
     icd: Any = None,
     endpoints: Callable[[Mapping[str, Any]], None] | None = None,
+    characters: Any = None,
 ) -> None:
     """Hand ``values`` (checked, set from the panel) to the model pool, the speech parts and the ICD lane.
 
     ``gateway`` is the :class:`~onvizit_inference.model.gateway.ModelGateway`, ``relay`` the speech-to-text
     relay, ``live`` the live speech store and ``icd`` the lane's
-    :class:`~onvizit_inference.lanes.icd.IcdRuntime`. A key that is absent changes nothing."""
+    :class:`~onvizit_inference.lanes.icd.IcdRuntime`; ``characters`` each character's voice
+    (:class:`~onvizit_inference.voice.characters.CharacterVoices`). A key that is absent changes nothing."""
     get = values.get
+    if characters is not None:
+        characters.apply(values)
     if endpoints is not None:
         endpoints({k: values[k] for k in ENDPOINT_KEYS if k in values})
     if icd is not None:
@@ -259,6 +340,24 @@ def apply_settings(
             interactive_ms=get("model.timeout_ms.interactive"),
             background_ms=get("model.timeout_ms.background"),
         )
+    set_lane_timeouts = getattr(gateway, "set_lane_timeouts", None)
+    if set_lane_timeouts is not None:
+        set_lane_timeouts(
+            planner_ms=get("model.timeout_ms.planner"),
+            extraction_ms=get("model.timeout_ms.extraction"),
+            summary_ms=get("model.timeout_ms.summary"),
+        )
+    if (mode := get("model.json_mode")) is not None and hasattr(gateway, "set_json_mode"):
+        gateway.set_json_mode(mode)
+    if hasattr(gateway, "set_lane_tokens"):
+        gateway.set_lane_tokens(
+            extraction=get("model.max_output.extraction"), summary=get("model.max_output.summary")
+        )
+    if (note_text := get("model.note.model_text")) is not None and hasattr(gateway, "note_text"):
+        gateway.note_text.set_mode(note_text)
+    guard = {arg: values[key] for key, arg in GUARD_KEYS.items() if key in values}
+    if guard and hasattr(gateway, "set_guard"):
+        gateway.set_guard(**guard)
     failures, open_s = get("model.breaker.failures"), get("model.breaker.open_s")
     if failures is not None or open_s is not None:
         breaker = gateway.breaker_limits
@@ -271,8 +370,22 @@ def apply_settings(
         gateway.set_retries(gateway.responses.retries if retries is None else retries, background=background)
     if (silence := get("stt.silence_commit_ms")) is not None:
         relay.silence_commit_ms = silence
+    if (margin := get("stt.gate_margin_db")) is not None:
+        relay.gate_margin_db = float(margin)
+    if any(k in values for k in HEARING_FIELDS):
+        current = getattr(relay, "hearing", None) or HearingThresholds()
+        changes = {f: float(values[k]) for k, f in HEARING_FIELDS.items() if k in values}
+        relay.hearing = dataclasses.replace(current, **changes)
+    if (interim := get("hearing.interim_ms")) is not None:
+        relay.interim_ms = interim
     if (voice := get("tts.voice")) is not None:
         live.voice = voice
+    if (viva := get("voices.viva.on_prem_voice")) is not None:
+        live.viva_voice = viva
+    if (voices := get("tts.voices")) is not None:
+        live.voices = dict(voices)
+    if (vida := get("voices.vida.on_prem_voice")) is not None and getattr(live, "vida", None) is not None:
+        live.vida.set(vida)
     if (fmt := get("tts.format")) is not None:
         live.fmt = fmt
     if (deadline := get("tts.live_deadline_ms")) is not None:

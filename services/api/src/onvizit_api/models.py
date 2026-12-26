@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -53,6 +54,8 @@ class SessionProjection(Base):
     mode: Mapped[str | None] = mapped_column(String(16))
     triage_level: Mapped[str | None] = mapped_column(String(16))
     red: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    #: Migration 0027: ``red`` or ``non_red``, the two values of the owner's clinical severity.
+    clinical_severity: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'non_red'"))
     answered: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     estimated_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     progress_fraction: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -184,6 +187,9 @@ class ResearchRecord(Base):
     object_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[date] = mapped_column(Date, nullable=False)
     language: Mapped[str] = mapped_column(String(2), nullable=False, default="tr")
+    #: Made in an acceptance test patient's session (``research.allow_test_patients``): the test-data
+    #: purge deletes it with its files. Still no link to the session.
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class SignedDocument(Base):
@@ -391,6 +397,8 @@ class BoothDevice(Base):
     enrolled_by: Mapped[str] = mapped_column(String(128), nullable=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: A test device (migration 0034): the simulations' own kiosk, a commissioning tablet.
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
 class PrevisitRecord(Base):
@@ -403,6 +411,10 @@ class PrevisitRecord(Base):
         UniqueConstraint("tc", "appointment_id", name="previsit_one_per_appointment"),
         Index("previsit_by_person_day", "tc", "visit_date"),
         Index("previsit_by_day", "visit_date", "department_code"),
+        Index("previsit_by_patient_day", "patient_number", "visit_date"),
+        # Migration 0031: the admin search finds a row by its session id or appointment id.
+        Index("search_record_session", "session_id"),
+        Index("search_record_appointment", "appointment_id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
@@ -428,6 +440,8 @@ class PrevisitRecord(Base):
     patient_story_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     red: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     red_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Migration 0027: ``red`` or ``non_red``; a trigger makes it ``red`` with ``red`` and latches it.
+    clinical_severity: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'non_red'"))
     research_refs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     #: An acceptance test patient's row (migration 0017): never real data, statistics or research.
     is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
@@ -443,6 +457,13 @@ class PrevisitRecord(Base):
     #: where a stopped pre-visit ended (reason, screen, item, minute, questions asked and answered).
     completion: Mapped[str | None] = mapped_column(Text)
     stopped_at: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    #: Migration 0028 (the query API, contract section 17): the hospital's patient number, the doctor's
+    #: staff code and the branch (şube) code as the appointment service sent them, and when a query found
+    #: the appointment gone from the service's answer (cancelled; cleared when it is back).
+    patient_number: Mapped[str | None] = mapped_column(Text)
+    doctor_code: Mapped[str | None] = mapped_column(Text)
+    branch_code: Mapped[str | None] = mapped_column(Text)
+    link_cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PrevisitRevision(Base):
@@ -465,6 +486,28 @@ class PrevisitRevision(Base):
     written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     #: Migration 0022 (RB-63): the completion of the content this revision holds.
     completion: Mapped[str | None] = mapped_column(Text)
+
+
+class PurgedEvent(Base):
+    """The hash skeleton of an event a test-data purge deleted (migration 0035): what a checkpoint digest
+    over the events still needs. No payload."""
+
+    __tablename__ = "purged_event"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PurgedRevision(Base):
+    """The digest skeleton of a pre-visit revision a test-data purge deleted (migration 0035)."""
+
+    __tablename__ = "purged_revision"
+    previsit_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class LookupTicket(Base):
@@ -980,7 +1023,7 @@ class ConversationTraceEvent(Base):
 
 
 class LineReport(Base):
-    """A problem reported with a line at the booth (migration 0021, RB-57): the line and the trace id only."""
+    """A problem reported with a line at the booth (migrations 0021, 0029, RB-57): the line, never who."""
 
     __tablename__ = "line_report"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -999,6 +1042,12 @@ class LineReport(Base):
     note: Mapped[str | None] = mapped_column(Text)
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handled_by: Mapped[str | None] = mapped_column(String(128))
+    # Migration 0029: the full time, the booth screen and build, the pack's hash and the line's key.
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    screen: Mapped[str | None] = mapped_column(String(32))
+    app_version: Mapped[str | None] = mapped_column(String(64))
+    kit_version: Mapped[str | None] = mapped_column(String(64))
+    line_key: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
 class ResearchReading(Base):
@@ -1021,6 +1070,41 @@ class ResearchReading(Base):
     stopped_at_word: Mapped[int | None] = mapped_column(Integer)
 
 
+class ReadalongEvent(Base):
+    """One reading of one spoken line by a research participant (migration 0033): the research id only,
+    no session; deleted with its record (withdrawal, retention)."""
+
+    __tablename__ = "readalong_events"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    research_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_records.research_id", ondelete="CASCADE"), nullable=False
+    )
+    recorded_on: Mapped[date] = mapped_column(Date, nullable=False)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    consent_terms_version: Mapped[str | None] = mapped_column(String(64))
+    consent_text_sha256: Mapped[str | None] = mapped_column(String(64))
+    screen: Mapped[str] = mapped_column(String(16), nullable=False)
+    wording_id: Mapped[str | None] = mapped_column(String(64))
+    text_sha256: Mapped[str | None] = mapped_column(String(64))
+    alignment_source: Mapped[str] = mapped_column(String(12), nullable=False)
+    text_chars: Mapped[int] = mapped_column(Integer, nullable=False)
+    sentences: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    started_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    ended_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    played_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    pauses: Mapped[int] = mapped_column(Integer, nullable=False)
+    pause_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    replays: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: Sentence indexes the patient tapped to hear again from there, in order.
+    from_here: Mapped[list[int]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    scrolled_ahead: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rate: Mapped[float | None] = mapped_column(Float)
+    #: ``[[kind, t_ms, sentence|null], …]``: play, pause, resume, replay, from_here, scroll_ahead, end.
+    events: Mapped[list[list[Any]]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+
+
 class ResearchWordTiming(Base):
     """Word times of one recorded sentence of a research record (migration 0022, RB-64)."""
 
@@ -1036,4 +1120,130 @@ class ResearchWordTiming(Base):
     #: ``[{"word_index", "start_ms", "end_ms"}]``, the word index within the sentence.
     words: Mapped[list[dict[str, int]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+
+
+class ExplorerSavedQuery(Base):
+    """An admin's saved query of the SQL explorer (migration 0030): a name and the text, by account."""
+
+    __tablename__ = "explorer_saved_query"
+    __table_args__ = (UniqueConstraint("owner_sub", "name", name="explorer_saved_query_one_name"),)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    sql: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MetricRollup(Base):
+    """One minute of one monitoring series (migration 0027): counts and durations only."""
+
+    __tablename__ = "metric_rollup"
+    metric: Mapped[str] = mapped_column(String(32), primary_key=True)
+    bucket: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    series: Mapped[str] = mapped_column(String(96), primary_key=True)
+    n: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    total: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("0"))
+    hist: Mapped[list[int] | None] = mapped_column(ARRAY(Integer))
+
+
+class EndpointCall(Base):
+    """One recent call of an endpoint (migration 0027): names, numbers and shapes, never a value."""
+
+    __tablename__ = "endpoint_call"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    service: Mapped[str] = mapped_column(String(16), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(32), nullable=False)
+    method: Mapped[str | None] = mapped_column(String(8))
+    route: Mapped[str] = mapped_column(String(96), nullable=False)
+    query: Mapped[str | None] = mapped_column(String(256))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    bytes: Mapped[int | None] = mapped_column(Integer)
+    retries: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
+    caller: Mapped[str | None] = mapped_column(String(48))
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    error_shape: Mapped[Any] = mapped_column(JSONB)
+    request_shape: Mapped[Any] = mapped_column(JSONB)
+
+
+class KioskError(Base):
+    """An error a booth met (migration 0034): the reference code, the kiosk, the time, the class, the
+    endpoint template and the correlation id. No T.C. number, no answer, no patient text."""
+
+    __tablename__ = "kiosk_error"
+    __table_args__ = (UniqueConstraint("kiosk", "day", "reference", name="kiosk_error_reference_per_day"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    reference: Mapped[str] = mapped_column(String(8), nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    kiosk: Mapped[str] = mapped_column(String(128), nullable=False)
+    kiosk_label: Mapped[str] = mapped_column(String(64), nullable=False)
+    error_class: Mapped[str] = mapped_column(String(16), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(160), nullable=False)
+    method: Mapped[str] = mapped_column(String(8), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[int] = mapped_column(Integer, nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
+
+
+class EndpointHourly(Base):
+    """Calls of one endpoint in one clock hour by one process run (migration 0026a): counts only."""
+
+    __tablename__ = "endpoint_hourly"
+    endpoint: Mapped[str] = mapped_column(String(48), primary_key=True)
+    hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    boot: Mapped[str] = mapped_column(String(32), primary_key=True)
+    ok: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    bad: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    client_error: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    disabled: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+
+class EndpointState(Base):
+    """An endpoint's last success, last error and outage start, kept across restarts (migration 0026a)."""
+
+    __tablename__ = "endpoint_state"
+    endpoint: Mapped[str] = mapped_column(String(48), primary_key=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(String(16))
+    down_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    down_code: Mapped[str | None] = mapped_column(String(16))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EndpointIncident(Base):
+    """An endpoint failing for more than five minutes, from its start to the next success (0026a)."""
+
+    __tablename__ = "endpoint_incident"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    endpoint: Mapped[str] = mapped_column(String(48), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    code: Mapped[str | None] = mapped_column(String(16))
+
+
+class AcceptanceRun(Base):
+    """One ``onvizitctl acceptance`` or ``drill`` run (migration 0034): names, codes and times only."""
+
+    __tablename__ = "acceptance_run"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    kit: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("''"))
+    phase: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("''"))
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
