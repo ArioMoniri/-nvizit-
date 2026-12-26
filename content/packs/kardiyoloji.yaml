@@ -21,7 +21,7 @@
 # Pack revision 48 (decision 218; owner signed the wording and the rule 2026-12-26 via the orchestrator, C-MED
 # gate): new exertional chest pain is RED. Exertional (cp_trigger exertion or both) and begun today, yesterday or
 # a few days ago: RED (`r_cp_exertion_new`). Begun weeks ago: two T0 follow-ups, `cp_exertion_lt2wk` and
-# `cp_exertion_ongoing`; both "Evet", or «Bilmiyorum» to either, is RED (`r_cp_exertion_recent`); longer is not.
+# `cp_exertion_ongoing`; each «Evet» or «Bilmiyorum» is RED (`r_cp_exertion_recent`, reading A); a «Hayır» to either is not.
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
@@ -197,8 +197,8 @@ items:
     text_told_tr: "Anlattığınıza göre yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü. Doğru mu?"
     text_told_proxy_tr: "Anlattığınıza göre hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü. Doğru mu?"
   # Pack revision 48 (decision 218; owner signed 2026-12-26): an exertional chest pain begun "Birkaç hafta önce":
-  # is it new (under two weeks) and still happening? Both "Evet", or «Bilmiyorum» to either, is RED
-  # (r_cp_exertion_recent). T0 inputs of that RED rule (not red flags by themselves: neither alone is RED),
+  # is it new (under two weeks) and still happening? Each "Evet" or «Bilmiyorum» is RED, a «Hayır» to either is
+  # not (r_cp_exertion_recent; owner reading A). T0 inputs of that RED rule (not red flags by themselves: neither alone is RED),
   # never skippable; asked only when exertional and begun weeks ago.
   - id: cp_exertion_lt2wk
     kind: yes_no
@@ -553,12 +553,10 @@ red_rules:
         - {item: chest_pain_present, eq: "yes"}
         - {item: cp_trigger, in: [exertion, both]}
         - {item: onset, in: [weeks, unknown]}
-        - any:
-            - all:
-                - {item: cp_exertion_lt2wk, eq: "yes"}
-                - {item: cp_exertion_ongoing, eq: "yes"}
-            - {item: cp_exertion_lt2wk, eq: "unknown"}
-            - {item: cp_exertion_ongoing, eq: "unknown"}
+        # Owner decision on 218 (reading A, 2026-12-26): each follow-up «Evet» or «Bilmiyorum»; a «Hayır» to
+        # either is not RED by this rule.
+        - {item: cp_exertion_lt2wk, in: ["yes", "unknown"]}
+        - {item: cp_exertion_ongoing, in: ["yes", "unknown"]}
     script_id: s_red_cardiac
   - id: r_syncope
     when: {item: syncope, eq: "yes"}

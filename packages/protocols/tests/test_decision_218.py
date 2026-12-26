@@ -58,18 +58,31 @@ def test_weeks_under_two_weeks_and_ongoing_is_red(engine: SessionEngine) -> None
     assert RECENT in state.triage["rules_fired"] and state.triage["level"] == "RED"
 
 
-@pytest.mark.parametrize(("lt2", "ongoing"), [("unknown", "no"), ("no", "unknown"), ("yes", "unknown")])
-def test_weeks_and_bilmiyorum_to_either_is_red(engine: SessionEngine, lt2: str, ongoing: str) -> None:
-    state, _ = _visit(engine, cp_trigger="exertion", onset="weeks", **{LT2: lt2, ONGOING: ongoing})
-    assert RECENT in state.triage["rules_fired"] and state.triage["level"] == "RED"
+#: Owner decision on 218 (reading A, 2026-12-26): RED only when EACH follow-up is «Evet» or «Bilmiyorum».
+READING_A = [
+    (lt2, ongoing, lt2 != "no" and ongoing != "no")
+    for lt2 in ("yes", "no", "unknown")
+    for ongoing in ("yes", "no", "unknown")
+]
 
 
-@pytest.mark.parametrize(("lt2", "ongoing"), [("no", "yes"), ("no", "no"), ("yes", "no")])
-def test_weeks_and_longer_or_stopped_is_not_red_by_218(engine: SessionEngine, lt2: str, ongoing: str) -> None:
-    state, asked = _visit(engine, cp_trigger="exertion", onset="weeks", **{LT2: lt2, ONGOING: ongoing})
+@pytest.mark.parametrize("onset", ["weeks", "unknown"])
+@pytest.mark.parametrize(("lt2", "ongoing", "red"), READING_A)
+def test_owner_reading_a_all_nine_answer_combinations(
+    engine: SessionEngine, onset: str, lt2: str, ongoing: str, red: bool
+) -> None:
+    """Each «Evet» or «Bilmiyorum» → RED by r_cp_exertion_recent; a «Hayır» to either → not RED by 218."""
+    state, asked = _visit(engine, cp_trigger="exertion", onset=onset, **{LT2: lt2, ONGOING: ongoing})
     assert LT2 in asked and ONGOING in asked
     fired = state.triage["rules_fired"]
-    assert NEW not in fired and RECENT not in fired
+    assert NEW not in fired
+    assert (RECENT in fired) is red, (lt2, ongoing, fired)
+    if red:
+        assert state.triage["level"] == "RED"
+
+
+def test_reading_a_covers_exactly_nine_combinations_four_red() -> None:
+    assert len(READING_A) == 9 and sum(r for *_, r in READING_A) == 4
 
 
 def test_months_asks_neither_and_is_not_red_by_218(engine: SessionEngine) -> None:
@@ -140,14 +153,6 @@ def test_cmed_a_unknown_onset_asks_the_pair_and_is_not_red_by_itself(
     state, asked = _visit(engine, cp_trigger=trigger, onset="unknown", **{LT2: "no", ONGOING: "no"})
     assert LT2 in asked and ONGOING in asked
     assert not {NEW, RECENT} & set(state.triage["rules_fired"])
-
-
-@pytest.mark.parametrize(("lt2", "ongoing"), [("yes", "yes"), ("unknown", "no")])
-def test_cmed_a_unknown_onset_then_the_pair_decides_by_the_rule(
-    engine: SessionEngine, lt2: str, ongoing: str
-) -> None:
-    state, _ = _visit(engine, cp_trigger="exertion", onset="unknown", **{LT2: lt2, ONGOING: ongoing})
-    assert RECENT in state.triage["rules_fired"] and state.triage["level"] == "RED"
 
 
 def test_decision_217_the_questions_keep_coming_after_the_218_red(engine: SessionEngine) -> None:
