@@ -29,6 +29,7 @@ const SCREENS: Screen[] = [
   { name: "consent", scenario: { resumeAt: "consent", presentation: {} }, consents: null, ready: (p) => expect(p.locator(".pw-main").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "narrative", scenario: { resumeAt: "narrative" }, ready: stageReady },
   { name: "question-tray", scenario: { resumeAt: "question_1" }, ready: (p) => expect(p.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 }) },
+  { name: "question-place", scenario: { resumeAt: "question_1", localise: "body", presentation: { host: { intro_lines: [] } } }, ready: (p) => expect(p.locator("button.sg-opt, .sg-bodymap").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "question-site", scenario: { resumeAt: "question_1", firstQuestion: SITE }, ready: (p) => expect(p.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "summary", scenario: { resumeAt: "summary" }, ready: (p) => expect(p.locator("main, .stg").first()).toBeVisible({ timeout: 60_000 }) },
   {

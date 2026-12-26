@@ -98,14 +98,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       rows.push({ screen: "viva-vida", before, after: await say(page), ...(await take(page, t0)), fromLoad: await take(page, 0) });
       await film(page, `${browserName}-${size}-shift-vida`);
     }
-    // B. the site question's cards with their big body pictures
-    {
-      const { page } = await open(browser, viewport, { resumeAt: "question_1", firstQuestion: SITE, presentation: { host: { intro_lines: [] } } });
-      await expect(page.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 });
+    // B. the place ask's cards with their big body pictures (the localisation place ask, body glyphs), and a plain
+    //    multi-choice of the same sites for comparison
+    for (const [name, scenario] of [
+      ["place-cards", { resumeAt: "question_1", localise: "body", presentation: { host: { intro_lines: [] } } }],
+      ["site-cards", { resumeAt: "question_1", firstQuestion: SITE, presentation: { host: { intro_lines: [] } } }],
+    ] as [string, Scenario][]) {
+      const { page } = await open(browser, viewport, scenario);
+      await expect(page.locator("button.sg-opt, .sg-bodymap").first()).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(4000);
-      await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-site.png` });
-      rows.push({ screen: "site-cards", fromLoad: await take(page, 0) });
-      await film(page, `${browserName}-${size}-shift-site`);
+      await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-${name}.png` });
+      const fonts = await page.evaluate(() => Math.round((performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.domContentLoadedEventEnd ?? 0));
+      rows.push({ screen: name, domReady: fonts, map: await page.locator(".sg-bodymap").count(), fromLoad: await take(page, 0) });
+      await film(page, `${browserName}-${size}-shift-${name}`);
     }
     // C. the end sheet's «Düzelt» opens its box
     {
