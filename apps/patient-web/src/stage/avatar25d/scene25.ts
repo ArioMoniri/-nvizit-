@@ -320,8 +320,17 @@ export async function createAvatarScene25(canvas: HTMLCanvasElement, opts: { red
     renderer.setSize(w, h, false);
     // Square like her clips; a non-square slot shows the middle (as `object-fit: cover`).
     const a = w / h;
-    if (a >= 1) camera.top = -(H - H / a) / 2, camera.bottom = camera.top - H / a, camera.left = 0, camera.right = W;
-    else camera.left = (W - W * a) / 2, camera.right = camera.left + W * a, camera.top = 0, camera.bottom = -H;
+    if (a >= 1) {
+      camera.left = 0;
+      camera.right = W;
+      camera.top = -(H - H / a) / 2;
+      camera.bottom = camera.top - H / a;
+    } else {
+      camera.left = (W - W * a) / 2;
+      camera.right = camera.left + W * a;
+      camera.top = 0;
+      camera.bottom = -H;
+    }
     camera.updateProjectionMatrix();
   };
   resize();
@@ -450,11 +459,23 @@ export async function createAvatarScene25(canvas: HTMLCanvasElement, opts: { red
     let yawAim = noise(t * 0.35, 1.3) * 3.2 * calm;
     let pitchAim = noise(t * 0.3, 4.1) * 1.6 * calm;
     let rollAim = noise(t * 0.28, 2.2) * 0.012 * calm;
-    if (state === "listening") (rollAim += 0.045), (pitchAim += 1.2 + lv * 2.5);
-    if (state === "thinking") (pitchAim -= 3.5), (yawAim += 3);
+    if (state === "listening") {
+      rollAim += 0.045;
+      pitchAim += 1.2 + lv * 2.5;
+    }
+    if (state === "thinking") {
+      pitchAim -= 3.5;
+      yawAim += 3;
+    }
     if (state === "away") yawAim -= 9;
-    if (state === "speaking") pitchAim += talking * Math.sin(t * 9.0) * 1.1, (yawAim += noise(t * 0.9, 7.7) * 2.2);
-    if (emotion === "sad") (pitchAim += 2.5), (rollAim -= 0.02);
+    if (state === "speaking") {
+      pitchAim += talking * Math.sin(t * 9.0) * 1.1;
+      yawAim += noise(t * 0.9, 7.7) * 2.2;
+    }
+    if (emotion === "sad") {
+      pitchAim += 2.5;
+      rollAim -= 0.02;
+    }
     if (emotion === "surprised") pitchAim -= 1.5;
     // Gestures this figure makes: a nod and a head shake.
     let extraPitch = 0;
