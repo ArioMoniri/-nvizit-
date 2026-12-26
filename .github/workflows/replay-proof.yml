@@ -1,0 +1,28 @@
+# PROOF ONLY (C-UI): HF2-grid body map, the replay key in the map's controls row when her voice fails; e2e at 3 kiosk sizes + stills for the owner. Never merged.
+name: replay-proof
+on:
+  push:
+    branches: [claude/hf2-replay-proof]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: mapReplayKey
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/mapReplayKey.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT replay=$?"
+      - name: gridFold body map
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/gridFold.spec.ts -g "the body map" --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT gridmap=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: replay-shots, path: apps/patient-web/replay-shots, retention-days: 7 }
