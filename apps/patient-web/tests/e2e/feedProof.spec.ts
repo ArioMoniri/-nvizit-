@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-video"] as const) {
+  for (const mode of ["as-is", "no-video", "no-tilt", "no-narrow"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -123,6 +123,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-tilt": ".stg[data-feed]:not([data-scene]) .sg-press>.sg-paperwrap{transform:none!important}",
             "no-viva": ".sg-viva{display:none!important}",
             "no-shadow": ".sg-paperwrap::after{display:none!important}",
+            "no-narrow": ".stg[data-feed] .sg-press>.sg-paperwrap{inline-size:auto!important;margin-inline:0!important}",
             // everything but the moment itself stands still: what the rest of the page costs meanwhile
             "no-anim": "body *:not(.sg-paper):not(.sg-paperwrap):not(.sg-printer):not(.sg-printer *):not(.sg-dock):not(.sg-alt){animation-play-state:paused!important}",
           } as Record<string, string>
@@ -204,7 +205,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
               if (!el) return;
               const cs = getComputedStyle(el);
               const b = el.getBoundingClientRect();
-              samples.push(`${cs.opacity}/${cs.visibility}/${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)}`);
+              samples.push(`${cs.opacity}/${cs.visibility}/${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)}/peek=${document.querySelector<HTMLElement>(".stg")?.dataset.peek}`);
             }, 150);
             setTimeout(() => {
               clearInterval(t);
