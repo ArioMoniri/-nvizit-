@@ -48,7 +48,7 @@ jobs:
           mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
           npx playwright test tests/e2e/ownerBundle12.spec.ts tests/e2e/readingVideo.spec.ts tests/e2e/symmetryLogo.spec.ts tests/e2e/stage.spec.ts tests/e2e/mascotClear.spec.ts tests/e2e/eyes.spec.ts tests/e2e/notepad.spec.ts tests/e2e/notepadMatch.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
           cp -r test-results/proof/. ../../proof/ 2>/dev/null
-          npx playwright test tests/e2e/hearing.spec.ts tests/e2e/hearingGood.spec.ts tests/e2e/scene.spec.ts tests/e2e/walkthrough.spec.ts tests/e2e/storyLanguages.spec.ts tests/e2e/stage.spec.ts tests/e2e/mascotClear.spec.ts tests/e2e/eyes.spec.ts tests/e2e/notepad.spec.ts tests/e2e/notepadMatch.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/hearing.spec.ts tests/e2e/hearingGood.spec.ts tests/e2e/scene.spec.ts tests/e2e/walkthrough.spec.ts tests/e2e/storyLanguages.spec.ts tests/e2e/stage.spec.ts tests/e2e/mascotClear.spec.ts tests/e2e/eyes.spec.ts tests/e2e/notepad.spec.ts tests/e2e/notepadMatch.spec.ts tests/e2e/tcScreen.spec.ts tests/e2e/orb.spec.ts tests/e2e/stageLayout.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
           for sz in 1080x1920 1440x900; do for pr in booth booth-webkit; do B12_FILM="$PWD/../../proof/notepad-$pr-$sz" B12_SIZE=$sz npx playwright test tests/e2e/notepad.spec.ts -g "turns it to the patient" --project=$pr --retries=0 --reporter=list --trace off; done; done
           echo "RESULT side=${{ matrix.side }} proof-chromium=$a proof-webkit=$b regress-chromium=$c"
           [ "${{ matrix.side }}" = before ] && exit 0
