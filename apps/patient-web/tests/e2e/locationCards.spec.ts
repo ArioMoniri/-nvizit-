@@ -37,7 +37,7 @@ const log = (row: object) => {
 async function open(browser: Browser, viewport: { width: number; height: number }, question: typeof PAIN_SITES | typeof SMOKING, video?: string) {
   const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 1200, locale: "tr-TR", serviceWorkers: "block", reducedMotion: "no-preference", ...(video ? { recordVideo: { dir: video, size: viewport } } : {}) });
   const page = await ctx.newPage();
-  await new FixtureApi({ resumeAt: "question_1", firstQuestion: question, presentation: { host: { intro_lines: [] } } }).install(page);
+  await new FixtureApi({ resumeAt: "question_1", firstQuestion: question, presentation: { host: { intro_lines: [] }, stage: { icon_animations: true } } }).install(page); // the registry default (the fixture keeps the old false)
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
   await page.goto("/");
   await expect(page.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 });

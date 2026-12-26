@@ -85,8 +85,8 @@ async function check(browser: Browser, viewport: { width: number; height: number
     expect(r, `${code}`).toEqual({ label: true, well: true, hitLabel: true, hitWell: true, wellH: r.wellH });
     expect(r.wellH, `${code} target`).toBeGreaterThanOrEqual(48);
   }
-  // RB-68 rounds 9 to 11: every card of the question has the same size, the picture area too, and the grid
-  // fills its rows from the start (the right in Arabic): no card is centred on its own or stretched over a row
+  // RB-68 rounds 9 to 11: every card of the question has the same height, the picture area too; owner decision
+  // 2026-12-26: a short last row stretches over the grid's width, its cards sharing it equally (optionFit.ts spanOf)
   const cards = await page.locator(".sg-grid .sg-opt").evaluateAll((els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();
@@ -94,11 +94,19 @@ async function check(browser: Browser, viewport: { width: number; height: number
       return { w: Math.round(r.width), h: Math.round(r.height), ww: Math.round(w.width), wh: Math.round(w.height), x: r.left, right: r.right };
     }),
   );
-  for (const c of cards) expect({ w: c.w, h: c.h, ww: c.ww, wh: c.wh }).toEqual({ w: cards[0]!.w, h: cards[0]!.h, ww: cards[0]!.ww, wh: cards[0]!.wh });
+  for (const c of cards) expect({ h: c.h, wh: c.wh }).toEqual({ h: cards[0]!.h, wh: cards[0]!.wh });
   const starts = cards.map((c) => (language === "ar" ? Math.round(c.right) : Math.round(c.x)));
-  const columns = [...new Set(starts)];
+  const columns = [...new Set(starts.filter((_, n) => cards[n]!.w === cards[0]!.w))];
   expect(columns.length, "columns").toBeGreaterThanOrEqual(2);
-  expect(starts[starts.length - 1], "the last card in the first column of its row or after").toBe(starts[(cards.length - 1) % columns.length]);
+  // the full rows: one card width; a short last row: equal cards spanning the whole width (its ends on the grid's)
+  const full = cards.length - (cards.length % columns.length);
+  for (const c of cards.slice(0, full)) expect(c.w).toBe(cards[0]!.w);
+  const last = cards.slice(full);
+  if (last.length) {
+    for (const c of last) expect(Math.abs(c.w - last[0]!.w)).toBeLessThanOrEqual(1);
+    expect(Math.round(Math.min(...last.map((c) => c.x))), "the short row starts at the grid's start").toBe(Math.round(Math.min(...cards.map((c) => c.x))));
+    expect(Math.round(Math.max(...last.map((c) => c.right))), "the short row ends at the grid's end").toBe(Math.round(Math.max(...cards.map((c) => c.right))));
+  }
   // two columns on a phone, three on a tablet and the portrait kiosk, three or four beside her in landscape
   if (viewport.width < viewport.height) expect(columns.length, "portrait columns").toBe(viewport.width >= 700 ? 3 : 2); // at the designed size
   else expect(columns.length, "landscape columns").toBeGreaterThanOrEqual(3);
