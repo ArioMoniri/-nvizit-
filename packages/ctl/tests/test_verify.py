@@ -28,7 +28,7 @@ def test_untouched_directory_passes(knowledge) -> None:
     assert result.findings == []
     assert result.knowledge_hash == json.loads((root / "KNOWLEDGE.json").read_text())["knowledge_hash"]
     assert result.counts == {
-        "packs": 2, "lexicons": 6, "prompts": 1, "clip_manifest": 1,
+        "packs": 2, "lexicons": 6, "prompts": 1, "clip_manifest": 1, "consent_texts": 1,
         "field_map": 1, "code_tables": 1, "evals": 1, "clips": 2,
     }  # fmt: skip
 
@@ -167,6 +167,32 @@ def test_packs_are_required_in_every_phase(knowledge) -> None:
     result = verify.knowledge(root, clips, phase="commissioning")
     assert not result.ok
     assert ("category_missing", "packs") in codes(result)
+
+
+def test_the_consent_texts_are_required_in_every_phase(knowledge) -> None:
+    """v1.0.1: a release without its consent texts is refused before the switch (install.sh
+    check_release_config), whatever the phase: its api would take no consent and not start."""
+    root, clips = knowledge
+    (root / verify.CONSENT_TEXTS).unlink()
+    verify.write_manifest(root, pack_revision="1")
+    for phase in ("commissioning", "production"):
+        result = verify.knowledge(root, clips, phase=phase)
+        assert not result.ok
+        assert [(f.code, f.path, f.severity) for f in result.findings] == [
+            ("category_missing", "consent_texts", "error")
+        ]
+
+
+@pytest.mark.parametrize(
+    "body", ["", "{", '{"terms_version": "v2", "texts": {}}', '{"texts": {"onprem": {"tr": {"a": "x"}}}}']
+)
+def test_unreadable_consent_texts_fail(knowledge, body: str) -> None:
+    root, clips = knowledge
+    (root / verify.CONSENT_TEXTS).write_text(body, encoding="utf-8")
+    verify.write_manifest(root, pack_revision="1")
+    result = verify.knowledge(root, clips, phase="commissioning")
+    assert not result.ok
+    assert codes(result) == [("consent_texts_unreadable", verify.CONSENT_TEXTS)]
 
 
 def test_symlinks_inside_the_directory_are_refused(knowledge, tmp_path: Path) -> None:

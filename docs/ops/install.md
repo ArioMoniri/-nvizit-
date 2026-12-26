@@ -223,6 +223,12 @@ sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
+A kit whose knowledge lacks the consent texts (or has an unreadable copy) is refused at this step, with exit
+code 1 and `install.sh: the consent texts of <new> (knowledge/content/consent/text_sha256.json) are missing
+or unreadable; the upgrade is refused, nothing was switched or stopped: <previous> keeps running`: the
+running release, the booth and the staff screens are not touched. Use a kit built from a complete
+repository (its `content/consent/` included) and run the upgrade again; the verify findings are in
+`var/log/install-*.log`.
 When the new version brings database migrations, `onvizitctl db backup --verify` writes (and reads back)
 `var/backups/pre-<new>.dump` first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,

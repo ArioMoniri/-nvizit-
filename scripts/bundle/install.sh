@@ -1360,12 +1360,19 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
 }
 
 check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
-  local release=$1 tmp
+  # Before anything stops: a refusal here leaves the running release, its services and the booth untouched.
+  local release=$1 tmp out
   tmp=$(release_config "$release")
-  if ! logged as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify; then
+  if ! out=$(as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify 2>&1); then
+    log_line "$out"
     rm -f "$tmp"
+    # v1.0.1: without its consent texts the new api takes no consent and does not start in production.
+    if grep -q -e 'consent_texts' -e 'content/consent/' <<<"$out"; then
+      die "$EXIT_FAIL" "the consent texts of $release (knowledge/content/consent/text_sha256.json) are missing or unreadable; the upgrade is refused, nothing was switched or stopped: $(installed_version) keeps running"
+    fi
     die "$EXIT_FAIL" "the knowledge directory of $release does not verify; nothing was switched"
   fi
+  log_line "$out"
   rm -f "$tmp"
 }
 

@@ -74,6 +74,10 @@ def make_knowledge(root: Path, clips: Path) -> None:
     # The real lexicons: the services load them at start, and `health` checks that each can (content).
     for lexicon in sorted((REPO_ROOT / "content" / "lexicon").glob("*.yaml")):
         files[f"content/lexicon/{lexicon.name}"] = lexicon.read_bytes()
+    # The real consent texts' sha256: the api takes no consent without them (verify requires them).
+    files["content/consent/text_sha256.json"] = (
+        REPO_ROOT / "content" / "consent" / "text_sha256.json"
+    ).read_bytes()
     for name, body in files.items():
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)

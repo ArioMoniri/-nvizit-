@@ -9,6 +9,11 @@ with every option, the upgrade and rollback steps, the Chrome kiosk command line
 [`docs/ops/install.md`](ops/install.md). A bundle built with clips carries them; one built with
 `--no-clips` needs the clip import below before the booth speaks with the recorded voice.
 
+An upgrade whose kit lacks the consent texts stops before anything changes: the operator sees `install.sh:
+the consent texts of <new> (knowledge/content/consent/text_sha256.json) are missing or unreadable; the
+upgrade is refused, nothing was switched or stopped: <previous> keeps running` (exit code 1). The booth
+keeps serving on the previous release; get a complete kit and run the upgrade again.
+
 ## Voice clips: keep a verified copy
 
 The pre-rendered voice clips are not in git. `content/clips/manifest.json` lists each clip with its size and
