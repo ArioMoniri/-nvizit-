@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import followup as guard
+from onvizit_protocols.answer_support import CAREFUL_RED_INPUTS as CAREFUL
 
 from onvizit_api import settings_store, traces
 from onvizit_api.canonical import iso, sha256_hex
@@ -84,7 +85,8 @@ async def propose(
     dept = department_code(loaded.state) or ""
     if not v["followup.enabled"] or count >= int(v["followup.max_per_session"]):
         return False
-    if f"{dept}/{item_id}" in v["followup.blocked_items"] or question.get("red_flag"):
+    # C-MED P3 on decision 218: never on the exertional chest pain follow-ups either (read as red flags).
+    if f"{dept}/{item_id}" in v["followup.blocked_items"] or question.get("red_flag") or item_id in CAREFUL:
         return False
     following = to_plain(get(loaded.state, "question")) or {}
     if get(loaded.state, "screen") != "question" or not following.get("item_id"):

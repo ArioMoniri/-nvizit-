@@ -115,3 +115,18 @@ def test_p2_a_months_onset_makes_no_urgency(engine: SessionEngine) -> None:
     rest = FrontierInput(**base, told={"cp_trigger": "rest", "onset": "today"})
     assert told_armed_gates(pack, months) == frozenset() == told_armed_gates(pack, rest)
     assert told_armed_gates(pack, recent) == {"chest_pain_present"}
+
+
+@pytest.mark.parametrize("flag", ["syncope", "severe_bleeding", "cp_rest_20min"])
+def test_p2_a_told_yes_red_flag_still_comes_first(engine: SessionEngine, flag: str) -> None:
+    """Verifier of df6f51655: the armed gate never puts a red flag the story told "yes" later (RED at once);
+    a flag of the chest-pain module itself comes right after its gate, before the told onset."""
+    told = [
+        TRIGGER,
+        ONSET,
+        {"fact_id": "s9", "item_id": flag, "value": "yes", "spans": [{"start": 70, "end": 79}]},
+    ]
+    state, asked = _go(engine, told, {"chest_pain_present": "yes"})
+    expected = ["chest_pain_present", flag] if flag.startswith("cp_") else [flag]
+    assert asked[: len(expected)] == expected, asked
+    assert state.triage["level"] == "RED"

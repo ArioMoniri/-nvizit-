@@ -860,9 +860,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     armed_first = tuple(i for i in first if i in armed)
     if armed_first and not lead:
         # C-MED ruling P2 on decision 218: the told-armed gate, then its told inputs, before the other
-        # urgent items (the module's red flags are still asked right after). Ordering only.
-        first = armed_first + tuple(i for i in first if i not in armed_first)
-        lead = armed_first
+        # urgent items (the module's red flags are still asked right after). Ordering only. A red flag the
+        # patient told "yes" still comes first (one answer decides it; never later than before P2).
+        flags = tuple(i for i in first if items[i].red_flag and inp.told.get(i) == "yes" and i not in armed)
+        lead = flags + armed_first
+        first = lead + tuple(i for i in first if i not in lead)
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
         ordered = first + tuple(i for i in ordered if i not in urgent)
         candidates = lead or reds or first
