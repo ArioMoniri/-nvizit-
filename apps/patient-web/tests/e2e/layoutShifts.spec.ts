@@ -133,11 +133,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(page.locator(".sg-dock")).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(2500);
       try {
-        await page.getByRole("button", { name: "Görüşme geçmişini aç" }).click({ timeout: 10_000 });
+        // with the answer list (collected) the journey bar opens her notepad, whose lines carry the fix (#442)
+        await page.locator("nav.sg-bar > button").first().click({ timeout: 10_000 });
         await page.waitForTimeout(900);
         const before = await say(page);
         const t0 = await now(page);
-        await page.locator(".sg-turn .sg-it:not([disabled])").first().click({ timeout: 10_000 });
+        await page.locator(".sg-sheet button.sg-it:not([disabled])").first().click({ timeout: 10_000 });
         await page.waitForTimeout(2500);
         await page.screenshot({ path: `${OUT}/${browserName}-${size}-b12-shift-history-fix.png` });
         rows.push({ screen: "history-fix", before, after: await say(page), ...(await take(page, t0)) });

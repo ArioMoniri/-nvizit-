@@ -232,8 +232,10 @@ vsc-controller,
     --as: 92vh;
     --ax: 20vw;
     --ay: 12vh;
-    --sl: 41.5vw;
-    --sw: 55vw;
+    /* her words stand over the keyboard sheet as one justified column (owner standing rule): the sheet's own
+       measured width (--dkw) from its inline start to the same 1.25rem end margin; before it is measured, 55vw */
+    --sw: max(55vw, var(--dkw, 0px));
+    --sl: calc(100vw - var(--sw) - 1.25rem);
     /* under the top band (1rem + a 3.25rem control), even when a long section name pushes the round
        controls over this column (RB-62 round 3: the capsule names the section asked now) */
     --st: max(9vh, 4.6rem);
