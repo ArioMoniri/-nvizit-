@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BARGE_LEVEL,
   COMMIT_PAUSE_MS,
+  RESUME_MAX_MS,
   STORY_PAUSE_MS,
   VOICE_FRAMES,
   VOICE_LEVEL,
@@ -270,5 +271,63 @@ describe("hotfix 1.0.0a: Viva speaks only in a real lip-synced video", () => {
     expect(velaIntroAt([signed, followup], lip, false)).toBe(1);
     // Everything of Viva's has its video: nothing of Vela's, no introduction.
     expect(velaIntroAt([signed, followup], settings, false)).toBe(-1);
+  });
+});
+
+describe("v1.0.1: a stray press is followed by her question once (owner, C-MED)", () => {
+  // Her question in progress, then a press that is no answer (empty space, a finger slid off, a voided tap).
+  const pressed = () => {
+    let st = run([{ type: "expect", on: true }, { type: "lines", lines: [lead, signed], settings }]);
+    while (!(currentStep(st)?.kind === "say" && (currentStep(st) as { line: Line }).line.question)) st = turnReducer(st, { type: "stepDone", at: st.at });
+    st = turnReducer(st, { type: "tap", settings, press: true });
+    expect(phaseOf(st)).toBe("listening");
+    return turnReducer(st, { type: "tick", at: 1000 }); // the tick that starts its clock
+  };
+  const asksAgain = (st: TurnState) => phaseOf(st) === "speaking" && (currentStep(st) as { line?: Line } | undefined)?.line?.text === signed.text;
+
+  it("nothing for 4 s: her question is said again, once", () => {
+    let st = pressed();
+    st = turnReducer(st, { type: "tick", at: 1000 + RESUME_MAX_MS - 1 });
+    expect(asksAgain(st)).toBe(false);
+    st = turnReducer(st, { type: "tick", at: 1000 + RESUME_MAX_MS });
+    expect(asksAgain(st)).toBe(true);
+    expect(st.wordsOnly).toBe(true); // a sound with no words never cuts the repeat
+    // A second stray press over the repeat cuts it, and nothing is said again (once per question).
+    st = turnReducer(st, { type: "tap", settings, press: true });
+    st = run([{ type: "tick", at: 9000 }, { type: "tick", at: 9000 + RESUME_MAX_MS * 3 }], st);
+    expect(phaseOf(st)).toBe("listening");
+  });
+
+  it("a new question may be said again after a stray press too", () => {
+    let st = run([{ type: "tick", at: 1000 + RESUME_MAX_MS }], pressed());
+    expect(asksAgain(st)).toBe(true);
+    st = run([{ type: "lines", lines: [signed], settings }], st);
+    while (!(currentStep(st)?.kind === "say")) st = turnReducer(st, { type: "stepDone", at: st.at });
+    st = turnReducer(st, { type: "tap", settings, press: true });
+    st = run([{ type: "tick", at: 20_000 }, { type: "tick", at: 20_000 + RESUME_MAX_MS }], st);
+    expect(asksAgain(st)).toBe(true);
+  });
+
+  const cancels: [string, TurnEvent[]][] = [
+    ["an answer (tapped, typed or spoken)", [{ type: "sent", tapped: true }]],
+    ["words heard", [{ type: "heard", text: "evet", at: 1500, settings }]],
+    ["the patient's voice", loud(0.9, 1500)],
+    ["the keyboard or typing (a tap that is not a press)", [{ type: "tap", settings }]],
+    ["the keyboard taking what was heard", [{ type: "drop" }]],
+    ["a control the press used (a tick, a stepper)", [{ type: "pressUsed" }]],
+  ];
+  for (const [what, events] of cancels) {
+    it(`never after ${what}`, () => {
+      let st = run(events, pressed());
+      st = run([{ type: "tick", at: 1000 + RESUME_MAX_MS }, { type: "tick", at: 1000 + RESUME_MAX_MS * 3 }], st);
+      expect(asksAgain(st)).toBe(false);
+    });
+  }
+
+  it("a press while she is not speaking is not followed by her question", () => {
+    let st = through(run([{ type: "expect", on: true }, { type: "lines", lines: [signed], settings }]));
+    st = turnReducer(st, { type: "tap", settings, press: true });
+    st = run([{ type: "tick", at: 1000 }, { type: "tick", at: 1000 + RESUME_MAX_MS }], st);
+    expect(phaseOf(st)).toBe("listening");
   });
 });

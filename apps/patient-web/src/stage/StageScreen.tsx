@@ -619,11 +619,17 @@ export default function StageScreen({
   // A press the tap settle guard will void (settleGuard.ts): it is not an answer, so it does not cut her line
   // either. Otherwise her voice would stop and the cut would wait for an answer that never comes (C-BARGEIN).
   const voidedTap = useRef(false);
+  // v1.0.1: a press whose click reached a control (a tick, a stepper, a menu, «Dinle») was the patient's own act:
+  // her question is not said again after it. A click the settle guard swallows never gets here.
+  const pressUsed = (e: { target: EventTarget }) => {
+    if ((e.target as Element).closest?.("button, input, select, textarea, a, [role='button'], [role='radio'], [role='checkbox'], [role='slider']")) send({ type: "pressUsed" });
+  };
   const patientActs = (e?: { type?: string }) => {
     if (!settings.bargeIn) return;
     if (e?.type === "pointerdown" && voidedTap.current) return;
     hush();
-    send({ type: "tap", settings });
+    // v1.0.1: a pointer press is not yet an answer: if nothing follows it, her question is said again (turn.ts).
+    send({ type: "tap", settings, press: e?.type === "pointerdown" });
   };
   // When her aside last stopped sounding: its words may still come back from the speech service a little later.
   const asideEnd = useRef<{ id: number; at: number } | null>(null);
@@ -652,7 +658,8 @@ export default function StageScreen({
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
   const answerMaxMs = presentation.voice.answer_max_s * 1000;
   // #443: a voice cut her line and no words came: the turn's tick says her question after all (turn.ts RESUME_MS).
-  const cutPending = turn.cutAt != null;
+  // v1.0.1: and a stray press that cut it: her question is said again after `RESUME_MAX_MS` if nothing follows.
+  const cutPending = turn.cutAt != null || turn.pressAt != null;
   useEffect(() => {
     if (!hearing && !cutPending) return;
     const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
@@ -2147,7 +2154,11 @@ export default function StageScreen({
             />
           ) : null}
 
-          <main className="sg-say" onPointerDownCapture={(e) => (e.target as Element).closest?.(".sg-listen") || send({ type: "tap", settings })}>
+          <main
+            className="sg-say"
+            onPointerDownCapture={(e) => (e.target as Element).closest?.(".sg-listen") || send({ type: "tap", settings, press: true })}
+            onClickCapture={pressUsed}
+          >
             {/* The patient's own words, as recorded: shown, not announced (they just said or typed them). */}
             {echo ? (
               <p className="sg-echo" key={`echo-${echo.id}`}>
@@ -2267,7 +2278,7 @@ export default function StageScreen({
             </Glass>
           </div>
 
-          <div ref={dockRef} onPointerDownCapture={patientActs} onKeyDownCapture={patientActs}>
+          <div ref={dockRef} onPointerDownCapture={patientActs} onKeyDownCapture={patientActs} onClickCapture={pressUsed}>
             <Glass
               fit
               lens={lens}

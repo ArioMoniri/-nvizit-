@@ -284,6 +284,49 @@ test("a tap the settle guard ignores leaves her speaking; the next tap answers a
   expect(barge.first("answer", first.t)!.body).toMatchObject({ item_id: "pain_kind", value: "burning" });
 });
 
+test("v1.0.1: a stray press that cuts her question is followed by the question once, then a tap answers", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { booth, barge } = await open(page, SINGLE);
+  const q = await booth.until("the question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 30_000);
+  await booth.until("her voice on the question", () => barge.sounding() && barge.first("voice_on", q.t - 50), 20_000);
+  await booth.wait(1500);
+  // A press on the dock's empty space, between its keys: no control, no answer (found where the dock is now).
+  const emptySpot = () =>
+    page.evaluate(() => {
+      const dock = document.querySelector(".sg-dock")!.getBoundingClientRect();
+      const control = "button, input, select, textarea, a, [role='button'], [role='radio'], [role='checkbox'], [role='slider']";
+      for (let y = dock.top + 2; y < dock.bottom; y += 4)
+        for (let x = dock.left + 2; x < dock.right; x += 4) {
+          const el = document.elementFromPoint(x, y);
+          if (el && el.closest(".sg-dock") && !el.closest(control)) return { x, y };
+        }
+      return null;
+    });
+  const empty = await emptySpot();
+  expect(empty).not.toBeNull();
+  const before = barge.log.length;
+  await page.mouse.click(empty!.x, empty!.y);
+  const touch = await booth.until("the touch", () => barge.log.slice(before).find((e) => e.ev === "touch"), 5000);
+  await booth.until("her voice stopped", () => barge.first("voice_off", touch.t), 3000);
+  // About 4 s later (RESUME_MAX_MS), her question again, with its options.
+  const again = await booth.until("her question again", () => barge.first("voice_on", touch.t + 500), 9000);
+  console.log(`re-ask: her question sounded ${Math.round(again.t - touch.t)} ms after the press`);
+  expect(again.t - touch.t).toBeGreaterThanOrEqual(3500);
+  expect(barge.first("answer", touch.t)).toBeUndefined();
+  // Once only: a second stray press over the repeat is not followed by it again.
+  await booth.wait(1500);
+  const empty2 = await emptySpot();
+  await page.mouse.click(empty2!.x, empty2!.y);
+  const second = barge.log.findLast((e) => e.ev === "touch")!;
+  await booth.wait(6500);
+  const after = JSON.stringify(barge.log.filter((e) => e.t >= second.t - 2000 && e.ev !== "pose").map((e) => [Math.round(e.t - second.t), e.ev, (e.text ?? "").slice(0, 24)]));
+  expect(barge.first("voice_on", second.t + 300), `her voice after the second press: ${after}`).toBeUndefined();
+  await booth.tap("Yanma");
+  const tapped = barge.log.findLast((e) => e.ev === "touch")!;
+  await booth.until("the answer", () => barge.first("answer", tapped.t), 5000);
+  expect(barge.first("answer", tapped.t)!.body).toMatchObject({ item_id: "pain_kind", value: "burning" });
+});
+
 test("'Geç' stops her voice within 300 ms and skips the question", async ({ page }) => {
   test.setTimeout(120_000);
   const { booth, barge } = await open(page, SKIPPABLE);

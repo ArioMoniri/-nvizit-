@@ -130,6 +130,17 @@ export interface TurnState {
    * answer clears it.
    */
   wordsOnly?: boolean;
+  /**
+   * v1.0.1 (owner, C-MED): a press that cut her line but is not an answer (the dock's or the stage's empty space,
+   * a finger that slid off, a tap the settle guard voided). The step it cut: if nothing follows for
+   * `RESUME_MAX_MS`, her question is said again, once per batch of lines. Cleared by an answer, words, the
+   * patient's voice, the keyboard, typing or a control the press used.
+   */
+  pressAt?: number | null;
+  /** When the tick first saw that press (the tick's clock). */
+  pressTime?: number | null;
+  /** Her question was already said again after a stray press in this batch of lines. */
+  reasked?: boolean;
 }
 
 export const initialTurn: TurnState = {
@@ -205,8 +216,13 @@ export type TurnEvent =
   | { type: "level"; level: number; at: number; settings: TurnSettings; speech?: boolean; sustained?: boolean }
   /** The transcript so far (partial or final), whole. */
   | { type: "heard"; text: string; at: number; settings: TurnSettings }
-  /** A touch or a key anywhere in the conversation. */
-  | { type: "tap"; settings: TurnSettings }
+  /**
+   * A touch or a key anywhere in the conversation. `press`: a pointer press that is not yet known to answer (the
+   * dock or the stage); without it (the keyboard, typing, the view's own hush) nothing is said again after it.
+   */
+  | { type: "tap"; settings: TurnSettings; press?: boolean }
+  /** The press reached a control (a tick, a stepper, a menu): it was the patient's own act, nothing is said again. */
+  | { type: "pressUsed" }
   /** Time passes; `story` picks the longer pause. */
   | { type: "tick"; at: number; story?: boolean; maxMs?: number }
   /** "Bitirdim": send what was heard now. */
@@ -413,7 +429,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (e.lines.length === 0) return st;
       const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
       const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => asksOffscreen(l, e.settings));
-      return { ...st, steps, own, at: 0, cutAt: null, cutTime: null, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
+      return { ...st, steps, own, at: 0, cutAt: null, cutTime: null, pressAt: null, pressTime: null, reasked: false, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
     }
     case "stepDone":
       return e.at === st.at && st.at < st.steps.length ? { ...st, at: st.at + 1 } : st;
@@ -439,23 +455,40 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       // While she still speaks and barge-in is off (or only words may stop her), a loud room is not the patient's turn.
       if (speaking && (!e.settings.bargeIn || st.wordsOnly)) return { ...st, loud };
       const s = speaking && e.settings.bargeIn ? { ...bargeIn(st), cutAt: st.at, cutTime: e.at } : st;
-      return { ...s, loud, voiced: true, lastVoiceAt: e.at, answerAt: s.answerAt ?? e.at };
+      // The patient's voice: an answer may be begun, so a stray press before it is never followed by her question.
+      return { ...s, loud, voiced: true, lastVoiceAt: e.at, answerAt: s.answerAt ?? e.at, pressAt: null, pressTime: null };
     }
     case "heard": {
       if (st.muted || st.waiting) return st;
       const said = speakingText(st);
       if (said !== null) {
         if (isEcho(e.text, said) || !e.settings.bargeIn) return st;
-        return { ...bargeIn(st), cutAt: null, cutTime: null, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
+        return { ...bargeIn(st), cutAt: null, cutTime: null, pressAt: null, pressTime: null, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
       }
       if (e.text === st.heard) return st;
-      return { ...st, cutAt: e.text.trim() ? null : st.cutAt, cutTime: e.text.trim() ? null : st.cutTime, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
+      const words = !!e.text.trim();
+      return { ...st, cutAt: words ? null : st.cutAt, cutTime: words ? null : st.cutTime, ...(words ? { pressAt: null, pressTime: null } : {}), heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
     }
     case "tap": {
-      const cut = speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
-      return cut.cutAt != null ? { ...cut, cutAt: null, cutTime: null } : cut;
+      const speaking = speakingText(st) !== null && e.settings.bargeIn;
+      const cut = speaking ? bargeIn(st) : st;
+      // A stray press that cut her line may be followed by her question (once); any other tap cancels that.
+      const press = e.press && speaking && !st.reasked ? { pressAt: st.at, pressTime: null } : e.press && st.pressAt != null ? {} : { pressAt: null, pressTime: null };
+      return { ...cut, ...(cut.cutAt != null ? { cutAt: null, cutTime: null } : {}), ...press };
     }
+    case "pressUsed":
+      return st.pressAt == null ? st : { ...st, pressAt: null, pressTime: null };
     case "tick": {
+      // v1.0.1: a stray press cut her line and nothing followed: her question is said again, once in this batch.
+      if (st.pressAt != null) {
+        if (st.pressTime == null) return { ...st, pressTime: e.at };
+        if (e.at - st.pressTime >= RESUME_MAX_MS && !st.heard.trim() && !st.voiced && st.outbox === null && !st.waiting) {
+          const q = st.steps.findIndex((x, i) => i >= st.pressAt! && x.kind === "say" && x.line.question);
+          return q < 0
+            ? { ...st, pressAt: null, pressTime: null }
+            : { ...st, at: q, pressAt: null, pressTime: null, reasked: true, cutAt: null, cutTime: null, wordsOnly: true, interrupted: false, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null };
+        }
+      }
       // #443: her line was cut by a voice that brought no words: her question is said after all.
       // A sound that does not end (a steady noise) holds it back `RESUME_MAX_MS` at most; the question said
       // again is then stopped only by words or a tap, so the same sound cannot cut it once more.
@@ -478,12 +511,12 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
     case "finish":
       return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
     case "sent":
-      return { ...bargeIn(st), cutAt: null, cutTime: null, wordsOnly: !!e.tapped, interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
+      return { ...bargeIn(st), cutAt: null, cutTime: null, pressAt: null, pressTime: null, wordsOnly: !!e.tapped, interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
     case "drop":
-      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
+      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, pressAt: null, pressTime: null } : st.pressAt != null ? { ...st, pressAt: null, pressTime: null } : st;
     case "settled":
       return st.waiting ? { ...st, waiting: false } : st;
     case "drop":
-      return st.heard || st.outbox || st.voiced ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
+      return st.heard || st.outbox || st.voiced ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, pressAt: null, pressTime: null } : st.pressAt != null ? { ...st, pressAt: null, pressTime: null } : st;
   }
 }
