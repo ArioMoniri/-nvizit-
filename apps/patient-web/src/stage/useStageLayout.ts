@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
+import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, stillGone, wordsFirst, wordsSqueezed, type Box, type LeftFor } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
 const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
@@ -38,6 +38,14 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const sayFit = useRef(1);
   /** Her figure's still layout box (left, top, size, measured in this viewport): see `glide` below. */
   const still = useRef<{ left: number; top: number; size: number; W: number; H: number } | null>(null);
+  /** She left the screen for her words (wordsFirst) in this viewport and on this screen (`key`): see `gone` below. */
+  const left = useRef<LeftFor | null>(null);
+  const keyNow = useRef(key);
+  // Before paint and before any measure a new screen schedules (layout effects run in order, ahead of the frame
+  // callbacks): the first measure of a new question reads its own key, so she is decided afresh on it (C-UI review).
+  useLayoutEffect(() => {
+    keyNow.current = key;
+  }, [key]);
 
   useEffect(() => {
     const el = root.current;
@@ -74,7 +82,13 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       const sheet = el.dataset.sheet ? el.querySelector<HTMLElement>(".sg-sheet") : null;
       // Owner decision 135: on a short screen she steps aside while the body map is up (stage.css): no room is kept for her.
       const figure = el.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
-      const away = !!figure && getComputedStyle(figure).visibility === "hidden";
+      // Hidden by something else (the body map on a short screen), not by her own leaving for her words: that leaving
+      // hides her too (stage.css [data-peek="gone"]), and reading it here would make room for the words, bring her back,
+      // take the room again and send her out again, about every 270 ms at rest (bundle12, kiosk story screen, C-PAPER).
+      const away = !!figure && getComputedStyle(figure).visibility === "hidden" && el.dataset.peek !== "gone";
+      // She left for her words in this viewport and on this screen: she comes back only with room to spare (place.ts
+      // RETURN_MARGIN). Another viewport or another screen (a new question, a new turn) decides afresh.
+      const gone = stillGone(el.dataset.peek, left.current, W, H, keyNow.current);
       // The sheet slides by a transform: its place once open is its layout box.
       const sheetBox: Box | null = sheet ? { left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight } : null;
       let cover: Box | null = null;
@@ -115,7 +129,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const turn = say.querySelector<HTMLElement>(".sg-say__turn");
         need = turn ? turn.scrollHeight : 0;
         // Squeezed under her smallest figure, the words take the room and she leaves (wordsFirst).
-        const squeezed = need > room + 1 && bare > room + 1;
+        const squeezed = wordsSqueezed(need, room, bare, gone);
         el.style.setProperty("--cap", `${squeezed ? bare : room}px`);
         // Typing on a landscape screen: her words never lose a line to the keyboard sheet (owner 2026-12-26, H2).
         // What they lack, with the «Dinle» under them, is first taken from the sheet (shorter keys and gaps, down to
@@ -208,11 +222,13 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
 
       const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
       const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
-      if (wordsFirst(p, anchors, ceiling, need, room, bare)) {
+      if (wordsFirst(p, anchors, ceiling, need, room, bare, gone)) {
         el.dataset.peek = "gone";
+        left.current = { W, H, key: keyNow.current };
         lastHair.current = null;
         return;
       }
+      left.current = null;
       // Her words grew down toward her: she steps clear at once (no glide through the text), then glides again.
       const hair = p.y + anchors.head * p.size;
       if (lastHair.current !== null && hair > lastHair.current + 2 && p.mode !== "rest") {
