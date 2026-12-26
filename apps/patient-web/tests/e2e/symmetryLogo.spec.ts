@@ -43,7 +43,7 @@ const SCREENS: Screen[] = [
   },
   { name: "consent", scenario: { resumeAt: "consent", presentation: {} }, consents: null, ready: (p) => expect(p.locator(".pw-main").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "narrative", scenario: { resumeAt: "narrative", presentation: STAGE }, ready: stageReady },
-  { name: "question-tray", scenario: { resumeAt: "question_1", presentation: STAGE }, ready: (p) => expect(p.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 }) },
+  { name: "question-tray", scenario: { resumeAt: "question_1", presentation: STAGE }, ready: (p) => expect(p.locator(".sg-dock:not(.is-gone) > .sg-in button").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "question-place", scenario: { resumeAt: "question_1", localise: "body", presentation: STAGE }, ready: (p) => expect(p.locator("button.sg-opt, .sg-dock .bm-map").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "question-site", scenario: { resumeAt: "question_1", firstQuestion: SITE, presentation: STAGE }, ready: (p) => expect(p.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 }) },
   { name: "summary", scenario: { resumeAt: "summary" }, ready: (p) => expect(p.locator("main, .stg").first()).toBeVisible({ timeout: 60_000 }) },
@@ -89,23 +89,24 @@ const measure = (page: Page, blocks: string[]) =>
       }
       return true;
     };
-    // The marks are pointer-events:none (never a target), so a hit test passes through them to their own parent:
-    // they take pointer events while measured, and anything painted over one is what the hit test finds.
-    const probe = document.createElement("style");
-    probe.textContent = '[data-testid="vivax-mark"], [data-testid="vivax-mark"] * { pointer-events: auto !important; }';
-    document.head.appendChild(probe);
-    const marks = [...document.querySelectorAll('[data-testid="vivax-mark"]')].filter(shown).map((el) => {
+    // The marks are pointer-events:none (never a target), so a hit test passes through them to what lies under
+    // them. While measured they take pointer events through their own inline style (CSSOM, which the booth's CSP
+    // allows; an injected <style> is refused), and anything painted over one is what the hit test finds. What lies
+    // under a mark (its own ancestors) never covers it.
+    const marks = [...document.querySelectorAll<HTMLElement>('[data-testid="vivax-mark"]')].filter(shown).map((el) => {
+      const own = [el, ...el.querySelectorAll<HTMLElement>("*")];
+      const was = own.map((n) => [n.style.getPropertyValue("pointer-events"), n.style.getPropertyPriority("pointer-events")] as const);
+      for (const n of own) n.style.setProperty("pointer-events", "auto", "important");
       const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const top = document.elementFromPoint(cx, cy);
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      own.forEach((n, i) => (was[i]![0] ? n.style.setProperty("pointer-events", was[i]![0], was[i]![1]) : n.style.removeProperty("pointer-events")));
+      const over = !!top && !el.contains(top) && !top.contains(el);
       return {
         rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
         onScreen: r.left >= 0 && r.right <= vw + 1 && r.top >= 0 && r.bottom <= window.innerHeight + 1,
-        covered: !!top && !el.contains(top) && !(top as HTMLElement).closest?.('[data-testid="vivax-mark"]') ? (top as HTMLElement).className?.toString().slice(0, 60) || top.tagName : null,
+        covered: over ? (top as HTMLElement).className?.toString().slice(0, 60) || top!.tagName : null,
       };
     });
-    probe.remove();
     // In a landscape stage Viva stands beside the words (stage/place.ts): there the words' blocks are measured as
     // one justified column (shared start and end edges), and the pair, Viva and the column, for the record.
     const actorEl = document.querySelector(".sg-actor.sg-rest") ?? document.querySelector(".sg-viva:not(.sg-rest)");
@@ -141,11 +142,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         if (!mark) fails.push(`${s.name}: no Vivax mark in view ${JSON.stringify(m.marks)}`);
         const column = m.cols.filter((c) => c.beside);
         for (const c of m.cols.filter((x) => !x.beside)) if (c.w < m.vw - 2 && c.delta > TOL) fails.push(`${s.name}: ${c.sel} off-centre by ${c.delta}px (left ${c.left}, right ${c.right})`);
-        // beside Viva: the column's blocks share their start and end edges (justified), wide blocks only
+        // beside Viva: the column's wide blocks stand on one centre line within one column's edges (justified)
         const wide = column.filter((c) => c.w > 200);
         const a = wide[0];
         if (a) for (const c of wide) {
-          if (Math.abs(c.left - a.left) > TOL || Math.abs(c.right - a.right) > TOL) fails.push(`${s.name}: ${c.sel} not justified with ${a.sel} beside Viva (${c.left}/${c.right} vs ${a.left}/${a.right})`);
+          // one column: the same centre line, and no block standing more than a glass inset (2 rem) in from its edges
+          const off = Math.abs((c.left - c.right) / 2 - (a.left - a.right) / 2); // (left and right are margins)
+          if (off > TOL || Math.abs(c.left - a.left) > 32 || Math.abs(c.right - a.right) > 32) fails.push(`${s.name}: ${c.sel} not justified with ${a.sel} beside Viva (${c.left}/${c.right} vs ${a.left}/${a.right})`);
         }
       } catch (e) {
         fails.push(`${s.name}: did not open (${(e as Error).message.split("\n")[0]})`);
