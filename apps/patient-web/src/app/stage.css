@@ -3708,8 +3708,16 @@ vsc-controller,
 /* ───────── v1.0.1 (owner, demo bundle 12): «Anlattıklarınız» readable at arm's length ─────────
    "So bad and small and not understandable": the story sheet's headings become real headings, every line is
    in full ink and larger, «Düzelt» is an obvious button (pencil, blue outline, 56 px), and the fix box is big
-   and grows with its text. The research reading table (data-table) keeps its own look (scene.css). The paper,
-   its head, the stamp and the plane stay as they are (C-PAPER's). (0,3,0+ over scene.css's 0,2,0.) */
+   and grows with its text. The research reading table (data-table) keeps its own look (scene.css). Owned by
+   C-PAPER from here (C-UI's first pass 793c5464): each line is a row of number | words | «Düzelt», the head is
+   one quiet line (scene.css) and her words above step down a size so the sheet gets the height. (0,3,0+ over
+   scene.css's 0,2,0.) */
+.stg[data-m="story"]:not([data-table]) .sg-say__turn:has(.sg-paper) .sg-line {
+  font-size: calc(var(--t-d) * 0.74);
+}
+.stg[data-m="story"]:not([data-table]) .sg-say__turn:has(.sg-paper) .sg-content {
+  margin-top: 0.9rem;
+}
 .stg .sg-paper .sg-paper__section {
   margin: 0.25rem 0 0.75rem;
   padding-bottom: 0.45rem;
@@ -3723,15 +3731,39 @@ vsc-controller,
   gap: 0;
 }
 .stg:not([data-table]) .sg-paper .sg-story > li {
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr) auto;
+  align-items: center;
   gap: 0.6rem 1rem;
-  padding: 0.7rem 0.6rem;
+  padding: 0.75rem 0.6rem;
   margin-inline: -0.6rem;
   border-radius: 0.75rem;
-  border-bottom: 1px solid rgba(29, 29, 31, 0.08);
+  border-bottom: 1px solid rgba(29, 29, 31, 0.1);
   color: var(--ink);
-  font-size: calc(1.25rem * var(--tz));
-  line-height: 1.5;
+  font-size: calc(1.3rem * var(--tz));
+  line-height: 1.45;
+}
+/* the fix box takes the whole row under its line */
+.stg:not([data-table]) .sg-paper .sg-story > li > .sg-fix {
+  grid-column: 1 / -1;
+}
+/* the kiosk's tall screen: read from a step back */
+@media (min-width: 60rem) and (min-height: 100rem) {
+  .stg:not([data-table]) .sg-paper .sg-story > li {
+    font-size: calc(1.5rem * var(--tz));
+  }
+}
+/* a narrow sheet: «Düzelt» goes under its words, at the end of the same row */
+@media (max-width: 30rem) {
+  .stg:not([data-table]) .sg-paper .sg-story > li {
+    grid-template-columns: 1.6em minmax(0, 1fr);
+    gap: 0.5rem 0.6rem;
+    font-size: calc(1.15rem * var(--tz));
+  }
+  .stg:not([data-table]) .sg-paper .sg-story > li > .sg-storyfix--line {
+    grid-column: 2;
+    justify-self: end;
+  }
 }
 .stg:not([data-table]) .sg-paper .sg-story > li:last-child {
   border-bottom: 0;
@@ -3741,11 +3773,14 @@ vsc-controller,
   background: rgb(26 102 224 / 0.08);
 }
 .stg:not([data-table]) .sg-paper .sg-story > li::before {
-  padding-top: 0.05em;
+  align-self: start;
+  min-width: 0;
   font-weight: 700;
+  color: var(--ink-2);
 }
 .stg:not([data-table]) .sg-paper .sg-story > li > span {
-  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* «Düzelt»: an obvious button beside its line */
 .stg .sg-paper .sg-storyfix--line {
@@ -3755,10 +3790,10 @@ vsc-controller,
   min-height: 56px;
   min-width: 56px;
   padding: 0 1.15rem 0 0.95rem;
-  border: 2px solid #1554b8;
+  border: 2px solid #0f4596;
   border-radius: 999px;
-  background: #fff;
-  color: #1554b8;
+  background: #e8f0fd;
+  color: #0f4596;
   font-size: calc(1.1rem * var(--tz));
   font-weight: 700;
   white-space: nowrap;
@@ -3769,7 +3804,12 @@ vsc-controller,
   flex: none;
 }
 .stg .sg-paper .sg-storyfix--line:active:not(:disabled) {
-  background: #e8f0fd;
+  background: #d4e3fb;
+}
+.stg .sg-paper .sg-storyfix--line:focus-visible,
+.stg .sg-paper .sg-paper__head .sg-storyfix:focus-visible {
+  outline: 3px solid #1554b8;
+  outline-offset: 2px;
 }
 /* «Yeniden dinle» in the head: a clear secondary key */
 .stg .sg-paper .sg-paper__head .sg-storyfix {
