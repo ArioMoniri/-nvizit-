@@ -1,4 +1,4 @@
-# PROOF ONLY (C-ICONS, v1.0.1): the 4 tests that failed only with stage.icon_animations true in run 51882089214,
+# PROOF ONLY (C-ICONS, v1.0.1): bootFlash 1280x800 (fails only with stage.icon_animations true), frames counted, at
 # each 3 times, at c3ac43339 (after) and 083a125a8 (before). Never merged.
 name: e2e-motion-rerun
 on:
@@ -28,11 +28,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter "@onvizit/patient-web..." build
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: the four, 3 times each
+      - name: bootFlash 1280x800, frames kept, 2 times
         working-directory: apps/patient-web
         run: |
           set +e
-          npx playwright test -c playwright.config.ts --trace off --repeat-each=3 --reporter=list tests/e2e/walkthrough.spec.ts:167 tests/e2e/orbTcFill.spec.ts:196 tests/e2e/bootFlash.spec.ts:20 2>&1 | tee a.log
-          npx playwright test -c playwright.config.ts --trace off --repeat-each=3 --reporter=list tests/e2e/mascotClear.spec.ts -g "voice, the colleague, the finish, kiosk-portrait, tr" 2>&1 | tee b.log
-          cat a.log b.log | grep -E "^\s+(✓|✘)" | sed -E 's/ \([0-9.]+m?s\)$//' | sed "s/^/RERUN side=${{ matrix.side }} /"
+          for r in 1 2; do
+            BOOT_FRAMES_DIR=$PWD/frames/$r npx playwright test -c playwright.config.ts --trace off --reporter=list tests/e2e/bootFlash.spec.ts -g "1280x800" 2>&1 | grep -E "^\s+(✓|✘)|Error:" | sed "s/^/RERUN side=${{ matrix.side }} run=$r /"
+            n=$(ls frames/$r/1280x800 2>/dev/null | grep -c frame-); b=$(du -sk frames/$r/1280x800 2>/dev/null | cut -f1)
+            echo "FRAMES side=${{ matrix.side }} run=$r count=$n kb=$b"
+          done
           exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-${{ matrix.side }}
+          path: apps/patient-web/frames
+          retention-days: 7
