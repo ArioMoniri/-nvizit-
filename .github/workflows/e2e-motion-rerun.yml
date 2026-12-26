@@ -1,0 +1,38 @@
+# PROOF ONLY (C-ICONS, v1.0.1): the 4 tests that failed only with stage.icon_animations true in run 51882089214,
+# each 3 times, at c3ac43339 (after) and 083a125a8 (before). Never merged.
+name: e2e-motion-rerun
+on:
+  push:
+    branches: [claude/v101-glisse-tiles-proof]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: pick the side
+        run: |
+          s=${{ matrix.side == 'before' && '083a125a865d0b96b3efb65e5e2323bd2e5b201e' || 'c3ac43339' }}
+          git fetch -q origin claude/v101-glisse-tiles 083a125a865d0b96b3efb65e5e2323bd2e5b201e
+          git checkout -q "$s" 2>/dev/null || git checkout -q FETCH_HEAD
+          git log --oneline -1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: the four, 3 times each
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test -c playwright.config.ts --trace off --repeat-each=3 --reporter=list tests/e2e/walkthrough.spec.ts:167 tests/e2e/orbTcFill.spec.ts:196 tests/e2e/bootFlash.spec.ts:20 2>&1 | tee a.log
+          npx playwright test -c playwright.config.ts --trace off --repeat-each=3 --reporter=list tests/e2e/mascotClear.spec.ts -g "voice, the colleague, the finish, kiosk-portrait, tr" 2>&1 | tee b.log
+          cat a.log b.log | grep -E "^\s+(✓|✘)" | sed -E 's/ \([0-9.]+m?s\)$//' | sed "s/^/RERUN side=${{ matrix.side }} /"
+          exit 0

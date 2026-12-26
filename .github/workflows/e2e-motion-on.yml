@@ -2,8 +2,6 @@
 # against false (before = 083a125a8), to find what relied on the tap movements being off. Never merged.
 name: e2e-motion-on
 on:
-  push:
-    branches: [claude/v101-glisse-tiles-proof]
   workflow_dispatch:
 permissions:
   contents: read
