@@ -718,9 +718,9 @@
 }
 /* ── the receipt as a clean thermal report (the owner, v4 verdict): look only, the same signed words ──
    One frame of margins on both sides. The head: the title on its own line, the day and the department under it
-   in a quieter style, «Yeniden dinle» in the head's own end column, centred on those lines; the dashed rule runs
+   in a quieter style, «Yeniden dinle» in the head's own end column, centred on those lines; the perforated rule runs
    under the whole head, so it never crosses a key. The told lines: a number column, the words in larger type
-   with an easy line height, every «Düzelt» in one end column, centred on its line; an even dashed rule between
+   with an easy line height, every «Düzelt» in one end column, centred on its line; an even perforated rule between
    lines, each key well inside its line's padding so no rule ever touches it. App fonts only. */
 .stg[data-feed]:not([data-table]) .sg-paper {
   padding-inline: clamp(1.2rem, 6%, 2.2rem);
@@ -750,10 +750,10 @@
   font-family: "Inter Stage", Inter, sans-serif;
 }
 .stg[data-feed]:not([data-table]) .sg-paper .sg-paper__title {
-  font-size: calc(1rem * var(--tz));
+  font-size: calc(0.92rem * var(--tz));
   font-weight: 800;
   line-height: 1.25;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   color: var(--ink);
 }
 .stg[data-feed]:not([data-table]):lang(ar) .sg-paper .sg-paper__title {
