@@ -10,8 +10,8 @@ import { FixtureApi } from "./fixtureApi";
 const KIOSK = { width: 1080, height: 1920 };
 // The reader's microphone: Chromium's fake device (WebKit's own mock capture device needs nothing).
 test.use({
-  launchOptions: async ({ browserName }, use) =>
-    use(browserName === "chromium" ? { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } : {}),
+  launchOptions: async ({ browserName }, provide) =>
+    provide(browserName === "chromium" ? { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } : {}),
 });
 const OUT = "test-results/proof";
 

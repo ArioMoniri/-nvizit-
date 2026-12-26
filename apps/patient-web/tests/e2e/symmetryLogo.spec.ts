@@ -143,8 +143,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         for (const c of m.cols.filter((x) => !x.beside)) if (c.w < m.vw - 2 && c.delta > TOL) fails.push(`${s.name}: ${c.sel} off-centre by ${c.delta}px (left ${c.left}, right ${c.right})`);
         // beside Viva: the column's blocks share their start and end edges (justified), wide blocks only
         const wide = column.filter((c) => c.w > 200);
-        for (const c of wide) {
-          const [a] = wide;
+        const a = wide[0];
+        if (a) for (const c of wide) {
           if (Math.abs(c.left - a.left) > TOL || Math.abs(c.right - a.right) > TOL) fails.push(`${s.name}: ${c.sel} not justified with ${a.sel} beside Viva (${c.left}/${c.right} vs ${a.left}/${a.right})`);
         }
       } catch (e) {
