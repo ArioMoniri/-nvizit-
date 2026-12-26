@@ -83,8 +83,14 @@ def test_note_and_story_sets_hold(load, run, voice):
     assert not failures, failures
     summary = report(results)
     assert summary["ungrounded"] == 0
-    assert 0 < summary["template_share"] < 1
-    assert summary["modes"]["mixed"] >= 3 and summary["modes"]["template"] >= 3
+    assert summary["modes"]["template"] >= 3
+    if voice == "staff":
+        assert 0 < summary["template_share"] < 1
+        assert summary["modes"]["mixed"] >= 3
+    else:
+        # Owner pick (a), v1.0.1: the patient story is in one voice; with first-person model sentences
+        # beside the signed second-person templates it is the template text (AI phrasing returns later).
+        assert summary["modes"]["mixed"] == 0 and summary["template_share"] == 1.0
     for r in results:
         # every sentence cites facts; a negative, a "don't know" and every other fixed class is a
         # signed template sentence, never a model one
@@ -99,6 +105,19 @@ def test_note_and_story_sets_hold(load, run, voice):
                 assert not any(template_only_reason(facts[i]) for i in s["fact_ids"]), (r.case.id, s["n"])
         if r.case.model is None:
             assert r.built.mode == "template" and r.built.template_share == 1.0
+
+
+@pytest.mark.parametrize("case_id", ["ps-nor-01", "ps-kar-01", "ps-dah-01", "ps-nor-04"])
+def test_a_template_only_patient_story_keeps_every_answered_fact(case_id):
+    """Owner pick (a), C-MED's condition: the one-voice fallback drops no fact. Every answered fact_id is
+    in the story, each in a signed template sentence (the model's sentences were in the first person)."""
+    (r,) = [r for r in run_patient_story() if r.case.id == case_id]
+    assert r.case.model is not None and r.built.mode == "template", case_id
+    request = sheet(r.case, "patient")
+    answered = {f["id"] for f in request["facts"]}
+    covered = {i for s in r.built.sentences for i in s["fact_ids"]}
+    assert answered and answered <= covered, sorted(answered - covered)
+    assert all(s["origin"] == "template" for s in r.built.sentences), case_id
 
 
 def test_note_and_story_of_one_case_state_the_same_facts():
