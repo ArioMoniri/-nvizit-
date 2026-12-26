@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): kbQuestionVisible AR 1920x1080 x3 on HF2 alone, HF2+bundle12, HF2+bundle12+9d4a329c. Never merged.
+# PROOF ONLY (C-VIVA): kbQuestionVisible, Arabic landscape cases x3, logging turnScroll (now and 1/2/3 s later), on HF2 alone, HF2+bundle12, HF2+bundle12+9d4a329c. Never merged.
 name: viva-ar-bisect
 on:
   push:
@@ -8,14 +8,17 @@ permissions:
 jobs:
   ar:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        side: [{ name: hf2-a2d2a542, sha: a2d2a54224e6d7203c875fb81fbea9d680d646df }, { name: hf2-b12, sha: 5861a47156ffd2323cdda93d3adf0f172c4f2243 }, { name: hf2-b12-viva, sha: 82b841f42313f2fe2e55bef749bde0415dbde8bf }]
+        side: [{ name: a-hf2-a2d2a542, sha: a2d2a54224e6d7203c875fb81fbea9d680d646df }, { name: b-hf2-b12, sha: 5861a47156ffd2323cdda93d3adf0f172c4f2243 }, { name: c-hf2-b12-viva, sha: 82b841f42313f2fe2e55bef749bde0415dbde8bf }]
     steps:
       - uses: actions/checkout@v5
+        with: { path: probe }
+      - uses: actions/checkout@v5
         with: { ref: "${{ matrix.side.sha }}", path: app }
+      - run: python3 probe/inject.py app/apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
@@ -26,6 +29,9 @@ jobs:
         working-directory: app
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: AR 1920 x3
+      - name: Arabic landscape x3
         working-directory: app/apps/patient-web
-        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "1920x1080, ar" --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | grep -E "^ +(✓|✘) |passed|failed|Error|Received|Expected" || true
+        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g ", ar" --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | grep -E "KBQ |^ +(✓|✘) |passed|failed|Error:" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "kbq-${{ matrix.side.name }}", path: app/apps/patient-web/kbq-shots/*.png, if-no-files-found: ignore }
