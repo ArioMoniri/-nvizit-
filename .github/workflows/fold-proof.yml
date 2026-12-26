@@ -1,0 +1,26 @@
+# PROOF ONLY (C-UI): is the in-grid «Bilmiyorum» below the fold on the landscape kiosk, on 450dc4af? Never merged.
+name: fold-proof
+on:
+  push:
+    branches: [claude/v100-fold-proof]
+permissions:
+  contents: read
+jobs:
+  fold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: fold check
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/foldCheck.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: fold-shots, path: apps/patient-web/fold-shots, retention-days: 7 }
