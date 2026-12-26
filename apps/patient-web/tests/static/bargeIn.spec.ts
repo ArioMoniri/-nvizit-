@@ -428,7 +428,11 @@ for (const c of THANKS_CASES) {
       // Off: the host says her lines in her own voice, with or without a lip-synced video (owner hotfix 1.0.0a).
       ...(c.lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
     });
-    await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
+    const q = await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
+    // The tiles move from the hand-over layout into the question's grid: tap once his voice is on the question
+    // and the grid has settled (a tap during the move lands where the tile was).
+    await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
+    await booth.wait(1500);
     await booth.tap(/Baskı$/); // the option tile names carry its letter in front ("BBaskı")
     const sent = await booth.until("the answer", () => barge.first("answer"), 15_000);
     expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "pressing" });
