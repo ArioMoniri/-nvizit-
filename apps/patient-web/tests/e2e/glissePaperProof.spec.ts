@@ -75,7 +75,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         await page.waitForTimeout(500);
         await page.screenshot({ path: `${OUT}/${tag}-1-printing.png` });
         const printer = await layers(page, ".sg-printer__body");
-        expect(printer).toEqual(["off"]);
+        // v1.0.1 redo: the pill takes the shared Glisse control material (`gm`, C-UI), no layer of its own
+        expect(printer).toEqual([]);
         log({ shot: "printing", browser: browserName, size, printer });
       }
       await expect(page.locator(".sg-dock .sg-key--pri")).toBeEnabled({

@@ -1,5 +1,4 @@
 "use client";
-import { MaterialLayer } from "@/stage/material";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { PLANE_FLAPS, PLANE_PATHS, PLANE_WING, SIGNATURE_PATH, TIMELINES, sceneClip } from "./scene";
 
@@ -19,12 +18,12 @@ export function Printer({ wait, done }: { wait?: string; done?: string } = {}) {
   }
   // v1.0.1 (the owner's reference): no drawn printer. A dark glass pill where the keys will be is the slot: it
   // says it is preparing while it waits for the story, a fill sweeps across it to its done colour with a check,
-  // a perforated tear line shows on its top edge, and the sheet feeds up out of that edge (scene.css). Decorative:
+  // a perforated tear line shows on its top edge, the receipt feeds up out of that edge and the blade cuts it free
+  // (scene.css). The pill wears the shared Glisse control material (`gm`, C-UI). Decorative:
   // her words above say the same (aria-hidden), so nothing is read twice.
   return (
     <div className="sg-printer sg-slot" aria-hidden="true" data-testid="printer">
-      <div className="sg-printer__body sg-slot__pill">
-        <MaterialLayer kind="flat" />
+      <div className="sg-printer__body sg-slot__pill gm">
         <span className="sg-slot__fill" />
         <span className="sg-slot__label sg-slot__label--wait">{wait}</span>
         <span className="sg-slot__label sg-slot__label--done">
@@ -34,6 +33,7 @@ export function Printer({ wait, done }: { wait?: string; done?: string } = {}) {
           {done}
         </span>
         <span className="sg-slot__tear" />
+        <span className="sg-slot__blade" />
       </div>
     </div>
   );
