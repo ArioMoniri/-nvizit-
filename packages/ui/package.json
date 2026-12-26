@@ -19,6 +19,7 @@
     "./brand.css": "./src/brand/brand.css",
     "./tokens": "./src/tokens.ts",
     "./tokens.css": "./src/tokens.css",
+    "./glisse-material.css": "./src/glisse-material.css",
     "./fonts/*": "./src/fonts/*",
     "./package.json": "./package.json"
   },
