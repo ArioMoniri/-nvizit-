@@ -1,0 +1,135 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
+
+/**
+ * Owner 2026-12-26 (HF2-grid update, C-MED H2): on a landscape screen with the on-screen keyboard up, the question
+ * is ALWAYS whole above the keyboard sheet: the speaker's chip unclipped, every line of the question, the field, no
+ * scroll; the words shrink or wrap, never cut; the sheet and the words centred. Asked with the longest signed
+ * number question (onset_months_count) in Turkish, Arabic and Russian, with her voice failed (so the «Dinle» under
+ * the words takes its room too: the worst case), at the kiosk and laptop landscape sizes. Portrait and the phone
+ * are shot to show them unchanged.
+ */
+const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
+const TEXT: Record<"tr" | "ar" | "ru", { text: string; unit: string }> = {
+  tr: { text: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz.", unit: "ay" },
+  ar: { text: "قبل كم شهرًا تقريبًا بدأت الشكوى؟ إن كانت أكثر من سنة، يمكنكم ذكرها بالسنوات.", unit: "شهر" },
+  ru: { text: "Примерно сколько месяцев назад это началось? Если больше года, можно назвать срок в годах.", unit: "месяцев" },
+};
+const LANDSCAPE = [
+  { name: "landscape kiosk 1280x800", width: 1280, height: 800 },
+  { name: "landscape kiosk 1280x900", width: 1280, height: 900 },
+  { name: "laptop 1440x900", width: 1440, height: 900 },
+  { name: "landscape kiosk 1920x1080", width: 1920, height: 1080 },
+];
+const OTHER = [
+  { name: "portrait kiosk 1080x1920", width: 1080, height: 1920 },
+  { name: "phone 390x844", width: 390, height: 844 },
+];
+const SHOTS = "kbq-shots";
+
+async function open(page: Page, lang: "tr" | "ar" | "ru") {
+  // her voice fails (a refused clip, not a touch-wait): the line keeps its «Dinle»
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      return Promise.reject(new DOMException("forced failure (e2e)", "NotSupportedError"));
+    };
+  });
+  const q = { item_id: "onset_months_count", kind: "number", text_tr: TEXT[lang].text, options: [], unit: { code: "month", text_tr: TEXT[lang].unit }, allow_skip: true, allow_unknown: true, tier: "T2", clip_url: null, group_id: null };
+  const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: q, presentation: { host: { intro_lines: [] } }, collected: true, language: lang as Lang } as Scenario);
+  await api.install(page);
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+  await page.goto("/");
+  await expect(page.locator(".sg-line")).toContainText(TEXT[lang].text.slice(0, 12), { timeout: 60_000 });
+}
+
+for (const size of LANDSCAPE) {
+  for (const lang of ["tr", "ar", "ru"] as const) {
+    test(`keyboard up: the whole question above the sheet, centred: ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      await open(page, lang);
+      const field = page.locator(".sg-field");
+      await expect(field).toBeVisible({ timeout: 30_000 });
+      const fb = await field.boundingBox();
+      await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
+      for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
+      await page.waitForTimeout(2500); // the sheet's slide, her step aside, the layout's passes
+      const m = await page.evaluate(() => {
+        const box = (el: Element | null) => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { l: r.left, t: r.top, r: r.right, b: r.bottom };
+        };
+        const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        const sheet = document.querySelector<HTMLElement>(".sg-dock.is-kb > .sg-in") ?? document.querySelector<HTMLElement>(".sg-dock.is-kb");
+        const root = document.querySelector<HTMLElement>(".stg");
+        const viva = document.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
+        return {
+          vw: innerWidth,
+          vh: innerHeight,
+          line: box(document.querySelector(".sg-say .sg-line")),
+          chip: box(document.querySelector(".sg-say .sg-say__turn .sg-who, .sg-say .sg-say__turn [class*='speaker'], .sg-say .sg-say__turn > :first-child")),
+          turn: box(turn),
+          turnScroll: turn ? turn.scrollHeight - turn.clientHeight : -1,
+          listen: box(document.querySelector(".sg-say .sg-listen")),
+          sheet: box(sheet),
+          field: box(document.querySelector(".sg-field")),
+          say: box(document.querySelector(".sg-say")),
+          viva: viva ? { ...box(viva), hidden: getComputedStyle(viva).visibility === "hidden" } : null,
+          kbf: root?.style.getPropertyValue("--kbf") ?? "",
+          fit: root?.style.getPropertyValue("--say-fit") ?? "",
+        };
+      });
+      test.info().annotations.push({ type: `${size.name} ${lang}`, description: JSON.stringify(m) });
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: `${SHOTS}/kbq-${lang}-${size.width}x${size.height}.png` });
+      // the question: every line on screen, inside its region (no scroll), above the sheet
+      expect(m.line && m.sheet && m.turn).toBeTruthy();
+      expect(m.turnScroll, "her words scroll (a line cut off)").toBeLessThanOrEqual(1);
+      expect(m.line!.t, "the question starts above the screen").toBeGreaterThanOrEqual(0);
+      expect(m.line!.b, "the question runs under the keyboard sheet").toBeLessThanOrEqual(m.sheet!.t + 0.5);
+      expect(m.line!.b, "the question cut by its region").toBeLessThanOrEqual(m.turn!.b + 0.5);
+      // the speaker's chip whole, at the top of the region
+      expect(m.chip!.t, "the speaker's chip clipped").toBeGreaterThanOrEqual(m.turn!.t - 0.5);
+      expect(m.chip!.t).toBeGreaterThanOrEqual(0);
+      // «Dinle» on screen and above the sheet
+      if (m.listen) expect(m.listen.b, "«Dinle» under the sheet").toBeLessThanOrEqual(m.sheet!.t + 0.5);
+      // the field on screen
+      expect(m.field!.t >= 0 && m.field!.b <= m.vh, "the field off screen").toBe(true);
+      // centred: the sheet and the words' column about the screen's middle
+      const mid = m.vw / 2;
+      expect(Math.abs((m.sheet!.l + m.sheet!.r) / 2 - mid), "the sheet off centre").toBeLessThanOrEqual(2);
+      expect(Math.abs((m.say!.l + m.say!.r) / 2 - mid), "the words off centre").toBeLessThanOrEqual(2);
+      // she is shown and clear of the sheet
+      expect(m.viva && !m.viva.hidden, "Viva hidden").toBe(true);
+      const v = m.viva as { l: number; t: number; r: number; b: number };
+      expect(v.r <= m.sheet!.l + 1 || v.l >= m.sheet!.r - 1 || v.b <= m.sheet!.t + 1, "Viva behind the sheet").toBe(true);
+      await ctx.close();
+    });
+  }
+}
+
+for (const size of OTHER) {
+  test(`keyboard question, unchanged: ${size.name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    await open(page, "tr");
+    const field = page.locator(".sg-field");
+    await expect(field).toBeVisible({ timeout: 30_000 });
+    const fb = await field.boundingBox();
+    await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+    await page.waitForTimeout(2500);
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/kbq-tr-${size.width}x${size.height}.png` });
+    const scroll = await page.evaluate(() => {
+      const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+      return t ? t.scrollHeight - t.clientHeight : 0;
+    });
+    test.info().annotations.push({ type: `${size.name} words scroll`, description: String(scroll) });
+    await ctx.close();
+  });
+}
