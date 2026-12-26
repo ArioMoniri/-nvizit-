@@ -231,5 +231,15 @@ export const RETURN_MARGIN = 24;
  * `bare`): she leaves and the words take the room. `gone`: she has already left for them, so she stays out until they
  * fit with `RETURN_MARGIN` to spare.
  */
+/** Where and when she left for her words (stage/useStageLayout.ts): the viewport and the screen's key. */
+export type LeftFor = { W: number; H: number; key: string };
+
+/**
+ * Still gone for her words: she left (peek "gone") in this same viewport and on this same screen. A new question or
+ * turn (another key) or another viewport decides afresh, with no margin held over from the screen before.
+ */
+export const stillGone = (peek: string | undefined, left: LeftFor | null, W: number, H: number, key: string): boolean =>
+  peek === "gone" && !!left && left.W === W && left.H === H && left.key === key;
+
 export const wordsSqueezed = (need: number, room: number, bare: number, gone = false): boolean =>
   bare > room + 1 && need > room + (gone ? -RETURN_MARGIN : 1);

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, wordsSqueezed, type Box } from "./place";
+import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, stillGone, wordsFirst, wordsSqueezed, type Box, type LeftFor } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
 const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
@@ -31,11 +31,13 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   /** Her figure's still layout box (left, top, size, measured in this viewport): see `glide` below. */
   const still = useRef<{ left: number; top: number; size: number; W: number; H: number } | null>(null);
   /** She left the screen for her words (wordsFirst) in this viewport and on this screen (`key`): see `gone` below. */
-  const left = useRef<{ W: number; H: number; key: string } | null>(null);
+  const left = useRef<LeftFor | null>(null);
   const keyNow = useRef(key);
-  useEffect(() => {
+  // Before paint and before any measure a new screen schedules (layout effects run in order, ahead of the frame
+  // callbacks): the first measure of a new question reads its own key, so she is decided afresh on it (C-UI review).
+  useLayoutEffect(() => {
     keyNow.current = key;
-  });
+  }, [key]);
 
   useEffect(() => {
     const el = root.current;
@@ -78,8 +80,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       const away = !!figure && getComputedStyle(figure).visibility === "hidden" && el.dataset.peek !== "gone";
       // She left for her words in this viewport and on this screen: she comes back only with room to spare (place.ts
       // RETURN_MARGIN). Another viewport or another screen (a new question, a new turn) decides afresh.
-      const l = left.current;
-      const gone = el.dataset.peek === "gone" && !!l && l.W === W && l.H === H && l.key === keyNow.current;
+      const gone = stillGone(el.dataset.peek, left.current, W, H, keyNow.current);
       // The sheet slides by a transform: its place once open is its layout box.
       const sheetBox: Box | null = sheet ? { left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight } : null;
       let cover: Box | null = null;
