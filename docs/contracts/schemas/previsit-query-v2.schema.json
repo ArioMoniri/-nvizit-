@@ -185,6 +185,30 @@
                 "yarım kaldı"
               ]
             },
+            "completionStatus": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "complete",
+                    "ended_early",
+                    "abandoned"
+                  ]
+                },
+                "label": {
+                  "enum": [
+                    "Tamamlandı",
+                    "Erken bitirildi",
+                    "Yarıda kaldı"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            },
             "respondent": {
               "enum": [
                 "hasta",
@@ -260,26 +284,8 @@
             },
             "unanswered": {
               "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "label": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "enum": [
-                      "atlandı",
-                      "sorulmadı",
-                      "bilmiyor"
-                    ]
-                  }
-                },
-                "required": [
-                  "label",
-                  "reason"
-                ],
-                "additionalProperties": false
-              }
+              "maxItems": 0,
+              "description": "Owner decision 221: always empty; incompleteness is completionStatus."
             },
             "unconfirmed": {
               "type": "array",
@@ -340,6 +346,7 @@
             "redReasons",
             "storyApprovedAt",
             "completion",
+            "completionStatus",
             "respondent",
             "important",
             "patientQuestions",

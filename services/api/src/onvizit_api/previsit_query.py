@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols import completion
 from onvizit_protocols.form_map import FieldMap
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -77,14 +78,15 @@ KIND_TR = {
     "child_reported": "Çocuğun kendi beyanı",
 }
 QUESTION_SOURCE_TR = {"side": "görüşme sırasında", "closing": "sonda"}
-UNANSWERED_TR = {
-    "skipped": "atlandı",
-    "not_asked": "sorulmadı",
-    "dont_know": "bilmiyor",
-    "unknown": "bilmiyor",
-}
 RESPONDENT_TR = {"patient": "hasta", "parent": "ebeveyn", "child": "çocuk", "relative": "hasta yakını"}
 COMPLETION_TR = {"complete": "tamamlandı", "incomplete": "yarım kaldı"}
+
+
+def _completion_status(extras: Mapping[str, Any], row_completion: str | None) -> dict[str, str]:
+    status = completion.status_of(extras, row_completion)
+    return {"code": status, "label": completion.STATUS_TR[status]}
+
+
 #: The fixed opening of an unconfirmed value: the block it is in already says so.
 _UNCONFIRMED_PREFIX = re.compile(r"^Hasta anlattı \(doğrulanmadı\):\s*")
 ID_SOURCE_TR = {False: "PAS", True: "Önvizit"}
@@ -489,6 +491,8 @@ class QueryService:
             "redReasons": _red_reasons(row, extras),
             "storyApprovedAt": _iso(row.patient_story_approved_at),
             "completion": COMPLETION_TR.get(row.completion or "complete", "tamamlandı"),
+            # Owner decision 221: the visit's status, always filled (the EHR's completion column).
+            "completionStatus": _completion_status(extras, row.completion),
             "respondent": RESPONDENT_TR.get(str(_map(extras.get("respondent")).get("kind")), "hasta"),
             "important": _important(important),
             "patientQuestions": _questions(extras.get("patient_questions")),
@@ -497,13 +501,9 @@ class QueryService:
                 for f in map(_map, _list(extras.get("followups")))
                 if f.get("text")
             ],
-            "unanswered": [
-                {
-                    "label": str(u.get("label_tr") or ""),
-                    "reason": UNANSWERED_TR.get(str(u.get("status")), "sorulmadı"),
-                }
-                for u in map(_map, _list(extras.get("unanswered")))
-            ],
+            # Owner decision 221 (amended): no unanswered or unreached item is listed for the doctor; the key
+            # stays, always empty, so a reader of the shape does not break. The status says it.
+            "unanswered": [],
             "unconfirmed": [
                 {
                     "label": str(u.get("label_tr") or ""),

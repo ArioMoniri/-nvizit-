@@ -3435,11 +3435,12 @@ card (section 10.4).
 | `redReasons` | Why the visit is red: each source of `_onvizit.red.sources` as its signed `label` and the `answer` given (`"Gebelikte vajinal kanama: Evet"`; the label alone when a source has no answer, `Kırmızı bayrak` when none is labelled); empty when `clinicalSeverity` is `non_red`. |
 | `storyApprovedAt` | When the patient approved the story. |
 | `completion` | `tamamlandı` or `yarım kaldı` (section 10.6). |
+| `completionStatus` | Owner decision 221: `{code, label}`, always filled: `complete` «Tamamlandı», `ended_early` «Erken bitirildi» (the patient asked to finish), `abandoned` «Yarıda kaldı» (page closed or timed out). The EHR's completion column. Labels pending the owner's sign-off. |
 | `respondent` | `hasta`, `ebeveyn`, `çocuk` or `hasta yakını`. |
 | `important` | The must-know chips: `{type, label, value}`. |
 | `patientQuestions` | The patient's questions for the doctor, one per line: `{text, source}`, `source` `görüşme sırasında` or `sonda`. |
 | `followUps` | `{question, answer}`. |
-| `unanswered` | `{label, reason}`, `reason` `atlandı`, `sorulmadı` or `bilmiyor`. |
+| `unanswered` | Always `[]` (owner decision 221: no unanswered or unreached item is listed; the form fields are empty and `completionStatus` carries the incompleteness). Kept for readers of the shape. |
 | `unconfirmed` | What the patient told and did not confirm: `{label, value}`. |
 | `missingFields` | The form's own labels of the required fields left empty. |
 | `history` | Only from form map `muayene-2` (pending sign-off): `allergies`, `medicines`, `surgeries`, `smoking`, `alcohol`, each the story's sentences of that topic, for the owner's service to place (the general form has no field for them). |
@@ -3516,6 +3517,10 @@ replies, the language and the `_onvizit` block itself. The whole committed examp
         ],
         "storyApprovedAt": "2026-12-21T12:41:50+03:00",
         "completion": "tamamlandı",
+        "completionStatus": {
+          "code": "complete",
+          "label": "Tamamlandı"
+        },
         "respondent": "hasta",
         "important": [
           {
@@ -3554,16 +3559,7 @@ replies, the language and the `_onvizit` block itself. The whole committed examp
             "answer": "Kahverengi, lekelenme gibi; ped değiştirmem gerekmedi"
           }
         ],
-        "unanswered": [
-          {
-            "label": "Yüksek kolesterol",
-            "reason": "atlandı"
-          },
-          {
-            "label": "Bebek hareketlerinde azalma",
-            "reason": "sorulmadı"
-          }
-        ],
+        "unanswered": [],
         "unconfirmed": [
           {
             "label": "Son rahim ağzı taraması (yıl önce)",

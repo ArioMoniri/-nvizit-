@@ -83,6 +83,10 @@
         ],
         "storyApprovedAt": "2026-12-21T12:41:50+03:00",
         "completion": "tamamlandı",
+        "completionStatus": {
+          "code": "complete",
+          "label": "Tamamlandı"
+        },
         "respondent": "hasta",
         "important": [
           {
@@ -131,16 +135,7 @@
             "answer": "Kahverengi, lekelenme gibi; ped değiştirmem gerekmedi"
           }
         ],
-        "unanswered": [
-          {
-            "label": "Yüksek kolesterol",
-            "reason": "atlandı"
-          },
-          {
-            "label": "Bebek hareketlerinde azalma",
-            "reason": "sorulmadı"
-          }
-        ],
+        "unanswered": [],
         "unconfirmed": [
           {
             "label": "Son rahim ağzı taraması (yıl önce)",

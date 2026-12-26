@@ -72,7 +72,7 @@ async def test_a_patient_who_leaves_mid_way_keeps_what_was_gathered(pod_factory)
     content = json.loads(row["content_json"])
     assert content["_onvizit"]["completion"] == {"status": "incomplete", **stopped}
     # The doctor's card carries the small mark; the revision keeps the flag too.
-    assert 'data-completion="incomplete">Tamamlanmadı<' in row["html"]
+    assert 'data-completion="abandoned">Tamamlanma durumu: Yarıda kaldı<' in row["html"]  # decision 221
     (rev,) = await pod.revisions(one.person.tc)
     assert rev["completion"] == "incomplete"
     # Nothing was asked of a model for the stopped write.
@@ -117,7 +117,7 @@ async def test_a_patient_finish_early_is_written_as_incomplete(pod_factory):
     stopped = _stopped(row)
     assert stopped["reason"] == "finish_early" and stopped["item_id"] == item
     assert json.loads(row["content_json"])["_onvizit"]["completion"]["reason"] == "finish_early"
-    assert "Tamamlanmadı" in row["html"]
+    assert 'data-completion="ended_early">Tamamlanma durumu: Erken bitirildi<' in row["html"]  # decision 221
 
 
 async def test_finish_early_with_the_switch_off_keeps_the_flag_but_not_the_mark(pod_factory):
