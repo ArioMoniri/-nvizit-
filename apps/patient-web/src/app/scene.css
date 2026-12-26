@@ -716,17 +716,127 @@
   transform-origin: 50% 100%;
   animation: sg-receipt-jolt 540ms linear both;
 }
-.stg[data-feed] .sg-paper__doc {
+/* ── the receipt as a clean thermal report (the owner, v4 verdict): look only, the same signed words ──
+   One frame of margins on both sides. The head: the title on its own line, the day and the department under it
+   in a quieter style, «Yeniden dinle» in the head's own end column, centred on those lines; the dashed rule runs
+   under the whole head, so it never crosses a key. The told lines: a number column, the words in larger type
+   with an easy line height, every «Düzelt» in one end column, centred on its line; an even dashed rule between
+   lines, each key well inside its line's padding so no rule ever touches it. App fonts only. */
+.stg[data-feed]:not([data-table]) .sg-paper {
+  padding-inline: clamp(1.2rem, 6%, 2.2rem);
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1rem;
+  margin: 0 0 1rem;
+  padding: 0 0 1rem;
+  padding-inline-end: var(--seal-room, 0);
   border-bottom: 0;
-  background: repeating-linear-gradient(90deg, rgba(60, 52, 40, 0.45) 0 5px, transparent 5px 9px) 0 100% / 100% 1.5px no-repeat;
+  background: repeating-linear-gradient(90deg, rgba(60, 52, 40, 0.42) 0 6px, transparent 6px 11px) 0 100% / 100% 1.5px no-repeat;
 }
-.stg[data-feed] :is(.sg-paper__brand, .sg-paper__title, .sg-paper__date, .sg-paper__dept) {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
-  letter-spacing: 0.04em;
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc > div:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
 }
-.stg[data-feed] .sg-paper__brand {
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc > div:first-child::after {
+  content: none;
+}
+.stg[data-feed]:not([data-table]) .sg-paper :is(.sg-paper__title, .sg-paper__date, .sg-paper__dept) {
+  margin: 0;
+  font-family: "Inter Stage", Inter, sans-serif;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__title {
+  font-size: calc(1rem * var(--tz));
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+}
+.stg[data-feed]:not([data-table]):lang(ar) .sg-paper .sg-paper__title {
+  letter-spacing: 0;
+}
+.stg[data-feed]:not([data-table]) .sg-paper :is(.sg-paper__date, .sg-paper__dept) {
+  font-size: calc(0.9rem * var(--tz));
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc > div:first-child > .sg-paper__dept::before {
+  content: none;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc .sg-paper__head {
+  margin: 0;
+  align-self: center;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-paper__section {
+  margin: 0 0 0.2rem;
+  padding: 0;
+  border-bottom: 0;
+  font-size: calc(1.1rem * var(--tz));
+  font-weight: 750;
+  color: var(--ink);
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-story > li {
+  grid-template-columns: 2.1em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-inline: -0.6rem;
+  padding: 1rem 0.6rem;
+  border-bottom: 0;
+  background-image: repeating-linear-gradient(90deg, rgba(60, 52, 40, 0.26) 0 5px, transparent 5px 10px);
+  background-position: 0.6rem 100%;
+  background-size: calc(100% - 1.2rem) 1px;
+  background-repeat: no-repeat;
+  font-size: calc(1.4rem * var(--tz));
+  line-height: 1.55;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-story > li:last-child {
+  background-image: none;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-story > li[data-on] {
+  background-color: rgb(26 102 224 / 0.08);
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-story > li::before {
+  align-self: start;
+  min-width: 0;
+  color: var(--ink-3);
+  font-weight: 700;
+}
+.stg[data-feed]:not([data-table]) .sg-paper .sg-story > li > .sg-storyfix--line {
+  justify-self: end;
+  align-self: center;
+}
+@media (min-width: 60rem) and (min-height: 100rem) {
+  .stg[data-feed]:not([data-table]) .sg-paper .sg-story > li {
+    font-size: calc(1.55rem * var(--tz));
+  }
+}
+/* a portrait kiosk's sheet (about 34rem): the words keep their room beside the key column */
+@media (max-width: 40rem) {
+  .stg[data-feed]:not([data-table]) .sg-paper .sg-story > li {
+    grid-template-columns: 1.7em minmax(0, 1fr) auto;
+    gap: 0.5rem 0.8rem;
+    font-size: calc(1.25rem * var(--tz));
+  }
+}
+@media (max-width: 30rem) {
+  .stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.7rem;
+  }
+  .stg[data-feed]:not([data-table]) .sg-paper .sg-paper__doc .sg-paper__head {
+    justify-self: end;
+  }
+  .stg[data-feed]:not([data-table]) .sg-paper .sg-story > li {
+    grid-template-columns: 1.8em minmax(0, 1fr);
+    font-size: calc(1.2rem * var(--tz));
+  }
 }
 /* its shadow: a blurred layer of its own under the receipt, which only fades in as it lifts free */
 .stg[data-feed] .sg-press > .sg-paperwrap::after {
