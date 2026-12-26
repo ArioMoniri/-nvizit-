@@ -61,12 +61,16 @@ for (const size of LANDSCAPE) {
       // From the tap on, every frame for 2.5 s: her words' size (--say-fit) and their scroll. No dip below where it
       // settles (a jump the patient sees: C-VIVA run 52023237563, 0.6 for a second, then back) and, once the sheet
       // is up (0.8 s), never a scroll.
+      // And (C-MED, since her words' room is now read without her): her figure never over the question, settled or
+      // on her way, from the tap on: her figure box (manifest, as below) never meets the question's box while she shows.
       const trace = page.evaluate(
-        () =>
-          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string }>((done) => {
+        (a) =>
+          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number }>((done) => {
             const t0 = performance.now();
             let minFit = 1;
             let lateScroll = 0;
+            let overlap = 0;
+            let overlapAt = -1;
             const seen: string[] = [];
             const f = () => {
               const root = document.querySelector<HTMLElement>(".stg");
@@ -74,14 +78,34 @@ for (const size of LANDSCAPE) {
               const fit = parseFloat(root?.style.getPropertyValue("--say-fit") || "1");
               const t = performance.now() - t0;
               minFit = Math.min(minFit, fit);
+              const viva = document.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
+              const line = document.querySelector<HTMLElement>(".sg-say .sg-line");
+              if (viva && line) {
+                const cs = getComputedStyle(viva);
+                const r = viva.getBoundingClientRect();
+                if (cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.05 && r.width > 0) {
+                  const z = r.width;
+                  const cx = r.left + z / 2;
+                  const w = Math.max(a.half, a.body) * z;
+                  const fl = cx - w, fr = cx + w, ft = r.top + a.head * z, fb = r.top + 0.94 * z;
+                  const q = line.getBoundingClientRect();
+                  const ox = Math.min(fr, q.right) - Math.max(fl, q.left);
+                  const oy = Math.min(fb, q.bottom) - Math.max(ft, q.top);
+                  if (ox > 1 && oy > 1 && ox * oy > overlap) {
+                    overlap = ox * oy;
+                    overlapAt = Math.round(t);
+                  }
+                }
+              }
               if (t > 800 && turn) lateScroll = Math.max(lateScroll, turn.scrollHeight - turn.clientHeight);
               const tag = `${Math.round(t)}:${fit}`;
               if (seen.length < 12 && !seen.some((x) => x.endsWith(`:${fit}`))) seen.push(tag);
               if (t < 2500) requestAnimationFrame(f);
-              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" ") });
+              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" "), overlap: Math.round(overlap), overlapAt });
             };
             requestAnimationFrame(f);
           }),
+        HOST,
       );
       await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
@@ -90,6 +114,7 @@ for (const size of LANDSCAPE) {
       console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(tr)}`);
       expect(tr.minFit, "her words dipped smaller than where they settle (a jump)").toBeGreaterThanOrEqual(tr.endFit - 0.02);
       expect(tr.lateScroll, "her words scrolled after the sheet was up").toBeLessThanOrEqual(1);
+      expect(tr.overlap, `her figure over the question (${tr.overlap} px² at ${tr.overlapAt} ms after the tap)`).toBe(0);
       // Settled and holding: over 1.5 s (a sample each frame) the fit (--kbf, --say-fit) never moves and her words
       // never scroll, so no moment of a swing shows a cut line (C-VIVA run 52022244744: Arabic, a size that moved).
       const hold = await page.evaluate(
