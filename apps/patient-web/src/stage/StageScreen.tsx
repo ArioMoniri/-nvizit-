@@ -66,6 +66,7 @@ import { isBodySiteItem } from "./bodymap/sites";
 import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, voiceAsking } from "./optionsReveal";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
+import { NO_NARRATIVE_MS, reportVoiceStall } from "@/lib/voiceReport";
 
 /** Step lengths of the choreography (ms at natural speed): the glance at her notes, the turn away, the turn back. */
 const STEP_MS = { check: 950, lookaway: 1300, lookback: 600 } as const;
@@ -643,6 +644,14 @@ export default function StageScreen({
     send({ type: "heard", text: stt.text, at: performance.now(), settings });
   }, [stt.text, micLive, settings, aside, asideVoiced, sttReset]);
   const story = chat.ask?.kind === "narrative";
+  // 12-24 item D1: her story by voice and not one word transcribed after NO_NARRATIVE_MS of listening: reported
+  // once for the visit (nothing shown to her; the wait restarts whenever the microphone stops listening).
+  const sttHeardAny = stt.text !== "" || stt.partial !== "" || stt.finalText !== "";
+  useEffect(() => {
+    if (!story || sttStatus !== "listening" || sttHeardAny) return;
+    const id = window.setTimeout(() => reportVoiceStall("voice_no_narrative", sessionId), NO_NARRATIVE_MS);
+    return () => window.clearTimeout(id);
+  }, [story, sttStatus, sttHeardAny, sessionId]);
   const hearing = turn.heard !== "";
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
   const answerMaxMs = presentation.voice.answer_max_s * 1000;

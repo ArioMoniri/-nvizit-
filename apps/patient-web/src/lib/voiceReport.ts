@@ -45,7 +45,30 @@ export function reportVoiceFailure(code: VoiceFailure, url: string, method: "GET
   })().catch(() => undefined);
 }
 
+/**
+ * v1.0.1 (12-24 item D1): a voice that stalled on the way in, reported once per visit and code to the same
+ * table (`POST /booth/errors`; the api keeps the path as a template, without the session id). Nothing is shown
+ * to the patient. `voice_mic_unavailable`: getUserMedia refused, no device, or taken; `voice_socket_failed`: the
+ * speech socket did not open or closed before she finished; `voice_no_narrative`: her story told by voice got
+ * no transcript (partial or final) within NO_NARRATIVE_MS of listening.
+ */
+export type VoiceStall = "voice_mic_unavailable" | "voice_socket_failed" | "voice_no_narrative";
+/** How long the microphone listens on the story screen with no words at all before it is reported (45 s). */
+export const NO_NARRATIVE_MS = 45_000;
+const stalled = new Set<string>();
+
+export function reportVoiceStall(code: VoiceStall, sessionId: string): void {
+  if (!sessionId) return;
+  const key = `${sessionId}:${code}`;
+  if (stalled.has(key)) return;
+  stalled.add(key);
+  void api
+    .reportError({ error_class: "client", endpoint: `/api/v1/sessions/${encodeURIComponent(sessionId)}/stt`, method: "GET", code, status: 0 })
+    .catch(() => undefined);
+}
+
 /** Tests only. */
 export function resetVoiceReportsForTests(): void {
   last.clear();
+  stalled.clear();
 }

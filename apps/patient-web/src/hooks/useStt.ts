@@ -7,6 +7,7 @@ import { Backchannel, Framer, VAD_DEFAULTS, Vad, type Heard } from "@/lib/vad";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
 import { recordTiming } from "@/lib/lineTiming";
 import { logBoothEvent } from "@/lib/boothEvents";
+import { reportVoiceStall } from "@/lib/voiceReport";
 
 export type SttStatus = "idle" | "connecting" | "listening" | "denied" | "error";
 
@@ -244,6 +245,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       if (gen === generation.current) {
         setStatus("denied");
         setFault(micFaultOf(err));
+        reportVoiceStall("voice_mic_unavailable", sessionId);
       }
       return;
     }
@@ -385,6 +387,8 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         window.clearTimeout(quiet);
         setStatus("error");
         setFault(closeFault(ev.code), ev.code);
+        // the consent close (4403) is a decision, not a stall
+        if (closeFault(ev.code) === "relay") reportVoiceStall("voice_socket_failed", sessionId);
       };
       sock.onmessage = (ev) => {
         if (typeof ev.data !== "string") return;
@@ -404,6 +408,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
             setLevel(0);
             setStatus("error");
             setFault("relay");
+            reportVoiceStall("voice_socket_failed", sessionId);
           }
           return;
         }
