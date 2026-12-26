@@ -167,7 +167,6 @@ from onvizit_protocols.understand import (
     negated_symptom_said,
     number_words_kept,
     off_topic_narrative,
-    pregnancy_said,
     pregnancy_stated_now,
     premise_label,
     proxied_relative,
@@ -4619,8 +4618,9 @@ class BoothService:
         self, db: AsyncSession, loaded: Loaded, text: str, ref: str
     ) -> list[dict[str, Any]]:
         """Owner bug of 2026-12-26: in a man's session (the appointment's sex, or his own answer, "erkek")
-        story words that speak of a pregnancy ("eşim hamile", a misread "hamileyim") go to the staff line
-        ``pregnancy_stated_outside`` with his words, and open nothing: the engine drops the pregnancy fact
+        story words that state his own pregnancy ("hamileyim"; never "eşim hamile", C-MED F-b) go to the
+        staff line ``pregnancy_stated_outside`` with his words, and open nothing: the engine drops the
+        pregnancy fact
         and records only its staff value (``SessionEngine._sex_gate_drop``)."""
         answers = to_plain(get(loaded.state, "answers")) or {}
         dept = department_code(loaded.state) or ""
@@ -4628,7 +4628,11 @@ class BoothService:
             items = self.s.registry.pack(dept).items
         except KeyError:
             return []
-        if _STATED_OUTSIDE_ITEM not in items or not is_male(answers) or not pregnancy_said(text):
+        if _STATED_OUTSIDE_ITEM not in items or not is_male(answers):
+            return []
+        # C-MED F-b: only his own statement ("hamileyim"), never someone else's ("eşim hamile"): a note
+        # beside a wife's pregnancy would have staff "check" a sex that is right.
+        if not pregnancy_stated_now(text, proxy=get(loaded.state, "informant") == "proxy"):
             return []
         words = await self._joined_statements(db, loaded, answers.get(_STATED_OUTSIDE_ITEM), text.strip())
         return [
@@ -5675,13 +5679,15 @@ class BoothService:
         """Finding 12: the staff item a reply's pregnancy statement goes to, or None.
         ``pregnancy_stated_later`` when the pregnancy was answered "no" or stated before (the engine puts the
         check once, then keeps the words only). Owner rulings of 2026-12-26: in a man's session
-        ``pregnancy_stated_outside`` for any words of a pregnancy, anyone's ("eşim hamile"), which open
+        ``pregnancy_stated_outside`` for his own statement only (C-MED F-b: never "eşim hamile"), which opens
         nothing; a woman outside the question's age gate (15, 70) tells it as a plain fact
         (:data:`_TOLD_PREGNANCY`), which opens the obstetric red flags at any age. Never over a fact of the
         same reply; for a woman never another person's pregnancy (:func:`pregnancy_stated_now`; a relative
         speaks of the patient)."""
         if is_male(answers):
-            return _STATED_OUTSIDE_ITEM if pregnancy_said(text) else None
+            # C-MED F-b: his own statement only (a relative's reply: one that speaks of the patient)
+            proxy = get(loaded.state, "informant") == "proxy"
+            return _STATED_OUTSIDE_ITEM if pregnancy_stated_now(text, proxy=proxy) else None
         if _PREGNANCY_ITEM in taken:
             return None
         if not pregnancy_stated_now(text, proxy=get(loaded.state, "informant") == "proxy"):

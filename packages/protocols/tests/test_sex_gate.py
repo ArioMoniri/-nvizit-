@@ -320,3 +320,24 @@ def test_cmed_m3_the_patients_own_words_do_fill_it() -> None:
 
     cues = {i: v for i, v, *_ in cue_facts_from_narrative("hamileyim", _specs("kadin_dogum"), False, "")}
     assert cues.get("pregnancy") == "yes"
+
+
+def test_cmed_an_appointment_woman_keeps_her_told_red_flag_at_question_two() -> None:
+    # C-MED (sex-first condition): the sex is pinned first only while it is unknown; with the appointment's
+    # sex kadın the told pregnancy and its red flag come first, RED at the second question.
+    log = Log()
+    log.add("session_started", department_booked="kadin_dogum", language="tr", flow=2)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kadin_dogum")
+    log.add("identity_verified", age_years=30, sex="kadin")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=BOOTH_STORIES["pregnancy_bleeding"])
+    asked: list[str] = []
+    state = ENGINE.replay(log.events)
+    while len(asked) < 2 and state.screen == "question" and state.question:
+        asked.append(state.question["item_id"])
+        log.answer(asked[-1], "yes")
+        state = ENGINE.replay(log.events)
+    assert asked == ["pregnancy", "preg_vaginal_bleeding"], asked
+    # flow 2 records RED (no RED screen): held from the second answer
+    assert [m["rule_id"] for m in state.red_marks] == ["r_preg_vaginal_bleeding"]

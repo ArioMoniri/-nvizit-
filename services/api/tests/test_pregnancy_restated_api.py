@@ -136,11 +136,15 @@ async def _past_sex_and_age(client, sid: str, state: dict[str, Any], who: dict[s
 PREGNANCY_QUESTIONS = ("pregnancy", "gestation_weeks", "pregnancy_confirmed", "preg_vaginal_bleeding")
 
 
-@pytest.mark.parametrize("words", ["hamileyim", "Eşim hamile, ona da bakılsın"])
-async def test_a_mans_words_of_a_pregnancy_go_to_staff_only(make_app, staff_headers, inference, words):
+@pytest.mark.parametrize(
+    ("words", "note"),
+    [("hamileyim", True), ("Eşim hamile, ona da bakılsın", False), ("Eşim hamile, kontrole geldim", False)],
+)
+async def test_a_mans_words_of_a_pregnancy_go_to_staff_only(make_app, staff_headers, inference, words, note):
     """Owner rulings of 2026-12-26: a man is never asked the pregnancy question or anything a pregnancy
     opens, for the rest of the visit; any words of a pregnancy, anyone's («eşim hamile»), go to the staff
-    line «Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı» only."""
+    line «Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı» only, and only his own
+    statement (C-MED F-b): «eşim hamile» writes nothing."""
     app = make_app()
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")
@@ -172,7 +176,7 @@ async def test_a_mans_words_of_a_pregnancy_go_to_staff_only(make_app, staff_head
             for f in e.payload.get("facts", [])
             if f.get("told_part") == "restated"
         ]
-        assert lines == ["pregnancy_stated_outside"], lines
+        assert lines == (["pregnancy_stated_outside"] if note else []), lines
 
 
 async def test_a_girl_of_fifteen_tells_her_pregnancy_as_a_fact(make_app, staff_headers, inference):
