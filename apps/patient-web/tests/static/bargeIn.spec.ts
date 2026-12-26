@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, test, type Page } from "@playwright/test";
@@ -400,17 +401,32 @@ const VOICED = () => {
 const PLAIN_FIRST = { ...SINGLE, tier: "T2", red_flag: false };
 const RETURN_LINE = "Teşekkürler, not aldım. Devam edelim.";
 
-for (const lipOnly of [true, false]) {
-  test(`one «Teşekkürler» after the colleague's question: the return line only, never the acknowledgement too (${lipOnly ? "the pod's lip-sync-only voice" : "Viva's own voice"})`, async ({ page }) => {
+/** The pod's video of the return line (its clip key: sha256 of the spoken text; on the pod since media 222e). */
+const RETURN_KEY = "f95888347f7e618e064d08c5d458db20f8819dbbc99e289e328ed8a3937a942d";
+const LINE_MP4 = readFileSync(join(process.cwd(), "tests/fixtures/media/line20.mp4"));
+const THANKS_CASES = [
+  // The pod (media 222e): lip-sync only, and the return line has Viva's video: she says it, in her own voice.
+  { name: "the pod: lip-sync only, with the return line's video", lipOnly: true, video: true, voice: "viva" },
+  // Owner 2026-12-26 (b): a pod without that video keeps the fallback (Vela says Viva's line), never silent.
+  { name: "lip-sync only, no video of the return line", lipOnly: true, video: false, voice: "vela" },
+  { name: "Viva's own voice (lip-sync only off)", lipOnly: false, video: false, voice: "viva" },
+] as const;
+
+for (const c of THANKS_CASES) {
+  test(`one «Teşekkürler» after the colleague's question: the return line only, never the acknowledgement too (${c.name})`, async ({ page }) => {
     test.setTimeout(150_000);
     const voiced: { text: string; speaker: string }[] = [];
     page.on("console", (m) => m.text().startsWith("VOICED ") && voiced.push(JSON.parse(m.text().slice(7)) as { text: string; speaker: string }));
     await page.addInitScript(VOICED);
+    if (c.video) {
+      await page.route("**/media/mascot/lines/index.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schema: 1, lines: { [RETURN_KEY]: {} } }) }));
+      await page.route(`**/media/mascot/lines/${RETURN_KEY}.mp4`, (r) => r.fulfill({ status: 200, contentType: "video/mp4", body: LINE_MP4 }));
+    }
     const { booth, barge } = await open(page, PLAIN_FIRST, null, { confirm_heard: true }, {
       lineS: 2,
       scenario: { followupAt: "question_1" },
       // Off: the host says her lines in her own voice, with or without a lip-synced video (owner hotfix 1.0.0a).
-      ...(lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
+      ...(c.lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
     });
     await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
     await booth.tap("Baskı");
@@ -427,8 +443,7 @@ for (const lipOnly of [true, false]) {
     expect(thanksShown).toEqual([RETURN_LINE]);
     expect(thanksVoiced).toHaveLength(1);
     expect(thanksVoiced[0]!.text).toBe(RETURN_LINE);
-    // One voice says it. With lip-sync only and no video of the return line, that voice is Vela's (still Viva's
-    // line, owner hotfix 1.0.0a); otherwise Viva's own.
-    expect(thanksVoiced[0]!.speaker).toBe(lipOnly ? "vela" : "viva");
+    // One voice says it (owner 2026-12-26: Viva's, wherever the return line has her video).
+    expect(thanksVoiced[0]!.speaker).toBe(c.voice);
   });
 }
