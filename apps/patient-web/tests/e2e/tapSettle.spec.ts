@@ -124,8 +124,15 @@ function noNeighbour(posted: Post[], down: Down) {
 /** A touch tap on a settled tile posts exactly one answer, for this question, with the tile's value. */
 async function settledTapPosts(page: Page, api: FixtureApi, selector: string, item: string, value?: string) {
   await settled(page);
+  // A tile below the fold (the last card of a long grid on the landscape kiosk) is first scrolled into view, as a
+  // patient would; the page scroll moves it, so it is let settle again before the tap.
+  await page.locator(selector).first().scrollIntoViewIfNeeded();
+  await settled(page);
+  await page.waitForTimeout(600);
   const from = posts(api).length;
   const at = await centreOf(page, selector);
+  const vp = page.viewportSize();
+  expect(vp && at.y > 0 && at.y < vp.height && at.x > 0 && at.x < vp.width, `${selector} is on screen`).toBe(true);
   await page.touchscreen.tap(at.x, at.y);
   await expect.poll(() => posts(api, from).length, { timeout: 15_000, message: `a settled tap on ${selector} posts` }).toBe(1);
   await page.waitForTimeout(500);
