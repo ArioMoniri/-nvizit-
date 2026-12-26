@@ -687,21 +687,34 @@
 .stg[data-feed] .sg-paper::before {
   display: none;
 }
-/* the owner: the cut bottom never slices a line of text. The receipt's body scrolls inside it, and over its
-   bottom padding and teeth a fade to the paper's own tone (pinned to the bottom of the scroll) lets a line run out
-   softly instead of being cut through */
-.stg[data-feed] .sg-paper::after {
+/* the owner: the cut bottom never slices a line of text. The receipt's body scrolls inside it; a layer of the
+   paper's own tone, cut to the same bottom zigzag, lies over the bottom padding and the teeth and fades upward, so
+   a line runs out softly instead of being cut through. It is on the receipt's frame (not inside the scroll), shown
+   from the cut on; while the cutter jolts the receipt it moves with it. */
+.stg[data-feed]:is([data-scene="cut"], [data-scene="settle"], :not([data-scene])) .sg-press > .sg-paperwrap::before {
   content: "";
-  position: sticky;
-  /* pinned to the paper's own bottom edge (a sticky inset counts from inside the padding, so it reaches past it) */
-  bottom: calc(-1.5rem - var(--btooth));
-  display: block;
-  /* over the last 1.2rem of the body, the bottom padding and the teeth; it adds no height to the scroll. Solid
-     paper over its lower two thirds, so no part of a line ever shows at the teeth */
-  block-size: calc(2.7rem + var(--btooth));
-  margin-block: -1.2rem calc(-1.5rem - var(--btooth));
-  background: linear-gradient(rgba(244, 237, 221, 0), #f4eddd 36%);
+  position: absolute;
+  /* exactly over the sheet: the frame's padding round it (material-paper.css) */
+  inset: auto 0.45rem 0.45rem;
+  z-index: 2;
+  block-size: 3.3rem;
+  background: linear-gradient(rgba(244, 237, 221, 0), #f4eddd 45%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 0.6rem) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 0.8rem 0.6rem repeat-x;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 0.6rem) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100% / 0.8rem 0.6rem repeat-x;
   pointer-events: none;
+}
+@media (max-width: 30rem) {
+  .stg[data-feed] .sg-press > .sg-paperwrap::before {
+    inset: auto 0.3rem 0.3rem;
+  }
+}
+.stg[data-feed][data-scene="cut"] .sg-press > .sg-paperwrap::before {
+  transform-origin: 50% 100%;
+  animation: sg-receipt-jolt 540ms linear both;
 }
 .stg[data-feed] .sg-paper__doc {
   border-bottom: 0;
