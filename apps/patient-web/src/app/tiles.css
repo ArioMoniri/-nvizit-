@@ -242,8 +242,10 @@
 }
 
 /* ── the grid (the columns come from the screen, Dock.tsx / optionFit.ts) ─────────────────────────────── */
+/* owner decision 2026-12-26: the grid in fine units (optionFit.ts gridUnits), each card spanning its share
+   (Dock.tsx, spanOf), so a short last row stretches over the full width, symmetric, with no gap */
 .stg .sg-grid {
-  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--units, var(--cols, 2)), minmax(0, 1fr));
   grid-auto-rows: 1fr;
   gap: 0.7rem 0.65rem;
 }
