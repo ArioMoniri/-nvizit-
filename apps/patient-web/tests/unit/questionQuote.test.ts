@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Question } from "@/lib/schemas";
 import { tr } from "@/i18n/tr";
 
-describe("v1.0.1: the pregnancy check shows her own words (question.quote_tr)", () => {
+describe("v1.0.1: the pregnancy check shows the patient's own words (question.quote_tr)", () => {
   const base = { item_id: "pregnancy_stated_verify", kind: "yes_no", text_tr: "Hamile olduğunuzu söylediniz; doğru anladım mı?" };
   it("the field is read when sent, and absent or null elsewhere", () => {
     expect(Question.parse({ ...base, quote_tr: "hamileyim" }).quote_tr).toBe("hamileyim");

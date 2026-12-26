@@ -3705,7 +3705,7 @@ vsc-controller,
   font-variant-numeric: tabular-nums;
 }
 
-/* v1.0.1 (pregnancy_stated_verify): her own words, quoted above the check, in ink so they read as hers */
+/* v1.0.1 (pregnancy_stated_verify): the patient's own words, quoted above the check, in ink so they read as theirs */
 .stg .sg-pre.sg-quote {
   color: var(--ink);
   font-weight: 600;
