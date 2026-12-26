@@ -28,7 +28,7 @@ from onvizit_protocols.form_map import Field, Source
         ({"status": "incomplete", "reason": "timeout"}, "incomplete", "abandoned"),
         ({"status": "incomplete"}, "incomplete", "abandoned"),
         (None, "complete", "complete"),
-        (None, None, "complete"),
+        (None, None, "abandoned"),  # a row from before RB-63 may be an early finish: never "complete"
         (None, "incomplete", "abandoned"),
         # C-MED: a block that is there but broken or unexpected is never a false "complete".
         ({"status": "done"}, "complete", "abandoned"),

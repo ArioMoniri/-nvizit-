@@ -19,7 +19,7 @@ from onvizit_api import previsit_query
         ),
         ({}, "incomplete", ("abandoned", "Yarıda kaldı")),  # a finish-early with the switch off
         ({}, "complete", ("complete", "Tamamlandı")),
-        ({}, None, ("complete", "Tamamlandı")),  # a row from before RB-63
+        ({}, None, ("abandoned", "Yarıda kaldı")),  # before RB-63: may be an early finish
     ],
 )
 def test_the_completion_status_is_always_filled(extras, row, want) -> None:
