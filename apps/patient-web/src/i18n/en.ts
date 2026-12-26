@@ -514,6 +514,8 @@ export const en: Dict = {
     typedSignature: "Sign with keyboard",
     drawSignature: "Sign by drawing",
     clearSignature: "Clear signature",
+    // DRAFT pending C-MED sign-off (translation of the owner-approved tr.ts line).
+    signatureUnreadable: "Your signature could not be read. Please try again or tell a staff member.",
     sign: "Sign",
     signing: "Signing",
     signedTitle: "Your summary is signed",

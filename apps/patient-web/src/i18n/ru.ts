@@ -519,6 +519,8 @@ export const ru: Dict = {
     typedSignature: "Подписать с клавиатуры",
     drawSignature: "Подписать от руки",
     clearSignature: "Стереть подпись",
+    // DRAFT pending C-MED sign-off (translation of the owner-approved tr.ts line).
+    signatureUnreadable: "Не удалось прочитать Вашу подпись. Пожалуйста, попробуйте ещё раз или сообщите сотруднику.",
     sign: "Подписать",
     signing: "Подписание",
     signedTitle: "Ваша сводка подписана",

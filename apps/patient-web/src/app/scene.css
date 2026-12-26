@@ -1654,7 +1654,8 @@ html[data-motion="reduce"] .stg[data-feed] .sg-viva {
 .sg-note-x {
   position: absolute;
   z-index: 9;
-  top: max(40px, env(safe-area-inset-top));
+  /* under the Vivax corner (owner decision 2026-12-26), never beneath it */
+  top: max(40px, env(safe-area-inset-top), calc(var(--vx-b, 4rem) + 0.75rem));
   inset-inline-end: max(40px, env(safe-area-inset-right));
   width: 64px;
   height: 64px;

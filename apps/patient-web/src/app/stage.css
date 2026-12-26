@@ -232,8 +232,10 @@ vsc-controller,
     --as: 92vh;
     --ax: 20vw;
     --ay: 12vh;
-    --sl: 41.5vw;
-    --sw: 55vw;
+    /* her words stand over the keyboard sheet as one justified column (owner standing rule): the sheet's own
+       measured width (--dkw) from its inline start to the same 1.25rem end margin; before it is measured, 55vw */
+    --sw: max(55vw, var(--dkw, 0px));
+    --sl: calc(100vw - var(--sw) - 1.25rem);
     /* under the top band (1rem + a 3.25rem control), even when a long section name pushes the round
        controls over this column (RB-62 round 3: the capsule names the section asked now) */
     --st: max(9vh, 4.6rem);
@@ -370,6 +372,42 @@ vsc-controller,
     top var(--d-morph) var(--e-emph),
     width var(--d-morph) var(--e-emph),
     height var(--d-morph) var(--e-emph),
+    opacity var(--d-move) linear;
+}
+/* Her corner place in the video hand-over, measured by the view and never shown */
+.sg-actor.sg-rest.sg-rest--mini {
+  --s: var(--ms, var(--as));
+  --x: var(--mx, var(--ax));
+  --y: var(--my, var(--ay));
+}
+/* No layout shift as she moves (owner, demo bundle 12, item 4): where the view places her (data-glide), her layout
+   box stays still at the largest place she takes in this layout (--abx / --aby / --abs) and she glides by a translate
+   and a scale of at most 1 from it (--vt* for her, --ct* for him; useStageLayout.ts), with the same timings and
+   curves as the glide it replaces. The words-first fade, her notepad and the hand-over's own rules keep theirs. */
+.stg[data-glide]:not([data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  inset-inline-start: var(--abx);
+  top: var(--aby);
+  width: var(--abs);
+  height: var(--abs);
+}
+.stg[data-glide]:not([data-stage="pip"]) > .sg-viva:not(.sg-rest) {
+  translate: var(--vtx, 0px) var(--vty, 0px);
+  scale: var(--vtk, 1);
+}
+.stg[data-glide]:not([data-stage="pip"]) > .sg-col {
+  translate: var(--ctx, 0px) var(--cty, 0px);
+  scale: var(--ctk, 1);
+}
+.stg[data-glide]:not([data-peek="gone"], [data-notepad], [data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  transition:
+    translate var(--d-stage) var(--sp-smooth),
+    scale var(--d-stage) var(--sp-smooth),
+    opacity var(--d-move) linear;
+}
+.stg[data-glide]:is([data-stage="call"], [data-stage="hv"]):not([data-peek="gone"], [data-notepad], [data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  transition:
+    translate var(--d-morph) var(--e-emph),
+    scale var(--d-morph) var(--e-emph),
     opacity var(--d-move) linear;
 }
 /* The words come first (stage/place.ts wordsFirst): on a screen too short for both, she fades out where she
@@ -3875,38 +3913,13 @@ vsc-controller,
   line-height: 1.5;
 }
 
-/* Owner rule (v1.0.1): the Vivax name and logo stay on the page in every state. Where it used to step away (an
-   open sheet or the keyboard in landscape, the notepad), it moves to the top inline end, over nothing. */
-@media (min-aspect-ratio: 1/1) {
-  .stg:is([data-sheet], [data-kb]) .sg-foot {
-    opacity: 1;
-    bottom: auto;
-    top: 0.75rem;
-    height: 3.25rem;
-  }
+
+/* Owner decision 2026-12-26: the Vivax mark holds the upper-right corner of the page (.vx-corner, booth.css): the
+   top row of the stage ends before it (on the left in a right-to-left language, it starts after it) */
+.sg-top {
+  max-width: calc(100vw - 1.5rem - var(--vx-w));
+  --bar-max: calc(100vw - 1.5rem - var(--t-hist) - var(--t-rp, 0px) - var(--vx-w));
 }
-.stg[data-kb] .sg-foot {
-  opacity: 1;
-}
-.stg[data-notepad] .sg-foot {
-  opacity: 1;
-  visibility: visible;
-  top: 0.75rem;
-  bottom: auto;
-  height: 3.25rem;
-}
-/* a phone in the call (owner: "always"): the mark stays, smaller, at the top inline end over nothing */
-@media (max-aspect-ratio: 1/1) and (max-width: 699px) {
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot {
-    opacity: 1;
-    visibility: visible;
-    top: 0.5rem;
-    inset-inline-end: 0.6rem;
-    height: 2rem;
-    font-size: 0.8125rem;
-  }
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot img {
-    width: 0.9rem;
-    height: 0.9rem;
-  }
+.sg-top:dir(rtl) {
+  margin-right: var(--vx-w);
 }
