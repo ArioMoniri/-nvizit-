@@ -77,3 +77,18 @@
   --lg-shadow: transparent;
   --lg-drop: transparent;
 }
+/* The answer cards' tray (owner pick b, v1.0.1): the cards stand on the page with no tray of their own
+   (tiles.css), so their frost and lit rim had nothing to show. Vela's warm light (.sg-light) is carried under
+   them: a soft warm wash, strongest behind the cards (the tray's top), never a bend. Light enough that every
+   name keeps 7:1 or more on it (tests/e2e/glisseGlow.spec.ts). (0,4,0 over tiles.css's 0,3,0 "background: none".) */
+.stg .sg-dock.sg-glass[data-d="opts"] {
+  background:
+    radial-gradient(85% 60% at 50% 30%, rgb(255 205 160 / 0.42), rgb(255 222 196 / 0.2) 62%, rgb(255 235 220 / 0) 100%),
+    rgb(255 232 214 / 0.18);
+}
+/* forced colours: the system's own colours, no wash */
+@media (forced-colors: active) {
+  .stg .sg-dock.sg-glass[data-d="opts"] {
+    background: none;
+  }
+}
