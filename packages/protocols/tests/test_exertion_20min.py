@@ -30,6 +30,7 @@ PROXY = (
     "uzun sürdü mü?"
 )
 PAIN = {"fact_id": "s0", "item_id": "chest_pain_present", "value": "yes", "spans": [{"start": 21, "end": 40}]}
+SKIP = object()  # the patient passes the question over
 LABEL = "Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı"
 #: Finding 10's precedence: never asked before it once it is open.
 LATER = ("severity", "allergies", "current_medicines", "chronic_illness", "previous_surgery", "heart_history")
@@ -82,7 +83,11 @@ def _run(engine: SessionEngine, log: Log, given: dict[str, Any], limit: int = 60
         if q is None:
             break
         asked.append(q)
-        log.answer(q["item_id"], _value(engine, q, given))
+        value = _value(engine, q, given)
+        if value is SKIP:
+            log.answer(q["item_id"], None, skipped=True)
+        else:
+            log.answer(q["item_id"], value)
         state = engine.replay(log.events)
     return state, asked
 
@@ -250,3 +255,52 @@ def test_a_told_chest_pain_denied_never_keeps_it_nor_its_trigger(engine: Session
         state = engine.replay(log.events)
     assert ITEM not in asked and "cp_trigger" not in asked, asked
     assert "breathless_at_rest" in asked and state.triage["level"] == "RED"
+
+
+# ------------------------------------- C-MED ruling (b) for the owner: a skipped cp_trigger, 2026-12-26
+# Neither question can be passed over on screen: cp_trigger has no skip, and cp_exertion_20min is a red flag
+# (never skippable). So the exertional pain is always answered, «Bilmiyorum» included (e4, e6), and nothing
+# is left unanswered short of the visit ending (decision 221: empty, completion status).
+
+
+def _skip_refused(engine: SessionEngine, item_id: str, given: dict[str, Any]) -> None:
+    log = _log()
+    state = engine.replay(log.events)
+    for _ in range(40):
+        q = state.question
+        assert q is not None, item_id
+        if q["item_id"] == item_id:
+            assert q["allow_skip"] is False
+            log.answer(item_id, None, skipped=True)
+            state = engine.replay(log.events)
+            assert state.rejected_events[-1]["reason"] == "skip_not_allowed"
+            assert item_id not in state.answers
+            assert state.question is not None and state.question["item_id"] == item_id  # asked again
+            return
+        log.answer(q["item_id"], _value(engine, q, given))
+        state = engine.replay(log.events)
+    raise AssertionError(f"{item_id} never asked")
+
+
+def test_s1_cp_trigger_cannot_be_skipped(engine: SessionEngine) -> None:
+    _skip_refused(engine, "cp_trigger", {"chest_pain_present": "yes"})
+
+
+def test_s2_the_20_minute_question_cannot_be_skipped(engine: SessionEngine) -> None:
+    _skip_refused(engine, ITEM, {"chest_pain_present": "yes", "cp_trigger": "exertion"})
+
+
+def test_s3_cp_trigger_bilmiyorum_then_bilmiyorum_is_the_staff_line(engine: SessionEngine) -> None:
+    state, asked = _run(
+        engine, _log(), {"chest_pain_present": "yes", "cp_trigger": "unknown", ITEM: "unknown"}
+    )
+    assert ITEM in _ids(asked)
+    fired = state.triage["rules_fired"]
+    assert "y_red_flag_unknown" in fired and "r_cp_exertion_20min" not in fired
+    assert state.triage["level"] != "RED"
+
+
+def test_s4_cp_trigger_bilmiyorum_then_evet_is_red(engine: SessionEngine) -> None:
+    state, _ = _run(engine, _log(), {"chest_pain_present": "yes", "cp_trigger": "unknown", ITEM: "yes"})
+    assert "r_cp_exertion_20min" in state.triage["rules_fired"]
+    assert state.triage["level"] == "RED"
