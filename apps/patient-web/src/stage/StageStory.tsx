@@ -1,4 +1,5 @@
 "use client";
+import { MaterialLayer } from "@/stage/material";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
@@ -457,6 +458,7 @@ export default function StageStory({
                 ) : null}
                 <div className={table ? "sg-desk" : "sg-press"}>
                   <div className="sg-paperwrap">
+                    <MaterialLayer kind="bend" />
                     {story ? (
                       <div className="sg-paper" ref={paper} data-testid="story-sheet">
                         {/* #449: the report's head, as on a printed document: its title and the day (signed words only) */}
@@ -479,7 +481,7 @@ export default function StageStory({
                           ) : null}
                         </header>
                         <h3 className="sg-paper__section">{t.summary.told}</h3>
-                        <ol className="sg-story" data-testid="story">
+                        <ol className="sg-story" data-testid="story" data-fixable={(!table && !stamped) || undefined}>
                           {story.sentences.map((x, i) => {
                             const on = table ? next?.n === x.n : speaking === x.n;
                             const lit = table ? (recording && heard.n === x.n ? wordsRead(heard.events, wordsOf(x.text).length) : 0) : said && said.n === x.n && on ? said.at + 1 : 0;

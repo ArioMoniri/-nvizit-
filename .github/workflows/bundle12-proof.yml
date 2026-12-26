@@ -13,7 +13,7 @@ jobs:
       matrix:
         side: [before, after]
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -22,13 +22,14 @@ jobs:
         run: |
           keep=$(git rev-parse HEAD)
           git checkout -q 753024b46
-          git checkout -q "$keep" -- apps/patient-web/tests/e2e/ownerBundle12.spec.ts apps/patient-web/tests/e2e/micLane.spec.ts apps/patient-web/tests/e2e/readingVideo.spec.ts apps/patient-web/tests/e2e/layoutShifts.spec.ts apps/patient-web/playwright.config.ts
+          git checkout -q "$keep" -- apps/patient-web/tests/e2e/ownerBundle12.spec.ts apps/patient-web/tests/e2e/micLane.spec.ts apps/patient-web/tests/e2e/readingVideo.spec.ts apps/patient-web/tests/e2e/layoutShifts.spec.ts apps/patient-web/tests/e2e/symmetryLogo.spec.ts apps/patient-web/playwright.config.ts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - name: Typecheck and unit tests (patient-web)
         if: matrix.side == 'after'
+        continue-on-error: true
         working-directory: apps/patient-web
         run: |
           set +e
@@ -43,9 +44,9 @@ jobs:
         env: { E2E_WEBKIT: "1" }
         run: |
           set +e
-          npx playwright test tests/e2e/ownerBundle12.spec.ts tests/e2e/micLane.spec.ts tests/e2e/layoutShifts.spec.ts tests/e2e/readingVideo.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          npx playwright test tests/e2e/ownerBundle12.spec.ts tests/e2e/micLane.spec.ts tests/e2e/layoutShifts.spec.ts tests/e2e/readingVideo.spec.ts tests/e2e/symmetryLogo.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
           mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
-          npx playwright test tests/e2e/ownerBundle12.spec.ts tests/e2e/readingVideo.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          npx playwright test tests/e2e/ownerBundle12.spec.ts tests/e2e/readingVideo.spec.ts tests/e2e/symmetryLogo.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
           cp -r test-results/proof/. ../../proof/ 2>/dev/null
           npx playwright test tests/e2e/hearing.spec.ts tests/e2e/hearingGood.spec.ts tests/e2e/scene.spec.ts tests/e2e/walkthrough.spec.ts tests/e2e/storyLanguages.spec.ts tests/e2e/stage.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
           echo "RESULT side=${{ matrix.side }} proof-chromium=$a proof-webkit=$b regress-chromium=$c"

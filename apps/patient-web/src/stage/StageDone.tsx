@@ -1,4 +1,5 @@
 "use client";
+import { MaterialLayer } from "@/stage/material";
 import { useCallback, useEffect, useState } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
@@ -89,6 +90,7 @@ export default function StageDone({ sessionId, presentation, consents }: ScreenP
           <main className="sg-say">
             <div className="sg-content">
               <div className="sg-fin" data-quiet={end.disc === "ink" || undefined}>
+                <MaterialLayer kind="flat" />
                 {end.disc === "none" ? null : (
                   <svg viewBox="0 0 48 48" aria-hidden="true">
                     <circle className="rg" cx="24" cy="24" r="21" pathLength={100} />

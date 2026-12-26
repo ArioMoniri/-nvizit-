@@ -28,6 +28,7 @@ export function Shell({
   layout?: "page" | "chat";
 }) {
   const [large] = useLargeText();
+  const { t } = useI18n();
   return (
     <div className="pw-shell ambient" data-text={large ? "large" : undefined} data-layout={layout}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
@@ -41,12 +42,16 @@ export function Shell({
           <BrandMark variant="wordmark" className="pw-brand__wm" size={layout === "chat" ? 28 : 32} />
         </span>
         {center ? <div className="pw-top__center">{center}</div> : null}
-        {right || textToggle ? (
-          <div className="pw-top__right">
-            {textToggle ? <TextSizeToggle /> : null}
-            {right}
-          </div>
-        ) : null}
+        <div className="pw-top__right">
+          {textToggle ? <TextSizeToggle /> : null}
+          {right}
+          {/* Owner rule (v1.0.1): the Vivax name and logo on every screen, at the header's inline end, as on the stage. */}
+          <span className="pw-vivax" data-testid="vivax-mark">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}
+            <img src="/stage/logo.png" alt="" />
+            <span>{t.stage.brand}</span>
+          </span>
+        </div>
       </header>
       <main id="main" className="pw-main" tabIndex={-1}>
         {children}

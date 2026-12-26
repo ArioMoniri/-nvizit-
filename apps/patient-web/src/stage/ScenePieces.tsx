@@ -1,4 +1,5 @@
 "use client";
+import { MaterialLayer } from "@/stage/material";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { PLANE_FLAPS, PLANE_PATHS, PLANE_WING, SIGNATURE_PATH, TIMELINES, sceneClip } from "./scene";
 
@@ -22,6 +23,7 @@ export function Printer() {
     <div className="sg-printer" aria-hidden="true" data-testid="printer">
       <div className="sg-printer__slot" />
       <div className="sg-printer__body">
+        <MaterialLayer kind="flat" />
         <span className="sg-printer__led" />
       </div>
     </div>
