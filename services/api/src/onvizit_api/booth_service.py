@@ -22,6 +22,7 @@ from onvizit_protocols import ddx, declined, dialogue, voices
 from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
+from onvizit_protocols.sex_gate import is_male
 from onvizit_protocols.answer_support import (
     ItemTerms,
     asks_past_event,
@@ -166,6 +167,7 @@ from onvizit_protocols.understand import (
     negated_symptom_said,
     number_words_kept,
     off_topic_narrative,
+    pregnancy_said,
     pregnancy_stated_now,
     premise_label,
     proxied_relative,
@@ -522,6 +524,8 @@ _PREGNANCY_ITEM = "pregnancy"
 _GESTATION_ITEM = "gestation_weeks"
 _STATED_LATER_ITEM = "pregnancy_stated_later"
 _STATED_OUTSIDE_ITEM = "pregnancy_stated_outside"
+#: Owner ruling of 2026-12-26: a woman's pregnancy stated outside the question's age gate is a plain told fact.
+_TOLD_PREGNANCY = "told"
 
 
 def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -4413,6 +4417,7 @@ class BoothService:
         )
         facts += site_facts
         facts += await opt("child_sex_fill", [], self._child_sex_fill, loaded, text, specs, facts, ref)
+        facts += await opt("male_pregnancy", [], self._male_pregnancy_staff, db, loaded, text, ref)
         facts += await opt(
             "medicine_fill", [], self._medicine_fill, db, loaded, dept, text, specs, facts, ref
         )
@@ -4608,6 +4613,35 @@ class BoothService:
         new = site_localise.fact_dicts(reading, taken, ref, filled_by, uuid7)
         after = site_localise.next_note(note, reading)
         return new, (after if after != note else None)
+
+    async def _male_pregnancy_staff(
+        self, db: AsyncSession, loaded: Loaded, text: str, ref: str
+    ) -> list[dict[str, Any]]:
+        """Owner bug of 2026-12-26: in a man's session (the appointment's sex, or his own answer, "erkek")
+        story words that speak of a pregnancy ("eşim hamile", a misread "hamileyim") go to the staff line
+        ``pregnancy_stated_outside`` with his words, and open nothing: the engine drops the pregnancy fact
+        and records only its staff value (``SessionEngine._sex_gate_drop``)."""
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        dept = department_code(loaded.state) or ""
+        try:
+            items = self.s.registry.pack(dept).items
+        except KeyError:
+            return []
+        if _STATED_OUTSIDE_ITEM not in items or not is_male(answers) or not pregnancy_said(text):
+            return []
+        words = await self._joined_statements(db, loaded, answers.get(_STATED_OUTSIDE_ITEM), text.strip())
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": _PREGNANCY_ITEM,
+                "value": "yes",
+                "spans": [{"start": 0, "end": len(text)}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+                "related": [{"item_id": _STATED_OUTSIDE_ITEM, "value": words}],
+            }
+        ]
 
     def _child_sex_fill(
         self,
@@ -5605,7 +5639,19 @@ class BoothService:
                 }
             )
         out += await self._told_medicines(db, loaded, dept, answered, text, [*facts, *out], ref, pediatric)
-        if restated is not None:
+        if restated == _TOLD_PREGNANCY:
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": _PREGNANCY_ITEM,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(text)}],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                }
+            )
+        elif restated is not None:
             words = await self._joined_statements(db, loaded, answers.get(restated), text.strip())
             out.append(
                 {
@@ -5627,9 +5673,14 @@ class BoothService:
     ) -> str | None:
         """Finding 12: the staff item a reply's pregnancy statement goes to, or None.
         ``pregnancy_stated_later`` when the pregnancy was answered "no" or stated before (the engine puts the
-        check once, then keeps the words only); ``pregnancy_stated_outside`` when the question is outside its
-        gate (not answered, not open: a woman of 15, a man). Never over a fact of the same reply; never
-        another person's pregnancy (:func:`pregnancy_stated_now`; a relative speaks of the patient)."""
+        check once, then keeps the words only). Owner rulings of 2026-12-26: in a man's session
+        ``pregnancy_stated_outside`` for any words of a pregnancy, anyone's ("eşim hamile"), which open
+        nothing; a woman outside the question's age gate (15, 70) tells it as a plain fact
+        (:data:`_TOLD_PREGNANCY`), which opens the obstetric red flags at any age. Never over a fact of the
+        same reply; for a woman never another person's pregnancy (:func:`pregnancy_stated_now`; a relative
+        speaks of the patient)."""
+        if is_male(answers):
+            return _STATED_OUTSIDE_ITEM if pregnancy_said(text) else None
         if _PREGNANCY_ITEM in taken:
             return None
         if not pregnancy_stated_now(text, proxy=get(loaded.state, "informant") == "proxy"):
@@ -5643,7 +5694,7 @@ class BoothService:
             and _PREGNANCY_ITEM not in active
             and _PREGNANCY_ITEM not in skipped
         ):
-            return _STATED_OUTSIDE_ITEM
+            return _TOLD_PREGNANCY
         return None
 
     async def _joined_statements(self, db: AsyncSession, loaded: Loaded, earlier: Any, words: str) -> str:

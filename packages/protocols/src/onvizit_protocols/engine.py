@@ -42,6 +42,7 @@ from .i18n import LocalizedPack
 from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
+from .sex_gate import SEX_ITEM, is_male, pregnancy_items
 from .registry import PackRegistry
 from .summary import (
     TOLD_PATIENT_TEXT,
@@ -794,6 +795,29 @@ class SessionEngine:
             entry["related"] = related
         acc.rejected.append(entry)
 
+    def _sex_gate_drop(self, acc: _Acc, pack: CompiledPack, e: Any, index: int, f: Any) -> bool:
+        """Owner bug of 2026-12-26 (:mod:`sex_gate`): a told fact refused because of the sex. The sex the
+        appointment service gave is never re-read from words ("kızım", a misread "hamileyim"), and a man's
+        pregnancy facts open nothing: their staff line (a derived staff-only value the API attached, the
+        patient's words) is recorded and the fact dropped. True when dropped."""
+        if f.item_id == SEX_ITEM and acc.answers.get(SEX_ITEM, {}).get("source") == "appointment":
+            self._drop_fact(acc, e, index, "appointment_sex")
+            return True
+        if not is_male(acc.answers) or f.item_id not in pregnancy_items(pack):
+            return False
+        staff = [
+            (r.item_id, r.value)
+            for r in getattr(f, "related", None) or ()
+            if r.item_id in pack.items and pack.items[r.item_id].staff_only
+        ]
+        if staff:
+            ref = getattr(e, "text_ref", None) or "reply"
+            evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s.start}-{s.end}"} for s in f.spans]
+            for item_id, value in staff:
+                self._record(acc, item_id, value, evidence, "narrative")
+        self._drop_fact(acc, e, index, "male_patient")
+        return True
+
     def _record(
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
     ) -> None:
@@ -809,6 +833,12 @@ class SessionEngine:
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
                 fact.status = "superseded"
+        if item_id == SEX_ITEM and value == "erkek" and acc.department is not None:
+            # Owner bug 2026-12-26: a man's pending pregnancy facts are never checked nor answered.
+            excluded = pregnancy_items(self.registry.pack(acc.department))
+            for fact in acc.facts.values():
+                if fact.item_id in excluded and fact.status == "pending":
+                    fact.status = "retracted"
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
         acc.premise_skips.pop(item_id, None)
@@ -1004,6 +1034,8 @@ class SessionEngine:
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
                 for n, f in enumerate(e.facts):
+                    if self._sex_gate_drop(acc, pack, e, n, f):
+                        continue
                     if pack.is_derived(f.item_id):
                         self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
                     elif f.item_id in RED_CORE_ONLY_ITEMS:
@@ -1101,13 +1133,18 @@ class SessionEngine:
                     self._reject(acc, e, "related_dropped")
             case ev.QuestionPresented():
                 assert pack is not None
-                if e.item_id in pack.items:
+                if e.item_id in pack.items and is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never put to a man
+                elif e.item_id in pack.items:
                     acc.presented.append({"item_id": e.item_id, "chosen_by": e.chosen_by})
                     acc.open_presentation = e.item_id
                 else:
                     self._reject(acc, e, "unknown_item")
             case ev.AnswerRecorded():
                 assert pack is not None
+                if is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never answered for a man
+                    return
                 self._answer(acc, pack, e)
             case ev.ItemCovered():
                 assert pack is not None
@@ -1584,6 +1621,8 @@ class SessionEngine:
             if item is None or not self._value_ok(pack, f.item_id, f.value) or _special(f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
                 continue
+            if self._sex_gate_drop(acc, pack, e, n, f):
+                continue
             head = next(
                 (h for h in acc.facts.values() if h.item_id == f.item_id and h.status == "pending"), None
             )
@@ -1750,6 +1789,8 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif self._sex_gate_drop(acc, pack, e, n, f):
+                pass
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
             elif f.item_id in RED_CORE_ONLY_ITEMS:
@@ -1815,15 +1856,23 @@ class SessionEngine:
             and module not in modules
             and f.item_id not in opened
         )
-        if not related or not (answered == "no" or outside or f.item_id in acc.restated):
+        if outside:
+            # Owner ruling of 2026-12-26: a woman's own pregnancy statement opens the obstetric red flags at
+            # any age (a man's never reaches here: :meth:`_sex_gate_drop`). Outside the age gate it is a told
+            # fact like the story's: pending, its value opening the obstetric modules until her end check.
+            if f.fact_id in acc.facts:
+                self._drop_fact(acc, e, n, "duplicate_fact")
+                return
+            spans = [{"start": s.start, "end": s.end} for s in f.spans]
+            acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, e.source == "voice", origin="reply")
+            return
+        if not related or not (answered == "no" or f.item_id in acc.restated):
             self._drop_fact(acc, e, n, "item_covered")
             return
         spans = [{"start": s.start, "end": s.end} for s in f.spans]
         evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s['start']}-{s['end']}"} for s in spans]
         reason = (
-            "outside_gate"
-            if outside
-            else "restated_once"
+            "restated_once"
             if f.item_id in acc.restated
             else "after_red"
             if acc.red is not None
@@ -1883,6 +1932,8 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif self._sex_gate_drop(acc, pack, e, n, f):
+                pass
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
             elif f.item_id in RED_CORE_ONLY_ITEMS:
@@ -2149,7 +2200,7 @@ class SessionEngine:
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
-            waived=self._waived(acc),
+            waived=self._waived(acc) | (pregnancy_items(pack) if is_male(acc.answers) else frozenset()),
             told=told,
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
             # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).

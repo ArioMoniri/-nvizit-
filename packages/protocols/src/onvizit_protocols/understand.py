@@ -5545,6 +5545,12 @@ _OTHER_PERSON = re.compile(
 )
 
 
+def pregnancy_said(text: str) -> bool:
+    """Owner bug of 2026-12-26: the words speak of a pregnancy now, anyone's ("eşim hamile", "hamileyim").
+    For a man's session only: such words go to the staff line and open nothing."""
+    return _pregnancy_now([w for w in tokens(text) if w.isalnum()])
+
+
 def pregnancy_stated_now(text: str, proxy: bool = False) -> bool:
     """Finding 12 (C-MED ruling (c)): the reply states the patient's pregnancy now (:func:`_pregnancy_now`):
     the API puts a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»). The

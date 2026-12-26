@@ -228,18 +228,28 @@ def test_p5_twelve_weeks_is_no_pre_eclampsia_red(engine: SessionEngine, repo: Pa
     assert PREECLAMPSIA not in state.triage["rules_fired"]
 
 
-@pytest.mark.parametrize(("sex", "age"), [("erkek", 29), ("kadin", 70), ("kadin", 15), ("kadin", 61)])
-def test_p6_p8_outside_the_pregnancy_gate_the_staff_line_and_no_re_ask(
-    engine: SessionEngine, repo: PackRegistry, sex: str, age: int
-) -> None:
-    """The pregnancy question opens only for a woman (or "belirtmek istemiyorum") aged 18–60 or of unknown age
-    (``t_pregnancy``): outside it a statement is never re-asked and opens nothing (until the owner rules), but
-    its words go to staff (C-MED p8: a woman of 15 says «Hamileyim»)."""
-    asked, state = _visit(engine, repo, "yes", sex=sex, age=age, at=None)
+def test_p6_a_mans_statement_goes_to_staff_and_opens_nothing(engine: SessionEngine, repo: PackRegistry) -> None:
+    """Owner rulings of 2026-12-26: a man is never asked the pregnancy question, its re-ask or an obstetric
+    question; his words reach the staff line only."""
+    asked, state = _visit(engine, repo, "yes", sex="erkek", age=29, at=None)
     assert not any(item_id == "pregnancy" for item_id, _ in asked)
     assert not set(OBSTETRIC) & {item_id for item_id, _ in asked}
     assert "pregnancy" not in state.answers and "pregnancy_stated_later" not in state.answers
     assert state.answers["pregnancy_stated_outside"]["value"] == SAID
+
+
+@pytest.mark.parametrize("age", [70, 15, 61])
+def test_p8_a_womans_statement_opens_the_obstetric_flags_at_any_age(
+    engine: SessionEngine, repo: PackRegistry, age: int
+) -> None:
+    """Owner ruling of 2026-12-26 (C-MED p8: a woman of 15 says «Hamileyim»): her own statement opens the
+    obstetric red flags at any age, under 18 and over 60 included. It is a told fact (checked like the
+    story's), never the "denied, then stated" re-ask, and never the men-only staff line."""
+    asked, state = _visit(engine, repo, "yes", sex="kadin", age=age, at=None)
+    assert ("pregnancy", RESTATED) not in asked
+    assert set(OBSTETRIC) <= {item_id for item_id, _ in asked}
+    assert state.answers["pregnancy"]["value"] == "yes"
+    assert "pregnancy_stated_outside" not in state.answers
 
 
 def test_p9_a_statement_after_red_keeps_its_words(engine: SessionEngine, repo: PackRegistry) -> None:

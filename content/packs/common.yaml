@@ -210,16 +210,17 @@ items:
     section: history
     label_tr: "Gebeliği önce yok dedi, sonra belirtti"
     text_tr: "Hamile olduğunuzu söylediniz mi?"
-  # C-MED (gate of e712bc1ff; wording pending the owner's re-signoff): never asked, staff only. A pregnancy
-  # stated while the pregnancy question is outside its gate (age outside 18–60, a man): the patient's words.
-  # It opens nothing (whether it should open the obstetric red flags at any age is the owner's question).
+  # C-MED (gate of e712bc1ff; wording pending the owner's re-signoff): never asked, staff only. Owner rulings
+  # of 2026-12-26: in a man's session (the appointment's sex or his answer "erkek") any words of a pregnancy,
+  # anyone's ("eşim hamile"), are kept here and open nothing; a woman's own statement opens the obstetric red
+  # flags at any age (a told fact, not this line).
   - id: pregnancy_stated_outside
     kind: free_text
     tier: T1
     derived_from: pregnancy
     staff_only: true
     section: history
-    label_tr: "Hamile olduğunu söyledi; gebelik soruları sorulmadı (yaş ya da cinsiyet aralığı dışında)"
+    label_tr: "Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı"
     text_tr: "Hamile olduğunuzu söylediniz mi?"
   - id: allergies
     kind: yes_no
