@@ -35,7 +35,7 @@ description = "Cloudflare tunnel token"
 regex = '''\beyJhIjoi[A-Za-z0-9+/=_-]{60,}'''
 keywords = ["eyJhIjoi"]
 
-[allowlist]
+[[allowlists]]
 description = "Templates and lockfiles"
 paths = [
   '''(^|/)\.env\.example$''',
@@ -62,3 +62,12 @@ regexes = [
   # ExternalSecret remoteRef paths in infra/k8s (an OpenBao KV path, never a value).
   '''^onvizit/k8s/[a-z0-9_-]+$''',
 ]
+
+# Clip keys in the barge-in e2e spec (tests/static/bargeIn.spec.ts): RETURN_KEY is a line's 64-hex sha256
+# content key, as in content/clips/manifest.json; generic-api-key by shape only, no secret. Path AND value
+# shape must both match, so nothing else in that file and no other file is allowed by this entry.
+[[allowlists]]
+description = "Clip keys in the barge-in e2e spec"
+condition = "AND"
+paths = ['''^apps/patient-web/tests/static/bargeIn\.spec\.ts$''']
+regexes = ['''^[0-9a-f]{64}$''']
