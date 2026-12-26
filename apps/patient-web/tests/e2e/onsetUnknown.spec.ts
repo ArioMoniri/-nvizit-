@@ -32,14 +32,21 @@ const ONSET = {
 };
 const posts = (api: FixtureApi) => api.calls.filter((c) => c.method === "POST" && /answers$/.test(c.path)).map((c) => c.body as { item_id: string; value: unknown });
 
-async function open(browser: Browser, size: { width: number; height: number }, settle = true): Promise<{ page: Page; api: FixtureApi }> {
+async function open(browser: Browser, size: { width: number; height: number }, settle = true, child = false): Promise<{ page: Page; api: FixtureApi }> {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
   const page = await ctx.newPage();
-  const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: ONSET, presentation: { host: { intro_lines: [] } }, collected: true } as unknown as Scenario);
+  const api = new FixtureApi({
+    resumeAt: "question_1",
+    // the paediatric pack's onset (common_cocuk: the same five codes, the parent's wording), a parent answering
+    firstQuestion: child ? { ...ONSET, text_tr: "Çocuğunuzun bu şikâyeti ne zamandır var?" } : ONSET,
+    ...(child ? { child: { age: 8, answerer: "parent" } } : {}),
+    presentation: { host: { intro_lines: [] } },
+    collected: true,
+  } as unknown as Scenario);
   await api.install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
-  await page.goto("/");
   if (!settle) await page.addInitScript(motionRecorder);
+  await page.goto("/");
   await expect(page.locator(".sg-dock .chatx-onset__cell").first()).toBeVisible({ timeout: 60_000 });
   if (!settle) return { page, api };
   await page.waitForTimeout(1500); // the dock eases its height for about a second after a question comes
@@ -167,7 +174,7 @@ for (const size of SIZES) {
       expect(first!.reached, "the guard stopped that click").toBe(false);
       expect(posts(api).length, "a moving tap posts nothing").toBe(0);
       // the re-tap, inside 2.2 s of the first: the strip has stood still by then (the guard is bounded)
-      await page.waitForTimeout(Math.max(0, 1800 - (Date.now() - t0)));
+      await page.waitForTimeout(Math.max(0, 2050 - (Date.now() - t0)));
       await tap(page, loc);
       expect(Date.now() - t0, "re-tap within 2.2 s").toBeLessThanOrEqual(2200);
       await expect.poll(() => posts(api).length, { timeout: 8_000, message: "the re-tap posted" }).toBeGreaterThanOrEqual(1);
@@ -177,4 +184,20 @@ for (const size of SIZES) {
       await page.context().close();
     });
   }
+}
+
+for (const size of SIZES) {
+  test(`onset (child visit, a parent answering): «Bilmiyorum» on screen and a touch tap posts unknown: ${size.name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { page, api } = await open(browser, size, true, true);
+    await expect(unknownKey(page)).toHaveCount(1);
+    await expect(unknownKey(page)).toBeInViewport({ ratio: 1 });
+    mkdirSync("onset-shots", { recursive: true });
+    await page.screenshot({ path: `onset-shots/onset-unknown-child-${size.width}x${size.height}.png` });
+    await page.waitForTimeout(700);
+    await tap(page, unknownKey(page));
+    await expect.poll(() => posts(api).length, { timeout: 8_000, message: "«Bilmiyorum» posted" }).toBeGreaterThanOrEqual(1);
+    expect(posts(api)[0]).toMatchObject({ item_id: "onset", value: "unknown" });
+    await page.context().close();
+  });
 }
