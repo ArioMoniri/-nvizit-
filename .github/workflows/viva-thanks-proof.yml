@@ -41,10 +41,6 @@ jobs:
         run: |
           scripts/bundle/build_static.sh
           BARGE_VIDEO=1 pnpm --filter @onvizit/patient-web e2e:static
-      - name: DIAG (proof only) - what a Playwright click and a harness tap hit on the colleague's question
-        if: always()
-        working-directory: apps/patient-web
-        run: npx playwright test -c playwright.static.config.ts --trace off -g "DIAG" --reporter=list 2>&1 | grep -E "DIAG|✓|✘|passed|failed" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
