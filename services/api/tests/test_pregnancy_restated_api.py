@@ -120,33 +120,50 @@ async def test_a_second_statement_joins_the_staff_line(make_app, staff_headers, 
             assert await services.vault.resolve_refs(db, lines[-1]) == f'1. kez: "{SAID}"; 2. kez: "{again}"'
 
 
-async def test_a_statement_outside_the_gate_goes_to_staff(make_app, staff_headers, inference):
-    """C-MED p8: outside the pregnancy question's gate (here a man) a statement is never asked, but its words
-    go to staff as «Hamile olduğunu söyledi; gebelik soruları sorulmadı …»."""
+async def _past_sex_and_age(client, sid: str, state: dict[str, Any], who: dict[str, Any]) -> dict[str, Any]:
+    n = 0
+    while state["screen"] == "question" and state["question"]["item_id"] in ("sex", "age_years"):
+        n += 1
+        q = state["question"]
+        body = {"item_id": q["item_id"], "value": who[q["item_id"]], "mode": "typed", "client_ts": f"m{n}"}
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+        assert r.status_code == 200, r.text
+        state = r.json()
+    return state
+
+
+#: Owner bug of 2026-12-26: never asked of a man.
+PREGNANCY_QUESTIONS = ("pregnancy", "gestation_weeks", "pregnancy_confirmed", "preg_vaginal_bleeding")
+
+
+@pytest.mark.parametrize("words", ["hamileyim", "Eşim hamile, ona da bakılsın"])
+async def test_a_mans_words_of_a_pregnancy_go_to_staff_only(make_app, staff_headers, inference, words):
+    """Owner rulings of 2026-12-26: a man is never asked the pregnancy question or anything a pregnancy
+    opens, for the rest of the visit; any words of a pregnancy, anyone's («eşim hamile»), go to the staff
+    line «Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı» only."""
     app = make_app()
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")
         inference.extract_facts = []
         state = await say(client, sid, text="adet gecikmesi", done=True)
-        man = {**WOMAN, "sex": "erkek"}
-        n = 0
-        while state["screen"] == "question" and state["question"]["item_id"] in ("sex", "age_years"):
-            n += 1
-            q = state["question"]
-            body = {
-                "item_id": q["item_id"],
-                "value": man[q["item_id"]],
-                "mode": "typed",
-                "client_ts": f"m{n}",
-            }
-            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
-            assert r.status_code == 200, r.text
-            state = r.json()
+        state = await _past_sex_and_age(client, sid, state, {**WOMAN, "sex": "erkek"})
         if state["screen"] != "question":
             pytest.skip("no question left after sex and age")
         q = state["question"]
-        state = await reply(client, sid, q["item_id"], safe_value(q), "hamileyim", "out")
-        assert (state.get("question") or {}).get("item_id") != "pregnancy"
+        state = await reply(client, sid, q["item_id"], safe_value(q), words, "out")
+        asked: list[str] = []
+        n = 0
+        while state["screen"] == "question" and n < 80:
+            n += 1
+            q = state["question"]
+            asked.append(q["item_id"])
+            body = {"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"x{n}"}
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+        assert not set(PREGNANCY_QUESTIONS) & set(asked), asked
+        pending = state.get("pending_confirmations") or []
+        assert not [f for f in pending if f["item_id"] in PREGNANCY_QUESTIONS]
         log = await events(app, sid)
         lines = [
             f["related"][0]["item_id"]
@@ -156,3 +173,28 @@ async def test_a_statement_outside_the_gate_goes_to_staff(make_app, staff_header
             if f.get("told_part") == "restated"
         ]
         assert lines == ["pregnancy_stated_outside"], lines
+
+
+async def test_a_girl_of_fifteen_tells_her_pregnancy_as_a_fact(make_app, staff_headers, inference):
+    """Owner ruling of 2026-12-26: a woman's own statement opens the obstetric red flags at any age: outside
+    the question's age gate it is a told fact (no re-ask, no men-only staff line), whose "yes" opens them."""
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")
+        inference.extract_facts = []
+        state = await say(client, sid, text="adet gecikmesi", done=True)
+        state = await _past_sex_and_age(client, sid, state, {**WOMAN, "age_years": 15})
+        if state["screen"] != "question":
+            pytest.skip("no question left after sex and age")
+        q = state["question"]
+        state = await reply(client, sid, q["item_id"], safe_value(q), "hamileyim", "girl")
+        log = await events(app, sid)
+        told = [
+            f
+            for e in log
+            if e.type == "facts_extracted" and e.payload.get("origin") == "reply"
+            for f in e.payload.get("facts", [])
+            if f.get("item_id") == "pregnancy"
+        ]
+        seen = [(f["value"], f.get("told_part"), f.get("related")) for f in told]
+        assert seen == [("yes", None, None)], told

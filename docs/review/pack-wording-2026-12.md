@@ -240,8 +240,10 @@ C-MED's gate of e712bc1ff (before READY):
   RED is never asked but its words are kept.
 - In a relative's session «hasta hamile» / «kızım hamile» is the patient's pregnancy; the relative's own
   «hamileyim» is not.
-- New staff-only item `pregnancy_stated_outside` (never asked; wording pending the owner):
-  «Hamile olduğunu söyledi; gebelik soruları sorulmadı (yaş ya da cinsiyet aralığı dışında)» — en "Stated a
-  pregnancy; pregnancy questions not asked (outside the age or sex range)". It opens nothing.
-- Owner question: should a patient's own pregnancy statement open the obstetric red flags whatever her age
-  (C-MED's advice: yes, adolescent pregnancy carries a higher pre-eclampsia risk)? A man: staff line only.
+- New staff-only item `pregnancy_stated_outside` (never asked; wording pending the owner), men only since the
+  owner's ruling below: «Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı» — en
+  "Mentioned a pregnancy; registered sex is male, pregnancy questions not asked" (ar/ru drafted). It opens nothing.
+- Owner rulings of 2026-12-26: a woman's own pregnancy statement opens the obstetric red flags at any age,
+  under 18 and over 60 included (a told fact, checked like the story's). A man (the appointment's sex or his
+  answer «Erkek») is never asked the pregnancy question, its re-ask or any question only a pregnancy opens;
+  any words of a pregnancy, anyone's («eşim hamile»), reach the staff line only.

@@ -34,7 +34,13 @@ WORDS = "Eşim hamile, ben de çok yoruldum"
 
 
 def _fact(item_id: str, value: Any, n: int = 0, **extra: Any) -> dict[str, Any]:
-    return {"fact_id": f"{item_id}-{n}", "item_id": item_id, "value": value, "spans": [{"start": 0, "end": 5}], **extra}
+    return {
+        "fact_id": f"{item_id}-{n}",
+        "item_id": item_id,
+        "value": value,
+        "spans": [{"start": 0, "end": 5}],
+        **extra,
+    }
 
 
 def _safe(question: dict[str, Any]) -> Any:
@@ -155,7 +161,9 @@ def test_m6_a_question_or_an_answer_of_a_pregnancy_item_is_refused_for_a_man() -
     log.add("answer_recorded", item_id="preg_vaginal_bleeding", value="yes")
     state = ENGINE.replay(log.events)
     assert [r["reason"] for r in state.rejected_events[-2:]] == ["male_patient", "male_patient"]
-    assert "preg_vaginal_bleeding" not in state.answers and state.staff_triage["clinical_severity"] == "non_red"
+    assert (
+        "preg_vaginal_bleeding" not in state.answers and state.staff_triage["clinical_severity"] == "non_red"
+    )
 
 
 def test_the_items_never_put_to_a_man_are_read_from_the_pack() -> None:

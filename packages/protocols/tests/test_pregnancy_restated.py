@@ -228,7 +228,9 @@ def test_p5_twelve_weeks_is_no_pre_eclampsia_red(engine: SessionEngine, repo: Pa
     assert PREECLAMPSIA not in state.triage["rules_fired"]
 
 
-def test_p6_a_mans_statement_goes_to_staff_and_opens_nothing(engine: SessionEngine, repo: PackRegistry) -> None:
+def test_p6_a_mans_statement_goes_to_staff_and_opens_nothing(
+    engine: SessionEngine, repo: PackRegistry
+) -> None:
     """Owner rulings of 2026-12-26: a man is never asked the pregnancy question, its re-ask or an obstetric
     question; his words reach the staff line only."""
     asked, state = _visit(engine, repo, "yes", sex="erkek", age=29, at=None)

@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 051a5caad99566ad9df75e2324caf47870ce8063723db5d7bf379c19612e16d7
+source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:

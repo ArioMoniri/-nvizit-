@@ -42,8 +42,8 @@ from .i18n import LocalizedPack
 from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
-from .sex_gate import SEX_ITEM, is_male, pregnancy_items
 from .registry import PackRegistry
+from .sex_gate import SEX_ITEM, is_male, pregnancy_items
 from .summary import (
     TOLD_PATIENT_TEXT,
     build_collected,
@@ -1872,11 +1872,7 @@ class SessionEngine:
         spans = [{"start": s.start, "end": s.end} for s in f.spans]
         evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s['start']}-{s['end']}"} for s in spans]
         reason = (
-            "restated_once"
-            if f.item_id in acc.restated
-            else "after_red"
-            if acc.red is not None
-            else None
+            "restated_once" if f.item_id in acc.restated else "after_red" if acc.red is not None else None
         )
         if reason is not None:
             # The staff line only (the API's value holds every statement so far): never asked again.

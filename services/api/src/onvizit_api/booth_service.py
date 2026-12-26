@@ -22,7 +22,6 @@ from onvizit_protocols import ddx, declined, dialogue, voices
 from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
-from onvizit_protocols.sex_gate import is_male
 from onvizit_protocols.answer_support import (
     ItemTerms,
     asks_past_event,
@@ -125,6 +124,7 @@ from onvizit_protocols.red_core import (
     red_core_told_open,
     thinner_rule_open,
 )
+from onvizit_protocols.sex_gate import is_male
 from onvizit_protocols.story import (
     CHILD_TEMPLATES,
     TEMPLATES,
@@ -524,7 +524,8 @@ _PREGNANCY_ITEM = "pregnancy"
 _GESTATION_ITEM = "gestation_weeks"
 _STATED_LATER_ITEM = "pregnancy_stated_later"
 _STATED_OUTSIDE_ITEM = "pregnancy_stated_outside"
-#: Owner ruling of 2026-12-26: a woman's pregnancy stated outside the question's age gate is a plain told fact.
+#: Owner ruling of 2026-12-26: a woman's pregnancy stated outside the question's age gate is a plain told
+#: fact.
 _TOLD_PREGNANCY = "told"
 
 
