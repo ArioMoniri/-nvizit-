@@ -768,8 +768,8 @@ export const ar: Dict = {
   stage: {
     host: "Viva",
     brand: "Vivax",
-    /** v1.0.1 (C-FLOW, item pregnancy_stated_verify): the patient's own words quoted above the check. Signed by the owner 2026-12-26. */
-    quoteOf: (q: string) => `كلماتك: "${q}"`,
+    /** v1.0.1 (C-FLOW, item pregnancy_stated_verify): the patient's own words quoted above the check. Signed by the owner 2026-12-26; AR adjusted to plural per decision 157. */
+    quoteOf: (q: string) => `كلماتكم: "${q}"`,
     call: "محادثة ما قبل المعاينة مع Viva",
     summaryOpen: (name: string, n: number, total: number) => `افتح ملخص المحادثة. ${name}، ${n}/${total}`,
     historyOpen: "افتح سجل المحادثة",
