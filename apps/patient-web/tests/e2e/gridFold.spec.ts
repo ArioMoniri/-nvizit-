@@ -1,6 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { FixtureApi, type Scenario } from "./fixtureApi";
 
 /**
@@ -13,7 +12,7 @@ import { FixtureApi, type Scenario } from "./fixtureApi";
  * Every single/multi choice item of the packs (tests/e2e/fixtures/choiceQuestions.json, generated from content/packs).
  */
 type Item = { item_id: string; kind: string; label_tr: string; options: { code: string; text_tr: string }[] };
-const ITEMS: Item[] = JSON.parse(readFileSync(resolve(__dirname, "fixtures/choiceQuestions.json"), "utf8")).items;
+const ITEMS: Item[] = JSON.parse(readFileSync(new URL("./fixtures/choiceQuestions.json", import.meta.url), "utf8")).items;
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 const SIZES = [
   { name: "landscape kiosk 1280x800", width: 1280, height: 800 },
