@@ -78,7 +78,8 @@ export class MapOffer implements Offer {
       // a part all of whose places are one option ("Baş", "Sağ el"): picked at once, no zoom
       const codes = new Set<string>();
       for (const f of facesOf(K)) for (const l of this.A.leaves[f]) if (inView(K, l.code, l.g)) { const r = this.region(l.code); if (r) codes.add(r); }
-      out = codes.size > 1 ? { zoom: K } : codes.size === 1 ? { pick: [...codes][0] } : null;
+      const one = codes.size === 1 ? [...codes][0] : undefined;
+      out = codes.size > 1 ? { zoom: K } : one !== undefined ? { pick: one } : null;
     } else if (K) {
       const own = facesOf(K).some((f) => this.A.leaves[f].some((l) => inView(K, l.code, l.g) && this.offered.has(this.rec(l.code)) && l.code !== group));
       const sum = partSummary(group);

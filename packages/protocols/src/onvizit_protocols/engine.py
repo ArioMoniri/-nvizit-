@@ -558,6 +558,10 @@ def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
 ONSET_NUMBERS = ("onset_amount", "onset_days_count", "onset_weeks_count", "onset_months_count")
 #: Kit 3f.2e: the separate onset count questions, never asked (:meth:`SessionEngine._waived`).
 ONSET_COUNT_QUESTIONS = ("onset_days_count", "onset_weeks_count", "onset_months_count")
+#: Pack revision 43 (dahiliye, owner approval 2026-12-24, SIGNOFF.md row 43): the urine screen and the items a
+#: told or answered "yes" of which skips it (:meth:`SessionEngine._waived`). The screen is no red flag and no
+#: RED-rule input (checked in ``test_urine_screen``); the red flag ``low_urine`` is never one of them.
+URINE_SCREEN = ("urine_change_screen", ("polyuria", "urination_change", "nocturia"))
 
 
 class SessionEngine:
@@ -2004,6 +2008,20 @@ class SessionEngine:
         # and month counts are never asked as questions of their own (their ids stay for the form map,
         # filled only when answered or told).
         waived |= {i for i in ONSET_COUNT_QUESTIONS if i not in acc.answers}
+        # Pack revision 43 (dahiliye, SIGNOFF.md row 43): a told (pending, not rejected) or answered "yes" of
+        # frequent urination, night urination or burning skips the urine screen; the told item is confirmed as
+        # before. A told item the patient then denies brings the screen back.
+        screen, said = URINE_SCREEN
+        if screen not in acc.answers and any(
+            acc.answers.get(i, {}).get("value") == "yes"
+            or any(
+                f.item_id == i and f.value == "yes"
+                for f in facts.values()
+                if f.status == "pending" and not f.conflict
+            )
+            for i in said
+        ):
+            waived.add(screen)
         return frozenset(waived)
 
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:

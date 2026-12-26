@@ -498,7 +498,7 @@ async def test_switch_child_reported_marks_and_parent_check(gate_app, staff_head
         assert (await choose(client, sid, "child")).status_code == 200
         state = await tell(client, sid)
         answers = {"age_years": 9, "allergies": "yes", "allergy_list": "Fıstık"}
-        state, asked = await walk(client, sid, state, answers, until=lambda done: "allergies" in done)
+        state, asked = await walk(client, sid, state, answers, until=lambda done: "current_medicines" in done)
         # The child gets stuck: the parent takes over from the menu.
         stuck = state["question"]["item_id"]
         r = await choose(client, sid, "parent", "menu")

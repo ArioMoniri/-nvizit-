@@ -57,11 +57,12 @@ for (const size of SIZES) {
     // An answer the api refuses with a retryable error: the banner and its retry.
     await page.route("**/api/v1/sessions/*/answers", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "upstream_unavailable", message: "Şu an yanıt alınamıyor.", retryable: true } }) }));
     await page.locator(".sg-dock .sg-key").first().click();
-    const retry = page.locator(".pw-toast button");
+    // The stage shows it in her words' lane (.sg-notice, owner bug bundle 4); the booth pages as the toast.
+    const retry = page.locator(":is(.pw-toast, .sg-notice) button");
     await expect(retry).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(300);
     await shot(page, size, "error-banner");
-    const box = await buttonBox(page, ".pw-toast button");
+    const box = await buttonBox(page, ":is(.pw-toast, .sg-notice) button");
     expect(box.h).toBeGreaterThanOrEqual(48);
     expect(box.offset).toBeLessThanOrEqual(2);
     expect(box.bg).not.toBe("rgba(0, 0, 0, 0)");

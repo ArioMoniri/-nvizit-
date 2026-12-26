@@ -141,7 +141,7 @@ const STAGE = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-async function mockStage(presentation: unknown, phrases: Record<string, string> | null, speaks = false) {
+async function mockStage(presentation: unknown, phrases: Record<string, string> | null, speaks = false, vidaSays?: RegExp) {
   // `speaks`: with the AI / abroad consent the booth speaks (each clip "plays" for a moment and ends).
   const base = structuredClone((await import("../fixtures/states/question_1.json")).default) as Record<string, unknown>;
   const state = speaks ? { ...base, consents: ["health_data_processing", "ai_processing_cross_border"] } : base;
@@ -158,6 +158,8 @@ async function mockStage(presentation: unknown, phrases: Record<string, string> 
     if (url.includes("/booth/phrases")) return phrases ? json({ lang: "tr", phrases }) : json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
     if (url.endsWith("/tts")) {
       tts.push(body);
+      // `vidaSays` (owner decision 202): the api has Vida say a told confirmation live, whatever voice was asked.
+      if (vidaSays?.test((body as { text_tr?: string } | null)?.text_tr ?? "")) return json({ clip_url: "/api/v1/clips/vida-live.mp3", speaker: "vida" });
       const vela = (body as { speaker?: string } | null)?.speaker === "vela";
       return json({ clip_url: vela ? "/api/v1/clips/vela-live.mp3" : "/api/v1/clips/live.mp3", speaker: vela ? "vela" : "viva" });
     }
@@ -188,12 +190,51 @@ describe("the opening on the stage", () => {
     await line(/ekip arkadaşım Vida/);
     expect(cast("vida")).not.toBeNull();
     expect(cast("vida")).toHaveTextContent("Vida");
-    // Unsigned, Vela is not named and has no line.
-    expect(cast("vela")).toBeNull();
+    // Unsigned, Vela is not named and has no line of her own. (Hotfix 1.0.0a: her badge may be up as the voice of
+    // an opening line of Viva's with no lip-synced video, never as a character introduced.)
+    expect(document.querySelector('.sg-who[data-speaker="vela"][data-intro]')).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: tr.stage.ready }));
     await line(/kolunuza/);
     expect(cast("vida")).toBeNull();
   }, 30_000);
+
+  it("owner (1.0.0a): an opening line of Viva's with no video is said in her own voice over her listening video, never Vela's", async () => {
+    window.sessionStorage.clear();
+    const tts = await mockStage(STAGE, null, true);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/Ben Viva/);
+    // No Vela card, and the caption is not marked as anyone else's.
+    expect(document.querySelector('.sg-who[data-speaker="vela"]')).toBeNull();
+    expect(document.querySelector(".stg")).not.toHaveAttribute("data-by");
+    // Her own voice is asked for the line, never Vela's.
+    await waitFor(() => expect(tts).toContainEqual(expect.objectContaining({ text_tr: expect.stringMatching(/Ben Viva/) })));
+    for (const body of tts as { text_tr?: string; speaker?: string }[]) if (/Ben Viva/.test(body.text_tr ?? "")) expect(body.speaker).not.toBe("vela");
+    // Viva stays on the stage for her line, with no drawn mouth. While she sounds it without a lip-synced video
+    // her frame is her listening video (stageMascot: speaking with no lip clip → look_up, rest_listen).
+    expect(document.querySelector(".sg-actor.sg-viva")).not.toBeNull();
+    expect(document.querySelector(".sg-mouth")).toBeNull();
+  }, 30_000);
+
+  it("owner decision 202 with 1.0.0a: a line of Viva's with no video that the api had Vida say (a told confirmation) shows Vida's card, never Vela's badge", async () => {
+    window.sessionStorage.clear();
+    await mockStage(STAGE, null, true, /kolunuza/);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    // The opening's last line stays up until "ready" is pressed (pressed earlier, the question never comes); under
+    // load the opening takes longer than `line`'s own wait, so this one waits longer.
+    await waitFor(() => expect([...document.querySelectorAll(".sg-line")].some((e) => /ekip arkadaşım Vida/.test(e.textContent ?? ""))).toBe(true), { timeout: 20_000 });
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.ready }));
+    // Vela introduces herself first (the line is hers by plan), then the line is said, in Vida's voice. The question
+    // stays on screen while it waits for the answer; Vida's card, and no Vela badge, are checked together, so a
+    // frame between Vela's introduction and the line never decides it.
+    await waitFor(
+      () => {
+        expect([...document.querySelectorAll(".sg-line")].some((e) => /kolunuza/.test(e.textContent ?? ""))).toBe(true);
+        expect(document.querySelector('.sg-who[data-speaker="vida"]')).not.toBeNull();
+        expect(document.querySelector('.sg-who[data-speaker="vela"]')).toBeNull();
+      },
+      { timeout: 30_000 },
+    );
+  }, 60_000);
 
   it("on video her figure stands beside the host while she is named", async () => {
     window.sessionStorage.clear();

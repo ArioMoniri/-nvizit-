@@ -13,7 +13,7 @@ from onvizit_devtools.identities import IdentityGenerator
 
 from onvizit_api.consent import AI_CROSS_BORDER, HEALTH_DATA
 from tests.pod import TEXT_HASH, case
-from tests.test_side_replies import SideInference, _ask
+from tests.test_side_replies import VARIATION, SideInference, _ask
 
 CLOSING = "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."
 
@@ -227,6 +227,33 @@ async def test_without_a_usable_translation_the_patients_words_are_written_alone
         assert bool(inference.translate_requests) is (scopes is None)
 
 
+async def test_the_questions_show_on_the_patients_own_summary(pod_factory) -> None:
+    """Owner decision (2026-12-24): the questions for the doctor are on the patient's end summary too, in
+    their own words as stored, the side question first; a session with none has an empty list."""
+    one = case(IdentityGenerator(seed=82), "dahiliye", age=52, sex="M")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
+    assert (await _ask(pod, sid, "allergies", "bu ciddi mi"))["intent"] == "side_question"
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/state")
+    await _to_closing(pod, sid, r.json())
+    assert (await _reply(pod, sid, "İlacımı bırakmalı mıyım?"))["screen"] == "story"
+    story = await pod.story(sid)
+    assert story.status_code == 200, story.text
+    assert story.json()["patient_questions"] == ["bu ciddi mi", "İlacımı bırakmalı mıyım?"]
+
+
+async def test_no_questions_no_section_on_the_summary(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=83), "dahiliye", age=40, sex="F")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    await _to_closing(pod, sid, await pod.narrate(sid, "Birkaç gündür halsizim."))
+    assert (await _reply(pod, sid, "yok"))["screen"] == "story"
+    story = await pod.story(sid)
+    assert story.status_code == 200, story.text
+    assert story.json()["patient_questions"] == []
+
+
 async def test_a_symptom_told_at_the_closing_question_goes_into_the_oyku(pod_factory) -> None:
     """Form audit 2026-12-24 (C-FORM item 2): a closing reply that asks nothing ("Dün akşam da biraz kan
     gördüm.") ends the doctor's öykü (9900_TC) in the patient's words and is no longer listed as a
@@ -248,3 +275,49 @@ async def test_a_symptom_told_at_the_closing_question_goes_into_the_oyku(pod_fac
     again = await _content(pod, one.person.tc)
     assert again["content"]["_onvizit"]["approval"]["story_approved"] is True
     assert again["content"]["frmnewcomplaint"]["9900_TC"] == oyku
+
+
+async def test_the_summary_lists_exactly_the_doctors_questions(pod_factory) -> None:
+    """C-MED gate (2026-12-24): the patient's end summary lists the doctor's own question list, not a second
+    one. A symptom told at the closing question ("Dün akşam kan gördüm.") goes into the öykü and is not
+    listed as a question on either side."""
+    one = case(IdentityGenerator(seed=92), "dahiliye", age=45, sex="F")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    await _to_closing(pod, sid, await pod.narrate(sid, "Birkaç gündür halsizim."))
+    assert (await _reply(pod, sid, "Dün akşam kan gördüm."))["screen"] == "story"
+    assert (await pod.story(sid)).json()["patient_questions"] == []
+    got = await _content(pod, one.person.tc)
+    assert "patient_questions" not in got["content"]["_onvizit"]
+
+
+async def test_a_symptom_with_a_question_reads_as_on_the_doctors_form(pod_factory) -> None:
+    """C-MED gate: "kan gördüm, bu önemli mi?" is in the öykü, and the summary's list is exactly the doctor's
+    list for it (whatever ``split_closing`` keeps there)."""
+    one = case(IdentityGenerator(seed=93), "dahiliye", age=45, sex="F")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    await _to_closing(pod, sid, await pod.narrate(sid, "Birkaç gündür halsizim."))
+    said = "kan gördüm, bu önemli mi?"
+    assert (await _reply(pod, sid, said))["screen"] == "story"
+    mine = (await pod.story(sid)).json()["patient_questions"]
+    got = await _content(pod, one.person.tc)
+    doctors = [q["text"] for q in got["content"]["_onvizit"].get("patient_questions", [])]
+    assert mine == doctors
+    assert said in got["content"]["frmnewcomplaint"]["9900_TC"]
+
+
+async def test_the_booths_side_reply_never_joins_the_patients_questions(pod_factory) -> None:
+    """C-MED gate: only the patient's own stored words are listed; the booth's answer to a side question is
+    never among them."""
+    one = case(IdentityGenerator(seed=94), "dahiliye", age=52, sex="M")
+    pod = pod_factory(one, inference=SideInference(replies=[VARIATION]))
+    sid, state = await pod.begin(one.person.tc)
+    await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
+    assert (await _ask(pod, sid, "allergies", "bu ciddi mi"))["intent"] == "side_question"
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/state")
+    await _to_closing(pod, sid, r.json())
+    assert (await _reply(pod, sid, "yok"))["screen"] == "story"
+    listed = (await pod.story(sid)).json()["patient_questions"]
+    assert listed == ["bu ciddi mi"]
+    assert all(VARIATION not in q for q in listed)

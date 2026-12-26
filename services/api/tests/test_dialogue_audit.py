@@ -33,6 +33,8 @@ HEAD0 = ("noroloji", "başım ağrıyor", {})
 BELLY = ("genel_cerrahi", "karnım ağrıyor", {})
 KNEE = ("ortopedi", "dizim ağrıyor", {"pain_location": "back"})
 FEVER = ("dahiliye", "halsizim, ateşim var", {})
+#: Pack revision 43 (dahiliye 0.1.14): ``polyuria`` comes after a "yes" to the urine screen.
+FEVER_URINE = ("dahiliye", "halsizim, ateşim var", {"urine_change_screen": "yes"})
 CHEST = ("kardiyoloji", "göğsüm ağrıyor", {})
 
 #: (flow, item, reply, what the booth does). ``skip``: premise denied, the item passed over; ``kept``:
@@ -68,7 +70,7 @@ CASES: list[tuple[tuple[str, str, dict[str, Any]], str, str, str]] = [
     (HEAD, "allergies", "neden soruyorsunuz", "why"),
     (HEAD, "sex", "bunun ne alakası var", "why"),
     (FEVER, "weight_loss", "niye soruyorsunuz bunu", "why"),
-    (FEVER, "polyuria", "bunun ne alakası var şimdi", "why"),
+    (FEVER_URINE, "polyuria", "bunun ne alakası var şimdi", "why"),
     (CHEST, "syncope", "neden soruyorsunuz", "why"),
     # related side questions
     (HEAD, "onset", "bu ciddi mi", "side:doctor"),

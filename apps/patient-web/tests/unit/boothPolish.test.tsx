@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { render } from "@testing-library/react";
-import { NoteNotch, notchKeyframes } from "@/stage/Notch";
+import { ISLAND_SPRING, NoteNotch, notchKeyframes } from "@/stage/Notch";
 import { BAR_WEIGHTS, SpeakerCard, meterBars } from "@/stage/Voice";
 import { TAP_GAPS, TAP_SHARE, noteSound } from "@/stage/tablet";
 import { frame, initialMascot, mascotReducer } from "@/stage/mascot";
@@ -101,26 +101,40 @@ describe("RB-52 Arabic font", () => {
 });
 
 describe("RB-53 the note notch", () => {
-  it("#441: a Dynamic Island: it starts as the top row's outline, morphs open around it and back, nothing travels", () => {
-    const rest = { w: 400, h: 66 };
-    const open = { w: 460, h: 126 };
+  it("hotfix 1.0.0a: a native-style island: a pill that appears compact, springs open from itself and back, nothing travels", () => {
+    const rest = { w: 92, h: 38 };
+    const open = { w: 300, h: 52 };
     const k = notchKeyframes(rest, open);
     expect(k[0]).toMatchObject({ opacity: 0, offset: 0 });
     expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
-    expect(k.map((f) => f.width)).toEqual(["400px", "400px", "460px", "460px", "400px", "400px"]);
-    expect(k.map((f) => f.height)).toEqual(["66px", "66px", "126px", "126px", "66px", "66px"]);
-    // Only its size and corners move: never a translation over the row.
+    expect(k.map((f) => f.width)).toEqual(["92px", "92px", "300px", "300px", "92px", "92px"]);
+    expect(k.map((f) => f.height)).toEqual(["38px", "38px", "52px", "52px", "38px", "38px"]);
+    // Always a pill: the radius is half the height at every frame.
+    for (const f of k) expect(f.borderRadius).toBe(`${Math.round(Number(String(f.height).replace("px", "")) / 2)}px`);
+    // It grows from itself (scale with the size), never a translation: no layout jump.
     for (const f of k) expect(String(f.transform)).toMatch(/^scale\([0-9.]+\)$/);
-    expect(k[1]!.borderRadius).toBe("33px");
+    expect(k[0]!.easing).toBe(ISLAND_SPRING);
     const offsets = k.map((f) => Number(f.offset));
     expect([...offsets].sort((a, b) => a - b)).toEqual(offsets);
   });
 
   it("a section's moment holds open to the end (no settle back)", () => {
-    const k = notchKeyframes({ w: 300, h: 60 }, { w: 380, h: 120 }, true);
-    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "380px", height: "120px" });
+    const k = notchKeyframes({ w: 92, h: 38 }, { w: 380, h: 56 }, true);
+    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "380px", height: "56px", borderRadius: "28px" });
     expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
     for (const f of k) expect(String(f.transform)).not.toMatch(/translate/);
+  });
+
+  it("the island is a black pill centred under the top row, in the system font, on one line; reduced motion only fades", () => {
+    const notch = css("notch.css");
+    const main = /\.stg \.sg-chip\.sg-notch \{([^}]*)\}/.exec(notch)![1]!;
+    expect(main).toMatch(/background: #000;/);
+    expect(main).toMatch(/border-radius: 999px;/);
+    expect(main).toMatch(/margin-inline: auto;/);
+    expect(main).toMatch(/white-space: nowrap;/);
+    expect(main).toMatch(/-apple-system, BlinkMacSystemFont/);
+    expect(main).toMatch(/max-width: calc\(100vw - 1\.5rem\)/);
+    expect(notch).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.stg \.sg-chip\.sg-notch \{\s*transition: opacity/);
   });
 
   it("keeps the chip's contract; a section's moment is the same notch (one confirmation), never a second line", () => {
@@ -177,6 +191,9 @@ describe("RB-55 who is speaking", () => {
     expect(heardVoice("colleague", q.clip)).toBe("vela");
     // Owner decision 202: a told confirmation has no clip; the api had Vida say it live (`tts` "vida"): his.
     expect(heardVoice("colleague", null, "vida")).toBe("colleague");
+    // Hotfix 1.0.0a: a told confirmation with no video of Viva's is planned for Vela (`hostLine`); Vida says it: his.
+    expect(heardVoice("vela", null, "vida")).toBe("colleague");
+    expect(heardVoice("host", null, "vida")).toBe("colleague");
     expect(heardVoice("colleague", null, "vela")).toBe("vela");
     expect(heardVoice("host", q.clip)).toBe("host");
     expect(heardVoice("host", null, "vela")).toBe("vela");

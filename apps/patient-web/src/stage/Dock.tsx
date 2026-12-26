@@ -69,6 +69,7 @@ export function Options({
   onPick,
   label,
   animate = false,
+  multi = false,
   item,
   typing,
   trailing,
@@ -81,6 +82,8 @@ export function Options({
   label: string;
   /** `stage.icon_animations`: a tapped picture makes its short movement (optionIcons.ts), never with reduced motion. */
   animate?: boolean;
+  /** A many-choice question: each tap counts at once (its tile moves alongside). */
+  multi?: boolean;
   /** The question's item id: a series of pictures (the drinking days, the smoking answers) holds only there. */
   item?: string;
   /** "Yazarak yanıtla": a key with its picture and name in the row under the grid. */
@@ -92,17 +95,35 @@ export function Options({
   const reduced = usePrefersReducedMotion();
   const textLv = useTextLevel();
   const iconLv = useIconLevel();
-  // the answer waits for the picture's movement (≤ 400 ms), so a one-choice answer still shows it
-  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
+  // The tap movement (a clip, or a short motion) never costs a tap (v1.0.1): on a many-choice the tap counts at
+  // once and its tile moves alongside (several may move together); on a one-choice the tapped tile shows as chosen
+  // at once and the answer waits for its movement, a tap on another tile in that time takes over (the newest tap
+  // wins, its own movement then plays), and a second tap on the same tile answers at once.
+  const pending = useRef<{ code: string; o: Option; timer: ReturnType<typeof setTimeout>; pic: HTMLElement } | null>(null);
+  const [pendingCode, setPendingCode] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      if (pending.current) clearTimeout(pending.current.timer);
+    },
+    [],
+  );
   const moving = animate && !reduced;
-  const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
-    const pic = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
-    if (!moving || !pic || !icon) return onPick(o);
-    if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
+  const stop = (pic: HTMLElement) => {
+    const video = pic.querySelector("video");
+    if (video) {
+      video.onended = null;
+      try {
+        video.pause();
+      } catch {
+        /* a video element that cannot pause (tests) */
+      }
+    }
+    delete pic.dataset.anim;
+  };
+  /** Starts the tile's movement; returns how long it runs (ms). */
+  const play = (o: Option, tile: HTMLElement, pic: HTMLElement, icon: string): number => {
     const video = pic.querySelector("video");
     const selected = tile.getAttribute("aria-pressed") === "true";
-    let ms: number;
     if (video && !(selected && iconClip(icon)?.after)) {
       // the tap clip (iconClips.ts): over the still, from its first frame, gone when it ends on the still again
       video.currentTime = 0;
@@ -110,17 +131,53 @@ export function Options({
       void video.play()?.catch(() => undefined);
       // a clip that ends on its own still hides when done; one that ends elsewhere stays on its last frame
       video.onended = iconClip(icon)?.after ? null : () => delete pic.dataset.anim;
-      ms = CLIP_MS;
-    } else if (video) {
-      delete pic.dataset.anim;
-      ms = 120; // deselecting a clip that ends elsewhere: the selected after-frame crossfades back to the still
-    } else {
-      ms = playMotion(pic, motionFor(o.code, icon));
+      return CLIP_MS;
     }
-    wait.current = setTimeout(() => {
-      wait.current = null;
-      onPick(o);
-    }, ms);
+    if (video) {
+      delete pic.dataset.anim;
+      return 120; // deselecting a clip that ends elsewhere: the selected after-frame crossfades back to the still
+    }
+    return playMotion(pic, motionFor(o.code, icon));
+  };
+  const commit = () => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    setPendingCode(null);
+    onPick(p.o);
+  };
+  /** Drops a waiting one-choice answer (its movement stopped), without answering. */
+  const drop = () => {
+    const p = pending.current;
+    if (!p) return;
+    stop(p.pic);
+    clearTimeout(p.timer);
+    pending.current = null;
+    setPendingCode(null);
+  };
+  // another question (or another set of answers) never receives the waiting answer of the last one
+  const setKey = options.map((o) => o.code).join("|") + "/" + label;
+  useEffect(() => drop, [setKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
+    const pic = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
+    if (!moving || !pic || !icon) {
+      drop(); // a tap on a tile without a movement while another waits: the newest tap wins
+      return onPick(o);
+    }
+    if (multi) {
+      // a many-choice: the tap counts now; the movement plays when the tile becomes chosen, and stops when unchosen
+      const selected = tile.getAttribute("aria-pressed") === "true";
+      if (selected && !iconClip(icon)?.after) stop(pic);
+      else play(o, tile, pic, icon);
+      return onPick(o);
+    }
+    const p = pending.current;
+    if (p && p.code === o.code) return commit(); // the same tile again: answer now, the rest of the movement skipped
+    drop();
+    const ms = play(o, tile, pic, icon);
+    pending.current = { code: o.code, o, pic, timer: setTimeout(commit, ms) };
+    setPendingCode(o.code);
   };
   // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
   // its other cards a neutral mark at the same size: "none", "other", "I do not know", else the name's first
@@ -235,9 +292,9 @@ export function Options({
       type="button"
       className={quiet ? "sg-opt sg-opt--quiet" : "sg-opt"}
       style={i(n)}
-      aria-pressed={picked.includes(o.code)}
+      aria-pressed={pendingCode !== null && !quiet ? pendingCode === o.code : picked.includes(o.code)}
       disabled={disabled}
-      onClick={(e) => (quiet ? onPick(o) : pick(o, e.currentTarget, icon))}
+      onClick={(e) => (quiet ? (drop(), onPick(o)) : pick(o, e.currentTarget, icon))}
     >
       <span className="sg-well">{icon ? picture(icon) : mark(o, quiet)}</span>
       <span className="sg-lb">
@@ -495,6 +552,9 @@ export const MIC_REASON_MS = 6000;
  */
 export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | "poor" | null; goodLabel: string; reason: string | null; className?: string }) {
   const [open, setOpen] = useState(false);
+  // The reason opens (and its timer restarts) each time it appears or changes, and closes when it goes: a reset
+  // keyed on the prop, kept as an effect so the shown/hidden timing stays exactly as signed (v1.0.0).
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!reason) {
       setOpen(false);
@@ -504,6 +564,7 @@ export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | 
     const id = setTimeout(() => setOpen(false), MIC_REASON_MS);
     return () => clearTimeout(id);
   }, [reason]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   if (!q) return null;
   if (q === "good" || !reason) return <QualityMark className={className} q={q} label={goodLabel} />;
   return (

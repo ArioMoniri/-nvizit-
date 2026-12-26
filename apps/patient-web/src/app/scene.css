@@ -31,6 +31,8 @@
 .sg-press,
 .sg-desk,
 .sg-paperwrap {
+  /* the seal's size: the head keeps this much room on its end and this much height once approved */
+  --seal: clamp(5.5rem, 19%, 7.25rem);
   position: relative;
   min-height: 0;
   display: flex;
@@ -122,6 +124,41 @@
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
+.sg-paper__dept {
+  margin: 0.2rem 0 0;
+  font: 500 0.8rem / 1.3 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.sg-paper__dept > span {
+  color: var(--ink-3);
+}
+/* the document's sections: a small ruled heading, as on a printed report */
+.sg-paper__section {
+  margin: 0 0 0.55rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid rgba(29, 29, 31, 0.1);
+  font: 700 0.72rem / 1.2 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.stg:lang(ar) .sg-paper__section {
+  letter-spacing: 0;
+  font-size: 0.85rem;
+}
+.sg-paper__asks {
+  margin-top: 1.1rem;
+}
+.sg-paper__asks > ul {
+  margin: 0;
+  padding-inline-start: 1.2em;
+  list-style: disc;
+}
+.sg-paper__asks li {
+  overflow-wrap: anywhere;
+  margin: 0 0 0.35rem;
+}
 .sg-paper__doc .sg-paper__head {
   margin: -0.35rem 0 0;
 }
@@ -140,19 +177,45 @@
 }
 /* once approved, the head keeps room on its end for the seal */
 .sg-paperwrap:has(.sg-stamp) {
-  --seal-room: clamp(6rem, 22%, 8.5rem);
+  --seal-room: calc(var(--seal) - 0.4rem);
 }
 .sg-paperwrap:has(.sg-stamp) .sg-paper__doc {
-  min-height: 5rem;
+  min-height: calc(var(--seal) - 0.6rem);
+}
+/* a narrow sheet (owner v1.0.1, 360 px): the head stacks, the listen control under the title on its own
+   line at the end, the title a little tighter, and the seal smaller so the head keeps its room */
+@media (max-width: 30rem) {
+  .sg-paperwrap {
+    --seal: 4.6rem;
+  }
+  .sg-paper {
+    padding-inline: 1.1rem;
+  }
+  .sg-paper__doc {
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .sg-paper__doc .sg-paper__head {
+    margin: 0;
+    align-self: flex-end;
+  }
+  .sg-paper__doc .sg-storyfix {
+    white-space: nowrap;
+  }
+  .sg-paper__title {
+    letter-spacing: 0.04em;
+    font-size: 0.74rem;
+  }
 }
 
 /* the seal: at the head's inline end, tilted, in the booth's blue ink, pressed into the paper */
 .sg-stamp {
   position: absolute;
-  top: -1.1rem;
-  inset-inline-end: -0.9rem;
+  /* inside the sheet (owner v1.0.1): the tilted square's corners stay in too */
+  top: 0.55rem;
+  inset-inline-end: 0.55rem;
   z-index: 3;
-  width: clamp(7.5rem, 24%, 9.5rem);
+  width: var(--seal);
   aspect-ratio: 1;
   pointer-events: none;
   transform: rotate(-14deg);
@@ -300,10 +363,20 @@
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
-/* during the stamp the keys wait (they were pressed); nothing else moves */
-.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt) {
-  opacity: 0.55;
-  transition: opacity 160ms linear;
+/* once approved the keys have done their job: they fade out under the stamp, before the fold (owner
+   v1.0.1: no washed-out keys left standing under «Onaylandı»); the sheet drops its «Düzelt» chips */
+.stg.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt, .sg-alt:disabled) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 220ms linear,
+    visibility 0s 220ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt, .sg-alt:disabled) {
+    transition: none;
+  }
 }
 
 /* ───────── the printer (drawn; a bundled clip replaces it) ───────── */
@@ -311,10 +384,58 @@
 .sg-printer {
   position: absolute;
   top: 100%;
-  inset-inline: -1.5rem;
-  margin-top: calc(-5.3% - 0.16rem);
+  inset-inline: 0;
+  margin-top: -0.7rem;
   pointer-events: none;
   z-index: 1;
+}
+/* v1.0.1: the slot the sheet feeds up out of (the jacket's navy), and the clay body under it */
+.sg-printer__slot {
+  position: relative;
+  z-index: 1;
+  height: 1.05rem;
+  border-radius: 0.55rem;
+  background: linear-gradient(180deg, #3a4566, #262e48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.sg-printer__slot::after {
+  content: "";
+  position: absolute;
+  inset: 0.38rem 0.9rem auto;
+  height: 0.28rem;
+  border-radius: 0.14rem;
+  background: #141a2c;
+}
+.sg-printer__body {
+  position: relative;
+  height: 2.6rem;
+  margin: -0.35rem 0.55rem 0;
+  border-radius: 0 0 1.2rem 1.2rem;
+  background: linear-gradient(180deg, #ffffff, #f1efea 55%, #dedad2);
+  box-shadow:
+    inset 0 -1px 0 rgba(120, 96, 70, 0.12),
+    0 0.9rem 1.6rem -0.8rem rgba(29, 29, 31, 0.3);
+}
+.sg-printer__led {
+  position: absolute;
+  inset-inline-end: 1.1rem;
+  top: 1.05rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #c9c5bd;
+  box-shadow: inset 0.08rem 0.08rem 0 rgba(255, 255, 255, 0.7);
+}
+.stg[data-scene="print"] .sg-printer__led {
+  background: var(--sg-accent);
+}
+.stg[data-scene="print"][data-hold] .sg-printer__led {
+  animation: sg-led-soft 900ms ease-in-out infinite alternate;
+}
+@keyframes sg-led-soft {
+  to {
+    opacity: 0.45;
+  }
 }
 .sg-printer svg,
 .sg-printer video {
@@ -325,20 +446,6 @@
 .sg-printer.is-clip video {
   mix-blend-mode: multiply;
 }
-.sg-printer__led {
-  fill: #c9c5bd;
-}
-.stg[data-scene="print"] .sg-printer__led {
-  fill: var(--sg-accent);
-}
-.stg[data-scene="print"][data-hold] .sg-printer__led {
-  animation: sg-led 900ms ease-in-out infinite alternate;
-}
-@keyframes sg-led {
-  to {
-    fill: #9db8ee;
-  }
-}
 
 /* with her clips she turns to the printer on her left (the screen's right) in every language, so the
    printer and the room come in from that side in Arabic too (the clip is never mirrored: her hair would
@@ -348,7 +455,8 @@
 }
 /* gather: she looks down at her notes; the printer waits off the frame, on the inline end */
 .stg[data-scene="gather"] .sg-printer {
-  transform: translateX(calc(var(--pan) * var(--dir, 1)));
+  opacity: 0;
+  transform: translateY(0.8rem);
 }
 .stg[data-scene="gather"]:not([data-walkclip]) .sg-viva {
   animation: sg-gather var(--sc-gather) ease-in-out both;
@@ -360,13 +468,16 @@
 }
 /* walk: she steps toward it, the camera following (the printer and the room slide in) */
 .stg[data-scene="walk"] .sg-printer {
-  animation: sg-pan-in var(--sc-walk) var(--ease-cam) both;
+  animation: sg-printer-in var(--sc-walk) cubic-bezier(0.65, 0, 0.35, 1) both;
 }
-@keyframes sg-pan-in {
-  from {
-    transform: translateX(calc(var(--pan) * var(--dir, 1)));
+@keyframes sg-printer-in {
+  0%,
+  35% {
+    opacity: 0;
+    transform: translateY(0.8rem);
   }
-  to {
+  100% {
+    opacity: 1;
     transform: none;
   }
 }
@@ -438,12 +549,12 @@
     transform: none;
   }
 }
-.stg[data-scene="print"]:not([data-hold]) .sg-printer svg {
-  animation: sg-hum 70ms linear infinite alternate;
+.stg[data-scene="print"]:not([data-hold]) :is(.sg-printer svg, .sg-printer__body) {
+  animation: sg-hum 160ms ease-in-out infinite alternate;
 }
 @keyframes sg-hum {
   to {
-    transform: translateY(0.12rem);
+    transform: translateY(1px);
   }
 }
 /* settle: the printer steps out of the frame, the sheet stays in the column, the keys come in */
@@ -451,9 +562,10 @@
   animation: sg-printer-out var(--sc-settle) var(--e-in) both;
 }
 @keyframes sg-printer-out {
-  to {
+  50%,
+  100% {
     opacity: 0;
-    transform: translateY(35%) scale(0.96);
+    transform: translateY(0.8rem);
   }
 }
 .stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) :is(.sg-dock, .sg-alt) {
@@ -461,10 +573,18 @@
   visibility: hidden;
 }
 .stg[data-scene="settle"] :is(.sg-dock, .sg-alt) {
-  animation: sg-keys-in var(--sc-settle) var(--e-emph) both;
+  animation: sg-keys-after var(--sc-settle) var(--e-emph) both;
 }
 @keyframes sg-keys-in {
   from {
+    opacity: 0;
+    transform: translateY(0.8rem);
+  }
+}
+/* after the printing the keys wait until the printer has gone: never the two in one place */
+@keyframes sg-keys-after {
+  0%,
+  45% {
     opacity: 0;
     transform: translateY(0.8rem);
   }
@@ -484,19 +604,6 @@
   inset: 0;
   z-index: 20;
   pointer-events: none;
-}
-.sg-plane__trail {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-}
-.sg-plane__trail path {
-  fill: none;
-  stroke: var(--sg-accent);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  opacity: 0;
 }
 .sg-plane__sheet {
   position: absolute;
@@ -522,7 +629,19 @@
   opacity: 0;
 }
 .sg-plane__lines rect {
-  fill: rgba(29, 29, 31, 0.12);
+  fill: rgba(29, 29, 31, 0.2);
+}
+.sg-plane__lines .sg-plane__title {
+  fill: rgba(29, 29, 31, 0.55);
+}
+.sg-plane__lines .sg-plane__meta {
+  fill: rgba(29, 29, 31, 0.3);
+}
+.sg-plane__rule {
+  fill: none;
+  stroke: rgba(29, 29, 31, 0.18);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
 }
 
 /* ───────── the table and the read-aloud (approved, with research) ───────── */

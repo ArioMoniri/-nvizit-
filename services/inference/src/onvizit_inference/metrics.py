@@ -154,6 +154,22 @@ class Metrics:
             ["result", "reason"],
             registry=r,
         )
+        self.stt_gate_dropped = Counter(
+            "onvizit_inference_stt_gate_dropped_seconds_total",
+            "Seconds of voice under the STT gate's level, never sent to the endpoint",
+            registry=r,
+        )
+        self.stt_gate_missed = Counter(
+            "onvizit_inference_stt_gate_missed_total",
+            "Stretches of voice under the STT gate's level ended by a pause (utterances never transcribed)",
+            registry=r,
+        )
+        self.stt_relay_errors = Counter(
+            "onvizit_inference_stt_relay_errors_total",
+            "STT relay task failures other than the adapter's, by stage",
+            ["stage"],
+            registry=r,
+        )
         self.clip_cache = Counter(
             "onvizit_inference_clip_cache_total",
             "TTS clip lookups by result",

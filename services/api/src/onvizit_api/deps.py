@@ -235,7 +235,9 @@ async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | 
 async def booth_cookie_session(request: Request) -> uuid.UUID:
     """The session of the booth cookie sent, checked as :func:`booth_guard` checks it (live, not idle).
     For the booth's routes that carry no session id (``POST /api/v1/tts``, the clips on the pod)."""
-    token = request.cookies.get(COOKIE_NAME)
+    # C-SIM finding 11: the cookie's name follows the page's scheme (``booth_token``), as every other booth
+    # dependency reads it; the ``__Host-`` name alone left a plain-HTTP booth's speech calls at 401.
+    token = booth_token(request)
     if not token:
         raise unauthorized("booth_cookie_missing")
     async with services(request).sessionmaker() as db:

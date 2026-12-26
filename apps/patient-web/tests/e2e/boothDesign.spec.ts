@@ -87,6 +87,10 @@ for (const [lang, word] of [
     const stamp = page.getByTestId("approved-stamp");
     await expect(stamp).toBeVisible();
     await expect(stamp).toContainText(word);
+    // owner v1.0.1: the approved sheet has no «Düzelt» chips, and both keys leave before the fold
+    await expect(page.locator(".sg-story .sg-storyfix")).toHaveCount(0);
+    await expect(page.locator(".sg-alt")).toBeHidden({ timeout: 1000 });
+    await expect(page.locator(".sg-dock .sg-key--pri")).toBeHidden({ timeout: 1000 });
     await shot(page, `449-${lang}-1-slam`, 160);
     await shot(page, `449-${lang}-2-impact`, 330);
     await shot(page, `449-${lang}-3-sparkle`, 620);
@@ -168,12 +172,12 @@ test("reduced motion: the seal fades in and rests on the sheet, no plane", async
 });
 
 /**
- * #441 (decision 211; verify 3f): the note's Dynamic Island encloses the top row (behind it) and opens under
- * it into a lane kept free for it. Driven by real taps at the kiosk's strict autoplay policy (so #425's
+ * #441 (decision 211; verify 3f; hotfix 1.0.0a): the note's Dynamic Island is a black pill centred under the
+ * top row; it opens in a lane kept free for it. Driven by real taps at the kiosk's strict autoplay policy (so #425's
  * inline "Dinle" shows when her voice could not play), at every booth size and at many moments of the
  * morph, from the answer's note through the section's moment and the next question:
  * - the island's whole painted box overlaps none of her words (the caption, its lead, "Dinle") and no
- *   control outside the row;
+ *   control (the top row's included);
  * - every control in the row is still the topmost thing at its own centre.
  */
 const MANIFEST = JSON.parse(readFileSync(new URL("../../public/stage/clips/manifest.json", import.meta.url), "utf8")) as { characters: { host: { head: number; chin: number; half: number } } };
@@ -182,7 +186,7 @@ const MANIFEST = JSON.parse(readFileSync(new URL("../../public/stage/clips/manif
 /** Installed in the page as `__look()`: the same check, callable every frame. */
 function installLook(host: { head: number; chin: number; half: number }) {
   (window as unknown as { __look: () => string[] }).__look = () => {
-    const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch");
+    const isl = document.querySelector<HTMLElement>(".stg > .sg-notch, .sg-notch");
     const box = (e: Element) => e.getBoundingClientRect();
     const meet = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     const seen = (e: HTMLElement) => {
@@ -196,11 +200,10 @@ function installLook(host: { head: number; chin: number; half: number }) {
     if (ib && isl) {
       const words = [...document.querySelectorAll<HTMLElement>(".sg-say .sg-line, .sg-say .sg-pre, .sg-say .sg-listen, .sg-say .sg-think, .sg-heard")].filter(shown);
       for (const w of words) if (meet(ib, box(w))) hits.push(`island over words ${name(w)}`);
-      const row = isl.parentElement!;
       const controls = [...document.querySelectorAll<HTMLElement>(".stg button, .stg [role='button'], .stg input, .stg textarea")].filter((c) => shown(c) && !isl.contains(c));
       for (const c of controls) {
         const r = box(c);
-        if (!row.contains(c) && meet(ib, r)) hits.push(`island over control ${name(c)}`);
+        if (meet(ib, r)) hits.push(`island over control ${name(c)}`);
         const x = r.left + r.width / 2;
         const y = r.top + r.height / 2;
         if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
@@ -242,7 +245,7 @@ const watch = (page: Page, ms: number) =>
 /** Holds the island's morph at fraction `f` of its time (its words and their fades with it). */
 const holdIsland = (page: Page, f: number | null) =>
   page.evaluate((f) => {
-    const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch");
+    const isl = document.querySelector<HTMLElement>(".stg > .sg-notch, .sg-notch");
     for (const a of isl?.getAnimations({ subtree: true }) ?? []) {
       if (f === null) {
         a.play();
@@ -277,7 +280,7 @@ test.describe("island", () => {
       await no.click();
       // The moment after the answer, every frame: the note opens while the next line and its "Dinle" come in.
       expect(await watch(page, 1200), "after the answer, every frame").toEqual([]);
-      await expect(page.locator(".sg-top > .sg-notch")).toHaveAttribute("data-note", /fly|stay/);
+      await expect(page.locator(".sg-notch")).toHaveAttribute("data-note", /fly|stay/);
       // Every moment of the morph, held still (the words of the next line already in place under it).
       for (const at of [0.02, 0.06, 0.12, 0.2, 0.3, 0.5, 0.7, 0.86, 0.95]) {
         await holdIsland(page, at);

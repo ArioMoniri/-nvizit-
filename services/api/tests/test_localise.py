@@ -21,6 +21,10 @@ from tests.test_interpret import app_and_inference, interpret  # noqa: F401 (fix
 from tests.test_languages import ALL, _app
 from tests.test_premise_denial import correct, events_of, to_item
 
+#: Pack revision 43 (dahiliye 0.1.14): ``polyuria`` is asked only after a "yes" (or "don't know") to the
+#: urine screen; the safe walk says "no" to it, so a walk to ``polyuria`` answers the screen "yes".
+URINE_YES = {"urine_change_screen": "yes"}
+
 pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
 
@@ -148,7 +152,8 @@ async def test_the_restatement_to_the_diabetes_question_is_never_not_understood(
     11, ``hypertension`` in dahiliye)."""
     app, _ = app_and_inference
     async with client_for(app) as client:
-        sid, _ = await to_item(client, staff_headers, "dahiliye", item, "gotum agriyor")
+        picks = URINE_YES if item == "polyuria" else None
+        sid, _ = await to_item(client, staff_headers, "dahiliye", item, "gotum agriyor", picks)
         body = await interpret(client, sid, item, "dedim ya gotum agriyo diye basta")
         assert body["intent"] == "premise_denied" and body["candidates"] == []
         assert body["premise"]["skip"] is False and body["premise"]["restated"] is False
@@ -348,7 +353,7 @@ async def test_with_the_flag_the_other_site_shows_its_neutral_label(site_app, st
 async def test_with_the_flag_the_restatement_carries_the_neutral_label(site_app, staff_headers):
     app, _ = site_app
     async with client_for(app) as client:
-        sid, _ = await to_item(client, staff_headers, "dahiliye", "polyuria", "gotum agriyor")
+        sid, _ = await to_item(client, staff_headers, "dahiliye", "polyuria", "gotum agriyor", URINE_YES)
         body = await interpret(client, sid, "polyuria", "dedim ya gotum agriyo diye basta")
         assert body["premise"]["restated"] is True
         assert body["premise"]["site_label"] == "Makat bölgesi"

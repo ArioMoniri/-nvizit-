@@ -8,6 +8,7 @@ import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { StoryView } from "@/lib/schemas";
 import { useSpeech } from "@/chat/useSpeech";
+import { departmentName } from "@/lib/localize";
 import { configureSizes } from "@/lib/textSize";
 import { configureSpeechRate } from "@/lib/speechRate";
 import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
@@ -87,6 +88,7 @@ export default function StageStory({
   const [weak] = useState(lowPower);
   const still = reduced || weak;
   const rtl = lang === "ar";
+  const dept = state.booked_department ?? state.department ?? null;
   const today = new Intl.DateTimeFormat(lang === "ar" ? "ar-u-nu-latn" : lang, { dateStyle: "long" }).format(new Date());
 
   /** The story, waiting while it is written; null when it cannot be read. */
@@ -150,6 +152,7 @@ export default function StageStory({
   const [planeSkip, setPlaneSkip] = useState(0);
   /** The "sent" line comes once the plane is on its way, not while the sheet is still being signed and folded. */
   const [planeAway, setPlaneAway] = useState(false);
+  const [ceiling, setCeiling] = useState(0);
   const planeDone = useRef<(() => void) | null>(null);
   const [drift, setDrift] = useState(false);
   const drifting = useScene(drift ? "drift" : null, { still, onDone: () => setDrift(false) });
@@ -190,6 +193,14 @@ export default function StageStory({
       };
       planeDone.current = finish;
       setPlaneAway(false);
+      // Owner (v1.0.1): the plane never crosses the heading. Room for the heading's longest line count
+      // («…iletildi.» comes in as it flies), measured now.
+      const head = document.querySelector<HTMLElement>(".stg .sg-line");
+      if (head) {
+        const r = head.getBoundingClientRect();
+        const lh = parseFloat(getComputedStyle(head).lineHeight) || r.height;
+        setCeiling(Math.max(r.bottom, r.top + lh * 3));
+      } else setCeiling(0);
       setPlane(rect);
       window.setTimeout(() => setPlaneAway(true), ms("plane", "fold"));
       // Never held up by a plane that cannot fly (no Web Animations, a hidden page).
@@ -285,10 +296,37 @@ export default function StageStory({
   }, [spoken]);
   // The sentence being read (or read aloud to her) is kept in view inside the sheet.
   const onN = table ? nextN : typeof speaking === "number" ? speaking : 0;
+  // Scrolled inside the sheet only (never the page), with room above and below the line; on the first line
+  // the sheet shows from its head (title, date, department), as a printed report is read from the top.
+  const lastOn = useRef(0);
   useEffect(() => {
-    if (!onN) return;
-    paper.current?.querySelector<HTMLElement>("li[data-on]")?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
-  }, [onN, still]);
+    const box = paper.current;
+    const behavior: ScrollBehavior = still ? "auto" : "smooth";
+    if (!box) return;
+    // While it prints, the sheet comes out head first: it is not scrolled until it has settled.
+    if (intro) {
+      box.scrollTo?.({ top: 0 });
+      lastOn.current = 0;
+      return;
+    }
+    if (!onN) {
+      // The read-back done: the sheet ends on what follows the story (the patient's questions for the doctor).
+      if (lastOn.current && !table && box.querySelector("[data-testid=story-questions]")) box.scrollTo?.({ top: box.scrollHeight, behavior });
+      lastOn.current = 0;
+      return;
+    }
+    lastOn.current = onN;
+    const li = box.querySelector<HTMLElement>("li[data-on]");
+    if (!li) return;
+    if (li === box.querySelector(".sg-story > li")) return void box.scrollTo?.({ top: 0, behavior });
+    const pad = 16;
+    const r = li.getBoundingClientRect();
+    const at = r.top - box.getBoundingClientRect().top + box.scrollTop;
+    const top = at - pad;
+    const bottom = at + r.height + pad - box.clientHeight;
+    if (top < box.scrollTop) box.scrollTo?.({ top, behavior });
+    else if (bottom > box.scrollTop) box.scrollTo?.({ top: Math.min(top, bottom), behavior });
+  }, [onN, still, table, intro]);
   const startTake = () => {
     stop();
     void rec.start();
@@ -377,9 +415,12 @@ export default function StageStory({
   const vivaEnded = () => setAtPrinter((a) => (a === "on" && phase !== "gather" && phase !== "walk" ? "done" : a));
 
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
-  const shown = plane ? (planeAway ? t.stage.done.sent : s.intro) : table ? p.title : story ? s.intro : s.preparing;
+  // The printer: the rendered scene's own (walk_to_printer / at_printer clips) when the media pack has them, so the
+  // drawn one stands down and nothing overlaps; the drawn printer otherwise; a fade under reduced motion (no phases).
+  const printer = !table && !plane && !walkClip && !atClip && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
+  // Once signed, the read-back instruction is done: the head says the sheet is approved until it flies, then sent.
+  const shown = plane && planeAway ? t.stage.done.sent : plane || stamped ? t.summary.sectionApproved : table ? p.title : story ? s.intro : s.preparing;
   const rootRef = useStageLayout("host", [phase ?? "", table ? 1 : 0, fixing ?? "", story ? story.sentences.length : 0, next?.n ?? 0, recording ? 1 : 0, note ?? ""].join("|"));
-  const printer = !table && !plane && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
   return (
     <StageRoot
       rootRef={rootRef}
@@ -415,6 +456,11 @@ export default function StageStory({
                           <div>
                             <p className="sg-paper__title">{t.summary.title}</p>
                             <p className="sg-paper__date">{today}</p>
+                            {dept ? (
+                              <p className="sg-paper__dept" data-testid="story-department">
+                                <span>{t.summary.department}</span> {departmentName(dept, lang)}
+                              </p>
+                            ) : null}
                           </div>
                           {!table && fixing === null && !stamped ? (
                             <div className="sg-paper__head">
@@ -424,6 +470,7 @@ export default function StageStory({
                             </div>
                           ) : null}
                         </header>
+                        <h3 className="sg-paper__section">{t.summary.told}</h3>
                         <ol className="sg-story" data-testid="story">
                           {story.sentences.map((x, i) => {
                             const on = table ? next?.n === x.n : speaking === x.n;
@@ -441,7 +488,7 @@ export default function StageStory({
                                 ) : (
                                   <span>{x.text}</span>
                                 )}
-                                {!table && x.fact_ids.length > 0 && fixing === null ? (
+                                {!table && !stamped && x.fact_ids.length > 0 && fixing === null ? (
                                   <button type="button" className="sg-storyfix" onClick={() => (stop(), setFixing(x.n), setText(""))}>
                                     {s.fix}
                                   </button>
@@ -456,6 +503,16 @@ export default function StageStory({
                             );
                           })}
                         </ol>
+                        {story.patient_questions.length > 0 ? (
+                          <section className="sg-paper__asks" data-testid="story-questions">
+                            <h3 className="sg-paper__section">{state.informant === "proxy" ? t.summary.yourQuestionsProxy : t.summary.yourQuestions}</h3>
+                            <ul>
+                              {story.patient_questions.map((q, i) => (
+                                <li key={i}>{q}</li>
+                              ))}
+                            </ul>
+                          </section>
+                        ) : null}
                       </div>
                     ) : null}
                     {stamped ? <ApprovedStamp word={t.summary.sectionApproved} play={stampOn} still={still} skip={stampSkip} ms={still ? FADE_MS : sceneMs("stamp")} sheetRef={paper} /> : null}
@@ -510,7 +567,7 @@ export default function StageStory({
               {s.notApprove}
             </button>
           )}
-          {plane ? <PaperPlane from={plane} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} holdMs={ms("plane", "hold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
+          {plane ? <PaperPlane from={plane} ceiling={ceiling} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} holdMs={ms("plane", "hold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
           {/* A tap anywhere ends the scene at once; the content is already in place under it. */}
           {moving ? <div className="sg-skip" aria-hidden="true" data-testid="scene-skip" onPointerDown={skip} /> : null}
           {children}

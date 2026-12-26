@@ -33,7 +33,10 @@ async def _off(*_: Any) -> None:
 async def test_a_body_place_question_carries_the_map_words(monkeypatch, item: str) -> None:
     monkeypatch.setattr(localise_booth, "view", _no_place)
     monkeypatch.setattr(localise_booth, "body_map_words", _words)
-    out: dict[str, Any] = {"question": {"item_id": item, "kind": "multi_choice", "options": []}, "site_ask": None}
+    out: dict[str, Any] = {
+        "question": {"item_id": item, "kind": "multi_choice", "options": []},
+        "site_ask": None,
+    }
     await localise_booth.overlay(_Svc(), None, None, out)  # type: ignore[arg-type]
     assert out["localise"] is None
     assert out["question"]["body_map"] == {"ui": WORDS}

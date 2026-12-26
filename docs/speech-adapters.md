@@ -28,6 +28,7 @@ contract section 8. The defaults keep today's deployment as it is.
 | `ONVIZIT_STT_WIRE` | `contract` | `contract` (WAV body, `?language=`) or `multipart` (form with `file`) |
 | `ONVIZIT_STT_TIMEOUT_MS` [`stt.timeout_ms`] | `8000` | 500–30000 |
 | `ONVIZIT_STT_SILENCE_COMMIT_MS` [`stt.silence_commit_ms`] | `700` | 300–2000 |
+| `ONVIZIT_STT_GATE_MARGIN_DB` [`stt.gate_margin_db`] | `9` | 3–30; the gate opens this far over the room's noise floor, kept between −60 and −36 dBFS |
 | `ONVIZIT_HEARING_INTERIM_MS` [`hearing.interim_ms`] | `0` | 0–10000; interim transcripts of a request/response endpoint (below); 0 = off |
 | `ONVIZIT_STT_API_KEY` [`stt.api_key`] | empty | Sent as a bearer token when set |
 | `ONVIZIT_TTS_ADAPTER` [`tts.adapter`] | `elevenlabs` | `elevenlabs`, `http` or `fake` |
@@ -70,7 +71,14 @@ warn until it is listed.
 With an adapter that is not streaming (`http`, `fake`) the relay keeps the microphone open and needs no talk
 button. A gate over 20 ms windows drops the quiet room, keeps the last 300 ms before speech, and commits the
 utterance after `stt.silence_commit_ms` of quiet, on the client's `commit`, on `end`, or after 30 s without a
-pause. The booth gets one `final` per utterance, and `partial` events first when the endpoint sends them. An
+pause. The gate's level follows the room: `stt.gate_margin_db` (9 dB) over the noise floor, never under
+−60 dBFS nor over −36 dBFS (the fixed level it had before, which let a quiet patient through to no one: the
+booth showed it heard and the endpoint got nothing). A voice under the level is counted
+(`onvizit_inference_stt_gate_dropped_seconds_total`; a stretch of it ended by a pause also in
+`onvizit_inference_stt_gate_missed_total`), and a booth that asked for hearing gets a `hearing` event for it
+with `utterance` −1 (never transcribed), its verdict usually `far`/`quiet`. A failure of the relay's own
+reading or sending is logged by its type, counted in `onvizit_inference_stt_relay_errors_total{stage}` and
+recorded as `error`. The booth gets one `final` per utterance, and `partial` events first when the endpoint sends them. An
 utterance that fails is reported as `{"type": "error", "code": <closed code>}` and listening goes on. A
 request still running when the client goes away is cancelled.
 

@@ -778,6 +778,9 @@ class StoryView(BaseModel):
     # The patient's decision on exactly this story; null before it and after a correction.
     decision: Literal["approved", "not_approved"] | None
     can_decide: bool
+    # Owner decision (2026-12-24): the questions the patient asked for the doctor, in their own words as
+    # stored (side questions, then the closing question), shown on their end summary.
+    patient_questions: list[str] = []
 
 
 class StoryDecisionBody(Strict):

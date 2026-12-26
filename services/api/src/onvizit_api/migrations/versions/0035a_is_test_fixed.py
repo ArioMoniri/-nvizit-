@@ -23,7 +23,7 @@ branch_labels = None
 depends_on = None
 
 FUNCTION = """
-CREATE FUNCTION onvizit_is_test_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION onvizit_is_test_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.is_test IS DISTINCT FROM OLD.is_test THEN
         RAISE EXCEPTION 'previsit_record: is_test is set when the row is made and never changes'
@@ -37,6 +37,7 @@ $$
 
 def upgrade() -> None:
     op.execute(FUNCTION)
+    op.execute("DROP TRIGGER IF EXISTS previsit_record_is_test_fixed ON previsit_record")
     op.execute(
         "CREATE TRIGGER previsit_record_is_test_fixed BEFORE UPDATE ON previsit_record "
         "FOR EACH ROW EXECUTE FUNCTION onvizit_is_test_fixed()"

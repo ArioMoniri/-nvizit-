@@ -29,7 +29,7 @@ def upgrade() -> None:
     classes = ", ".join(f"'{c}'" for c in CLASSES)
     op.execute(
         f"""
-CREATE TABLE kiosk_error (
+CREATE TABLE IF NOT EXISTS kiosk_error (
     id bigserial PRIMARY KEY,
     reference varchar(8) NOT NULL CHECK (reference ~ '^B-[0-9A-HJKMNP-TV-Z]{{4}}$'),
     day date NOT NULL,
@@ -47,8 +47,8 @@ CREATE TABLE kiosk_error (
 )
 """
     )
-    op.execute("CREATE INDEX kiosk_error_at ON kiosk_error (at DESC)")
-    op.execute("CREATE INDEX kiosk_error_reference ON kiosk_error (reference)")
+    op.execute("CREATE INDEX IF NOT EXISTS kiosk_error_at ON kiosk_error (at DESC)")
+    op.execute("CREATE INDEX IF NOT EXISTS kiosk_error_reference ON kiosk_error (reference)")
 
 
 def downgrade() -> None:
