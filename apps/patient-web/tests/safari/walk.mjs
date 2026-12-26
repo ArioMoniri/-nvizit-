@@ -301,7 +301,11 @@ async function signPad() {
   for (let i = 1; i <= 12; i += 1) a.move({ origin: pad, x: -120 + i * 20, y: i % 2 ? -18 : 18, duration: 40 });
   await a.release().perform();
   await sleep(300);
-  return await driver.executeScript("return {events: window.__padEv, ink: !!document.querySelector('.ov-sig__tools button:not([disabled])')};");
+  return await driver.executeScript(`const c=document.querySelector('canvas.ov-sig__canvas'); let url=null, inked=0;
+    try { url=c.toDataURL('image/png'); } catch(e) { url='throw: '+e.message; }
+    try { const g=c.getContext('2d'); const d=g.getImageData(0,0,c.width,c.height).data; for(let i=3;i<d.length;i+=4) if(d[i]>0) inked++; } catch(e) { inked='throw: '+e.message; }
+    const undo=[...document.querySelectorAll('.ov-sig__tools button')].map(b=>(b.textContent||'').trim()+':'+(b.disabled?'off':'on'));
+    return {events: window.__padEv, canvas:{w:c.width,h:c.height,cw:c.clientWidth,ch:c.clientHeight,color:getComputedStyle(c).color}, dataUrl: url && url.slice(0,30), dataUrlLen: url && url.length, inkedPixels: inked, tools: undo};`);
 }
 
 async function tickAll(skip) {
@@ -487,8 +491,26 @@ async function main() {
     }
     await click(sign, "İmzala");
     await sleep(1500);
-    const posted = (await calls()).calls.filter((c) => c.path.endsWith("/signature")).length;
-    if (!posted) throw new Error("no POST /signature after İmzala");
+    let posted = (await calls()).calls.filter((c) => c.path.endsWith("/signature")).length;
+    const after = await js("const b=H.find('İmzala') ?? document.querySelector('.pw-signbtn'); return {btn: b && {phase: b.getAttribute('data-phase'), disabled: b.disabled, text: H.norm(b.textContent)}, err: [...document.querySelectorAll('.ov-inline-error,[role=alert]')].filter(H.vis).map(e=>H.norm(e.textContent).slice(0,120))};");
+    if (!posted) {
+      notes.push(`no POST /signature after a WebDriver click on İmzala (${JSON.stringify(after)}); trying element.click()`);
+      await driver.executeScript("(document.querySelector('.pw-signbtn')||arguments[0]).click()", sign);
+      await sleep(1500);
+      posted = (await calls()).calls.filter((c) => c.path.endsWith("/signature")).length;
+    }
+    if (!posted) {
+      notes.push("still no POST /signature: signing with the keyboard alternative (Klavye ile imzala)");
+      await click(await control("Klavye ile imzala"), "Klavye ile imzala");
+      const typed = await el("input.ov-sig__typed", 10_000);
+      await click(typed, "typed signature");
+      await typed.sendKeys("Deneme Hasta");
+      await click(await control("İmzala"), "İmzala");
+      await sleep(1500);
+      const typedPosted = (await calls()).calls.filter((c) => c.path.endsWith("/signature")).length;
+      throw new Error(`the drawn signature never posted (İmzala after drawing: ${JSON.stringify(after)}); the typed signature ${typedPosted ? "did post" : "did not post either"}`);
+    }
+    return { after };
   });
   await step("done", async () => {
     const cont = await js("return H.find('Devam');");
@@ -575,7 +597,7 @@ async function main() {
       seen.push(await js("const a=document.activeElement; return H.desc(a) + (a && a.type ? '[' + a.type + ']' : '') + ' ' + H.labelOf(a).slice(0,30);"));
     }
     const reached = seen.some((x) => /\[checkbox\]/.test(x));
-    if (!reached) throw new Error("14 Tabs never reached a consent checkbox");
+    if (!reached) throw new Error(`14 Tabs never reached a consent checkbox; focus went: ${[...new Set(seen)].join(" → ")}`);
     return { seen };
   });
   findings.apiCalls.C = await calls();
