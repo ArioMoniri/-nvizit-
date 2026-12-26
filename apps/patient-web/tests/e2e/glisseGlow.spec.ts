@@ -113,10 +113,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     }
     // the bare wash, in the tray between the cards and the keys under them, against the cards' ink
     const ink = (tray.ink.match(/\d+/g) ?? ["29", "29", "31"]).slice(0, 3).map(Number) as [number, number, number];
-    const gap = tray.footTop - tray.cardsBottom;
+    // (clear of the cards' soft shadow, and inside the window)
+    const top = tray.cardsBottom + 28;
+    const bottom = Math.min(tray.footTop - 12, viewport.height - 2, top + 80);
     const bare =
-      gap > 40
-        ? await ratioOf(page, { x: tray.box.x + tray.box.w * 0.25, y: tray.cardsBottom + 12, width: tray.box.w * 0.5, height: Math.min(80, gap - 24) }, ink)
+      bottom - top >= 12
+        ? await ratioOf(page, { x: tray.box.x + tray.box.w * 0.25, y: top, width: tray.box.w * 0.5, height: bottom - top }, ink)
         : null;
     log({ browser: browserName, size, wash: tray.wash.slice(0, 160), bends: tray.bends, names, bare });
 
