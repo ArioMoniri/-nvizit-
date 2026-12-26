@@ -62,6 +62,37 @@ for (const size of LANDSCAPE) {
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
       if (lang === "tr") for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
       await page.waitForTimeout(2500); // the sheet's slide, her step aside, the layout's passes
+      // Settled and holding: over 1.5 s (a sample each frame) the fit (--kbf, --say-fit) never moves and her words
+      // never scroll, so no moment of a swing shows a cut line (C-VIVA run 52022244744: Arabic, a size that moved).
+      const hold = await page.evaluate(
+        () =>
+          new Promise<{ n: number; moves: number; maxScroll: number; kbf: string; fit: string; cap: string; client: number; scroll: number }>((done) => {
+            const root = document.querySelector<HTMLElement>(".stg")!;
+            const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+            const read = () => `${root.style.getPropertyValue("--kbf")}|${root.style.getPropertyValue("--say-fit")}`;
+            let last = read();
+            let n = 0;
+            let moves = 0;
+            let maxScroll = 0;
+            const end = performance.now() + 1500;
+            const f = () => {
+              n++;
+              const now = read();
+              if (now !== last) moves++;
+              last = now;
+              if (turn) maxScroll = Math.max(maxScroll, turn.scrollHeight - turn.clientHeight);
+              if (performance.now() < end) requestAnimationFrame(f);
+              else {
+                const [kbf, fit] = now.split("|");
+                done({ n, moves, maxScroll, kbf: kbf ?? "", fit: fit ?? "", cap: root.style.getPropertyValue("--cap"), client: turn?.clientHeight ?? -1, scroll: turn?.scrollHeight ?? -1 });
+              }
+            };
+            requestAnimationFrame(f);
+          }),
+      );
+      console.log(`KBQ ${size.name} ${lang} ${JSON.stringify(hold)}`);
+      expect(hold.moves, "the fit still moving after 2.5 s (a swing)").toBe(0);
+      expect(hold.maxScroll, "her words scrolled at some frame (a line cut off)").toBeLessThanOrEqual(1);
       const m = await page.evaluate((a) => {
         const box = (el: Element | null) => {
           if (!el) return null;

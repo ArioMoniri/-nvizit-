@@ -11,6 +11,10 @@ const STEP_TZ = [1, 1.15, 1.3] as const;
 /** How far the keyboard sheet can give way, in px, at --kbf 1 (stage.css: keys 49.6 → 48 px, the gaps, the padding and the
  *  bottom margin): the measured shortfall is turned into --kbf by this. */
 const KB_GIVE = 60;
+/** The fit aims for KB_AIM px to spare under her words and gives room back only past KB_SLACK px spare: in between it
+ *  holds still, so a pixel of text measure (Arabic lines move by one or two between passes) never sets it swinging. */
+const KB_AIM = 4;
+const KB_SLACK = 10;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -118,16 +122,19 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         // Typing on a landscape screen: her words never lose a line to the keyboard sheet (owner 2026-12-26, H2).
         // What they lack, with the «Dinle» under them, is first taken from the sheet (shorter keys and gaps, down to
         // 48 px keys: stage.css --kbf, about KB_GIVE px in all), then from the words' own size (--say-fit). Both are
-        // given back as soon as there is room again. Each pass moves by what is measured, so it settles in a frame or two.
+        // given back once there is room to spare (KB_SLACK). Each pass moves by what is measured, aiming at KB_AIM px
+        // to spare, so it settles in a frame or two and then holds.
         if (el.dataset.kb !== undefined && W > H) {
           const listen = say.querySelector<HTMLElement>(".sg-listen");
           const underL = listen ? listen.offsetHeight + (parseFloat(getComputedStyle(listen).marginTop) || 0) : 0;
-          const short = need - (room - underL);
-          if (Math.abs(short) > 1) {
-            if (short > 0 && kbf.current < 1) kbf.current = Math.min(1, kbf.current + short / KB_GIVE);
-            else if (short > 0) sayFit.current = Math.max(0.6, sayFit.current * ((room - underL) / need));
-            else if (sayFit.current < 1) sayFit.current = Math.min(1, sayFit.current * ((room - underL) / Math.max(1, need)));
-            else kbf.current = Math.max(0, kbf.current + short / KB_GIVE);
+          const fits = room - underL;
+          const spare = fits - need;
+          if (spare < 0) {
+            if (kbf.current < 1) kbf.current = Math.min(1, kbf.current + (KB_AIM - spare) / KB_GIVE);
+            else sayFit.current = Math.max(0.6, sayFit.current * ((fits - KB_AIM) / need));
+          } else if (spare > KB_SLACK) {
+            if (sayFit.current < 1) sayFit.current = Math.min(1, sayFit.current * ((fits - KB_AIM) / Math.max(1, need)));
+            else if (kbf.current > 0) kbf.current = Math.max(0, kbf.current - (spare - KB_AIM) / KB_GIVE);
           }
           el.style.setProperty("--kbf", kbf.current.toFixed(3));
           el.style.setProperty("--say-fit", sayFit.current.toFixed(3));
