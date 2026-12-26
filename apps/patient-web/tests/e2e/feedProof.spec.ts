@@ -191,7 +191,30 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         }),
         media: [...document.querySelectorAll("video,audio")].filter((v) => !(v as HTMLMediaElement).paused).map((v) => (v as HTMLMediaElement).currentSrc.split("/").pop()),
       }));
-      await page.waitForTimeout(1800);
+      // her placement at rest, sampled: does anything keep moving her (transitions restarting)?
+      const viva = await page.evaluate(
+        () =>
+          new Promise<{ runs: number; samples: string[] }>((res) => {
+            const el = document.querySelector<HTMLElement>(".sg-viva");
+            let runs = 0;
+            const on = () => runs++;
+            el?.addEventListener("transitionrun", on);
+            const samples: string[] = [];
+            const t = setInterval(() => {
+              if (!el) return;
+              const cs = getComputedStyle(el);
+              const b = el.getBoundingClientRect();
+              samples.push(`${cs.opacity}/${cs.visibility}/${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)}`);
+            }, 150);
+            setTimeout(() => {
+              clearInterval(t);
+              el?.removeEventListener("transitionrun", on);
+              res({ runs, samples: [...new Set(samples)] });
+            }, 1500);
+          }),
+      );
+      log({ tag, viva });
+      await page.waitForTimeout(300);
       const m2 = await metrics();
       const diff = (a: Record<string, number>, b: Record<string, number>) => Object.fromEntries(Object.keys(b).map((k) => [k, Math.round(((b[k] ?? 0) - (a[k] ?? 0)) * 1000) / 1000]));
       if (cdp) log({ tag, cost: { moment: diff(m0, m1), rest3s: diff(m1, m2) } });

@@ -648,12 +648,12 @@
    print 2280: the fill sweeps across it (420, ease in-out), the check comes in (630-810), the perforation shows
      on its top edge (560-700), and from 930 the receipt feeds up out of that edge in seven steps of 193 ms (a quick
      110 ms ease-out move, an 83 ms rest), line by line, its top torn.
-   cut 540: still at the slot (250), the cutter snaps along it (a bright blade, 90), the receipt jolts (80) and
-     its bottom edge is torn.
+   cut 540: still at the slot (250), the cutter snaps along it (a bright blade, 90), the receipt jolts (80); its
+     torn bottom shows as it lifts.
    settle 440: it lifts clear with a tilt (170), comes back half way and rests tilted above the pill (230); the
      pill gives way to the keys.
-   Transforms, opacity and clip-path only while it moves (the torn edges are a mask that changes once, at the cut;
-   the shadow is its own blurred layer that only fades). Reduced motion never gets here (one fade, scene.ts). */
+   Transforms, opacity and clip-path only while it moves (the torn edges are a mask that never changes; the
+   shadow is its own blurred layer that only fades). Reduced motion never gets here (one fade, scene.ts). */
 .stg[data-feed] .sg-press > .sg-paperwrap {
   /* a receipt is narrower than the slot it comes out of */
   inline-size: 90%;
@@ -716,7 +716,8 @@
 /* the pill: the shared Glisse control material (C-UI, @onvizit/ui/glisse-material.css: frost, tint, specular
    rim, inner light), its tint a dark smoke; the fill is the material's own deep green */
 .sg-slot {
-  margin-top: -0.4rem;
+  /* its top edge covers the receipt's torn bottom until the cut */
+  margin-top: -0.6rem;
   inset-inline: -0.35rem;
 }
 .sg-slot .sg-slot__pill {
@@ -849,9 +850,11 @@
     opacity: 1;
   }
 }
-/* the receipt: hidden under the slot while held, its bottom not yet torn while it prints */
-.stg[data-feed]:is([data-scene="gather"], [data-scene="print"]) .sg-paper {
-  --btooth: 0px;
+/* the receipt: hidden under the slot while held. Its torn bottom is in the mask from the start (no mask ever
+   changes while it moves): it stays under the pill's edge until the cutter lets it go and it lifts. The moving
+   parts are their own layers from the start, so no phase begins by painting them again. */
+.stg[data-feed][data-scene] :is(.sg-paper, .sg-press > .sg-paperwrap, .sg-printer, .sg-dock, .sg-alt) {
+  will-change: transform, opacity;
 }
 .stg[data-feed]:is([data-scene="gather"], [data-scene="print"][data-hold]) .sg-paper {
   transform: translateY(102%);
@@ -950,9 +953,7 @@
 }
 .stg[data-feed][data-scene="cut"] .sg-paper {
   transform-origin: 50% 100%;
-  animation:
-    sg-receipt-jolt 540ms linear both,
-    sg-receipt-cut 540ms step-end both;
+  animation: sg-receipt-jolt 540ms linear both;
 }
 @keyframes sg-receipt-jolt {
   0%,
@@ -967,16 +968,6 @@
   75%,
   100% {
     transform: none;
-  }
-}
-/* the torn bottom appears in one change, at the snap (no mask is animated frame by frame) */
-@keyframes sg-receipt-cut {
-  0% {
-    --btooth: 0px;
-  }
-  61%,
-  100% {
-    --btooth: 0.5rem;
   }
 }
 /* settle: it lifts clear with a tilt, comes back half way and rests tilted above the pill */
@@ -1051,20 +1042,10 @@
    receipt prints (the keys are not there yet), Viva is not shown for those 3.5 s; her read-back voice goes on and
    she is back, speaking, as the keys come in (C-VIVA: a scoped rule, place.ts unchanged) */
 @media (orientation: portrait) {
-  .stg[data-feed] .sg-viva {
-    transition: opacity 200ms ease;
-  }
+  /* her own opacity transition (stage.css, 340 ms; none under reduced motion) brings her back */
   .stg[data-feed]:is([data-scene="gather"], [data-scene="print"], [data-scene="cut"], [data-scene="settle"]) .sg-viva {
     opacity: 0;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stg[data-feed] .sg-viva {
-    transition: none;
-  }
-}
-html[data-motion="reduce"] .stg[data-feed] .sg-viva {
-  transition: none;
 }
 
 /* ───────── the paper plane (approved, no research) ───────── */
