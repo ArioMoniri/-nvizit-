@@ -239,6 +239,13 @@ PATIENT_ERRORS: dict[str, dict[str, str]] = {
         "ar": "لم تتم الإجابة عن هذا السؤال بعد.",
         "ru": "На этот вопрос ещё нет ответа.",
     },
+    # The consent texts cannot be read: the patient is sent to staff (12-24 review A2). The booth's approved
+    # body for its kiosk, department and elsewhere refusals, word for word (apps/patient-web i18n).
+    "consent_texts_unavailable": {
+        "en": "Please ask a staff member.",
+        "ar": "يُرجى مراجعة أحد الموظفين.",
+        "ru": "Пожалуйста, обратитесь к сотруднику.",
+    },
     "rate_limited": {
         "en": "Please wait a moment and try again.",
         "ar": "يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى.",

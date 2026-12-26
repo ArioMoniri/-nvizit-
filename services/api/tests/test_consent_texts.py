@@ -96,6 +96,24 @@ def test_an_unreadable_file_refuses_every_scope(tmp_path: Path) -> None:
         consent_texts.unknown(settings(packs=tmp_path / "packs"), "tr", real, scopes)
 
 
+def test_unreadable_texts_tell_every_patient_language_to_ask_staff() -> None:
+    """C-MED on a5b30f7e7: an en/ar/ru patient sees the booth's own translated staff line (its kiosk refusal
+    body, word for word), never the Turkish message or the generic "try again"."""
+    from onvizit_api.languages import GENERIC_ERROR, patient_error
+
+    web = PACKS.parents[1] / "apps" / "patient-web" / "src" / "i18n"
+    for lang in ("en", "ar", "ru"):
+        said = patient_error("consent_texts_unavailable", lang)
+        assert said and said != GENERIC_ERROR[lang]
+        kiosk = re.search(
+            r'kiosk: \{ title: "[^"]*", body: "([^"]*)" \}', (web / f"{lang}.ts").read_text("utf-8")
+        )
+        assert kiosk and kiosk[1] == said, lang
+    assert (
+        patient_error("consent_texts_unavailable", "tr") is None
+    )  # message_tr: «Lütfen görevliye başvurun.»
+
+
 def test_a_production_api_without_the_texts_does_not_start(tmp_path: Path, caplog) -> None:
     """The orchestrator's v1.0.1 condition: a pod without its consent texts never meets a patient."""
     (tmp_path / "packs").mkdir()
