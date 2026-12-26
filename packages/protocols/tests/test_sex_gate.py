@@ -445,3 +445,14 @@ def _womans_pod() -> Log:
     log.add("narrative_submitted", text_ref="narr-1", source="typed")
     log.add("facts_extracted", facts=[_fact("pregnancy", "yes")], yellow_review=[])
     return log
+
+
+@pytest.mark.parametrize("sex", ["erkek", "kadin"])
+@pytest.mark.parametrize("department", [d.code for d in REG.departments() if "sex" in REG.pack(d.code).items])
+def test_an_appointment_sex_is_never_asked_again(department: str, sex: str) -> None:
+    """Owner (2026-12-26): the sex is asked only when the appointment has none; erkek or kadın from the
+    appointment, it is never put to the patient."""
+    log = _pod(department, [])
+    log.events[3]["sex"] = sex
+    _, asked, _ = _finish(log)
+    assert "sex" not in asked
