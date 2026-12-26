@@ -481,8 +481,9 @@ describe("Evet / Hayır and option tiles", () => {
       </I18nProvider>,
     );
     expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
-    // a card of a picture set with no picture and no category: the name's first letter on the neutral disc
-    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector(".sg-tok")).toHaveAttribute("data-glyph", "letter");
+    // v1.0.1 (owner): a card of a picture set with no picture and no category is a plain button, never a letter
+    expect(screen.getByRole("button", { name: "Başka bir şey" })).toHaveClass("sg-opt--plain");
+    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector(".sg-tok")).toBeNull();
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
     // "I do not know" is a card of the same grid, with a neutral mark
     const unknown = screen.getByRole("button", { name: "Bilmiyorum" });

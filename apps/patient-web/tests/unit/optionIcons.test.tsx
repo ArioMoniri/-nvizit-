@@ -73,16 +73,17 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect((pill.querySelector(".sg-pic") as HTMLElement).style.getPropertyValue("--ps")).not.toBe("");
     // "Düzensiz" has the calendar with scattered days (as periods_regular), not a letter placeholder
     expect(screen.getByRole("button", { name: "Düzensiz" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "cal-dots-scattered");
-    // no category and no picture: the name's first letter on the neutral disc, hidden from the name
+    // v1.0.1 (owner): no category and no picture: a plain button, its name only (never a letter placeholder)
     render(
       <I18nProvider lang="tr">
         <Options label="Süre" picked={[]} options={[{ code: "dakikalar", label: "Dakikalar" }, { code: "degisken", label: "Değişken" }]} item="ha_duration" onPick={() => undefined} />
       </I18nProvider>,
     );
-    const varies = screen.getByRole("button", { name: "Değişken" }).querySelector(".sg-tok")!;
-    expect(varies).toHaveAttribute("data-glyph", "letter");
-    expect(varies).toHaveAttribute("aria-hidden", "true");
-    expect(varies).toHaveTextContent("D");
+    const varies = screen.getByRole("button", { name: "Değişken" });
+    expect(varies).toHaveClass("sg-opt--plain");
+    expect(varies.querySelector(".sg-well")).toBeNull();
+    expect(varies.querySelector(".sg-tok")).toBeNull();
+    expect(varies.textContent).toBe("Değişken");
     expect(screen.getByRole("button", { name: "Yok" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "none");
     expect(screen.getByRole("button", { name: "Diğer" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "other");
   });
@@ -404,5 +405,72 @@ describe("v1.0.1: the answer cards on the Glisse material (flat)", () => {
     }
     // the plain card under the quiet preferences and the booth's own motion setting
     for (const q of ["prefers-reduced-motion: reduce", "prefers-reduced-transparency: reduce", "prefers-contrast: more", "forced-colors: active", 'html[data-motion="reduce"]']) expect(css).toContain(q);
+  });
+});
+
+describe("v1.0.1: an answer with no real icon is a plain button (owner: never letter placeholders)", () => {
+  const SITES = [
+    { code: "bas", label: "Baş" },
+    { code: "boyun", label: "Boyun" },
+    { code: "bel", label: "Bel" },
+    { code: "sag_omuz", label: "Sağ omuz" },
+    { code: "sol_omuz", label: "Sol omuz" },
+    { code: "karin", label: "Karın" },
+  ];
+  it("the pain-place question without its body map: every card is its name only, the set a plain list", () => {
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Ağrınız nerede?" picked={["bel"]} options={SITES} exclusive={[{ code: "unknown", label: "Bilmiyorum" }]} item="pain_sites" multi onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    for (const { label } of SITES) {
+      const b = screen.getByRole("button", { name: label });
+      expect(b, label).toHaveClass("sg-opt--plain");
+      expect(b.querySelector(".sg-well, .sg-tok, img, video"), label).toBeNull();
+      // no letter anywhere: the card's text is its name
+      expect(b.textContent, label).toBe(label);
+    }
+    expect(screen.getByRole("button", { name: "Bel" })).toHaveAttribute("aria-pressed", "true");
+    // "I do not know" keeps its real neutral mark, so the set is not all plain
+    const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
+    expect(unknown.querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "unknown");
+    expect(screen.getByRole("group").hasAttribute("data-plain")).toBe(false);
+  });
+
+  it("a set with no icon at all is marked plain; no card anywhere shows a letter mark", () => {
+    const { container } = render(
+      <I18nProvider lang="tr">
+        <Options label="Ağrınız nerede?" picked={[]} options={SITES} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("group")).toHaveAttribute("data-plain", "");
+    expect(container.querySelector('[data-glyph="letter"], [data-glyph="dot"]')).toBeNull();
+  });
+
+  it("real icons stay: a picture, a category glyph and the neutral marks", () => {
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Alerji" picked={[]} options={[{ code: "food", label: "Yiyecek" }, { code: "zz", label: "Başka bir şey" }, { code: "diger", label: "Diğer", glyph: "other" }]} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
+    expect(screen.getByRole("button", { name: "Başka bir şey" })).toHaveClass("sg-opt--plain");
+    expect(screen.getByRole("button", { name: "Diğer" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "other");
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Ne zaman" picked={[]} options={[{ code: "week", label: "Hafta" }, { code: "zz2", label: "Başka" }]} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Hafta" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "time");
+    expect(screen.getByRole("button", { name: "Başka" })).toHaveClass("sg-opt--plain");
+  });
+
+  it("the grid says why its pictures keep still (pod diagnosis): the setting off, or reduced motion", () => {
+    render(
+      <I18nProvider lang="tr">
+        <Options label="A" picked={[]} options={[{ code: "food", label: "Yiyecek" }]} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("group")).toHaveAttribute("data-still", "setting-off");
   });
 });

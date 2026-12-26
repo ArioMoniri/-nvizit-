@@ -124,9 +124,3 @@ export function fitPicture(box: readonly [number, number, number, number] | unde
   const scale = Math.min(MAX_UP, Math.sqrt(AREA / Math.max(0.01, w * h)), (FIT_W * Math.max(0.6, ratio)) / Math.max(0.01, w), FIT_H / Math.max(0.01, h));
   return { scale: Math.round(scale * 1000) / 1000, dx: Math.round((0.5 - cx) * 1000) / 10, dy: Math.round((0.5 - cy) * 1000) / 10 };
 }
-
-/** The first letter of a name, for the neutral mark of a card with no picture and no category (any script). */
-export function initialOf(label: string, lang: string): string {
-  const first = [...label.trim()][0] ?? "";
-  return first.toLocaleUpperCase(lang);
-}
