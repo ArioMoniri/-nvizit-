@@ -64,6 +64,7 @@ import { distanceOf, qualityOf } from "@/lib/vad";
 import { lipsFallback, useLineVideos } from "./lineVideos";
 import { isBodySiteItem } from "./bodymap/sites";
 import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, voiceAsking } from "./optionsReveal";
+import { useSettledTaps } from "./settleGuard";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -1512,7 +1513,8 @@ export default function StageScreen({
       tapAnswer(label, () => convo.pick(q, value, label));
     };
     // The onset strip, and under it the item's own «Bilmiyorum» as a quiet key like yes/no's (owner approval
-    // 2026-12-26, with 218 reading A): it posts onset = unknown. Label only, one full-width key, nothing else added.
+    // 2026-12-26, ships with 218 reading A): it posts onset = unknown. One centred key, label only. The strip's cells
+    // and this key are answer tiles for the tap guard (settleGuard.ts ANSWER_TILES, C-MED 2026-12-26).
     if (isOnset(q))
       return {
         kind: "card",
@@ -1522,7 +1524,7 @@ export default function StageScreen({
             <div className="sg-card">
               <OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />
             </div>
-            {unknown ? quietRow(1, false) : null}
+            {unknown ? <div className="sg-onset-unknown">{quietRow(1, false)}</div> : null}
           </>
         ),
       };
@@ -1982,6 +1984,8 @@ export default function StageScreen({
   }, [chat.msgs]);
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  // Safety (C-MED, v1.0.0): a tap on an answer tile is ignored while the tiles are still moving into place.
+  useSettledTaps(dockRef);
   const barRef = useRef<HTMLDivElement>(null);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
 

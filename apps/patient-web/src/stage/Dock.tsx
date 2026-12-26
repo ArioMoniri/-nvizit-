@@ -4,15 +4,12 @@ import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
-import { CheckBadge, Ico } from "./icons";
+import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
-import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, gridUnits, pictureFloor, pictureShare, rowsBox, sizedRows, spanOf, stepWells, wholeRows } from "./optionFit";
+import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pictureFloor, pictureShare, rowsBox, sizedRows, stepWells, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
-import { KeyGlass } from "./material";
-// v1.0.1 (C-ICONS, Options only): the answer cards' flat glass surface.
-import { MaterialLayer } from "./material";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -25,14 +22,12 @@ export function YesNo({ yes, no, pressed, disabled, onPick }: { yes: string; no:
   return (
     <div className="sg-row" role="group">
       <button type="button" className="sg-key sg-yes" style={i(0)} data-answer="yes" aria-pressed={pressed === "yes"} disabled={disabled} onClick={() => onPick("yes")}>
-        <KeyGlass />
         <span className="d">
           <Ico name="check" />
         </span>
         {yes}
       </button>
       <button type="button" className="sg-key sg-no" style={i(1)} data-answer="no" aria-pressed={pressed === "no"} disabled={disabled} onClick={() => onPick("no")}>
-        <KeyGlass />
         <span className="d">
           <Ico name="x" />
         </span>
@@ -57,8 +52,8 @@ export interface Option {
  * holds them all, "Hiçbiri", "Bilmiyorum" and "Diğer" (`exclusive` too) as cards of the same shape with a neutral
  * mark at the pictures' size. The layout follows fixed rules (optionFit.ts): the columns from the screen alone (two
  * or three in portrait, four beside her on the landscape kiosk), one card height per screen and size step (sized from a
- * reference question, optionFit.ts `cardCap`), names on at most two balanced lines, every card of the grid as tall as the tallest. A short
- * last row stretches over the grid's width, its cards sharing it equally (owner decision 2026-12-26, optionFit.ts `spanOf`). Rows that do not fit: the pictures give way first (four answers or fewer
+ * reference question, optionFit.ts `cardCap`), names on at most two balanced lines, every card of the grid as tall as the tallest. An odd count
+ * leaves the end of the last row empty. Rows that do not fit: the pictures give way first (four answers or fewer
  * always show whole); past that a box of WHOLE rows (never half a card) with a labelled bar under it
  * ("Diğer seçenekler").
  * Under the grid, in one row of keys of the same shape: "Yazarak yanıtla" with its keyboard picture AND its name
@@ -184,17 +179,11 @@ export function Options({
     pending.current = { code: o.code, o, pic, timer: setTimeout(commit, ms) };
     setPendingCode(o.code);
   };
-  // Owner rule (v1.0.1, 2026-12-26): every answer card shows a real, labelled, animated icon (an object picture
-  // of optionIcons.ts that has its tap clip, iconClips.ts), or its label alone: never a placeholder figure, a
-  // category glyph, a bead or a letter disc. Cards that carry a stand-in glyph of the screen's own (o.glyph, the
-  // body figure of the localisation ask) have no real icon, so they are label-only too.
-  const pics = options.map((o) => {
-    if (o.glyph) return null;
-    const icon = optionIcon(o.code, item);
-    return icon && iconClip(icon) ? icon : null;
-  });
+  // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
+  // its other cards a neutral mark at the same size: "none", "other", "I do not know", else the name's first
+  // letter (never a tiny dot that reads as a missing picture).
+  const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code, item)));
   const mixed = pics.some(Boolean);
-  const plain = !mixed;
   const count = options.length + exclusive.length;
 
   // ── the layout (optionFit.ts), measured in the page before paint ──
@@ -206,7 +195,7 @@ export function Options({
   const last = useRef("");
   const hasTyping = !!typing;
   const hasTrailing = !!trailing;
-  const keyOf = [options.map((o) => o.code + o.label).join("|"), exclusive.length, hasTyping, hasTrailing, textLv, iconLv, mixed, plain, lang].join("/");
+  const keyOf = [options.map((o) => o.code + o.label).join("|"), exclusive.length, hasTyping, hasTrailing, textLv, iconLv, mixed, lang].join("/");
   const again = useRef<(force?: boolean) => void>(() => undefined);
   const where = () => {
     const sc = scroll.current;
@@ -252,6 +241,22 @@ export function Options({
     else sc.scrollBy({ top: (card?.offsetHeight ?? 120) + gap, behavior });
   };
 
+  const mark = (o: Option, quiet: boolean) => {
+    const g = quiet ? (o.glyph ?? "unknown") : (o.glyph ?? glyphFor(o.code));
+    const neutral = g === "none" || g === "other" || g === "unknown";
+    // in a set with pictures only the neutral marks keep their glyph; any other card shows its first letter
+    if (!neutral && (mixed || g === "dot"))
+      return (
+        <span className="sg-tok" data-glyph="letter" aria-hidden="true">
+          <b>{initialOf(o.label, lang)}</b>
+        </span>
+      );
+    return (
+      <span className="sg-tok" data-glyph={g} aria-hidden="true">
+        <Glyph name={g} />
+      </span>
+    );
+  };
   const picture = (icon: string) => {
     const f = fitPicture(ICON_BOX[icon], fit.ratio);
     const style = {
@@ -281,22 +286,17 @@ export function Options({
       </span>
     );
   };
-  const card = (o: Option, n: number, icon: string | null, quiet: boolean) => {
-    const cls = ["sg-opt", quiet ? "sg-opt--quiet" : "", icon ? "" : "sg-opt--plain"].filter(Boolean).join(" ");
-    return (
+  const card = (o: Option, n: number, icon: string | null, quiet: boolean) => (
     <button
       key={o.code}
       type="button"
-      className={cls}
-      style={{ ...i(n), gridColumn: `span ${spanOf(n, count, fit.cols)}` }}
-      data-wide={spanOf(n, count, fit.cols) > gridUnits(fit.cols) / fit.cols ? "" : undefined}
+      className={quiet ? "sg-opt sg-opt--quiet" : "sg-opt"}
+      style={i(n)}
       aria-pressed={pendingCode !== null && !quiet ? pendingCode === o.code : picked.includes(o.code)}
       disabled={disabled}
       onClick={(e) => (quiet ? (drop(), onPick(o)) : pick(o, e.currentTarget, icon))}
     >
-      {/* v1.0.1: the card's surface is the Glisse material, flat (frost, tint, lit rim; never a bend). material-tiles.css */}
-      <MaterialLayer kind="flat" />
-      {icon ? <span className="sg-well">{picture(icon)}</span> : null}
+      <span className="sg-well">{icon ? picture(icon) : mark(o, quiet)}</span>
       <span className="sg-lb">
         {o.label}
         {o.note ? (
@@ -308,8 +308,7 @@ export function Options({
       </span>
       <CheckBadge />
     </button>
-    );
-  };
+  );
   // the box around the grid scrolls (tiles.css): a grid that scrolled itself would squeeze its equal rows
   return (
     <>
@@ -324,11 +323,9 @@ export function Options({
             data-cols={fit.cols}
             data-many={count >= 7 ? "" : undefined}
             data-pics={mixed ? "" : undefined}
-            data-plain={plain ? "" : undefined}
             data-motion={moving ? "" : undefined}
-            data-still={moving ? undefined : animate ? "reduced-motion" : "setting-off"}
             data-break={fit.brk ? "" : undefined}
-            style={{ "--cols": fit.cols, "--units": gridUnits(fit.cols), "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
+            style={{ "--cols": fit.cols, "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
           >
             {options.map((o, n) => card(o, n, pics[n] ?? null, false))}
             {exclusive.map((o, n) => card(o, options.length + n, null, true))}
@@ -725,7 +722,6 @@ export function TypeTray({
       <div className="sg-row sg-held">
         {onVoice ? (
           <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
-            <KeyGlass />
             <Ico name="mic" />
           </button>
         ) : null}
@@ -733,11 +729,9 @@ export function TypeTray({
           {value}
         </p>
         <button ref={edit} type="button" className="sg-key sg-key--quiet sg-held__edit" data-testid="held-edit" onClick={review.onEdit}>
-          <KeyGlass />
           {review.label}
         </button>
         <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
-          <KeyGlass />
           <Ico name="up" />
         </button>
       </div>
@@ -747,7 +741,6 @@ export function TypeTray({
       <div className="sg-row">
         {onVoice ? (
           <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
-            <KeyGlass />
             <Ico name="mic" />
           </button>
         ) : null}
@@ -771,7 +764,6 @@ export function TypeTray({
           }}
         />
         <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
-          <KeyGlass />
           <Ico name="up" />
         </button>
       </div>
@@ -826,20 +818,16 @@ export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: s
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (
         <button key={d} type="button" onMouseDown={keepFocus} className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
-          <KeyGlass />
           {d}
         </button>
       ))}
       <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
-        <KeyGlass />
         <Ico name="del" />
       </button>
       <button type="button" onMouseDown={keepFocus} className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
-        <KeyGlass />
         0
       </button>
       <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
-        <KeyGlass />
         <Ico name="go" />
       </button>
     </>
@@ -851,7 +839,6 @@ export function Key({ kind, n = 0, grow, sq, wrap, children, ...rest }: { kind?:
   const cls = ["sg-key", kind ? `sg-key--${kind}` : "", grow ? "sg-grow" : "", sq ? "sg-key--sq" : ""].filter(Boolean).join(" ");
   return (
     <button type="button" className={cls} style={wrap ? { ...i(n), whiteSpace: "normal" } : i(n)} {...rest}>
-      <KeyGlass />
       {children}
     </button>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ICON_BOX } from "@/stage/iconBoxes";
 import { OPTION_ICON_FILES } from "@/stage/optionIcons";
-import { PICTURE_STEP, cardCap, columnsFor, sizedRows, stepWells, fitPicture, gridUnits, holes, pictureFloor, spanOf, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
+import { PICTURE_STEP, cardCap, columnsFor, sizedRows, stepWells, fitPicture, holes, initialOf, pictureFloor, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
 
 describe("the answer cards' layout (RB-68 round 11)", () => {
   it("columns come from the screen and step alone: two on a phone, three on a tablet, kiosk and landscape, never more at a larger step", () => {
@@ -25,7 +25,7 @@ describe("the answer cards' layout (RB-68 round 11)", () => {
       expect(at[1]!).toBeLessThanOrEqual(at[0]!);
       expect(at[2]!).toBeLessThanOrEqual(at[1]!);
     }
-    // the places a short last row has before it stretches over them (owner decision 2026-12-26, spanOf below)
+    // an odd count leaves the end of the last row empty (no centred orphan, no keyboard filler)
     expect(holes(3, 2)).toBe(1);
     expect(holes(5, 3)).toBe(1);
     expect(holes(8, 3)).toBe(1);
@@ -109,28 +109,11 @@ describe("the answer cards' layout (RB-68 round 11)", () => {
     expect(Math.max(tray, bottle) / Math.min(tray, bottle)).toBeLessThan(1.35);
     expect(fitPicture(undefined, 2)).toEqual({ scale: 1, dx: 0, dy: 0 });
   });
-});
 
-describe("owner decision 2026-12-26: a short last row stretches over the full width", () => {
-  it("the grid's fine units divide a full row and any short row evenly", () => {
-    expect([1, 2, 3, 4].map(gridUnits)).toEqual([1, 2, 6, 12]);
-    for (const cols of [2, 3, 4]) for (let short = 1; short < cols; short++) expect(gridUnits(cols) % short, `${cols}/${short}`).toBe(0);
-  });
-  it("every row, the short last one too, is exactly the grid's width; its cards share it equally", () => {
-    for (const cols of [2, 3, 4])
-      for (let count = 1; count <= 13; count++) {
-        const spans = Array.from({ length: count }, (_, n) => spanOf(n, count, cols));
-        const rows: number[][] = [];
-        for (let n = 0; n < count; n += cols) rows.push(spans.slice(n, n + cols));
-        for (const row of rows) {
-          expect(row.reduce((a, b) => a + b, 0), `${cols} cols, ${count} cards`).toBe(gridUnits(cols));
-          expect(new Set(row).size, `${cols} cols, ${count} cards: equal widths in a row`).toBe(1);
-        }
-      }
-  });
-  it("3 columns: + 1 card spans all three, + 2 cards span 1.5 columns each", () => {
-    expect([0, 1, 2, 3].map((n) => spanOf(n, 4, 3))).toEqual([2, 2, 2, 6]);
-    expect([0, 1, 2, 3, 4].map((n) => spanOf(n, 5, 3))).toEqual([2, 2, 2, 3, 3]);
-    expect(Array.from({ length: 7 }, (_, n) => spanOf(n, 7, 3))).toEqual([2, 2, 2, 2, 2, 2, 6]);
+  it("the neutral mark of a card with no picture is the name's first letter, in any script", () => {
+    expect(initialOf("düzensiz", "tr")).toBe("D");
+    expect(initialOf("ılık", "tr")).toBe("I");
+    expect(initialOf("iyi", "tr")).toBe("İ");
+    expect(initialOf("  بشكل غير منتظم", "ar")).toBe("ب");
   });
 });

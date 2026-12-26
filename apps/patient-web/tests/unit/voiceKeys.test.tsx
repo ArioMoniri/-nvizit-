@@ -289,6 +289,8 @@ describe("voice and the keyboard (#429)", () => {
   it("a tap ends the listening segment: the socket is stopped, so a final still on its way is dropped with it", async () => {
     const { calls } = await open();
     const before = mic.stops;
+    // the tap guard (settleGuard.ts): a tile that has just appeared takes no tap for 500 ms
+    await sleep(600);
     await userEvent.click(screen.getByRole("button", { name: tr.chat.no }));
     await waitFor(() => expect(answers(calls).length).toBe(1));
     expect(mic.stops).toBeGreaterThan(before);

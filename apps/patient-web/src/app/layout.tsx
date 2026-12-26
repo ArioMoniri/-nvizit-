@@ -3,9 +3,6 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { FAVICON_DATA_URL } from "./favicon";
 import { BOOT_CSS } from "@/booth/Boot";
-// v1.0.1: the Glisse material's stylesheet, first, so ours wins ties (its own <style> injection is skipped:
-// the CSP allows no inline style without the nonce; see the meta below).
-import "glisse/styles.css";
 import "@onvizit/ui/tokens.css";
 import "./booth.css";
 import "./chat-enhance.css";
@@ -30,10 +27,6 @@ import "@/brand/booth-orb.css";
 import "./report.css";
 // The T.C. screen: one centred column, the digit slots, the keypad panel (owner feedback; after the stage it refines).
 import "./tc.css";
-// v1.0.1: our tokens on the Glisse material (stage/material).
-import "@/stage/material/material.css";
-// v1.0.1: the answer cards on the material (C-ICONS; after the material it refines).
-import "./material-tiles.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
@@ -62,13 +55,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // The static build has no request: its inline scripts are allowed by hash (scripts/bundle/csp_hashes.py).
   const nonce = process.env.ONVIZIT_STATIC_EXPORT !== "1" ? ((await headers()).get("x-nonce") ?? undefined) : undefined;
   return (
-    <html lang="tr" data-module="patient" data-theme="light" data-glisse-refraction="off">
+    <html lang="tr" data-module="patient" data-theme="light">
       <head>
         {/* Critical style of the first paint (the boot splash): set before any stylesheet arrives. The
             browser hides a nonce from the DOM, so hydration sees it empty. */}
         <style nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: BOOT_CSS }} />
-        {/* Glisse adds its stylesheet only when no element has this id: it comes bundled instead (above). */}
-        <meta id="glisse-styles" name="onvizit-material" content="bundled" />
       </head>
       <body>{children}</body>
     </html>

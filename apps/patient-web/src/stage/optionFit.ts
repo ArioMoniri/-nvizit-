@@ -8,11 +8,8 @@
  *    size step never adds a column. Turkish and Arabic get the same grid, mirrored.
  *  - The picture area has one height per screen and step (tiles.css `--pic`): it grows with the step by the same
  *    factor as the text (`PICTURE_STEP`), so a larger setting never shrinks a picture.
- *  - A short last row STRETCHES over the full width (owner decision 2026-12-26, superseding RB-68 round 11's
- *    start-aligned short row: "3+1, and the lower part spans the 3 items with the same length instead of a lower
- *    width, in the Glisse design language"): its cards share the row equally (3 columns + 1 card: one card the
- *    grid's width; + 2: two cards of 1.5 columns each), so every row is as wide as the grid, symmetric, with no
- *    gap; the card height stays one, the picture and the name centred in a wide card (`gridUnits`, `spanOf`).
+ *  - An odd count leaves the last row short at its end (the start column first): nothing is centred on its own,
+ *    nothing stretches over a row.
  *  - ONE card height per screen and size step, on every question and in both scripts (RB-68 round 13): the names
  *    keep two lines' room at the Arabic size, and the card is the tallest that shows four answers (`sizedRows`: one
  *    row of four in landscape, two rows in portrait) in the room a question of the reference height leaves
@@ -45,26 +42,8 @@ export function columnsFor(landscape: boolean, gridW: number, rem: number, tz: n
   return Math.max(3, Math.min(4, fit));
 }
 
-/** Empty places at the end of the last row (before it stretches, `spanOf`). */
+/** Empty places at the end of the last row. */
 export const holes = (n: number, cols: number): number => (cols - (n % cols)) % cols;
-
-const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-/**
- * The grid's fine units (owner decision 2026-12-26): the least common multiple of 1..cols, so a full row of `cols`
- * cards and a short last row of any 1..cols-1 cards both divide it evenly (2 → 2, 3 → 6, 4 → 12).
- */
-export function gridUnits(cols: number): number {
-  let u = 1;
-  for (let k = 2; k <= Math.max(1, Math.floor(cols)); k++) u = (u * k) / gcd(u, k);
-  return u;
-}
-/** How many of the grid's units card `n` (0-based) of `count` spans: a full row's share, or the short last row's. */
-export function spanOf(n: number, count: number, cols: number): number {
-  const c = Math.max(1, Math.floor(cols));
-  const u = gridUnits(c);
-  const short = count % c;
-  return short && n >= count - short ? u / short : u / c;
-}
 
 /**
  * How far the picture area may shrink below the screen's card (a share of its height, `--pf` in tiles.css), only
@@ -144,4 +123,10 @@ export function fitPicture(box: readonly [number, number, number, number] | unde
   const [cx, cy, w, h] = box;
   const scale = Math.min(MAX_UP, Math.sqrt(AREA / Math.max(0.01, w * h)), (FIT_W * Math.max(0.6, ratio)) / Math.max(0.01, w), FIT_H / Math.max(0.01, h));
   return { scale: Math.round(scale * 1000) / 1000, dx: Math.round((0.5 - cx) * 1000) / 10, dy: Math.round((0.5 - cy) * 1000) / 10 };
+}
+
+/** The first letter of a name, for the neutral mark of a card with no picture and no category (any script). */
+export function initialOf(label: string, lang: string): string {
+  const first = [...label.trim()][0] ?? "";
+  return first.toLocaleUpperCase(lang);
 }

@@ -1240,6 +1240,11 @@ vsc-controller,
   flex: 1;
   min-width: 0;
 }
+/* The onset strip's «Bilmiyorum» row under the card (and the tap guard's marker, settleGuard.ts): the card dock's
+   tray has no inner padding, so the row keeps the card's own 1rem on each side and below, symmetric with the cells */
+.sg-onset-unknown {
+  padding: 0 1rem 1rem;
+}
 /* 3f.2 (owner, #271 item 4a): a choice of two or three keys ("Evet, anlatayım" / "Bu kadar, başka yok") uses the
    tray's whole width: side by side when every label fits on one line, else each key on a full row of its own */
 .sg-keys {

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type { Note } from "./Panels";
-import { MaterialLayer } from "./material";
 
 /** The compact pill and the room around its words when open, in rem (notch.css keeps the same sizes). */
 const COMPACT_W_REM = 5.75;
@@ -167,13 +166,11 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
   return (
     <div
       ref={el}
-      className={mode === "skip" && !moment ? "sg-chip sg-notch sg-chip--skip has-mt" : "sg-chip sg-notch has-mt"}
+      className={mode === "skip" && !moment ? "sg-chip sg-notch sg-chip--skip" : "sg-chip sg-notch"}
       aria-hidden="true"
       data-note={mode}
       data-tier={tier}
     >
-      {/* v1.0.1: the Island's material, dark glass that bends where the frame-rate check allows */}
-      <MaterialLayer kind="bend" />
       {/* the answer: its check (or a pass's dash) and its words */}
       <span className="nh">
         <span className="nk">

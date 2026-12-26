@@ -219,13 +219,22 @@ describe("the opening on the stage", () => {
     window.sessionStorage.clear();
     await mockStage(STAGE, null, true, /kolunuza/);
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await line(/ekip arkadaşım Vida/);
+    // The opening's last line stays up until "ready" is pressed (pressed earlier, the question never comes); under
+    // load the opening takes longer than `line`'s own wait, so this one waits longer.
+    await waitFor(() => expect([...document.querySelectorAll(".sg-line")].some((e) => /ekip arkadaşım Vida/.test(e.textContent ?? ""))).toBe(true), { timeout: 20_000 });
     await userEvent.click(screen.getByRole("button", { name: tr.stage.ready }));
-    // Vela introduces herself first (the line is hers by plan), then the line is said, in Vida's voice.
-    await waitFor(() => expect([...document.querySelectorAll(".sg-line")].some((e) => /kolunuza/.test(e.textContent ?? ""))).toBe(true), { timeout: 20_000 });
-    await waitFor(() => expect(document.querySelector('.sg-who[data-speaker="vida"]')).not.toBeNull(), { timeout: 9000 });
-    expect(document.querySelector('.sg-who[data-speaker="vela"]')).toBeNull();
-  }, 30_000);
+    // Vela introduces herself first (the line is hers by plan), then the line is said, in Vida's voice. The question
+    // stays on screen while it waits for the answer; Vida's card, and no Vela badge, are checked together, so a
+    // frame between Vela's introduction and the line never decides it.
+    await waitFor(
+      () => {
+        expect([...document.querySelectorAll(".sg-line")].some((e) => /kolunuza/.test(e.textContent ?? ""))).toBe(true);
+        expect(document.querySelector('.sg-who[data-speaker="vida"]')).not.toBeNull();
+        expect(document.querySelector('.sg-who[data-speaker="vela"]')).toBeNull();
+      },
+      { timeout: 30_000 },
+    );
+  }, 60_000);
 
   it("on video her figure stands beside the host while she is named", async () => {
     window.sessionStorage.clear();

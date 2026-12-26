@@ -242,10 +242,8 @@
 }
 
 /* ── the grid (the columns come from the screen, Dock.tsx / optionFit.ts) ─────────────────────────────── */
-/* owner decision 2026-12-26: the grid in fine units (optionFit.ts gridUnits), each card spanning its share
-   (Dock.tsx, spanOf), so a short last row stretches over the full width, symmetric, with no gap */
 .stg .sg-grid {
-  grid-template-columns: repeat(var(--units, var(--cols, 2)), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
   grid-auto-rows: 1fr;
   gap: 0.7rem 0.65rem;
 }
@@ -309,19 +307,6 @@
 .stg[data-icons="off"] .sg-lb {
   flex: none;
   min-height: 0;
-}
-
-/* v1.0.1 (owner): an answer with no real icon is a plain button, its name only, centred (never a letter
-   placeholder or a bead); a whole set of them (data-plain) is a list of plain buttons */
-.stg .sg-opt--plain {
-  justify-content: center;
-}
-.stg .sg-opt--plain .sg-lb {
-  flex: none;
-  min-height: 0;
-}
-.stg .sg-grid[data-plain] .sg-opt {
-  min-height: 4rem;
 }
 
 /* ── the keys under the cards: one corner radius (--r-key, the bar's too), surface and height, side by side, each
@@ -523,7 +508,7 @@
   min-height: 4rem;
 }
 
-/* ── the tap movements (stage.icon_animations, on by default) ───────────────────────────────────────── */
+/* ── the tap movements (stage.icon_animations, off by default) ───────────────────────────────────────── */
 /* the movements run in iconMotion.ts (Web Animations API, transform only, on the compositor); here only the
    layer hint, set while the setting is on */
 .stg .sg-grid[data-motion] .sg-gl--obj {

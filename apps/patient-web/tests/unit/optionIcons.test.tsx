@@ -59,7 +59,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     for (const code of ["bas", "gogus", "sag_kol", "back", "az", "cok", "gun", "surekli", "kunt", "batici", "stabbing", "a_rh_pozitif", "zz", "tree_nuts", "hazelnut"]) expect(optionIcon(code), code).toBeNull();
   });
 
-  it("a set with pictures: the picture is decorative (the label is the name); the others are their label alone (owner rule 2026-12-26); selection shows the check", () => {
+  it("a set with pictures: the picture is decorative (the label is the name); the others get a neutral mark at the same size, never a tiny dot; selection shows the check", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="İlaç" picked={["hap"]} options={[{ code: "hap", label: "Hap" }, { code: "duzensiz", label: "Düzensiz" }, { code: "diger", label: "Diğer" }, { code: "yok", label: "Yok" }]} onPick={() => undefined} />
@@ -73,23 +73,18 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect((pill.querySelector(".sg-pic") as HTMLElement).style.getPropertyValue("--ps")).not.toBe("");
     // "Düzensiz" has the calendar with scattered days (as periods_regular), not a letter placeholder
     expect(screen.getByRole("button", { name: "Düzensiz" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "cal-dots-scattered");
-    // v1.0.1 (owner): no category and no picture: a plain button, its name only (never a letter placeholder)
+    // no category and no picture: the name's first letter on the neutral disc, hidden from the name
     render(
       <I18nProvider lang="tr">
         <Options label="Süre" picked={[]} options={[{ code: "dakikalar", label: "Dakikalar" }, { code: "degisken", label: "Değişken" }]} item="ha_duration" onPick={() => undefined} />
       </I18nProvider>,
     );
-    const varies = screen.getByRole("button", { name: "Değişken" });
-    expect(varies).toHaveClass("sg-opt--plain");
-    expect(varies.querySelector(".sg-well")).toBeNull();
-    expect(varies.querySelector(".sg-tok")).toBeNull();
-    expect(varies.textContent).toBe("Değişken");
-    // owner rule 2026-12-26: "Yok" and "Diğer" have no real icon either: their label alone
-    for (const name of ["Yok", "Diğer"]) {
-      const b = screen.getByRole("button", { name });
-      expect(b, name).toHaveClass("sg-opt--plain");
-      expect(b.querySelector(".sg-well, .sg-tok, svg.sg-gl"), name).toBeNull();
-    }
+    const varies = screen.getByRole("button", { name: "Değişken" }).querySelector(".sg-tok")!;
+    expect(varies).toHaveAttribute("data-glyph", "letter");
+    expect(varies).toHaveAttribute("aria-hidden", "true");
+    expect(varies).toHaveTextContent("D");
+    expect(screen.getByRole("button", { name: "Yok" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "none");
+    expect(screen.getByRole("button", { name: "Diğer" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "other");
   });
 
   it("a card is one button: the picture area on top, the name (and an optional quiet line) below it, the check in the card", () => {
@@ -108,18 +103,13 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect(screen.getByRole("button", { name: "Kusma" }).querySelector(".sg-sub")).toBeNull();
   });
 
-  it("owner rule 2026-12-26: a set with no picture shows no category glyph, its labels alone", () => {
+  it("a set with no picture keeps its glyphs as before", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="Süre" picked={[]} options={[{ code: "hours", label: "Saatler" }, { code: "days", label: "Günler" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
-    for (const name of ["Saatler", "Günler"]) {
-      const b = screen.getByRole("button", { name });
-      expect(b).toHaveClass("sg-opt--plain");
-      expect(b.querySelector(".sg-well, svg.sg-gl")).toBeNull();
-    }
-    expect(screen.getByRole("group")).toHaveAttribute("data-plain", "");
+    expect(screen.getByRole("button", { name: "Saatler" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "time");
   });
 
   describe("whole-picture movements (iconMotion.ts): the fallback where a picture has no clip", () => {
@@ -375,115 +365,5 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
         act(() => void vi.advanceTimersByTime(CLIP_MS * 2));
         expect(picked).not.toHaveBeenCalled();
       }));
-  });
-});
-
-describe("v1.0.1: the answer cards on the Glisse material (flat)", () => {
-  it("every card has one flat, hidden glass layer first; names, icons and the chosen state are unchanged", () => {
-    const { container } = render(
-      <I18nProvider lang="tr">
-        <Options label="Sigara" picked={["current"]} options={[{ code: "current", label: "Evet, içiyorum" }, { code: "never", label: "Hiç içmedim" }]} item="smoking" onPick={() => undefined} />
-      </I18nProvider>,
-    );
-    const cards = Array.from(container.querySelectorAll<HTMLButtonElement>("button.sg-opt"));
-    expect(cards.length).toBeGreaterThanOrEqual(2);
-    for (const card of cards) {
-      const layer = card.firstElementChild as HTMLElement;
-      expect(layer).toHaveClass("mt-layer");
-      expect(layer).toHaveAttribute("aria-hidden", "true");
-      expect(layer).toHaveAttribute("data-glisse-refraction", "off");
-      expect(layer.querySelectorAll("[data-glisse]")).toHaveLength(1);
-      expect(card.querySelectorAll(".mt-layer")).toHaveLength(1);
-      expect(layer.textContent).toBe("");
-    }
-    expect(screen.getByRole("button", { name: /Evet, içiyorum/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /Hiç içmedim/ })).toHaveAttribute("aria-pressed", "false");
-    expect(container.querySelector('button.sg-opt [data-icon="cig-lit"]')).not.toBeNull();
-  });
-
-  it("Glisse adds only its rim (tokens on its glass element, never its own styles), no clip-path or overflow", () => {
-    const css = readFileSync(join(__dirname, "../../src/app/material-tiles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(css).toContain("--lg-glass");
-    expect(css).not.toMatch(/clip-path|overflow\s*:|\[data-glisse\]/);
-    // the card keeps its own frost; Glisse's flat glass adds only its rim (clear, unfrosted: as the dock, 6235972c5)
-    expect(css).toMatch(/\.mt-glass\.lg-glass\s*\{[^}]*--lg-glass:\s*transparent;[^}]*--lg-blur:\s*0px;/);
-    // Glisse's glass element is only ever given its tokens (it sets them itself, so they go there), never styled
-    for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/\.lg-/.test(sel!)) continue;
-      for (const decl of body!.split(";").map((d) => d.trim()).filter(Boolean)) expect(decl, sel).toMatch(/^--lg-[a-z-]+\s*:/);
-    }
-    // the plain card under the quiet preferences and the booth's own motion setting
-    for (const q of ["prefers-reduced-motion: reduce", "prefers-reduced-transparency: reduce", "prefers-contrast: more", "forced-colors: active", 'html[data-motion="reduce"]']) expect(css).toContain(q);
-  });
-});
-
-describe("v1.0.1: an answer with no real icon is a plain button (owner: never letter placeholders)", () => {
-  const SITES = [
-    { code: "bas", label: "Baş" },
-    { code: "boyun", label: "Boyun" },
-    { code: "bel", label: "Bel" },
-    { code: "sag_omuz", label: "Sağ omuz" },
-    { code: "sol_omuz", label: "Sol omuz" },
-    { code: "karin", label: "Karın" },
-  ];
-  it("the pain-place question without its body map: every card is its name only, the set a plain list", () => {
-    render(
-      <I18nProvider lang="tr">
-        <Options label="Ağrınız nerede?" picked={["bel"]} options={SITES} exclusive={[{ code: "unknown", label: "Bilmiyorum" }]} item="pain_sites" multi onPick={() => undefined} />
-      </I18nProvider>,
-    );
-    for (const { label } of SITES) {
-      const b = screen.getByRole("button", { name: label });
-      expect(b, label).toHaveClass("sg-opt--plain");
-      expect(b.querySelector(".sg-well, .sg-tok, img, video"), label).toBeNull();
-      // no letter anywhere: the card's text is its name
-      expect(b.textContent, label).toBe(label);
-    }
-    expect(screen.getByRole("button", { name: "Bel" })).toHaveAttribute("aria-pressed", "true");
-    // owner rule 2026-12-26: "I do not know" has no real icon either: its label alone, the whole set plain
-    const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
-    expect(unknown.querySelector(".sg-well, svg.sg-gl")).toBeNull();
-    expect(screen.getByRole("group")).toHaveAttribute("data-plain", "");
-  });
-
-  it("a set with no icon at all is marked plain; no card anywhere shows a letter mark", () => {
-    const { container } = render(
-      <I18nProvider lang="tr">
-        <Options label="Ağrınız nerede?" picked={[]} options={SITES} onPick={() => undefined} />
-      </I18nProvider>,
-    );
-    expect(screen.getByRole("group")).toHaveAttribute("data-plain", "");
-    expect(container.querySelector('[data-glyph="letter"], [data-glyph="dot"]')).toBeNull();
-  });
-
-  it("owner rule 2026-12-26: only a real animated picture is shown; every other card is its label alone", () => {
-    render(
-      <I18nProvider lang="tr">
-        <Options label="Alerji" picked={[]} options={[{ code: "food", label: "Yiyecek" }, { code: "zz", label: "Başka bir şey" }, { code: "diger", label: "Diğer", glyph: "other" }]} onPick={() => undefined} />
-      </I18nProvider>,
-    );
-    expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
-    for (const name of ["Başka bir şey", "Diğer"]) {
-      const b = screen.getByRole("button", { name });
-      expect(b, name).toHaveClass("sg-opt--plain");
-      expect(b.querySelector(".sg-well, svg.sg-gl"), name).toBeNull();
-      expect(b.textContent, name).toBe(name);
-    }
-    // a stand-in figure of the screen (the localisation ask's body glyph) is no real icon: label alone
-    render(
-      <I18nProvider lang="tr">
-        <Options label="Nerede" picked={[]} options={[{ code: "bas", label: "Baş", glyph: "body" }, { code: "week", label: "Hafta" }]} onPick={() => undefined} />
-      </I18nProvider>,
-    );
-    for (const name of ["Baş", "Hafta"]) expect(screen.getByRole("button", { name }).querySelector(".sg-well, svg.sg-gl"), name).toBeNull();
-  });
-
-  it("the grid says why its pictures keep still (pod diagnosis): the setting off, or reduced motion", () => {
-    render(
-      <I18nProvider lang="tr">
-        <Options label="A" picked={[]} options={[{ code: "food", label: "Yiyecek" }]} onPick={() => undefined} />
-      </I18nProvider>,
-    );
-    expect(screen.getByRole("group")).toHaveAttribute("data-still", "setting-off");
   });
 });

@@ -161,7 +161,7 @@ export const STAGE_PRESENTATION: Json = {
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
-  stage: { icon_animations: true },
+  stage: { icon_animations: false },
   reports: { enabled: true },
   // Owner decision 162: the hearing hint and lines are signed, `hearing.prompts` on at install.
   hearing: { prompts: true },
