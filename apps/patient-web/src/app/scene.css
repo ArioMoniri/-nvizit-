@@ -155,7 +155,7 @@
   height: 1.05rem;
   object-fit: contain;
 }
-/* two quiet lines: the mark and the title, then the day · the department (never a dot at a line's start) */
+/* quiet lines: the house's mark, the title, then the day · the department (never a dot at a line's start) */
 .sg-paper__doc > div:first-child::after {
   content: "";
   order: 1;
@@ -164,7 +164,10 @@
 .sg-paper__doc > div:first-child > :is(.sg-paper__date, .sg-paper__dept) {
   order: 2;
 }
-.sg-paper__doc > div:first-child > :is(.sg-paper__title, .sg-paper__dept)::before {
+.sg-paper__brand {
+  flex-basis: 100%;
+}
+.sg-paper__doc > div:first-child > .sg-paper__dept::before {
   content: "·";
   margin-inline-end: 0.6rem;
   color: var(--ink-3);
@@ -631,7 +634,7 @@
 
 /* ───────── v1.0.1: the feed out of a glass pill (the owner's reference; no drawn printer) ─────────
    Scene `feed` (stage/scene.ts): the pill rises where the keys will be (gather) and waits, saying it is preparing
-   (print, held); once the story is there a fill sweeps across it to its done colour with a check, a dashed tear
+   (print, held); once the story is there a fill sweeps across it to its done colour with a check, a perforated tear
    line shows on its top edge and the sheet feeds up out of that edge in steps with a torn top (print); then the
    sheet settles with a small tilt and a soft overshoot and the pill gives way to the keys (settle). Transforms,
    opacity and a mask only; reduced motion never gets here (one fade, scene.ts). */

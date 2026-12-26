@@ -13,7 +13,7 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  *   rendered printer clips (none ship: v1.0.1 retired them).
  * - `feed` (v1.0.1, the owner's reference: no drawn printer): a dark glass pill rises where the keys will be
  *   and is the slot. It waits, warming, until the story is there (`print` holds); then a fill sweeps across it
- *   and it turns to its done colour with a check, a dashed tear line shows on its top edge, and the sheet
+ *   and it turns to its done colour with a check, a perforated tear line shows on its top edge, and the sheet
  *   feeds up out of it in steps with a torn edge (`print`); then the sheet settles with a small tilt and a soft
  *   overshoot and the pill gives way to the keys (`settle`). About 2.3 s; transforms and opacity only.
  * - `plane`: approved without research: the sheet folds into a paper plane that flies to the doctor.

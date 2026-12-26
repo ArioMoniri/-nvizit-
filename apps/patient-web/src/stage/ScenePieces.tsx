@@ -19,7 +19,7 @@ export function Printer({ wait, done }: { wait?: string; done?: string } = {}) {
   }
   // v1.0.1 (the owner's reference): no drawn printer. A dark glass pill where the keys will be is the slot: it
   // says it is preparing while it waits for the story, a fill sweeps across it to its done colour with a check,
-  // a dashed tear line shows on its top edge, and the sheet feeds up out of that edge (scene.css). Decorative:
+  // a perforated tear line shows on its top edge, and the sheet feeds up out of that edge (scene.css). Decorative:
   // her words above say the same (aria-hidden), so nothing is read twice.
   return (
     <div className="sg-printer sg-slot" aria-hidden="true" data-testid="printer">
