@@ -398,13 +398,13 @@ vsc-controller,
   translate: var(--ctx, 0px) var(--cty, 0px);
   scale: var(--ctk, 1);
 }
-.stg[data-glide]:not([data-peek="gone"], [data-notepad]) > .sg-actor:not(.sg-rest) {
+.stg[data-glide]:not([data-peek="gone"], [data-notepad], [data-stage="pip"]) > .sg-actor:not(.sg-rest) {
   transition:
     translate var(--d-stage) var(--sp-smooth),
     scale var(--d-stage) var(--sp-smooth),
     opacity var(--d-move) linear;
 }
-.stg[data-glide]:is([data-stage="call"], [data-stage="hv"]):not([data-peek="gone"], [data-notepad]) > .sg-actor:not(.sg-rest) {
+.stg[data-glide]:is([data-stage="call"], [data-stage="hv"]):not([data-peek="gone"], [data-notepad], [data-stage="pip"]) > .sg-actor:not(.sg-rest) {
   transition:
     translate var(--d-morph) var(--e-emph),
     scale var(--d-morph) var(--e-emph),
