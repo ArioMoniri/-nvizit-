@@ -3705,16 +3705,29 @@ vsc-controller,
   font-variant-numeric: tabular-nums;
 }
 
-/* owner 2026-12-26: the replay key («Dinle», when her voice could not play) stands first in the map's controls row,
-   beside the chips, never under them */
-.bm-slot.has-lead {
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 0.45rem;
+/* owner 2026-12-26: the replay key («Dinle», when her voice could not play) stands in the map's controls row, never
+   under the chips: on a tall screen in the row's free middle, between the way back and Ön | Arka; on a shorter
+   screen, where the three share one row, in a column of its own before the chips */
+.bm-bar:has(> .bm-lead) {
+  grid-template-areas:
+    "back lead seg"
+    "slot slot slot";
 }
-.bm-lead {
+.bm-bar > .bm-lead {
+  grid-area: lead;
   display: flex;
   align-items: center;
+  justify-content: center;
   min-width: 0;
+}
+@media (max-height: 87.5em) {
+  .bm-bar:has(> .bm-lead) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "back lead slot seg";
+  }
+  .bm-bar:has(> .bm-lead)::before {
+    grid-area: 1 / 1 / 2 / 5;
+  }
 }
 .bm-lead > .sg-alt.sg-listen {
   width: auto;
