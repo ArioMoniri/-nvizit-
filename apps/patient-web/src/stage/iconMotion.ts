@@ -1,5 +1,5 @@
 /**
- * Tap movements of the answer tiles' pictures (`stage.icon_animations`, default off; icon-animations.md
+ * Tap movements of the answer tiles' pictures (`stage.icon_animations`, default on; icon-animations.md
  * lists them for the owner). Each picture makes one short movement when its tile is tapped:
  *  - transform only (translate, rotate, scale), run by the Web Animations API on the compositor: no layout,
  *    no filter, no mask, no re-render and no remount of the picture, so it holds 60 fps on the kiosk;
