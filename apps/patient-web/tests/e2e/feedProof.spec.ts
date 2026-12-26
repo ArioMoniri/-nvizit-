@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "plain-paper", "no-tilt", "no-viva", "no-shadow"] as const) {
+  for (const mode of ["as-is", "no-anim"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -123,6 +123,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-tilt": ".stg[data-feed]:not([data-scene]) .sg-press>.sg-paperwrap{transform:none!important}",
             "no-viva": ".sg-viva{display:none!important}",
             "no-shadow": ".sg-paperwrap::after{display:none!important}",
+            // everything but the moment itself stands still: what the rest of the page costs meanwhile
+            "no-anim": "body *:not(.sg-paper):not(.sg-paperwrap):not(.sg-printer):not(.sg-printer *):not(.sg-dock):not(.sg-alt){animation-play-state:paused!important}",
           } as Record<string, string>
         )[mode];
         if (css) {
@@ -160,9 +162,31 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
       await page.goto("/");
       const root = page.locator(".stg");
+      const cdp = browserName === "chromium" ? await ctx.newCDPSession(page) : null;
+      await cdp?.send("Performance.enable");
+      const metrics = async () => {
+        const m = (await cdp?.send("Performance.getMetrics"))?.metrics ?? [];
+        return Object.fromEntries(m.filter((x) => /^(LayoutCount|RecalcStyleCount|LayoutDuration|RecalcStyleDuration|ScriptDuration|TaskDuration)$/.test(x.name)).map((x) => [x.name, x.value]));
+      };
       await expect(root).toHaveAttribute("data-scene", "print", { timeout: 20_000 });
+      const m0 = await metrics();
       await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 10_000 });
-      await page.waitForTimeout(3000);
+      const m1 = await metrics();
+      await page.waitForTimeout(1200);
+      // what still moves at rest: running animations and transitions, and playing media
+      const moving = await page.evaluate(() => ({
+        anims: document.getAnimations().filter((a) => a.playState === "running").map((a) => {
+          const t = (a.effect as KeyframeEffect | null)?.target as Element | null;
+          const name = (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "js";
+          return `${name}@${t?.tagName.toLowerCase() ?? "?"}.${(t?.getAttribute("class") ?? "").split(" ").slice(0, 2).join(".")}`;
+        }),
+        media: [...document.querySelectorAll("video,audio")].filter((v) => !(v as HTMLMediaElement).paused).map((v) => (v as HTMLMediaElement).currentSrc.split("/").pop()),
+      }));
+      await page.waitForTimeout(1800);
+      const m2 = await metrics();
+      const diff = (a: Record<string, number>, b: Record<string, number>) => Object.fromEntries(Object.keys(b).map((k) => [k, Math.round(((b[k] ?? 0) - (a[k] ?? 0)) * 1000) / 1000]));
+      if (cdp) log({ tag, cost: { moment: diff(m0, m1), rest3s: diff(m1, m2) } });
+      log({ tag, moving });
       const r = await page.evaluate(() => {
         const w = window as unknown as { __ft: { t: number; p: string }[]; __idle: number[]; __lt: { at: number; ms: number }[] };
         return { ft: w.__ft, idle: w.__idle, lt: w.__lt, start: w.__ft[0]?.t ?? 0 };
