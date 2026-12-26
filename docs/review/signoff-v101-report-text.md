@@ -32,11 +32,15 @@ signed text in lower case ("az", "orta", "çok").
 
 | voice | tr | en | ar | ru |
 |---|---|---|---|---|
-| patient | Şikâyetinizin şiddetini sözle şöyle anlattınız: {value}. | In words, you described how much it bothers you as: {value}. | وصفتم شدة الشكوى بالكلمات: {value}. | Словами Вы описали силу жалобы так: {value}. |
-| patient (child packs) | Çocuğunuzun şikâyetinin şiddetini sözle şöyle anlattınız: {value}. | In words, you described how much your child's complaint bothers them as: {value}. | وصفتم شدة شكوى طفلكم بالكلمات: {value}. | Словами Вы описали силу жалобы ребёнка так: {value}. |
+| patient | Şikâyetinizin şiddetini sözle şöyle anlattınız: {value}. | In words, you described the severity as: {value}. | وصفتم شدة الشكوى بالكلمات: {value}. | Словами Вы описали силу жалобы так: {value}. |
+| patient (child packs) | Çocuğunuzun şikâyetinin şiddetini sözle şöyle anlattınız: {value}. | In words, you described the severity of your child's complaint as: {value}. | وصفتم شدة شكوى طفلكم بالكلمات: {value}. | Словами Вы описали силу жалобы ребёнка так: {value}. |
 | staff | Şikâyetinin şiddetini sözle şöyle anlatıyor: {value}. | In words, the patient describes the severity as: {value}. | | |
 
 ("tanımlıyor" was avoided: it holds "tanı", which the template check reads as a diagnosis word.)
+
+C-MED medical review (2026-12-26): from_appointment OK in all voices; severity_verbal Turkish OK; English changed to
+"described the severity" (the Turkish says şiddet, not how much it bothers); Russian «силу жалобы» works,
+«выраженность жалобы» may read more naturally (native review); Arabic OK pending native review.
 
 English, Arabic and Russian were drafted by an AI, on the basis of decision 144 ("AI translation, to be reviewed by a
 native speaker"), as before.

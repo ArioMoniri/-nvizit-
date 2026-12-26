@@ -334,7 +334,7 @@ _PATIENT_EN = {
     "sex": "Sex: {value}.",
     "sex_declined": "Sex: not stated.",
     "from_appointment": "From your appointment: {value}.",
-    "severity_verbal": "In words, you described how much it bothers you as: {value}.",
+    "severity_verbal": "In words, you described the severity as: {value}.",
     "smoking_current": "You smoke.",
     "smoking_former": "You used to smoke.",
     "smoking_never": "You have never smoked.",
@@ -600,7 +600,7 @@ _CHILD_PATIENT_EN = {
     "sex": "Your child's sex: {value}.",
     "sex_declined": "Your child's sex: not stated.",
     "from_appointment": "From the appointment, your child: {value}.",
-    "severity_verbal": "In words, you described how much your child's complaint bothers them as: {value}.",
+    "severity_verbal": "In words, you described the severity of your child's complaint as: {value}.",
     "fever_max": "Your child's highest temperature: {value} degrees.",
 }
 _CHILD_PATIENT_AR = {
