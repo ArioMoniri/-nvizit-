@@ -208,7 +208,7 @@ test("(B) with reduced motion the hand-over move is short and a tap right after 
   const { page, api } = await open(browser, KIOSKS[0]!, { resumeAt: "question_1", followupAt: "question_1", firstQuestion: YESNO, presentation: { host: { intro_lines: [] }, colleague: COLLEAGUE }, collected: true } as Scenario, { reduced: true });
   await expect(page.locator('.stg[data-stage="hv"]')).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => (window as unknown as W).__slide, null, { timeout: 60_000, polling: "raf" });
-  await page.waitForTimeout(700); // the reduced move is 160 ms; the shift window 500 ms
+  await page.waitForTimeout(1000); // the reduced move is 160 ms; the shift window 500 ms after the last move or appearance
   const from = posts(api).length;
   const at = await centreOf(page, ".sg-dock .sg-yes");
   await page.touchscreen.tap(at.x, at.y);
