@@ -1590,7 +1590,7 @@ export default function StageScreen({
         const step = (spots: SpotRun["spots"]) => {
           if (run.i + 1 < run.codes.length) return setSpotRun({ ...run, i: run.i + 1, spots });
           setSpotRun(null);
-          send(run.codes.flatMap((c, k) => (spots[k] ? [{ code: c, ...spots[k]! }] : [])));
+          send(run.codes.map((c, k) => (spots[k] ? { code: c, ...spots[k]! } : { code: c, skipped: true as const })));
         };
         return {
           kind: "opts", shown: { ...shown, codes: [], exclusive: [] }, head,

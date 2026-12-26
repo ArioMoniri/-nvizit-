@@ -146,7 +146,7 @@ export function useConversation(
     let range: { text?: string } | null = null;
     const ok = await act(async (a) => {
       try {
-        return await a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(spots?.length && !skipped ? { spots } : {}), ...(earlier ? { earlier_text: earlier } : {}) });
+        return await a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(spots?.length && !skipped ? { spot: spots } : {}), ...(earlier ? { earlier_text: earlier } : {}) });
       } catch (e) {
         range = rangeRefused(q, e);
         if (range) return state;

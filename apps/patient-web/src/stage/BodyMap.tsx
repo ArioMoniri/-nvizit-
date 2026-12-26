@@ -15,6 +15,27 @@ export interface Spot {
   face: Face;
   x: number;
   y: number;
+  /** The leaf's bounding box in the same frame [x0, y0, x1, y1] (the doctor's text says where in the leaf). */
+  box: [number, number, number, number];
+}
+
+/** A leaf's bounding box on a face, as fractions of that face's whole drawing (sampled on the atlas's own hit test). */
+export function leafBox(offer: MapOffer, face: Face, leaf: string): [number, number, number, number] | null {
+  const A = offer.A;
+  const B = A.box[face]?.whole;
+  if (!B) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let y = B.y0; y <= B.y1; y += 3)
+    for (let x = B.x0; x <= B.x1; x += 3) {
+      if (!A.inSil(face, x, y) || A.leafAt(face, x, y).code !== leaf) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  if (x0 > x1) return null;
+  const f = (v: number, a: number, b: number) => Math.round(Math.min(1, Math.max(0, (v - a) / (b - a))) * 1000) / 1000;
+  return [f(x0, B.x0, B.x1), f(y0, B.y0, B.y1), f(x1, B.x0, B.x1), f(y1, B.y0, B.y1)];
 }
 
 /** Where a region is seen best: the front unless it is drawn only on the back (the low back, the back), zoomed to its part. */
@@ -306,7 +327,8 @@ export function BodyMap({
   const spotAt = (leaf: string, x: number, y: number): Spot | null => {
     const f = viewRef.current?.state.face ?? vs.face;
     const B = offer.A.box[f]?.whole;
-    return B ? { leaf, face: f, x: r3((x - B.x0) / (B.x1 - B.x0)), y: r3((y - B.y0) / (B.y1 - B.y0)) } : null;
+    const box = B ? leafBox(offer, f, leaf) : null;
+    return B && box ? { leaf, face: f, x: r3((x - B.x0) / (B.x1 - B.x0)), y: r3((y - B.y0) / (B.y1 - B.y0)), box } : null;
   };
   const tapped = (code: string, hit: Hit) => {
     if (!focus) return add(code, hit);

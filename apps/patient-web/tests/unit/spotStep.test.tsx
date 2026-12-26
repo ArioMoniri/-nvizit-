@@ -13,7 +13,7 @@ describe("the spot step (owner decision 2026-12-26, C-MED's conditions)", () => 
 
   it("never opens for the whole body, the surgery site, other, the throat or the chest; keeps the picked order", () => {
     expect(spotCodes("pain_sites", ["tum_vucut", "sag_kalca", "gogus", "ameliyat_yeri", "bel", "diger", "bogaz", "sag_yan"], offer)).toEqual(["sag_kalca", "bel", "sag_yan"]);
-    expect(spotCodes("pain_sites", ["karin_yaygin", "her_yer"], offer)).toEqual([]);
+    expect(spotCodes("pain_sites", ["karin_yaygin", "her_yer", "cinsel_bolge", "genital"], offer)).toEqual([]);
   });
 
   it("opens the flank and the outer hip on the FRONT face, the low back and the back on the back", () => {
