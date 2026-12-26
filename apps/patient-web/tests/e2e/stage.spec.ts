@@ -4,6 +4,18 @@ import { tr } from "../../src/i18n/tr";
 import { FixtureApi } from "./fixtureApi";
 import { expectNoAxeViolations } from "./helpers";
 
+/** H1's tap guard (settleGuard.ts) drops a pointer tap on an answer tile that moved within the last 500 ms; a patient's
+ *  finger waits for the tiles, so the test does too: the dock's tiles keep the same boxes for 600 ms. */
+async function tilesSettled(page: Page): Promise<void> {
+  const tiles = page.locator(".sg-dock .sg-opt, .sg-dock .sg-yes, .sg-dock .sg-no");
+  const boxes = () => tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`).join("|"));
+  await expect(async () => {
+    const a = await boxes();
+    await page.waitForTimeout(600);
+    expect(await boxes()).toBe(a);
+  }).toPass({ timeout: 20_000 });
+}
+
 /**
  * The stage view (`ui.mode: stage`): the same scripted session as the chat view, shown as a call with the
  * host. Every answer must reach the api exactly as the chat view posts it.
@@ -133,7 +145,9 @@ test("stage happy path: intro, department, story, check, yes/no, a number, optio
 
   await expect(line(page)).toContainText("hangileri", { timeout: 30_000 });
   await expect(page.locator(".sg-opt .sg-gl").first()).toBeVisible();
+  await tilesSettled(page);
   await page.getByRole("button", { name: "Terleme" }).click();
+  await expect(page.getByRole("button", { name: "Terleme" })).toHaveAttribute("aria-pressed", "true");
   await expectTargets(page);
   await expectNoAxeViolations(page, "stage options");
 

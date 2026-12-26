@@ -2,6 +2,18 @@ import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { tr } from "../../src/i18n/tr";
 import { FixtureApi, STAGE_PRESENTATION } from "./fixtureApi";
 
+/** H1's tap guard (settleGuard.ts) drops a pointer tap on an answer tile that moved within the last 500 ms; a patient's
+ *  finger waits for the tiles, so the test does too: the dock's tiles keep the same boxes for 600 ms. */
+async function tilesSettled(page: Page): Promise<void> {
+  const tiles = page.locator(".sg-dock .sg-opt, .sg-dock .sg-yes, .sg-dock .sg-no");
+  const boxes = () => tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`).join("|"));
+  await expect(async () => {
+    const a = await boxes();
+    await page.waitForTimeout(600);
+    expect(await boxes()).toBe(a);
+  }).toPass({ timeout: 20_000 });
+}
+
 /**
  * #429 (the pod's report, kit 3c: "arayüzde ses ile klavye birbirine giriyor; seçenekleri dolduruyor ama
  * seçenekler yok"): voice and the keyboard never clash on the stage. Chromium's fake microphone feeds the
@@ -176,6 +188,7 @@ for (const size of SIZES) {
       stt.say("final", "yanma");
       await expect(dock(page).getByRole("button", { name: /Yanma/ })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
       // The patient taps another option instead of sending what was heard: that answer goes, the session moves on.
+      await tilesSettled(page);
       await dock(page).getByRole("button", { name: /Batma/ }).click();
       await expect.poll(() => api.posts("/answers").length, { timeout: 15_000 }).toBe(1);
       await expect(page.locator(".sg-line")).toContainText("miligram", { timeout: 30_000 });
