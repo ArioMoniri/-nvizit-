@@ -113,6 +113,8 @@ interface DockSpec {
   alt?: { label: string; onClick: () => void } | null;
   /** #429: the choice controls drawn (what a spoken answer may show pressed). */
   shown?: ShownChoice;
+  /** The body map is up and holds the replay key in its own controls row (owner 2026-12-26: never under its chips). */
+  replayInMap?: boolean;
 }
 
 /**
@@ -1423,6 +1425,18 @@ export default function StageScreen({
     </>
   );
   /** `tray`: what we heard, in the field under the options (RB-67 on a choice question, #429). */
+  /** #425's replay key (her voice could not be heard) while the body map is up: it stands in the map's controls row,
+   *  beside the chips, so it never lies under them (owner 2026-12-26: «Dinle» under «Diğer» when the audio failed). */
+  function mapReplay(): ReactNode {
+    const sayLine = shownStep(turn)?.line ?? null;
+    const missed = sayLine && !holding && speech.missed && speech.missed.id === sayLine.id ? speech.missed : null;
+    if (!missed) return null;
+    return (
+      <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.replay(missed)}>
+        {t.intro.listen}
+      </button>
+    );
+  }
   function questionDock(a: Extract<Ask, { kind: "question" }>, tray?: ReactNode): DockSpec {
     const q: Question = a.q;
     // The option heard: pressed while it waits to be sent, or while the field still holds the words that named it.
@@ -1535,7 +1549,7 @@ export default function StageScreen({
       if (multi && q.body_map && isBodySiteItem(q.item_id)) {
         const regions = options.map((o) => ({ code: o.code, label: o.label, view: "front", side: "" }));
         return {
-          kind: "opts", shown,
+          kind: "opts", shown, replayInMap: true,
           alt: cancel,
           node: (
             <>
@@ -1548,6 +1562,7 @@ export default function StageScreen({
                 child={!!state.answerer && state.answerer.age_band !== "teen"}
                 proxy={state.answerer?.value === "parent"}
                 onSet={(codes) => dispatch({ type: "placeSet", codes })}
+                lead={mapReplay()}
               />
               <div className="sg-row">
                 {exclusive.map((o, n) => (
@@ -1792,6 +1807,7 @@ export default function StageScreen({
         if (pl.map)
           return {
             kind: "opts",
+            replayInMap: true,
             node: (
               <>
                 <BodyMap
@@ -1803,6 +1819,7 @@ export default function StageScreen({
                   child={!!state.answerer && state.answerer.age_band !== "teen"}
                   proxy={state.answerer?.value === "parent"}
                   onSet={(codes) => dispatch({ type: "placeSet", codes })}
+                  lead={mapReplay()}
                 />
                 {done}
               </>
@@ -2185,7 +2202,7 @@ export default function StageScreen({
             ) : null}
             {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. Under
                 her words' scrolling region, never inside it: always in sight, and counted in her placement. */}
-            {line && !holding && speech.missed && speech.missed.id === line.id ? (
+            {line && !holding && !dock.replayInMap && speech.missed && speech.missed.id === line.id ? (
               <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
                 {t.intro.listen}
               </button>

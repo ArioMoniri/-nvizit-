@@ -3704,3 +3704,23 @@ vsc-controller,
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* owner 2026-12-26: the replay key («Dinle», when her voice could not play) stands first in the map's controls row,
+   beside the chips, never under them */
+.bm-slot.has-lead {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.45rem;
+}
+.bm-lead {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.bm-lead > .sg-alt.sg-listen {
+  width: auto;
+  height: max(3.2rem, 52px);
+  margin: 0;
+  padding-inline: 1.1em;
+  border-radius: 999px;
+  white-space: nowrap;
+}

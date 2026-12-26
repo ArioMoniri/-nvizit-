@@ -1,0 +1,86 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, readFileSync } from "node:fs";
+import { FixtureApi, type Scenario } from "./fixtureApi";
+
+/**
+ * Owner 2026-12-26 (HF2-grid update): on the body-map question, when her voice cannot play, #425's replay key
+ * («Dinle») stood under the map's chips row («Diğer» lay over it). It now stands first in the map's own controls row.
+ * The voice is forced to fail (every play() is refused, not as a touch-wait), so the key always shows; asserted at the
+ * three kiosk sizes: the key on screen inside the map's row, overlapping no chip, key or switch; «Dinle» plays the line
+ * again; «Diğer» is picked by touch.
+ */
+type Item = { item_id: string; kind: string; label_tr: string; options: { code: string; text_tr: string }[] };
+const ITEMS: Item[] = JSON.parse(readFileSync(new URL("./fixtures/choiceQuestions.json", import.meta.url), "utf8")).items;
+const PAIN = ITEMS.find((x) => x.item_id === "pain_sites")!;
+const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
+const SIZES = [
+  { name: "landscape kiosk 1280x800", width: 1280, height: 800 },
+  { name: "landscape kiosk 1280x900", width: 1280, height: 900 },
+  { name: "portrait kiosk 1080x1920", width: 1080, height: 1920 },
+];
+const MAP_UI = { picked: "{region} seçildi", unpicked: "{region} kaldırıldı", none_yet: "Henüz bir yer seçmediniz.", front: "Ön", back: "Arka", whole_figure: "Bütün vücut resmi", view_head: "Baş ve yüz", view_abdomen: "Karın", view_arm: "Kol", view_leg: "Bacak", view_hand: "El", view_foot: "Ayak", your_right: "Sağınız", your_left: "Solunuz", map_label: "Vücut resmi" };
+const SHOTS = "replay-shots";
+
+type Box = { l: number; t: number; r: number; b: number };
+const meets = (a: Box, b: Box) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
+
+async function boxes(page: Page) {
+  return page.evaluate(() => {
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width };
+    };
+    const all = (s: string) => Array.from(document.querySelectorAll(s)).map((el) => ({ ...box(el), name: (el.textContent ?? "").trim().slice(0, 30) })).filter((x) => x.w > 0);
+    return { listen: all(".sg-listen"), others: all(".sg-dock .bm-chip, .sg-dock .bm-key, .sg-dock .bm-seg, .sg-dock .bm-back, .sg-dock .bm-none"), vw: innerWidth, vh: innerHeight };
+  });
+}
+
+for (const size of SIZES) {
+  test(`body map, her voice failed: «Dinle» in the map's controls row, clear of «Diğer» and the rest; both work: ${size.name}`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    // every play() refused (a failed clip, not a "touch first" refusal): the line is silent and keeps its «Dinle»
+    await page.addInitScript(() => {
+      const w = window as unknown as { __plays: number };
+      w.__plays = 0;
+      HTMLMediaElement.prototype.play = function () {
+        w.__plays += 1;
+        return Promise.reject(new DOMException("forced failure (e2e)", "NotSupportedError"));
+      };
+    });
+    const q = { item_id: PAIN.item_id, kind: PAIN.kind, label_tr: PAIN.label_tr, tier: "T1", red_flag: false, allow_unknown: true, options: PAIN.options, body_map: { ui: MAP_UI } };
+    const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: q, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario);
+    await api.install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+    await page.goto("/");
+    await expect(page.locator(".sg-dock .bm-map")).toBeVisible({ timeout: 60_000 });
+    const listen = page.locator(".sg-listen");
+    await expect(listen).toHaveCount(1, { timeout: 30_000 });
+    await page.waitForTimeout(1500); // the dock and the key settle
+    // it stands in the map's controls row (and not in her words' lane)
+    await expect(page.locator(".sg-dock .bm-bar .bm-lead .sg-listen")).toBeVisible();
+    await expect(page.locator(".sg-say .sg-listen")).toHaveCount(0);
+    const B = await boxes(page);
+    test.info().annotations.push({ type: `boxes ${size.name}`, description: JSON.stringify(B) });
+    const k = B.listen[0]!;
+    expect(k.l >= 0 && k.t >= 0 && k.r <= B.vw && k.b <= B.vh, "«Dinle» wholly on screen").toBe(true);
+    for (const o of B.others) expect(meets(k, o), `«Dinle» over «${o.name}»`).toBe(false);
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/replay-${size.width}x${size.height}.png` });
+    // «Dinle» plays the line again
+    const before = await page.evaluate(() => (window as unknown as { __plays: number }).__plays);
+    const lb = await listen.boundingBox();
+    await page.touchscreen.tap(lb!.x + lb!.width / 2, lb!.y + lb!.height / 2);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __plays: number }).__plays), { timeout: 5_000, message: "«Dinle» tried her voice again" }).toBeGreaterThan(before);
+    // «Diğer» (a whole-part key in the same row) is picked by touch
+    const other = page.locator(".sg-dock .bm-key", { hasText: /^Diğer$/ });
+    await expect(other).toBeVisible();
+    await page.waitForTimeout(700);
+    const ob = await other.boundingBox();
+    await page.touchscreen.tap(ob!.x + ob!.width / 2, ob!.y + ob!.height / 2);
+    await expect(page.locator('.sg-dock .bm-chip[data-code="diger"]')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/replay-diger-${size.width}x${size.height}.png` });
+    await ctx.close();
+  });
+}
