@@ -64,6 +64,7 @@ import { distanceOf, qualityOf } from "@/lib/vad";
 import { lipsFallback, useLineVideos } from "./lineVideos";
 import { isBodySiteItem } from "./bodymap/sites";
 import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, voiceAsking } from "./optionsReveal";
+import { useSettledTaps } from "./settleGuard";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -1968,6 +1969,8 @@ export default function StageScreen({
   }, [chat.msgs]);
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  // Safety (C-MED, v1.0.0): a tap on an answer tile is ignored while the tiles are still moving into place.
+  useSettledTaps(dockRef);
   const barRef = useRef<HTMLDivElement>(null);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
 
