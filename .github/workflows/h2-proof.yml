@@ -1,4 +1,4 @@
-# PROOF ONLY (C-UI): hotfix H2 grid fold, before (H1 src) and after; stills for the owner. Never merged.
+# PROOF ONLY (C-UI): why a «Bilmiyorum» tap posted nothing in proof 51959468551 (grid head 3feef2df5). Never merged.
 name: h2-proof
 on:
   push:
@@ -6,36 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  h2:
+  unknown-tap:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        side: [before, after]
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
-      - name: before = the H1 page (1fefa383), with H2's tests
-        if: matrix.side == 'before'
-        run: git checkout 1fefa383bd73b89b24a1aa378258b12e3561d1f4 -- apps/patient-web/src && git rm -q apps/patient-web/tests/unit/gridFold.test.ts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter "@onvizit/patient-web..." build
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: stills
+      - name: unknownTap
         working-directory: apps/patient-web
-        env: { SIDE: "${{ matrix.side }}" }
-        run: npx playwright test tests/e2e/h2Shots.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || true
-      - name: gridFold
-        working-directory: apps/patient-web
-        run: npx playwright test tests/e2e/gridFold.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT gridFold=$?"
-      - name: tapSettle (after only)
-        if: matrix.side == 'after'
-        working-directory: apps/patient-web
-        run: npx playwright test tests/e2e/tapSettle.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT tapSettle=$?"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "h2-shots-${{ matrix.side }}", path: apps/patient-web/h2-shots, retention-days: 7 }
+        run: npx playwright test tests/e2e/unknownTap.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT unknownTap=$?"
