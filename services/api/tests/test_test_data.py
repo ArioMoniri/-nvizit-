@@ -55,10 +55,11 @@ async def _visit(
     session_id: uuid.UUID | None = None,
     flag: bool | None = None,
     write: bool = True,
+    person: Any = None,
 ) -> tuple[uuid.UUID, uuid.UUID]:
     """One booth visit as the pod writes it: the row, the session's events and consent, one revision."""
     session_id = session_id or uuid.uuid4()
-    person = GEN.person()
+    person = person or GEN.person()
     appointment = f"TEST-{label}" if test else f"RND-{uuid.uuid4().hex[:10]}"
     async with sm() as db, db.begin():
         binding = await store.create_or_bind(
@@ -191,6 +192,27 @@ async def test_before_and_exact_label_choose_the_rows(sm, raw_dsn) -> None:
     await _visit(sm, test=True, label="kabul-1", day=DAY)
     async with sm() as db, db.begin():
         assert (await test_data.purge(db, actor="op", label="kabul-1", exact=True)).records == 1
+    left = await _fetch(raw_dsn, "SELECT appointment_id FROM previsit_record")
+    assert [r["appointment_id"] for r in left] == ["TEST-kabul-10"]
+
+
+async def test_an_exact_label_also_takes_its_earlier_days_rows_set_aside(sm, raw_dsn) -> None:
+    """12-24 review B1: the same test patient and appointment on a new day sets the earlier row aside as
+    ``TEST-<label>@visit:<date>``; removing that test patient still takes it, and nothing else."""
+    person = GEN.person()
+    await _visit(sm, test=True, label="kabul-1", day=DAY - dt.timedelta(days=1), person=person)
+    await _visit(sm, test=True, label="kabul-1", day=DAY, person=person)
+    await _visit(sm, test=True, label="kabul-10", day=DAY)
+    ids = [r["appointment_id"] for r in await _fetch(raw_dsn, "SELECT appointment_id FROM previsit_record")]
+    assert sorted(ids) == sorted(
+        [
+            "TEST-kabul-1",
+            f"TEST-kabul-1{store.PREVIOUS_VISIT_MARK}{(DAY - dt.timedelta(days=1)).isoformat()}",
+            "TEST-kabul-10",
+        ]
+    )
+    async with sm() as db, db.begin():
+        assert (await test_data.purge(db, actor="op", label="kabul-1", exact=True)).records == 2
     left = await _fetch(raw_dsn, "SELECT appointment_id FROM previsit_record")
     assert [r["appointment_id"] for r in left] == ["TEST-kabul-10"]
 

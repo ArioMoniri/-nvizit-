@@ -32,7 +32,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select, text
+from sqlalchemy import delete, func, insert, or_, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,6 +54,7 @@ from onvizit_api.models import (
     SessionProjection,
     VaultRecord,
 )
+from onvizit_api.previsit_store import PREVIOUS_VISIT_MARK
 
 __all__ = ["AUDIT_PURGED", "PurgeRefused", "PurgeReport", "purge"]
 
@@ -101,7 +102,15 @@ def _where(before: dt.date | None, label: str | None, exact: bool) -> list[Any]:
     if label is not None:
         appointment = APPOINTMENT_PREFIX + label
         if exact:
-            where.append(PrevisitRecord.appointment_id == appointment)
+            # With the earlier days' rows of that appointment set aside as ``<id>@visit:<date>`` (12-24
+            # review B1): a test appointment re-run on a new day leaves those behind otherwise.
+            aside = appointment.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            where.append(
+                or_(
+                    PrevisitRecord.appointment_id == appointment,
+                    PrevisitRecord.appointment_id.like(aside + PREVIOUS_VISIT_MARK + "%", escape="\\"),
+                )
+            )
         else:
             escaped = appointment.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             where.append(PrevisitRecord.appointment_id.like(escaped + "%", escape="\\"))

@@ -17,8 +17,9 @@ import asyncpg
 import pytest
 from onvizit_devtools.identities import IdentityGenerator, SyntheticCase
 
-from onvizit_api import eventstore
+from onvizit_api import admin_previsit, eventstore
 from onvizit_api import previsit_store as store
+from onvizit_api.auth import Principal
 from onvizit_api.db import make_engine, make_sessionmaker
 
 pytestmark = pytest.mark.integration
@@ -159,3 +160,24 @@ async def test_a_third_visit_sets_the_second_aside_under_its_own_date(sm, raw_ds
         f"{appointment_id}{mark}{DAY2.isoformat()}",
         appointment_id,
     ]
+
+
+async def test_the_earlier_red_row_set_aside_stays_listed_on_the_admin_side_with_its_red(sm) -> None:
+    """C-MED: the owner moves rows to the doctor side from the admin panel's records; a row set aside must
+    stay there, under its own visit date and with its red, or an earlier RED report would vanish."""
+    case = _case()
+    first, sid1 = await _bind(sm, case, DAY1)
+    async with sm() as db, db.begin():
+        await store.set_red(db, first.previsit_id, sid1)
+        await store.write(db, first.previsit_id, sid1, content_json=_content(), html="<p>x</p>", red=True)
+    second, _ = await _bind(sm, case, DAY2)
+    who = Principal(sub="kayit-okur", realm="ops", roles=frozenset({"records_viewer"}))
+    async with sm() as db, db.begin():
+        earlier = await admin_previsit.list_rows(db, who, day=DAY1.isoformat())
+        today = await admin_previsit.list_rows(db, who, day=DAY2.isoformat())
+        red_only = await admin_previsit.list_rows(db, who, red=True)
+    assert [(i["id"], i["red"], i["status"]) for i in earlier["items"]] == [
+        (str(first.previsit_id), True, "filled")
+    ]
+    assert [i["id"] for i in today["items"]] == [str(second.previsit_id)]
+    assert str(first.previsit_id) in [i["id"] for i in red_only["items"]]
