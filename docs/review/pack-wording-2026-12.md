@@ -208,7 +208,7 @@ C-SIM verify-5 finding 13 (C-MED ruling (a)): `kardiyoloji` `cp_rest_20min` gain
 - `text_told_duration_tr`: «Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»
 - `text_told_duration_proxy_tr`: «Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»
 
-AI-drafted en/ar/ru lines are under `told_duration` / `told_proxy_duration` in content/packs/i18n. C-MED's ruling on the answers: «Hayır» records `cp_rest_20min` no, and «Bilmiyorum» to this check is RED by the new rule `r_cp_told_20min_onset_unknown`. It reads the new staff-only, never-asked item `cp_told_20min` («Anlatımda 20 dakikadan uzun göğüs ağrısı»), which is recorded from the story's words when the check is answered, so the told duration stays in the staff summary. The new rule and the item's label also need the owner's sign-off. Open question for the owner, not built: pain that began on exertion and went on for 20 minutes or more after stopping. No other item, rule, option or threshold changed. The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 44), awaiting the owner's sign-off in the clinician role.
+AI-drafted en/ar/ru lines are under `told_duration` / `told_proxy_duration` in content/packs/i18n. C-MED's ruling on the answers: «Hayır» records `cp_rest_20min` no, and «Bilmiyorum» to this check is RED by the new rule `r_cp_told_20min_onset_unknown`. It reads the new staff-only, never-asked item `cp_told_20min` («Anlatımda 20 dakikadan uzun göğüs ağrısı»), which is recorded from the story's words when the check is answered, so the told duration stays in the staff summary. The new rule and the item's label also need the owner's sign-off. The exertional question asked about there is revision 47 below. No other item, rule, option or threshold changed. The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 44), awaiting the owner's sign-off in the clinician role.
 
 ## Pack revision 45 (2026-12-26): awaiting clinical re-signoff
 
@@ -247,3 +247,21 @@ C-MED's gate of e712bc1ff (before READY):
   under 18 and over 60 included (a told fact, checked like the story's). A man (the appointment's sex or his
   answer «Erkek») is never asked the pregnancy question, its re-ask or any question only a pregnancy opens;
   any words of a pregnancy, anyone's («eşim hamile»), reach the staff line only.
+
+
+## Pack revision 47 (2026-12-26): awaiting clinical re-signoff
+
+The owner approved the wording exactly as drafted on 2026-12-26 (relayed by the orchestrator in chat); the pack hash
+(with revision 44) waits for C-MED's medical gate. C-MED ruling (b) on finding 13: a new `kardiyoloji` T0 red flag
+`cp_exertion_20min`.
+
+- `text_tr`: «Yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü mü?»
+- `text_proxy_tr`: «Hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü mü?»
+- `label_tr` (staff): «Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı»
+- en/ar/ru texts and relative's forms as approved; the en/ar/ru labels are AI drafts (staff-facing).
+
+«Evet» is RED (`r_cp_exertion_20min`, `s_red_cardiac`); a direct «Bilmiyorum» is the staff line «Yanıtlanmadı: …»
+only. Owner question: should «Bilmiyorum» be RED? It opens only with a chest pain, when the pain comes on exertion
+(or both), its trigger is «Bilmiyorum», or the told 20-minute check was answered «Hayır»; it comes before the
+severity, the allergies, the medicines and the history block. Never filled from the story: a told-check wording
+that states only what was said is not drafted, so it is always asked directly. Owner question: draft one?

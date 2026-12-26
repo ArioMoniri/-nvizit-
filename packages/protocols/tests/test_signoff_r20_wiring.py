@@ -613,6 +613,8 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}
     # Pack revision 44 (SIGNOFF row 44): a staff-only item, never asked and never read back.
     later |= {("cp_told_20min", "Anlatımda 20 dakikadan uzun göğüs ağrısı")}
+    # Pack revision 47 (SIGNOFF row 47): the exertional 20-minute red flag, a new yes/no item (frame).
+    later |= {("cp_exertion_20min", "Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı")}
     # Pack revision 31 (decision 134): the child belly questions and the second half of the dehydration
     # question, listed by docs/review/signoff-r31.md (the revision-20 record is kept as written).
     later |= {

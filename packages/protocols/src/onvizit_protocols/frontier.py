@@ -517,15 +517,23 @@ def module_shut(
     )
 
 
-_RED_RELEVANT: dict[str, frozenset[str]] = {}
+_RED_RELEVANT: dict[tuple[str, bool], frozenset[str]] = {}
+
+#: Pack revision 47 (C-MED ruling (b) on finding 13): red flags asked only while their gate is answered "yes"
+#: (``chest_pain_present``), never kept over a told gate the patient denied (:func:`told_gate_kept`), so their
+#: own openers (``cp_trigger``) are not kept either.
+ANSWERED_GATE_ONLY: frozenset[str] = frozenset({"cp_exertion_20min"})
 
 
-def red_relevant(pack: CompiledPack) -> frozenset[str]:
+def red_relevant(pack: CompiledPack, *, kept_only: bool = False) -> frozenset[str]:
     """The red flags, the RED-rule inputs and, until nothing changes, the items of every trigger that opens
-    one of them or their module (the head strike in front of the head-injury red flags). Cached per pack."""
-    cached = _RED_RELEVANT.get(pack.hash)
+    one of them or their module (the head strike in front of the head-injury red flags). Cached per pack.
+    ``kept_only``: without :data:`ANSWERED_GATE_ONLY` (what a denied told gate keeps)."""
+    cached = _RED_RELEVANT.get((pack.hash, kept_only))
     if cached is None:
         found = {i for i, item in pack.items.items() if item.red_flag} | set(red_rule_inputs(pack))
+        if kept_only:
+            found -= ANSWERED_GATE_ONLY
         while True:
             modules = {pack.items[i].module for i in found if pack.items[i].module is not None}
             grown = set(found)
@@ -536,7 +544,7 @@ def red_relevant(pack: CompiledPack) -> frozenset[str]:
                 break
             found = grown
         cached = frozenset(found)
-        _RED_RELEVANT[pack.hash] = cached
+        _RED_RELEVANT[(pack.hash, kept_only)] = cached
     return cached
 
 
@@ -549,7 +557,7 @@ def told_gate_kept(
     if not told_denied:
         return frozenset()
     told = {**answers, **told_denied}
-    relevant = red_relevant(pack)
+    relevant = red_relevant(pack, kept_only=True)
     kept: set[str] = set()
     for t in pack.triggers:
         if not evaluate_predicate(t.when, told) or evaluate_predicate(t.when, answers):
