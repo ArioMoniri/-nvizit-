@@ -1,0 +1,41 @@
+# PROOF ONLY (C-UI): hotfix H2 grid fold, before (H1 src) and after; stills for the owner. Never merged.
+name: h2-proof
+on:
+  push:
+    branches: [claude/v100-h2-proof]
+permissions:
+  contents: read
+jobs:
+  h2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: before = the H1 page (e8976cc16), with H2's tests
+        if: matrix.side == 'before'
+        run: git checkout e8976cc1614d6729c62bcbfd9465c2b424e39acd -- apps/patient-web/src
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: stills
+        working-directory: apps/patient-web
+        env: { SIDE: "${{ matrix.side }}" }
+        run: npx playwright test tests/e2e/h2Shots.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || true
+      - name: gridFold
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/gridFold.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT gridFold=$?"
+      - name: tapSettle (after only)
+        if: matrix.side == 'after'
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/tapSettle.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT tapSettle=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "h2-shots-${{ matrix.side }}", path: apps/patient-web/h2-shots, retention-days: 7 }
