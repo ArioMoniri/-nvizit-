@@ -103,23 +103,33 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-frost"] as const) {
+  for (const mode of ["as-is", "no-frost", "plain-paper"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
       const ctx = await browser.newContext({ viewport, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: "no-preference" });
       const page = await ctx.newPage();
-      await page.addInitScript((noFrost) => {
+      await page.addInitScript((mode) => {
         type W = { __ft: { t: number; p: string }[]; __on: boolean; __idle: number[]; __lt: { at: number; ms: number }[] };
         const w = window as unknown as W;
         w.__ft = [];
         w.__on = false;
         w.__idle = [];
         w.__lt = [];
-        if (noFrost) {
-          const st = document.createElement("style");
-          st.textContent = "*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
-          document.documentElement.appendChild(st);
+        const css =
+          mode === "no-frost"
+            ? "*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
+            : mode === "plain-paper"
+              ? ".stg[data-feed] .sg-paper{-webkit-mask:none!important;mask:none!important;background:#fbf9f4!important}"
+              : "";
+        if (css) {
+          const put = () => {
+            const st = document.createElement("style");
+            st.textContent = css;
+            (document.head ?? document.documentElement).appendChild(st);
+          };
+          if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", put);
+          else put();
         }
         try {
           new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__lt.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) }))).observe({ type: "longtask", buffered: true });
@@ -142,7 +152,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-      }, mode === "no-frost");
+      }, mode);
       await new FixtureApi(story).install(page);
       await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
       await page.goto("/");
@@ -172,4 +182,33 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await ctx.close();
     });
   }
+}
+
+// The machine itself: a plain full-screen transform animation on an empty page, traced the same way. What this
+// drops is what the runner drops (no GPU on CI), not the booth.
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`calibration: the runner's own frame rate (${size})`, async ({ browser, browserName }) => {
+    const ctx = await browser.newContext({ viewport });
+    const page = await ctx.newPage();
+    await page.setContent(
+      `<style>body{margin:0;background:#f5f5f2}div{position:fixed;inset:10%;background:#fff;box-shadow:0 10px 30px #0003;animation:m 1.2s ease-in-out infinite alternate}@keyframes m{to{transform:translateY(-20%) rotate(3deg)}}</style><div></div>`,
+    );
+    const ts: number[] = await page.evaluate(
+      () =>
+        new Promise<number[]>((res) => {
+          const out: number[] = [];
+          const t0 = performance.now();
+          const tick = (t: number) => {
+            out.push(t);
+            if (t - t0 < 3000) requestAnimationFrame(tick);
+            else res(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    const dts = ts.slice(1).map((t, i) => t - (ts[i] ?? t));
+    const dropped = dts.reduce((n, d) => n + Math.max(0, Math.round(d / 16.67) - 1), 0);
+    log({ tag: `${browserName}-${size}-calibration`, trace: { all: { frames: dts.length, dropped, pct: Math.round((10000 * dropped) / (dts.length + dropped)) / 100, worst: Math.round(Math.max(0, ...dts)) } } });
+    await ctx.close();
+  });
 }
