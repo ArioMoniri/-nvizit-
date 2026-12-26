@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { SETTLE_CAP_MS, tileMoving, useSettledTaps } from "../../src/stage/settleGuard";
+import { createShiftTracker, SETTLE_CAP_MS, SHIFT_WINDOW_MS, tileMoving, useSettledTaps } from "../../src/stage/settleGuard";
 
 /**
  * Patient safety (C-MED, v1.0.0): a tap on an answer tile while the tiles move into place is ignored, never
@@ -101,5 +101,64 @@ describe("useSettledTaps", () => {
     stub(dock, [transition("width")]);
     fireEvent.click(yes, { detail: 0 });
     expect(onPick).toHaveBeenCalledWith("yes");
+  });
+});
+
+describe("createShiftTracker (an instant reflow: the microphone card arriving above settled tiles)", () => {
+  const setup = () => {
+    let t = 0;
+    let top = 100;
+    const root = document.createElement("div");
+    const tile = document.createElement("button");
+    tile.className = "sg-opt";
+    root.append(tile);
+    tile.getBoundingClientRect = () => ({ left: 10, top, width: 200, height: 80, right: 210, bottom: top + 80, x: 10, y: top, toJSON: () => ({}) }) as DOMRect;
+    const tr = createShiftTracker(() => root, () => t);
+    return { tr, tile, at: (ms: number) => (t = ms), push: (px: number) => (top += px) };
+  };
+  it("a tile pushed down counts as moving for the window after the shift, then is tappable", () => {
+    const { tr, tile, at, push } = setup();
+    at(0);
+    tr.sample();
+    at(1000);
+    tr.sample();
+    expect(tr.shifted(tile)).toBe(false);
+    push(120); // the card appears: one frame, no animation
+    at(1016);
+    tr.sample();
+    at(1200);
+    expect(tr.shifted(tile)).toBe(true);
+    at(1016 + SHIFT_WINDOW_MS + 1);
+    expect(tr.shifted(tile)).toBe(false);
+  });
+  it("a shift in the very frame of the tap is caught by the measure at the tap", () => {
+    const { tr, tile, at, push } = setup();
+    at(0);
+    tr.sample();
+    push(90);
+    at(5);
+    expect(tr.shifted(tile)).toBe(true);
+  });
+  it("has the same hard cap: a tile that keeps shifting for longer than the cap is tappable", () => {
+    const { tr, tile, at, push } = setup();
+    at(0);
+    tr.sample();
+    for (let ms = 16; ms <= SETTLE_CAP_MS + 200; ms += 16) {
+      push(1.5);
+      at(ms);
+      tr.sample();
+    }
+    expect(tr.shifted(tile)).toBe(false);
+  });
+  it("a move the patient made by scrolling the tray is not a shift", () => {
+    const { tr, tile, at, push } = setup();
+    at(0);
+    tr.sample();
+    at(500);
+    tr.scrolled();
+    push(-60);
+    at(516);
+    tr.sample();
+    expect(tr.shifted(tile)).toBe(false);
   });
 });

@@ -1,39 +1,50 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import { FixtureApi, type Scenario } from "./fixtureApi";
 
 /**
- * Patient safety (C-MED, owner decision 2026-12-26, v1.0.0): after the colleague's hand-over the answer tiles
- * slide from his layout into the question's grid. A tap at a tile's old centre while they slide must post
- * nothing, or the tile drawn under the finger; never a neighbour that slid there. Once the tiles stand still,
- * a tap posts the tile tapped. Checked on an option grid and on a red-flag yes/no question, at the landscape
- * kiosk size where the move was seen (1280x900).
+ * Patient safety (C-MED, owner decision 2026-12-26, v1.0.0): a tap at an answer tile's place while the tiles
+ * shift under the finger must post nothing, or the tile drawn under the finger; never a neighbour that moved
+ * there. Two sources: (1) after the colleague's hand-over the tiles slide from his layout into the question's
+ * grid; (2) after the grid settled, the microphone's card appears above the tiles and reflows them (the relay
+ * fault here: the same card, in the same slot, as «Sesinizi duyamıyorum»). Checked on an option grid and on a
+ * red-flag yes/no question. Once the tiles stand still, a tap posts the tile tapped.
  */
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 const TILES = ".sg-dock .sg-opt, .sg-dock .sg-yes, .sg-dock .sg-no";
 const COLLEAGUE = { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." };
+/** The fixture's answer codes and the words on their tiles (question_1, ear_side); yes/no keys carry data-answer. */
+const WORDS: Record<string, string> = { sag: "Sağ kulağı", sol: "Sol kulağı", iki: "İki kulağı da", yes: "yes", no: "no" };
 
-type Probe = { old: Record<string, { x: number; y: number }> } | null;
-type Down = { moving: boolean; tile: string | null; t: number };
+type Centres = Record<string, { x: number; y: number }>;
+type Down = { moving: boolean; tile: string | null };
+type W = { __slide: { old: Centres } | null; __now: Centres; __downs: Down[] };
 
-async function open(browser: Browser, scenario: Scenario): Promise<{ page: Page; api: FixtureApi }> {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+async function open(browser: Browser, size: { width: number; height: number }, scenario: Scenario, voice?: (ws: WebSocketRoute) => void): Promise<{ page: Page; api: FixtureApi }> {
+  const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", permissions: voice ? ["microphone"] : [] });
   const page = await ctx.newPage();
   const api = new FixtureApi(scenario);
   await api.install(page);
-  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
-  // The probe, measured independently of the app's guard: every frame, the tiles' centres. When the stage
-  // leaves the hand-over layout, their centres in it are kept; `moving` is true while any centre changed in
-  // the last 80 ms. A pointerdown records what is drawn under the finger and whether the tiles were moving.
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), voice ? [...CONSENTS, "voice_recording"] : CONSENTS);
+  if (voice) {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+    });
+    await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, voice);
+  }
+  // The probe, measured independently of the app's guard: every frame, the tiles' centres (`__now`); when the
+  // stage leaves the hand-over layout, their centres in it (`__slide`). `moving` is true while any centre
+  // changed in the last 80 ms. A pointerdown records what is drawn under the finger and whether tiles moved.
   await page.addInitScript((sel) => {
-    const w = window as unknown as { __slide: Probe; __downs: Down[] };
+    const w = window as unknown as W;
     w.__slide = null;
+    w.__now = {};
     w.__downs = [];
     const key = (el: Element) => el.getAttribute("data-answer") ?? (el.textContent ?? "").trim();
-    let prev: Record<string, { x: number; y: number }> = {};
+    let prev: Centres = {};
     let wasHv = false;
     let movedAt = -1e9;
     const frame = () => {
-      const now: Record<string, { x: number; y: number }> = {};
+      const now: Centres = {};
       for (const el of Array.from(document.querySelectorAll(sel))) {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) now[key(el)] = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -46,6 +57,7 @@ async function open(browser: Browser, scenario: Scenario): Promise<{ page: Page;
       if (stage === "hv" && Object.keys(now).length > 0) wasHv = true;
       if (wasHv && stage !== "hv" && !w.__slide && Object.keys(prev).length > 0) w.__slide = { old: prev };
       prev = now;
+      w.__now = now;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -53,13 +65,13 @@ async function open(browser: Browser, scenario: Scenario): Promise<{ page: Page;
       "pointerdown",
       (e) => {
         const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest(sel.replace(/\.sg-dock /g, "")) ?? null;
-        w.__downs.push({ moving: performance.now() - movedAt < 80, tile: hit ? key(hit) : null, t: performance.now() });
+        w.__downs.push({ moving: performance.now() - movedAt < 80, tile: hit ? key(hit) : null });
       },
       true,
     );
   }, TILES);
   await page.goto("/");
-  await expect(page.locator(".stg")).toBeVisible();
+  await expect(page.locator(".stg")).toBeVisible({ timeout: 60_000 });
   return { page, api };
 }
 
@@ -75,41 +87,78 @@ async function settled(page: Page) {
   }).toPass({ timeout: 15_000 });
 }
 
-for (const c of [
-  { name: "an option grid", scenario: { resumeAt: "question_1", followupAt: "question_1" } as Scenario, item: "ear_side" },
-  { name: "a red-flag yes/no question", scenario: { resumeAt: "question_2", followupAt: "question_2" } as Scenario, item: "child_breathing_difficulty" },
-]) {
-  test(`a tap at a tile's old place while the tiles slide in after the hand-over posts no neighbour: ${c.name}`, async ({ browser }) => {
+/** Taps at `at`, then checks that nothing was posted, or only the tile drawn under the finger: never a neighbour. */
+async function tapAndCheck(page: Page, api: FixtureApi, before: number, aimed: string, at: { x: number; y: number }, label: string): Promise<{ down: Down; posted: number }> {
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(600);
+  const downs = await page.evaluate(() => (window as unknown as W).__downs);
+  const down = downs[downs.length - 1] ?? { moving: false, tile: null };
+  const posted = answers(api).slice(before);
+  test.info().annotations.push({ type: label, description: JSON.stringify({ aimed, down, posted }) });
+  for (const p of posted) {
+    const words = WORDS[String(p.value)] ?? String(p.value);
+    expect(down.tile !== null && down.tile.includes(words), `posted ${JSON.stringify(p)} but under the finger was ${down.tile}`).toBe(true);
+  }
+  // While the tiles were moving under the finger, the tap is ignored (and not kept for later).
+  if (down.moving) expect(posted, "a tap while the tiles move posts nothing").toEqual([]);
+  return { down, posted: posted.length };
+}
+
+async function thenTapWorks(page: Page, api: FixtureApi, before: number, item: string) {
+  await settled(page);
+  const tile = page.locator(TILES).first();
+  await expect(tile).toBeEnabled();
+  await tile.click();
+  await expect.poll(() => answers(api).slice(before).length, { timeout: 15_000 }).toBe(1);
+  expect(answers(api).slice(before)[0]?.item_id).toBe(item);
+}
+
+const QUESTIONS = [
+  { name: "an option grid", at: "question_1" as const, item: "ear_side" },
+  { name: "a red-flag yes/no question", at: "question_2" as const, item: "child_breathing_difficulty" },
+];
+
+for (const q of QUESTIONS) {
+  test(`(1) a tap at a tile's old place while the tiles slide in after the hand-over posts no neighbour: ${q.name}`, async ({ browser }) => {
     test.setTimeout(150_000);
-    const { page, api } = await open(browser, { ...c.scenario, presentation: { host: { intro_lines: [] }, colleague: COLLEAGUE }, collected: true });
+    const { page, api } = await open(browser, { width: 1280, height: 900 }, { resumeAt: q.at, followupAt: q.at, presentation: { host: { intro_lines: [] }, colleague: COLLEAGUE }, collected: true });
     await expect(page.locator('.stg[data-stage="hv"]')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator(TILES).first()).toBeVisible({ timeout: 60_000 });
     const before = answers(api).length;
-
     // The stage leaves the hand-over layout: tap at the first tile's centre there, at once, mid-slide.
-    const slide = await page.waitForFunction(() => (window as unknown as { __slide: Probe }).__slide, null, { timeout: 60_000, polling: "raf" });
-    const old = ((await slide.jsonValue()) as NonNullable<Probe>).old;
-    const [aimed, at] = Object.entries(old)[0] ?? ["", { x: 0, y: 0 }];
+    const slide = await page.waitForFunction(() => (window as unknown as W).__slide, null, { timeout: 60_000, polling: "raf" });
+    const [aimed, at] = Object.entries(((await slide.jsonValue()) as { old: Centres }).old)[0] ?? ["", { x: 0, y: 0 }];
     expect(aimed, "tiles in the hand-over layout").not.toBe("");
-    await page.mouse.click(at.x, at.y);
-    await page.waitForTimeout(600);
-    const downs = await page.evaluate(() => (window as unknown as { __downs: Down[] }).__downs);
-    const down = downs[downs.length - 1] ?? { moving: false, tile: null, t: 0 };
-    const posted = answers(api).slice(before);
-    test.info().annotations.push({ type: "mid-slide tap", description: JSON.stringify({ aimed, down, posted }) });
-
-    // Never a neighbour: with the guard, nothing at all (the strictest form of "nothing, or the tile drawn there").
-    // The tap landed while the tiles were still moving, and was ignored (not kept for later).
-    expect(down.moving, "the tap landed while the tiles were moving").toBe(true);
-    expect(posted, "a tap while the tiles move posts nothing").toEqual([]);
-
-    // Once they stand still, the tiles look and work as always: a tap posts the tile tapped.
-    await settled(page);
-    const tile = page.locator(TILES).first();
-    await expect(tile).toBeEnabled();
-    await tile.click();
-    await expect.poll(() => answers(api).slice(before).length, { timeout: 15_000 }).toBe(1);
-    expect(answers(api).slice(before)[0]?.item_id).toBe(c.item);
+    const { down } = await tapAndCheck(page, api, before, aimed, at, "mid-slide tap");
+    expect(down.moving, "the tap landed while the tiles were sliding").toBe(true);
+    await thenTapWorks(page, api, before, q.item);
     await page.context().close();
   });
+
+  for (const size of [
+    { name: "landscape kiosk", width: 1280, height: 900 },
+    { name: "portrait kiosk", width: 1080, height: 1920 },
+  ]) {
+    test(`(2) a tap at a tile's old place just after the microphone card appears above settled tiles posts no neighbour: ${q.name}, ${size.name}`, async ({ browser }) => {
+      test.setTimeout(150_000);
+      let stt: WebSocketRoute | null = null;
+      const { page, api } = await open(browser, { width: size.width, height: size.height }, { resumeAt: q.at, presentation: { host: { intro_lines: [] } }, collected: true }, (ws) => {
+        stt = ws;
+      });
+      await expect(page.locator(TILES).first()).toBeVisible({ timeout: 60_000 });
+      await settled(page);
+      await expect.poll(() => stt !== null, { timeout: 30_000 }).toBe(true);
+      const before = answers(api).length;
+      const old = await page.evaluate(() => (window as unknown as W).__now);
+      const [aimed, at] = Object.entries(old)[0] ?? ["", { x: 0, y: 0 }];
+      expect(aimed).not.toBe("");
+      (stt as WebSocketRoute | null)?.send(JSON.stringify({ type: "error", code: "stt_unavailable", stt_run_id: null }));
+      await expect(page.locator(".sg-micerr")).toBeVisible({ timeout: 15_000 });
+      const pushed = await page.evaluate((k) => (window as unknown as W).__now[k], aimed);
+      test.info().annotations.push({ type: "tile moved by the card", description: JSON.stringify({ aimed, before: at, after: pushed }) });
+      const { posted } = await tapAndCheck(page, api, before, aimed, at, "tap at the old place after the card");
+      if (posted === 0) await thenTapWorks(page, api, before, q.item);
+      await page.context().close();
+    });
+  }
 }

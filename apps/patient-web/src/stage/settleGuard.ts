@@ -10,7 +10,8 @@ import { useEffect, type RefObject } from "react";
  * after the motion began.
  *
  * The browser already hits the tile where it is drawn (transforms included), and a press that starts on one
- * tile and ends on another clicks neither; this adds the "not while moving" rule.
+ * tile and ends on another clicks neither; this adds the "not while moving" rule, for animated moves
+ * (tileMoving) and for instant reflows (createShiftTracker).
  *
  * Only pointer taps on answer tiles are guarded. The keyboard (a click with detail 0), voice answers and the
  * controls outside the tray («Bilmiyorum», «Yazarak cevap ver», the round controls) are never blocked.
@@ -59,6 +60,58 @@ export function tileMoving(tile: Element): boolean {
   return false;
 }
 
+/** A tile whose box changed less than this long before the finger came down is still moving (an instant reflow). */
+export const SHIFT_WINDOW_MS = 500;
+
+type Track = { x: number; y: number; w: number; h: number; last: number; since: number };
+
+/**
+ * Instant shifts (C-MED gate, second source): a card that appears above the tiles after they settled (the
+ * microphone's «Sesinizi duyamıyorum», a failed request's notice, any other) reflows them with no animation.
+ * Every frame the tray's tiles are measured; a tile whose box moved or resized in the last SHIFT_WINDOW_MS
+ * counts as moving, under the same SETTLE_CAP_MS cap (a tile that keeps shifting for longer is tappable). A
+ * move the patient made by scrolling the tray is not a shift.
+ */
+export function createShiftTracker(root: () => Element | null, now: () => number = () => performance.now()) {
+  const seen = new WeakMap<Element, Track>();
+  let scrolledAt = -Infinity;
+  const measure = (el: Element, t: number) => {
+    const r = el.getBoundingClientRect();
+    const k = seen.get(el);
+    if (!k) {
+      seen.set(el, { x: r.left, y: r.top, w: r.width, h: r.height, last: -Infinity, since: -Infinity });
+      return;
+    }
+    if (Math.abs(r.left - k.x) > 1 || Math.abs(r.top - k.y) > 1 || Math.abs(r.width - k.w) > 1 || Math.abs(r.height - k.h) > 1) {
+      if (t - scrolledAt > 150) {
+        if (t - k.last > SHIFT_WINDOW_MS) k.since = t;
+        k.last = t;
+      }
+      k.x = r.left;
+      k.y = r.top;
+      k.w = r.width;
+      k.h = r.height;
+    }
+  };
+  return {
+    sample() {
+      const host = root();
+      if (!host) return;
+      const t = now();
+      for (const el of Array.from(host.querySelectorAll(ANSWER_TILES))) measure(el, t);
+    },
+    scrolled() {
+      scrolledAt = now();
+    },
+    shifted(el: Element): boolean {
+      const t = now();
+      measure(el, t);
+      const k = seen.get(el);
+      return !!k && t - k.last < SHIFT_WINDOW_MS && t - k.since < SETTLE_CAP_MS;
+    },
+  };
+}
+
 /**
  * Installs the guard for the answer tray held by `host`. The listeners sit on the document (capture), ahead of
  * React's own, so they hold whether or not the tray is mounted yet; a swallowed click never reaches React.
@@ -66,13 +119,21 @@ export function tileMoving(tile: Element): boolean {
 export function useSettledTaps(host: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     let voided = false;
+    const shifts = createShiftTracker(() => host.current);
+    const rafOk = typeof requestAnimationFrame === "function";
+    let raf = 0;
+    const frame = () => {
+      if (!document.hidden) shifts.sample();
+      raf = requestAnimationFrame(frame);
+    };
+    if (rafOk) raf = requestAnimationFrame(frame);
     const tileIn = (e: Event) => {
       const tile = (e.target as Element | null)?.closest?.(ANSWER_TILES) ?? null;
       return tile && host.current?.contains(tile) ? tile : null;
     };
     const down = (e: PointerEvent) => {
       const tile = tileIn(e);
-      voided = !!tile && tileMoving(tile);
+      voided = !!tile && (tileMoving(tile) || shifts.shifted(tile));
     };
     const click = (e: MouseEvent) => {
       if (!voided) return;
@@ -81,11 +142,17 @@ export function useSettledTaps(host: RefObject<HTMLElement | null>): void {
       e.stopPropagation();
       e.preventDefault();
     };
+    const scroll = (e: Event) => {
+      if (e.target instanceof Node && host.current?.contains(e.target)) shifts.scrolled();
+    };
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("click", click, true);
+    document.addEventListener("scroll", scroll, true);
     return () => {
+      if (rafOk) cancelAnimationFrame(raf);
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("click", click, true);
+      document.removeEventListener("scroll", scroll, true);
     };
   }, [host]);
 }
