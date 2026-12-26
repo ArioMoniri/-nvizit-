@@ -1014,7 +1014,9 @@
   }
   92%,
   100% {
-    transform: translateY(-1rem) rotate(var(--tilt));
+    /* back down near where it was before the cutter's jump: the pill is gone by then, and it must not reach
+       her words above it */
+    transform: translateY(-0.5rem) rotate(var(--tilt));
   }
 }
 .stg[data-feed][data-scene="settle"] .sg-press > .sg-paperwrap::after {
@@ -1028,7 +1030,7 @@
 }
 /* at rest it stays tilted, as the reference ends; the stamp or the flight straightens it first */
 .stg[data-feed]:not([data-scene]) .sg-press > .sg-paperwrap {
-  transform: translateY(-1rem) rotate(var(--tilt));
+  transform: translateY(-0.5rem) rotate(var(--tilt));
 }
 /* the pill keeps its check through the settle, then gives way to the keys */
 .stg[data-feed][data-scene="settle"] .sg-slot__fill {
