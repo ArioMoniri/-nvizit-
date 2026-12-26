@@ -22,6 +22,11 @@ async function finish(browser: Browser, name: string, level: "subtle" | "full"):
   await new FixtureApi({ resumeAt: "done", presentation: { celebrations: { level } } }).install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");
+  // Warm-up: a cold browser (WebKit on CI) can take seconds to paint the first load, longer than the finish
+  // itself; the finish is then watched on a reload, which mounts it afresh.
+  await expect(page.getByRole("heading", { name: "Tamamlandı" })).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(3500);
+  await page.reload();
   return {
     page,
     close: async () => {
