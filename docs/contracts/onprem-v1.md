@@ -3446,7 +3446,7 @@ card (section 10.4).
 | `redReasons` | Why the visit is red: each source of `_onvizit.red.sources` as its signed `label` and the `answer` given (`"Gebelikte vajinal kanama: Evet"`; the label alone when a source has no answer, `Kırmızı bayrak` when none is labelled); empty when `clinicalSeverity` is `non_red`. |
 | `storyApprovedAt` | When the patient approved the story. |
 | `completion` | `tamamlandı` or `yarım kaldı` (section 10.6). |
-| `completionStatus` | Owner decision 221: `{code, label}`, always filled: `complete` «Tamamlandı», `ended_early` «Erken bitirildi» (the patient asked to finish), `abandoned` «Yarıda kaldı» (page closed or timed out). The EHR's completion column. Labels pending the owner's sign-off. |
+| `completionStatus` | Owner decision 221: `{code, label}`, always filled: `complete` «Tamamlandı», `ended_early` «Erken bitirildi» (the patient asked to finish), `abandoned` «Yarıda kaldı» (page closed or timed out; also a row from before migration `0022`, whose `completion` is NULL and may be an early finish: never read as complete). The EHR's completion column. Labels pending the owner's sign-off. |
 | `respondent` | `hasta`, `ebeveyn`, `çocuk` or `hasta yakını`. |
 | `important` | The must-know chips: `{type, label, value}`. |
 | `patientQuestions` | The patient's questions for the doctor, one per line: `{text, source}`, `source` `görüşme sırasında` or `sonda`. |

@@ -35,11 +35,12 @@ def status_of(extras: Mapping[str, Any] | None, row_completion: str | None = Non
     A block with one of :data:`STATUSES` is taken as it is. RB-63's ``incomplete`` is read by its reason
     (no reason: ``abandoned``). A block that is there but says anything else (an unknown status, not a
     mapping) is ``abandoned``: never a false ``complete`` (C-MED, decision 221). No block at all:
-    ``abandoned`` on a row marked ``incomplete``, else ``complete``; that default is safe because RB-63
-    marks every stopped row ``incomplete`` (rows written before RB-63 were all whole interviews).
+    ``complete`` only on a row marked ``complete``, else ``abandoned``. A row written before RB-63
+    (migration 0022, ``completion`` NULL) may be a patient's own early finish, which wrote a row then,
+    so NULL cannot be read as whole; a caller with no row reads ``abandoned`` too.
     """
     if not isinstance(extras, Mapping) or "completion" not in extras:
-        return "abandoned" if row_completion == "incomplete" else "complete"
+        return "complete" if row_completion == "complete" else "abandoned"
     block = extras.get("completion")
     status = block.get("status") if isinstance(block, Mapping) else None
     if status in STATUSES:
