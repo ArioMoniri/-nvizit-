@@ -3732,7 +3732,7 @@ vsc-controller,
 }
 .stg:not([data-table]) .sg-paper .sg-story > li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.6rem 0.8rem;
   padding: 0.75rem 0.6rem;
@@ -3745,7 +3745,8 @@ vsc-controller,
 }
 /* the fix box takes the whole row under its line */
 .stg:not([data-table]) .sg-paper .sg-story > li > .sg-fix {
-  grid-column: 1 / 4;
+  grid-column-start: 1;
+  grid-column-end: -1;
 }
 /* the kiosk's tall screen: read from a step back */
 @media (min-width: 60rem) and (min-height: 100rem) {
@@ -3764,9 +3765,6 @@ vsc-controller,
     grid-column: 2;
     justify-self: end;
   }
-  .stg:not([data-table]) .sg-paper .sg-story > li > .sg-fix {
-    grid-column: 1 / 3;
-  }
 }
 .stg:not([data-table]) .sg-paper .sg-story > li:last-child {
   border-bottom: 0;
@@ -3777,7 +3775,7 @@ vsc-controller,
 }
 .stg:not([data-table]) .sg-paper .sg-story > li::before {
   align-self: start;
-  min-width: 1.3em;
+  min-width: 0;
   font-weight: 700;
   color: var(--ink-2);
 }
@@ -3855,4 +3853,60 @@ vsc-controller,
   outline: 3px solid #1554b8;
   outline-offset: 2px;
   border-color: #1554b8;
+}
+
+/* Item 4 (no jump when a fix box opens): while the sheet can be fixed, the «Düzelt» column keeps its width even
+   when the buttons step away for an open box, so no line re-wraps under her eyes. */
+.stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
+  grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr) 9.5rem;
+}
+.stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li > .sg-storyfix--line {
+  justify-self: end;
+}
+@media (max-width: 30rem) {
+  .stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
+    grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr);
+  }
+}
+/* her questions to the doctor read at the same size as her story */
+.stg .sg-paper .sg-paper__asks li {
+  color: var(--ink);
+  font-size: calc(1.25rem * var(--tz));
+  line-height: 1.5;
+}
+
+/* Owner rule (v1.0.1): the Vivax name and logo stay on the page in every state. Where it used to step away (an
+   open sheet or the keyboard in landscape, the notepad), it moves to the top inline end, over nothing. */
+@media (min-aspect-ratio: 1/1) {
+  .stg:is([data-sheet], [data-kb]) .sg-foot {
+    opacity: 1;
+    bottom: auto;
+    top: 0.75rem;
+    height: 3.25rem;
+  }
+}
+.stg[data-kb] .sg-foot {
+  opacity: 1;
+}
+.stg[data-notepad] .sg-foot {
+  opacity: 1;
+  visibility: visible;
+  top: 0.75rem;
+  bottom: auto;
+  height: 3.25rem;
+}
+/* a phone in the call (owner: "always"): the mark stays, smaller, at the top inline end over nothing */
+@media (max-aspect-ratio: 1/1) and (max-width: 699px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot {
+    opacity: 1;
+    visibility: visible;
+    top: 0.5rem;
+    inset-inline-end: 0.6rem;
+    height: 2rem;
+    font-size: 0.8125rem;
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot img {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
 }

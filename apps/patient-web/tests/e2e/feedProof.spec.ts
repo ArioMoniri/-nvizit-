@@ -45,7 +45,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           const p = document.querySelector(".stg")?.getAttribute("data-scene") ?? "";
           const last = w.__feed[w.__feed.length - 1]?.phase;
           if (p !== last) w.__feed.push({ phase: p, at: Math.round(performance.now() - t0) });
-        }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-scene"] });
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-scene"] });
       });
       await new FixtureApi(story).install(page);
       await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
@@ -69,8 +69,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         await page.screenshot({ path: `${OUT}/${tag}-1-sweep.png` });
         await page.waitForTimeout(700);
         await page.screenshot({ path: `${OUT}/${tag}-2-feeding.png` });
-        await expect(root).toHaveAttribute("data-scene", "settle", { timeout: 5000 });
-        await page.waitForTimeout(180);
+        // (a big screen's screenshots are slow: the settle may already be under way or past)
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __feed: { phase: string }[] }).__feed.map((p) => p.phase)), { timeout: 5000 }).toContain("settle");
         await page.screenshot({ path: `${OUT}/${tag}-3-settle.png` });
       }
       await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 8000 });
