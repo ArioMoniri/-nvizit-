@@ -343,7 +343,8 @@ async def test_red_of_a_session_that_left_is_written_with_its_rule_and_kept_by_t
     red = content_of(row)["_onvizit"]["red"]
     rules = [s["rule_id"] for s in red["sources"]]
     assert red["value"] is True and rules and "earlier_session" not in rules
-    assert 'data-red="true"' in row["html"] and "Tamamlanmadı" in row["html"]
+    # Decision 221: the stopped visit's status row (left or timed out: "Yarıda kaldı").
+    assert 'data-red="true"' in row["html"] and 'data-completion="abandoned"' in row["html"]
     found = await pod.lookup(one.person.tc)
     shown = dict.fromkeys((HEALTH_DATA, AI_CROSS_BORDER), TEXT_HASH)  # the consent texts are unchanged
     r = await pod.session(found["lookup_id"], "c1", consent_sha256=shown)

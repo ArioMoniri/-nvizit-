@@ -17,8 +17,11 @@ scrolling, and it shows, in this order:
    child reported): the kind and the value of one item, the first that says more than yes / no;
 5. a one-line footer with the time it was written.
 
-A pre-visit stopped before its end (``_onvizit.completion``, RB-63) carries a small "Tamamlanmadı" mark
-under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON. A visit that ran
+Under the reason, one row says the visit's completion status (owner decision 221, :mod:`completion`):
+"Tamamlanma durumu: Tamamlandı / Erken bitirildi / Yarıda kaldı" (``data-completion`` = the status code),
+shown whenever ``_onvizit.completion`` is there; a stopped visit keeps the slim marked strip.
+No unanswered or unreached item is listed;
+the per-item ids stay in the JSON. A visit that ran
 without the model (``_onvizit.degraded.model``, site N7) gets a line above the reason, signed by owner
 decision 162 (``data-degraded="model"``); the reason is then the patient's own words.
 
@@ -52,11 +55,11 @@ from html import escape
 from importlib.resources import files
 from typing import Any
 
+from . import completion
 from .form_map import EXTRAS_KEY, FieldMap
 
 __all__ = [
     "CHIP_KINDS",
-    "INCOMPLETE",
     "META_CONTENT",
     "META_MAP",
     "QUESTIONS_SHOWN",
@@ -156,6 +159,9 @@ _CSS = (
     "font-weight:650;color:var(--ink-2)}"
     '.inc::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;'
     "border:1.5px solid var(--ink-3);vertical-align:1px}"
+    # Decision 221: the same row, unmarked, on a visit that ran to its end
+    ".cmp{padding:5px 16px 6px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px;"
+    "color:var(--ink-3)}"
     "footer{margin:12px 18px 0;font-size:12px;color:var(--ink-3)}"
     "@media print{body{max-width:none;padding:0;background:#fff}"
     ".why,.q ul,.imp div{border:1px solid var(--line)}"
@@ -382,15 +388,19 @@ def _patient_questions(extras: Mapping[str, Any]) -> str:
     )
 
 
-#: RB-63: the doctor's mark of a pre-visit stopped before its end (new wording, listed for sign-off).
-INCOMPLETE = "Tamamlanmadı"
-
-
 def _completion(extras: Mapping[str, Any]) -> str:
-    found = extras.get("completion")
-    if not (isinstance(found, Mapping) and found.get("status") == "incomplete"):
+    """Decision 221: the one status row, marked when the visit did not run to its end.
+
+    Only from a completion block: content without one (written before the producer wrote it on every
+    visit, or a finish-early with ``previsit.save_incomplete`` off) cannot tell, so the card says nothing
+    rather than "Tamamlandı"; the query answer reads the row's column too and is always filled.
+    """
+    if not isinstance(extras.get("completion"), Mapping):
         return ""
-    return f'<p class="inc" data-completion="incomplete">{INCOMPLETE}</p>'
+    status = completion.status_of(extras)
+    kind = "cmp" if status == "complete" else "inc"
+    words = f"{completion.LABEL_TR}: {completion.STATUS_TR[status]}"
+    return f'<p class="{kind}" data-completion="{status}">{escape(words)}</p>'
 
 
 #: Site N7: the doctor's line for a visit that ran without the model. Signed by owner decision 162

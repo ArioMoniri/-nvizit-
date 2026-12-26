@@ -5,7 +5,7 @@
 #
 # source: patient = asked of the patient; staff = measured or written by staff/clinician, NEVER asked
 # of the patient by the booth. derive: how the value is formed from confirmed answers only; an unasked
-# item is shown as "Sorulmadı", never as "Hayır" (P9); a told but unconfirmed fact keeps
+# or unreached item is left empty (owner decision 221), never "Hayır" (P9); a told but unconfirmed fact keeps
 # "Hasta anlattı (doğrulanmadı)". Owner decision of 2026-12-12 ("no names"): no differential, score or
 # "features relevant to the differential" list anywhere, so the Öykü block carries no such list.
 status: signed
@@ -22,7 +22,7 @@ sections:
   - ehr: "Öykü"
     source: patient
     items: [onset, severity, severity_peak, pain_present, pain_score, pain_frequency, pain_sites, pain_qualities, "department complaint modules", "ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn items"]
-    derive: "one deterministic Turkish paragraph from confirmed answers (template per item, section 4.2), then 'Eşlik eden yakınmalar', then 'Sorulup olmadığını belirttiği' (confirmed no); unasked items are listed under 'Sorulmadı'. No differential-derived list (owner decision 2026-12-12)"
+    derive: "one deterministic Turkish paragraph from confirmed answers (template per item, section 4.2), then 'Eşlik eden yakınmalar', then 'Sorulup olmadığını belirttiği' (confirmed no); unasked items are not listed (decision 221: empty). No differential-derived list (owner decision 2026-12-12)"
   - ehr: "Özgeçmiş"
     source: patient
     items: [chronic_illness, chronic_illness_list, chronic_conditions, heart_history, hypertension, diabetes, high_cholesterol, previous_surgery, surgery_list, allergies, allergy_list, current_medicines, medicine_list, family_history, smoking, smoking_years, smoking_per_day, alcohol_use]
@@ -30,7 +30,7 @@ sections:
   - ehr: "Düşme riski var mı?"
     source: patient
     items: [fall_risk]
-    derive: "Evet if any option other than hicbiri, Hayır if hicbiri, Sorulmadı if unasked; the chosen options in brackets"
+    derive: "Evet if any option other than hicbiri, Hayır if hicbiri, empty if unasked (decision 221); the chosen options in brackets"
   - ehr: "Geçmiş gebelik bilgileri (Gravida, Parite, Abortus, D&C, Ektopik, Yaşayan)"
     source: patient
     items: [gravida, parite, abortus, dc_count, ectopic_count, living_children]
@@ -46,7 +46,7 @@ sections:
   - ehr: "Ağrısı var mı?"
     source: patient
     items: [pain_present]
-    derive: "Evet / Hayır / Sorulmadı"
+    derive: "Evet / Hayır / empty if unasked (decision 221)"
   - ehr: "Boy, Kilo, BMI"
     source: patient
     items: [height_cm, weight_kg]
@@ -54,7 +54,7 @@ sections:
   - ehr: "Diyabeti var mı?"
     source: patient
     items: [diabetes, diabetes_treatment]
-    derive: "Evet / Hayır / Sorulmadı, with the treatment in brackets"
+    derive: "Evet / Hayır / empty if unasked (decision 221), with the treatment in brackets"
   - ehr: "Beyan edilen kan grubu"
     source: patient
     items: [blood_group]

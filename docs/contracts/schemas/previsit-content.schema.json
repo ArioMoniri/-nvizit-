@@ -1220,7 +1220,12 @@
           "type": "object",
           "properties": {
             "status": {
-              "const": "incomplete"
+              "enum": [
+                "incomplete",
+                "complete",
+                "ended_early",
+                "abandoned"
+              ]
             },
             "reason": {
               "enum": [
@@ -1228,6 +1233,45 @@
                 "abandoned",
                 "timeout"
               ]
+            },
+            "presented_unanswered": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "uniqueItems": true
+            },
+            "not_reached": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "uniqueItems": true
+            },
+            "skipped_by_patient": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "uniqueItems": true
+            },
+            "not_asked_by_design": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "uniqueItems": true
+            },
+            "covered_by": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
             },
             "screen": {
               "type": [
@@ -1258,7 +1302,6 @@
             }
           },
           "required": [
-            "reason",
             "status"
           ],
           "additionalProperties": false

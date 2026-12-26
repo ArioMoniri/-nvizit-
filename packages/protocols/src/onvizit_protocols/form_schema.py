@@ -20,6 +20,8 @@ _ID = "^[A-Za-z0-9_]+$"
 _TIME = {"type": "string", "format": "date-time"}
 _CSS = r"^[A-Za-z0-9_#.\[\]=\"' :()-]*$"
 _CODE = {"type": "string", "minLength": 1}
+#: Decision 221: item ids of the completion block, in order, each once.
+_IDS = {"type": "array", "items": {"type": "string", "pattern": _ID}, "uniqueItems": True}
 #: One row of a department form's diagnosis list: an ICD suggestion (``form_map.diagnosis_entry_ok``).
 _ENTRY = {
     "type": "object",
@@ -405,19 +407,26 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             "required": ["model"],
             "additionalProperties": False,
         },
-        # RB-63: present only when the pre-visit stopped before its end (``previsit.save_incomplete``).
+        # RB-63: written when the pre-visit stopped before its end (``previsit.save_incomplete``), status
+        # ``incomplete``. Owner decision 221: written on every visit, status complete / ended_early /
+        # abandoned, with the per-item ids (machine data only, never rendered). Both shapes are read.
         "completion": {
             "type": "object",
             "properties": {
-                "status": {"const": "incomplete"},
+                "status": {"enum": ["incomplete", "complete", "ended_early", "abandoned"]},
                 "reason": {"enum": ["finish_early", "abandoned", "timeout"]},
+                "presented_unanswered": _IDS,
+                "not_reached": _IDS,
+                "skipped_by_patient": _IDS,
+                "not_asked_by_design": _IDS,
+                "covered_by": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
                 "screen": {"type": ["string", "null"]},
                 "item_id": {"type": ["string", "null"]},
                 "minute": {"type": ["number", "null"], "minimum": 0},
                 "asked": {"type": "integer", "minimum": 0},
                 "answered": {"type": "integer", "minimum": 0},
             },
-            "required": ["reason", "status"],
+            "required": ["status"],
             "additionalProperties": False,
         },
         # muayene-2 (decision 140): the history topics, each one line of the story's sentences of its items.
