@@ -1,7 +1,7 @@
 """Decision 218 (owner signed the wording and the rule 2026-12-26; C-MED gate): new exertional chest pain is
 RED in kardiyoloji. Exertional and begun today, yesterday or a few days ago: RED. Begun weeks ago: two T0
-follow-ups (under two weeks? still in the last days?); both yes, or «Bilmiyorum» to either, is RED; longer
-is not."""
+follow-ups (under two weeks? still in the last days?); RED when EACH is «Evet» or «Bilmiyorum» (owner's
+reading A); a «Hayır» to either is not RED by 218. Begun months ago is not."""
 
 from __future__ import annotations
 
@@ -89,6 +89,30 @@ def test_months_asks_neither_and_is_not_red_by_218(engine: SessionEngine) -> Non
     state, asked = _visit(engine, cp_trigger="exertion", onset="months")
     assert LT2 not in asked and ONGOING not in asked
     assert not {NEW, RECENT} & set(state.triage["rules_fired"])
+
+
+@pytest.mark.parametrize("ongoing", ["yes", "unknown"])
+@pytest.mark.parametrize("lt2", ["yes", "unknown"])
+@pytest.mark.parametrize("trigger", ["exertion", "both"])
+def test_cmed_unknown_onset_with_each_follow_up_evet_or_bilmiyorum_gives_s_red_cardiac(
+    engine: SessionEngine, trigger: str, lt2: str, ongoing: str
+) -> None:
+    """C-MED gate: exertional chest pain, onset «Bilmiyorum», Q1 and Q2 each Evet/Bilmiyorum → RED card."""
+    rule = next(r for r in engine.registry.pack("kardiyoloji").red_rules if r.id == RECENT)
+    assert rule.script_id == "s_red_cardiac"
+    state, asked = _visit(engine, cp_trigger=trigger, onset="unknown", **{LT2: lt2, ONGOING: ongoing})
+    assert LT2 in asked and ONGOING in asked
+    assert state.triage["level"] == "RED" and RECENT in state.triage["rules_fired"]
+    assert state.red is not None and state.red["script_id"] == "s_red_cardiac"
+
+
+@pytest.mark.parametrize("trigger", ["exertion", "both"])
+def test_cmed_birkac_ay_once_stays_non_red(engine: SessionEngine, trigger: str) -> None:
+    """C-MED gate: exertional pain begun «Birkaç ay önce» (months) asks neither follow-up; not RED."""
+    state, asked = _visit(engine, cp_trigger=trigger, onset="months")
+    assert LT2 not in asked and ONGOING not in asked
+    assert not {NEW, RECENT} & set(state.triage["rules_fired"])
+    assert state.triage["level"] != "RED" and state.red is None
 
 
 @pytest.mark.parametrize("trigger", ["rest", "other"])
