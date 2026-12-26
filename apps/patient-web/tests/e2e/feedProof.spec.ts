@@ -301,3 +301,79 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await ctx.close();
   });
 }
+
+// Chromium's own timeline during the moment (her video paused): where each phase's time goes (style, layout, paint,
+// raster, compositing) and how much of the screen is painted again, so the costly part of a phase is named.
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`profile: where the moment's time goes (${size})`, async ({ browser, browserName }) => {
+    test.skip(browserName !== "chromium", "Chromium's tracing only");
+    test.setTimeout(60_000);
+    const ctx = await browser.newContext({ viewport, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: "no-preference" });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      const stop = () => document.querySelectorAll("video").forEach((v) => {
+        v.pause();
+        v.autoplay = false;
+      });
+      new MutationObserver(stop).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] });
+      document.addEventListener("play", (e) => (e.target as HTMLMediaElement).pause?.(), true);
+      let last = "";
+      const mark = () => {
+        const sc = document.querySelector(".stg")?.getAttribute("data-scene") ?? "rest";
+        if (sc !== last) {
+          last = sc;
+          performance.mark(`phase:${sc}`);
+        }
+      };
+      new MutationObserver(mark).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-scene"], childList: true });
+    });
+    await new FixtureApi(story).install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
+    await page.goto("/");
+    const root = page.locator(".stg");
+    await expect(root).toHaveAttribute("data-feed", /.*/, { timeout: 20_000 });
+    await browser.startTracing(page, { categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "blink.user_timing"] });
+    await expect(root).toHaveAttribute("data-scene", "print", { timeout: 20_000 });
+    await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 10_000 });
+    await page.waitForTimeout(800);
+    const buf = await browser.stopTracing();
+    type Ev = { name: string; ph: string; ts: number; dur?: number; args?: { data?: { clip?: number[]; layerId?: number } } };
+    const evs = (JSON.parse(buf.toString()) as { traceEvents: Ev[] }).traceEvents;
+    const marks = evs.filter((e) => e.name.startsWith("phase:")).sort((a, b) => a.ts - b.ts);
+    const phaseAt = (ts: number) => {
+      let p = "before";
+      for (const m of marks) if (m.ts <= ts) p = m.name.slice(6);
+      return p;
+    };
+    const NAMES = /^(UpdateLayoutTree|Layout|PrePaint|Paint|PaintImage|Layerize|UpdateLayer|Commit|RasterTask|CompositeLayers|Decode Image|ImageDecodeTask|Animation|FunctionCall|EventDispatch|ParseHTML|ScrollLayer)$/;
+    const out: Record<string, Record<string, number>> = {};
+    const paints: Record<string, { n: number; px: number; layers: Set<number> }> = {};
+    for (const e of evs) {
+      if (e.ph !== "X" || !NAMES.test(e.name)) continue;
+      const p = phaseAt(e.ts);
+      out[p] ??= {};
+      out[p]![e.name] = (out[p]![e.name] ?? 0) + (e.dur ?? 0) / 1000;
+      if (e.name === "Paint") {
+        paints[p] ??= { n: 0, px: 0, layers: new Set() };
+        const c = e.args?.data?.clip;
+        if (c && c.length >= 8) paints[p]!.px += Math.abs((c[2]! - c[0]!) * (c[5]! - c[1]!));
+        paints[p]!.n++;
+        if (e.args?.data?.layerId !== undefined) paints[p]!.layers.add(e.args.data.layerId);
+      }
+    }
+    const phases = Object.fromEntries(
+      Object.entries(out).map(([p, m]) => [
+        p,
+        {
+          ms: Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v)]).sort((a, b) => (b[1] as number) - (a[1] as number))),
+          paints: paints[p]?.n ?? 0,
+          paintedMpx: Math.round((paints[p]?.px ?? 0) / 1e5) / 10,
+          layers: paints[p]?.layers.size ?? 0,
+        },
+      ]),
+    );
+    const span = Object.fromEntries(marks.map((m, i) => [m.name.slice(6), Math.round(((marks[i + 1]?.ts ?? m.ts) - m.ts) / 1000)]));
+    log({ tag: `${browserName}-${size}-profile`, profile: { span, phases } });
+    await ctx.close();
+  });
+}
