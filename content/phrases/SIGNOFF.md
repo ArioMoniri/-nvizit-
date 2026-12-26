@@ -386,3 +386,11 @@ Signed off by the owner 2026-12-24, via ON-SITE (#271). The patient's end summar
 |---|---|---|---|---|
 | summary.yourQuestions | Doktorunuza sorularınız | Your questions for the doctor | أسئلتكم للطبيب | Ваши вопросы врачу |
 | summary.yourQuestionsProxy | Doktora sorularınız | Questions for the doctor | الأسئلة للطبيب | Вопросы врачу |
+
+## Pregnancy check: the patient's own words quoted above the question (2026-12-26, owner decision)
+
+Signed off by the owner 2026-12-26, via ON-SITE (#271). On item `pregnancy_stated_verify` the engine sends `question.quote_tr`, the patient's own words, and the booth shows them exactly as sent (plain text) in one line above the question, under this label. The spoken clip stays the signed «Hamile olduğunuzu söylediniz; doğru anladım mı?»; the answers stay Evet / Hayır / Bilmiyorum; when `quote_tr` is null nothing is shown. AR adjusted to plural per decision 157 (the signed «كلماتك:» in the formal plural, same meaning; orchestrator's OK the same day). C-MED gate: GO on the quote commits (27a18e811, ffb762cb5).
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| stage.quoteOf | Sözleriniz: "{quote}" | Your words: "{quote}" | كلماتكم: "{quote}" | Ваши слова: «{quote}» |
