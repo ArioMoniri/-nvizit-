@@ -319,3 +319,64 @@ describe("a tile that has just appeared (the grid replacing the hand-over tiles,
     expect(open).toBe(true);
   });
 });
+
+/** The onset strip (C-MED 2026-12-26, ships with 218 reading A): its cells and its own «Bilmiyorum» key are guarded. */
+function OnsetTray({ onPick }: { onPick: (v: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSettledTaps(ref);
+  return (
+    <div ref={ref}>
+      <div className="sg-glass sg-dock" data-testid="dock">
+        <div className="chatx-onset" role="radiogroup">
+          <button type="button" role="radio" className="chatx-onset__cell" onClick={() => onPick("weeks")}>
+            Birkaç hafta önce
+          </button>
+          <button type="button" role="radio" className="chatx-onset__cell" onClick={() => onPick("months")}>
+            Birkaç ay önce ya da daha da önce
+          </button>
+        </div>
+        <div className="sg-onset-unknown">
+          <div className="sg-row">
+            <button type="button" className="sg-key sg-key--quiet" onClick={() => onPick("unknown")}>
+              Bilmiyorum
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="sg-row">
+        <button type="button" className="sg-key sg-key--quiet" onClick={() => onPick("other-quiet")}>
+          Atla
+        </button>
+      </div>
+    </div>
+  );
+}
+
+describe("the onset strip and its «Bilmiyorum» key are answer tiles (C-MED, with 218)", () => {
+  it("a tap on a moving onset cell or on its «Bilmiyorum» posts nothing; settled, each posts its own code once", async () => {
+    const onPick = vi.fn();
+    render(<OnsetTray onPick={onPick} />);
+    const dock = screen.getByTestId("dock");
+    const weeks = screen.getByText("Birkaç hafta önce");
+    const months = screen.getByText("Birkaç ay önce ya da daha da önce");
+    const unknown = screen.getByText("Bilmiyorum");
+    stub(dock, [transition("height")]);
+    tap(weeks);
+    tap(months);
+    tap(unknown);
+    expect(onPick).not.toHaveBeenCalled();
+    stub(dock, []);
+    await new Promise((r) => setTimeout(r, SHIFT_WINDOW_MS + 100));
+    tap(weeks);
+    tap(months);
+    tap(unknown);
+    expect(onPick.mock.calls.map((c) => c[0])).toEqual(["weeks", "months", "unknown"]);
+  });
+  it("another dock's quiet key stays outside the guard", () => {
+    const onPick = vi.fn();
+    render(<OnsetTray onPick={onPick} />);
+    stub(screen.getByTestId("dock"), [transition("height")]);
+    tap(screen.getByText("Atla"));
+    expect(onPick).toHaveBeenCalledWith("other-quiet");
+  });
+});

@@ -14,9 +14,13 @@ import { useEffect, type RefObject } from "react";
  * (tileMoving) and for instant reflows (createShiftTracker).
  *
  * Only pointer taps on answer tiles are guarded. The keyboard (a click with detail 0), voice answers and the
- * controls outside the tray («Bilmiyorum», «Yazarak cevap ver», the round controls) are never blocked.
+ * controls outside the tray («Bilmiyorum», «Yazarak cevap ver», the round controls) are never blocked, except
+ * the onset strip's own «Bilmiyorum» key, which answers the strip's question (ANSWER_TILES below).
  */
-export const ANSWER_TILES = ".sg-opt, .sg-yes, .sg-no";
+// The onset strip's cells and its «Bilmiyorum» key are answer tiles too (C-MED 2026-12-26, with 218 reading A): a
+// slip between «Birkaç hafta önce» and «Birkaç ay önce» decides a chest-pain RED. The quiet «Bilmiyorum» keys of
+// the other docks stay outside the guard.
+export const ANSWER_TILES = ".sg-opt, .sg-yes, .sg-no, .chatx-onset__cell, .sg-onset-unknown button";
 
 /** Properties whose change moves a tile on screen (its own or an ancestor's box, offset or transform). */
 const MOVES = /^(transform|translate|scale|rotate|left|right|top|bottom|inset|margin|padding|width|height|inline-size|block-size|min-|max-|grid|flex|gap|offset)/;

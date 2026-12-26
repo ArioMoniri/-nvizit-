@@ -1512,7 +1512,22 @@ export default function StageScreen({
       const label = valueLabel(q, value, t, lang);
       tapAnswer(label, () => convo.pick(q, value, label));
     };
-    if (isOnset(q)) return { ...card(<OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />), alt: cancel };
+    // The onset strip, and under it the item's own «Bilmiyorum» as a quiet key like yes/no's (owner approval
+    // 2026-12-26, ships with 218 reading A): it posts onset = unknown. One centred key, label only. The strip's cells
+    // and this key are answer tiles for the tap guard (settleGuard.ts ANSWER_TILES, C-MED 2026-12-26).
+    if (isOnset(q))
+      return {
+        kind: "card",
+        alt: cancel,
+        node: (
+          <>
+            <div className="sg-card">
+              <OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />
+            </div>
+            {unknown ? <div className="sg-onset-unknown">{quietRow(1, false)}</div> : null}
+          </>
+        ),
+      };
     if (isZeroToTen(q)) return { ...card(<ScaleRow label={s.field} onPick={answer} />), alt: cancel };
     if (isStepper(q)) return { ...card(<Stepper q={q} onDone={answer} />), alt: cancel };
     if (q.kind === "date") return { ...card(<DatePick onDone={answer} />), alt: cancel };
