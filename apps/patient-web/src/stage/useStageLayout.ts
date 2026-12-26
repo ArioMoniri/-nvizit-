@@ -28,6 +28,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const lastHair = useRef<number | null>(null);
   const lastRoom = useRef<number | null>(null);
   const lastRef = useRef<string | null>(null);
+  /** Her figure's still layout box (left, top, size, measured in this viewport): see `glide` below. */
+  const still = useRef<{ left: number; top: number; size: number; W: number; H: number } | null>(null);
 
   useEffect(() => {
     const el = root.current;
@@ -196,6 +198,33 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         // The stylesheet places her by the inline start: mirrored for right-to-left.
         el.style.setProperty("--pax", `${getComputedStyle(el).direction === "rtl" ? W - p.x : p.x}px`);
       }
+      // No layout shift as she moves (owner, demo bundle 12, item 4): her layout box stays still, laid out once at the
+      // largest place she takes in this layout (her rest: a peek is never larger, stage/place.ts), and every glide is a
+      // translate and a scale (at most 1, so her clip is never enlarged) from it, with the stylesheet's own timings.
+      // Another viewport, or a larger rest, lays the box out again. In the video hand-over she stands at the corner
+      // (the .sg-rest--mini probe); he takes the place the peek gives.
+      const size = pr.right - pr.left;
+      const b0 = still.current;
+      if (!b0 || b0.W !== W || b0.H !== H || size > b0.size + 0.5) still.current = { left: pr.left, top: pr.top, size, W, H };
+      const b = still.current!;
+      const host = p.mode === "rest" ? { left: pr.left, top: pr.top, size } : { left: p.x - p.size / 2, top: p.y, size: p.size };
+      const mini = el.dataset.stage === "hv" ? el.querySelector<HTMLElement>(".sg-rest--mini") : null;
+      const m = mini ? box(mini) : null;
+      const viva = m && m.right > m.left ? { left: m.left, top: m.top, size: m.right - m.left } : host;
+      // the scale stands on the box's centre (the transform origin her scene animations also turn about)
+      const put = (k: "v" | "c", t: { left: number; top: number; size: number }) => {
+        const z = Math.min(1, t.size / b.size);
+        const shrink = ((1 - z) * b.size) / 2;
+        el.style.setProperty(`--${k}tx`, `${(t.left - b.left - shrink).toFixed(1)}px`);
+        el.style.setProperty(`--${k}ty`, `${(t.top - b.top - shrink).toFixed(1)}px`);
+        el.style.setProperty(`--${k}tk`, z.toFixed(4));
+      };
+      el.style.setProperty("--abx", `${(getComputedStyle(el).direction === "rtl" ? W - b.left - b.size : b.left).toFixed(1)}px`);
+      el.style.setProperty("--aby", `${b.top.toFixed(1)}px`);
+      el.style.setProperty("--abs", `${b.size.toFixed(1)}px`);
+      put("v", viva);
+      put("c", host);
+      el.dataset.glide = "";
       el.dataset.peek = p.mode;
     };
     let frame = 0;
