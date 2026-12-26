@@ -693,7 +693,8 @@
 .stg[data-feed] .sg-paper::after {
   content: "";
   position: sticky;
-  bottom: 0;
+  /* pinned to the paper's own bottom edge (a sticky inset counts from inside the padding, so it reaches past it) */
+  bottom: calc(-1.5rem - var(--btooth));
   display: block;
   /* over the last 0.6rem of the body, the bottom padding and the teeth; it adds no height to the scroll */
   block-size: calc(2.1rem + var(--btooth));
