@@ -40,6 +40,8 @@ export const Question = z.object({
   text_tr: z.string(),
   /** The item's signed short label (newer api); the guide names the subject with it. */
   label_tr: z.string().nullable().optional(),
+  /** v1.0.1 (pregnancy_stated_verify): the patient's own words the check is about; null for every other question. */
+  quote_tr: z.string().nullable().optional(),
   /** Follow-up context (newer api): `about_label` is a signed label the question is about. */
   context: z.object({ about_label: z.string().nullable().optional() }).passthrough().nullable().optional(),
   /** What the patient already told for an item still asked directly (newer api, sim r3 M6): signed label and value. */

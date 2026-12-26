@@ -2175,6 +2175,11 @@ export default function StageScreen({
                     {l.text}
                   </p>
                 )) : null}
+                {state.screen === "question" && state.question?.quote_tr ? (
+                  <p className="sg-pre sg-quote" data-testid="question-quote">
+                    {t.stage.quoteOf(state.question.quote_tr)}
+                  </p>
+                ) : null}
                 <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>

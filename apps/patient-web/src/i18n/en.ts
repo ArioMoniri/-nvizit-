@@ -761,6 +761,8 @@ export const en: Dict = {
   stage: {
     host: "Viva",
     brand: "Vivax",
+    /** v1.0.1 (C-FLOW, item pregnancy_stated_verify): her own words quoted above the check. DRAFT, awaiting the owner's sign-off. */
+    quoteOf: (q: string) => `Your words: "${q}"`,
     call: "Pre-visit talk with Viva",
     summaryOpen: (name: string, n: number, total: number) => `Open the summary of our talk. ${name}, ${n}/${total}`,
     historyOpen: "Open the history of our talk",

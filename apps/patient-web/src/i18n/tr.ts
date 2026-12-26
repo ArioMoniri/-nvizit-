@@ -884,6 +884,8 @@ export const tr = {
   stage: {
     host: "Viva",
     brand: "Vivax",
+    /** v1.0.1 (C-FLOW, item pregnancy_stated_verify): her own words quoted above the check. DRAFT, awaiting the owner's sign-off. */
+    quoteOf: (q: string) => `Sözleriniz: "${q}"`,
     call: "Viva ile ön görüşme",
     summaryOpen: (name: string, n: number, total: number) => `Görüşme özetini aç. ${name}, ${n}/${total}`,
     historyOpen: "Görüşme geçmişini aç",
