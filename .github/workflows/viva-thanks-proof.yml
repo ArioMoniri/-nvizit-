@@ -24,7 +24,7 @@ jobs:
       - name: Base = the hotfix head 450dc4af (before decision 219), for comparison
         if: matrix.side == 'base'
         run: |
-          git fetch -q origin 450dc4af
+          git fetch -q origin 450dc4af0c7c5a3b762badc1b7c8168be5625447
           git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
