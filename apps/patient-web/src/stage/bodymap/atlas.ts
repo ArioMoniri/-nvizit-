@@ -508,11 +508,18 @@ function trunkTree(face: "front" | "back"): Node {
     const M1: XY[] = [[268, 330], [267.6, 380], [267.4, 420], [268.2, 470], [269.6, 516], [271.4, 556]]; // prettier-ignore
     const G1: XY[] = [[270.6, 520], [271.4, 556], [273.6, 600], [276, 640]]; // prettier-ignore
     const ST: XY[] = [[286, 205], [279, 226], [273.4, 256], [271.6, 290], [273.6, 322], [279, 344], [286, 360]]; // prettier-ignore
+    // Owner decision 2026-12-26 (with C-MED): the flank and the outer hip are on the FRONT face too, a strip along the
+    // outline (the patient's right on the viewer's left), so the spot step opens them as the front-view cards show
+    // them. Same leaf codes as the back (yan_*, kalca_*): they roll up to the same booth codes (sag_yan, sag_kalca).
+    const FLF: XY[] = [[251, 360], [252, 390], [253, 420], [252.4, 450], [250, 480], [247, 505]]; // prettier-ignore
+    const HPF: XY[] = [[244, 495], [240, 520], [236, 545], [233, 570], [231, 600]]; // prettier-ignore
+    const flank = (inner: string, s: "sag" | "sol") => (s === "sag" ? Xn(FLF, u("yan_sag"), u(inner)) : Xn(mir(FLF), u(inner), u("yan_sol")));
+    const hip = (inner: string, s: "sag" | "sol") => (s === "sag" ? Xn(HPF, u("kalca_sag"), u(inner)) : Xn(mir(HPF), u(inner), u("kalca_sol")));
     return Yn(C, X3(ST, 300, t("gogus_sag"), t("gogus_orta"), t("gogus_sol")),
-      Yn(L1c, X3(M1, 300, u("karin_ust_sag"), u("karin_mide_ustu"), u("karin_ust_sol")),
-      Yn(L2c, X3(M1, 300, u("karin_yan_sag"), u("karin_gobek"), u("karin_yan_sol")),
+      Yn(L1c, X3(M1, 300, flank("karin_ust_sag", "sag"), u("karin_mide_ustu"), flank("karin_ust_sol", "sol")),
+      Yn(L2c, X3(M1, 300, flank("karin_yan_sag", "sag"), u("karin_gobek"), flank("karin_yan_sol", "sol")),
       Yn(P, X3(M1, 300, u("karin_alt_sag"), u("karin_kasik_ortasi"), u("karin_alt_sol")),
-      Yn(Qc, X3(G1, 300, u("kasik_sag"), u("cinsel_bolge"), u("kasik_sol")), legs))))); // prettier-ignore
+      Yn(Qc, X3(G1, 300, hip("kasik_sag", "sag"), u("cinsel_bolge"), hip("kasik_sol", "sol")), legs))))); // prettier-ignore
   }
   const t = (b: string) => leaf(b, "sirt_g");
   const u = (b: string) => leaf(b, "bel_g");

@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { BodyMap } from "@/stage/BodyMap";
 import { FACES, ROLLUP, atlas, boothOf, inView, type Face, type ViewKey } from "@/stage/bodymap/atlas";
 import { MapOffer } from "@/stage/bodymap/offer";
+import { siteRollup } from "@/stage/bodymap/sites";
 import type { LocaliseRegion } from "@/lib/schemas";
 
 /**
@@ -88,6 +89,28 @@ describe("the drawing", () => {
     // the foot from above: the right foot on the viewer's left, its big toe toward the middle; the sole from below
     expect(left("ftop", "ayak_ustu_sag", "ayak_ustu_sol")).toBe(true);
     expect(left("fsole", "taban_sol", "taban_sag")).toBe(true);
+  });
+
+  it("draws the flank and the outer hip on the FRONT face too (owner, C-MED 2026-12-26): same codes, patient's right on the viewer's left", () => {
+    const pain = siteRollup("pain_sites")!;
+    for (const child of [false, true]) {
+      const A = atlas(child);
+      for (const [leaf, code] of [["yan_sag", "sag_yan"], ["yan_sol", "sol_yan"], ["kalca_sag", "sag_kalca"], ["kalca_sol", "sol_kalca"]] as const) {
+        const at = centre("front", leaf, child);
+        expect(at, `front ${leaf} (child ${child})`).not.toBeNull();
+        // a front tap there records that leaf on the front face, which rolls up to the card's code
+        const hit = A.leafAt("front", at![0], at![1]);
+        expect(hit.code).toBe(leaf);
+        expect(pain(hit.code)).toBe(code);
+        expect(centre("back", leaf, child), `back ${leaf} stays`).not.toBeNull();
+      }
+      const c = (a: string) => centre("front", a, child)![0];
+      expect(c("yan_sag")).toBeLessThan(c("yan_sol"));
+      expect(c("kalca_sag")).toBeLessThan(c("kalca_sol"));
+      // the strip lies along the outline, outside the abdomen's own right column
+      expect(c("yan_sag")).toBeLessThan(c("karin_yan_sag"));
+      expect(c("kalca_sag")).toBeLessThan(c("kasik_sag"));
+    }
   });
 
   it("frames every view of every face (a box to fit the camera on)", () => {
