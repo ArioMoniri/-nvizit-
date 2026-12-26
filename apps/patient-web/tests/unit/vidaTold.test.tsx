@@ -21,7 +21,9 @@ describe("who is heard for a told confirmation (stage/turn heardVoice)", () => {
     expect(heardVoice("host", null, undefined)).toBe("host");
     expect(heardVoice("host", null, "vela")).toBe("vela");
     expect(heardVoice("colleague", null, undefined)).toBe("vela"); // a colleague line without his clip or voice
-    expect(heardVoice("vela", null, "vida")).toBe("vela");
+    // Decision 202 with hotfix 1.0.0a: a told confirmation with no video of Viva's is planned for Vela (`hostLine`),
+    // but the api has Vida say it live: his voice is heard, so his card, never Vela's badge.
+    expect(heardVoice("vela", null, "vida")).toBe("colleague");
   });
 });
 
