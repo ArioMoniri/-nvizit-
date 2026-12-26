@@ -662,7 +662,8 @@ export const ar: Dict = {
       unclear: (label: string) => `لم أفهم تمامًا. أسأل عن ${label}؛ يمكنكم الاختيار من الأسفل أو الإجابة بكلماتكم.`,
       unclearPlain: "لم أفهم تمامًا. يمكنكم الاختيار من الأسفل أو الإجابة بكلماتكم.",
       onsetContext: "عن بداية شكواكم:",
-      acks: ["فهمت.", "شكرًا."],
+      // Owner 2026-12-24 (Turkish «Anladım, teşekkürler.»): one acknowledgement, the signed pair joined; same shape as tr.
+      acks: ["فهمت، شكرًا."],
       intents: {
         why: ["لماذا تسأل", "لماذا تسأل هذا", "لماذا هذا السؤال", "ما علاقة ذلك", "ما دخل هذا", "لماذا"],
         notUnderstood: ["ماذا يعني", "ماذا تقصد", "لم أفهم", "ما معنى هذا", "عفوًا"],
