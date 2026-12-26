@@ -280,6 +280,12 @@
       "maximum": 2000,
       "default": 700
     },
+    "stt.gate_margin_db": {
+      "type": "number",
+      "minimum": 3,
+      "maximum": 30,
+      "default": 9
+    },
     "hearing.quiet_dbfs": {
       "type": "number",
       "minimum": -70,

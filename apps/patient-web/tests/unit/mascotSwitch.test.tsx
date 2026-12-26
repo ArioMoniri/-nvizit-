@@ -102,7 +102,7 @@ describe("Vida introduced: his own character video", () => {
     expect(f.src).toBe(MANIFEST.clips.colleague_idle.file);
     expect(f.loop).toBe(true);
     expect(f.still).toBe(MANIFEST.still.colleague);
-    // Otherwise unchanged: his still with the voice's mouth.
+    // Otherwise his still, with no mouth over it (hotfix 1.0.0a).
     expect(colleagueFrame(false, settings, []).src).toBeNull();
   });
 

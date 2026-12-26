@@ -20,9 +20,10 @@ from __future__ import annotations
 import pytest
 from test_r9_reader import read, term
 
-from onvizit_protocols.answer_support import keyword_fallback
+from onvizit_protocols.answer_support import fold, keyword_fallback
 from onvizit_protocols.edit_reading import read_yes_no_edit
 from onvizit_protocols.medicines import load_lexicons
+from onvizit_protocols.story_context import pregnancy_stated
 from onvizit_protocols.understand import strip_said_words, understand
 
 N, C = "needs_check", "confident"
@@ -130,6 +131,19 @@ def test_c12_the_ne_demek_part_is_set_aside_and_the_rest_read() -> None:
 
 def test_c12_the_question_alone_still_asks() -> None:
     assert understand(PREGNANCY, "ihtimal ne demek?", lexicon=LEX).intent == "not_understood"
+
+
+@pytest.mark.parametrize(("dept", "item_id"), [("dahiliye", "fever_present"), ("noroloji", "vision_change")])
+def test_c12_the_told_pregnancy_stands_when_another_item_is_asked(dept: str, item_id: str) -> None:
+    """3f.2e, C-MED (v1.0.0 sweep): to another item the question about a word stays a clarify request
+    (re-asked, no answer, so no flag recorded); the pregnancy it tells is still read as told: the
+    pregnancy item reads it, checked, and the story states it."""
+    text = "ihtimal ne demek 7 haftalik hamileyim"
+    got = understand(term(dept, item_id), text, lexicon=LEX)
+    assert (got.intent, got.candidates) == ("not_understood", ())
+    told = understand(PREGNANCY, text, lexicon=LEX)
+    assert [(c.value, c.confidence) for c in told.candidates] == [("yes", N)]
+    assert pregnancy_stated([fold(w) for w in text.split()])
 
 
 # --------------------------------------------------------------------------- Major: başka yok

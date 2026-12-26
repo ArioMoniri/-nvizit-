@@ -106,7 +106,6 @@ export function useTcIntro(text: string | null, lang: Lang, enabled: boolean): {
         );
       };
       if (typeof Audio === "undefined") return done();
-      if (typeof crypto === "undefined" || !crypto.subtle) return spoken();
       introClipKey(text, lang).then((key) => play(apiUrl(`/api/v1/clips/${key}.mp3`), spoken), spoken);
     };
     window.addEventListener("pointerdown", start, true);

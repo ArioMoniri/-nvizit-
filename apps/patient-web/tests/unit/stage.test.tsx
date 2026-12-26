@@ -86,10 +86,12 @@ describe("which view shows the session", () => {
     started();
     mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
+    // Hotfix 1.0.0a: the question has no lip-synced video here, so Vela asks it, after her signed introduction
+    // (3f.2): one more line before it, so this waits as long as the other stage tests do.
     await line(/kolunuza/);
     expect(stage()).toHaveAttribute("data-stage", "call");
     expect(document.querySelector(".pw-bubble__text")).toBeNull();
-  });
+  }, 20_000);
 });
 
 describe("the stage, wired to the same session", () => {
@@ -188,13 +190,19 @@ describe("the stage, wired to the same session", () => {
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
     // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
+    // The tap movement is on by default (v1.0.0): a picture with a tap clip stands as its still inside the clip box.
+    const pic = sweat.querySelector(".sg-gl--obj");
+    expect(pic).toHaveClass("sg-clip");
+    expect(pic!.querySelector("img.sg-still")).toHaveAttribute("src", "/stage/icons/droplets.webp");
+    expect(pic!.querySelector("img.sg-still")).toHaveAttribute("alt", "");
     expect(sweat.querySelector('[data-mark="check"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
+    // the answer follows when the movement ends (CLIP_MS), one movement at a time
     await userEvent.click(sweat);
-    expect(sweat).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Çarpıntı" }));
+    await waitFor(() => expect(sweat).toHaveAttribute("aria-pressed", "true"), { timeout: 4000 });
+    const heart = screen.getByRole("button", { name: "Çarpıntı" });
+    await userEvent.click(heart);
+    await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "true"), { timeout: 4000 });
     await userEvent.click(screen.getByRole("button", { name: tr.stage.next }));
     await waitFor(() => expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat", "palpitation"] }));
   }, 20_000);
@@ -270,9 +278,11 @@ describe("the colleague", () => {
     mockApi(await followup());
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/Meslektaşımın size bir sorusu var/);
-    expect(document.querySelector(".sg-who")).toBeNull();
+    // Owner hotfix 1.0.0a (30a6329c): a hand-over line without its own lip-synced video is said by Vela, so
+    // her card may show for it; his card comes only with his question
+    expect(document.querySelector('.sg-who[data-speaker="vida"]')).toBeNull();
     await line(/miligram/);
-    const who = document.querySelector(".sg-who")!;
+    const who = document.querySelector('.sg-who[data-speaker="vida"]')!;
     expect(who).toHaveTextContent("Vida");
     expect(who.querySelector(".sg-wave")).not.toBeNull();
     expect(who.querySelector("img, video, svg")).toBeNull();
@@ -322,9 +332,14 @@ describe("the colleague", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/miligram/);
     expect(screen.queryByText(/Meslektaşımın/)).toBeNull();
-    expect(document.querySelector(".sg-who")).toBeNull();
+    // no colleague: never his card or name; her question without a lip-synced video is voiced by Vela
+    // (owner hotfix 1.0.0a, 30a6329c), so the only card that may show is Vela's
+    expect(document.querySelector('.sg-who[data-speaker="vida"]')).toBeNull();
+    for (const who of document.querySelectorAll(".sg-who")) expect(who).toHaveAttribute("data-speaker", "vela");
+    expect(screen.queryByText(/Vida/)).toBeNull();
     expect(document.querySelector(".sg-col")).toBeNull();
-    expect(stage()).not.toHaveAttribute("data-by");
+    // the caption is marked as the cast's only while Vela's card stands for her voice
+    if (!document.querySelector(".sg-who")) expect(stage()).not.toHaveAttribute("data-by");
   }, 25_000);
 });
 

@@ -264,3 +264,73 @@ def test_0027a_backfills_the_pods_severity_and_clears_its_levels(db_url, raw_dsn
     assert found[ids["cloud"]] == ("YELLOW", "non_red")
     pod = [found[ids["pod_red"]], found[ids["pod_yellow"]]]
     assert not any(level in ("GREEN", "YELLOW") for level, _ in pod)
+
+
+async def _stamp_only(dsn: str, revision: str) -> None:
+    """The pod's ``alembic_version``: one row, the kit line's last revision."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute("DELETE FROM alembic_version")
+        await conn.execute("INSERT INTO alembic_version (version_num) VALUES ($1)", revision)
+    finally:
+        await conn.close()
+
+
+async def _versions(dsn: str) -> set[str]:
+    conn = await asyncpg.connect(dsn)
+    try:
+        return {r["version_num"] for r in await conn.fetch("SELECT version_num FROM alembic_version")}
+    finally:
+        await conn.close()
+
+
+async def _severity_checks(dsn: str) -> dict[str, int]:
+    conn = await asyncpg.connect(dsn)
+    try:
+        rows = await conn.fetch(
+            "SELECT conrelid::regclass::text AS t, count(*) AS n FROM pg_constraint"
+            " WHERE contype = 'c' AND pg_get_constraintdef(oid) LIKE '%clinical_severity%' GROUP BY 1"
+        )
+    finally:
+        await conn.close()
+    return {r["t"]: r["n"] for r in rows}
+
+
+async def _red_not_latched(dsn: str) -> int:
+    """Rows with ``red`` whose ``clinical_severity`` is not ``red``, on both tables (must be none)."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        return await conn.fetchval(
+            "SELECT (SELECT count(*) FROM previsit_record WHERE red AND clinical_severity <> 'red')"
+            " + (SELECT count(*) FROM session_projection WHERE red AND clinical_severity <> 'red')"
+        )
+    finally:
+        await conn.close()
+
+
+@pytest.mark.parametrize("kit_head", ["0035_test_data_purge", "0035a_is_test_fixed"])
+def test_a_kit_line_pod_upgrades_to_head(db_url, raw_dsn, kit_head):
+    """The hospital pod runs the kit-3f line: 0026 -> 0027 -> 0027a -> 0034 -> 0035 -> 0035a, stamped with
+    one row. The train has 0034 and 0035 after 0026, so from that row alembic runs 0027, 0027a and 0034
+    again: the upgrade to head must pass, add nothing twice and leave the pod's rows as they were."""
+    from alembic.script import ScriptDirectory
+
+    cfg = alembic_config(db_url)
+    command.downgrade(cfg, "0026_department_services")
+    ids = asyncio.run(_seed_levels(raw_dsn))
+    # The kit line's order, each step on the schema the previous one left.
+    command.upgrade(cfg, "0027a_backfill_severity")
+    command.upgrade(cfg, "0034_kiosk_errors")
+    command.upgrade(cfg, kit_head)
+    asyncio.run(_stamp_only(raw_dsn, kit_head))
+    before = asyncio.run(_levels(raw_dsn))
+    assert before[ids["pod_red"]] == (None, "red")
+    assert before[ids["pod_yellow"]] == (None, "non_red")
+
+    command.upgrade(cfg, "head")
+
+    assert asyncio.run(_versions(raw_dsn)) == {ScriptDirectory.from_config(cfg).get_current_head()}
+    assert asyncio.run(_levels(raw_dsn)) == before
+    assert {"kiosk_error", "purged_event", "purged_revision"} <= asyncio.run(_tables(raw_dsn))
+    assert asyncio.run(_severity_checks(raw_dsn)) == {"previsit_record": 1, "session_projection": 1}
+    assert asyncio.run(_red_not_latched(raw_dsn)) == 0

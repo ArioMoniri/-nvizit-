@@ -12,16 +12,18 @@ import {
   plan,
   shownStep,
   turnReducer,
+  velaIntroAt,
   type Line,
   type TurnEvent,
   type TurnSettings,
   type TurnState,
 } from "@/stage/turn";
 
-const settings: TurnSettings = { colleagueMode: "voice_only", handoverLine: "Meslektaşımın size bir sorusu var.", returnLine: "Teşekkürler, not aldım. Devam edelim.", bargeIn: true };
+// Viva's lines carry their lip-synced videos (hotfix 1.0.0a: a line of hers without one is Vela's, tested below).
+const settings: TurnSettings = { colleagueMode: "voice_only", handoverLine: "Meslektaşımın size bir sorusu var.", returnLine: "Teşekkürler, not aldım. Devam edelim.", handoverVideo: "/media/mascot/lines/h.mp4", returnVideo: "/media/mascot/lines/r.mp4", bargeIn: true };
 const run = (events: TurnEvent[], from: TurnState = initialTurn) => events.reduce(turnReducer, from);
-const signed: Line = { id: 1, text: "Her gün kullandığınız bir ilaç var mı?", question: true, source: "signed" };
-const lead: Line = { id: 2, text: "Şimdi birkaç kısa soru soracağım.", source: "signed" };
+const signed: Line = { id: 1, text: "Her gün kullandığınız bir ilaç var mı?", question: true, source: "signed", video: "/media/mascot/lines/s.mp4" };
+const lead: Line = { id: 2, text: "Şimdi birkaç kısa soru soracağım.", source: "signed", video: "/media/mascot/lines/l.mp4" };
 const followup: Line = { id: 3, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
 const kinds = (st: TurnState) => st.steps.map((s) => (s.kind === "say" ? `${s.by}:${s.role}` : s.kind));
 /** Finish every step of the script, as the voice and the clips would. */
@@ -230,5 +232,55 @@ describe("voice turn: who speaks (owner decisions 103, 104)", () => {
     const st = through(run([{ type: "lines", lines: [vela], settings }]));
     expect(st.owesReturn).toBe(true);
     expect(kinds(run([{ type: "lines", lines: [signed], settings }], st))).toEqual(["host:return", "check", "host:line"]);
+  });
+});
+
+describe("hotfix 1.0.0a: Viva speaks only in a real lip-synced video", () => {
+  it("a line of hers without a video (or with a stale one) is Vela's, voice only, never Viva's clip", () => {
+    const bare: Line = { id: 7, text: "Şimdi birkaç kısa soru soracağım.", source: "signed", clip: "/api/v1/clips/aa.mp3" };
+    const stale: Line = { ...lead, id: 8, listen: true };
+    const lip: TurnSettings = { ...settings, lipOnly: true };
+    const st = run([{ type: "lines", lines: [bare, stale, signed], settings: lip }]);
+    expect(kinds(st)).toEqual(["vela:line", "vela:line", "check", "host:line"]);
+    const said = st.steps.flatMap((x) => (x.kind === "say" ? [x.line] : []));
+    expect(said[0]).toMatchObject({ video: null, clip: null });
+    expect(said[1]).toMatchObject({ video: null, clip: null });
+    expect(said[2]?.video).toBe(signed.video);
+    // No figure on screen (clips or the mascot off): her lines keep her voice.
+    expect(kinds(run([{ type: "lines", lines: [bare], settings }]))).toEqual(["host:line"]);
+  });
+
+  it("owner (1.0.0a): Viva's own opening lines without a video stay hers, her voice over her listening video", () => {
+    const lip: TurnSettings = { ...settings, lipOnly: true };
+    const intro: Line = { id: -1000, text: "Merhaba, ben Viva.", source: "signed", clip: "/api/v1/clips/bb.mp3", video: null, intro: true };
+    const st = run([{ type: "lines", lines: [intro], settings: lip }]);
+    expect(kinds(st)).toEqual(["host:line"]);
+    const said = st.steps[0]!.kind === "say" ? st.steps[0]!.line : null;
+    expect(said).toMatchObject({ clip: intro.clip, video: null });
+    expect(said?.hostLine).toBeUndefined();
+    // Nothing of Vela's in it: no introduction of hers is owed for it.
+    expect(velaIntroAt([intro], lip, false)).toBe(-1);
+    // Any other line of hers with no video is still Vela's.
+    expect(kinds(run([{ type: "lines", lines: [{ ...intro, intro: undefined }], settings: lip }]))).toEqual(["vela:line"]);
+  });
+
+  it("the hand-over and return lines without their videos are Vela's too", () => {
+    const plain: TurnSettings = { ...settings, handoverVideo: null, returnVideo: null, lipOnly: true };
+    const st = run([{ type: "lines", lines: [followup], settings: plain }]);
+    expect(kinds(st)).toEqual(["vela:handover", "lookaway", "colleague:line", "lookback"]);
+  });
+
+  it("3f.2: Vela's introduction comes before a return or hand-over line that is hers now", () => {
+    const lip: TurnSettings = { ...settings, lipOnly: true, returnVideo: null, handoverVideo: null };
+    // A return owed and no video of it: before everything, and planned before the return line.
+    expect(velaIntroAt([signed], lip, true)).toBe(0);
+    const meet: Line = { id: -2000, text: "Ben Vela.", source: "side", speaker: "vela", meet: true };
+    const st = turnReducer({ ...initialTurn, owesReturn: true }, { type: "lines", lines: [meet, signed], settings: lip });
+    expect(kinds(st).slice(0, 2)).toEqual(["vela:line", "vela:return"]);
+    expect(st.steps[0]!.kind === "say" && st.steps[0]!.line.text).toBe("Ben Vela.");
+    // A hand-over without its video: before the colleague's question.
+    expect(velaIntroAt([signed, followup], lip, false)).toBe(1);
+    // Everything of Viva's has its video: nothing of Vela's, no introduction.
+    expect(velaIntroAt([signed, followup], settings, false)).toBe(-1);
   });
 });

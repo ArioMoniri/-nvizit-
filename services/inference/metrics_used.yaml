@@ -62,6 +62,18 @@ metrics:
     type: counter
     labels: [result, reason]
     help: Hearing events (one per utterance) by verdict and its main reason
+  - name: onvizit_inference_stt_gate_dropped_seconds_total
+    type: counter
+    labels: []
+    help: Seconds of voice under the STT gate's level, never sent to the endpoint
+  - name: onvizit_inference_stt_gate_missed_total
+    type: counter
+    labels: []
+    help: Stretches of voice under the STT gate's level ended by a pause (utterances never transcribed)
+  - name: onvizit_inference_stt_relay_errors_total
+    type: counter
+    labels: [stage]
+    help: STT relay task failures other than the adapter's, by stage
   - name: onvizit_inference_icd_codes_total
     type: counter
     labels: [stage]

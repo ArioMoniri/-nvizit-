@@ -14,7 +14,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { bindLineTiming, lineShown, setLineItem } from "@/lib/lineTiming";
-import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
+import { exampleChips, fold, intentOf, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
 import { ListReplyCard } from "@/chat/ListReplyCard";
@@ -57,7 +57,7 @@ import { idleStep, initialIdle, playable, seedOf, seeded, type IdleClock, type I
 import { COLLEAGUE_CLIPS, HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, toldQuiet, velaMet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, velaIntroAt, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -121,6 +121,9 @@ interface DockSpec {
  * and typing is always one tap away; the patient may cut in at any moment by voice or touch.
  */
 
+/** The longest the finish's next question waits for the fatigue_ok line to be said (owner, bundle 2). */
+export const FATIGUE_WAIT_MS = 12_000;
+
 export default function StageScreen({
   sessionId,
   state,
@@ -134,7 +137,8 @@ export default function StageScreen({
   phrases,
   presentation,
   children,
-}: ScreenProps & { phrases: Phrases | null; presentation: Presentation; children?: ReactNode }) {
+  notice,
+}: ScreenProps & { phrases: Phrases | null; presentation: Presentation; children?: ReactNode; /** The booth's error notice: it stands in her words' lane, under them, never over the keys. */ notice?: ReactNode }) {
   const { t, lang } = useI18n();
   const s = t.stage;
   const reduced = usePrefersReducedMotion();
@@ -175,6 +179,8 @@ export default function StageScreen({
       bargeLevel: presentation.voice.barge_level,
       handoverVideo: videoFor(lines.handover_line.trim()),
       returnVideo: videoFor(lines.return_line.trim()),
+      // Owner hotfix 2026-12-24 (1.0.0a): with her figure on screen, no lip-synced video means Vela says the line.
+      lipOnly: presentation.mascot.enabled && presentation.mascot.clips_enabled,
     }),
     [presentation, lines, videoFor],
   );
@@ -217,6 +223,18 @@ export default function StageScreen({
   const [heardPick, setHeardPick] = useState<(Heard & { codes: string[]; sttRunId: string | null; audio: Promise<Blob | null>; words: SttWord[] }) | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
+  /**
+   * Owner bug (hotfix 1.0.0a): the tired offer showed the free-text field with what the microphone heard
+   * («Efendim?») held in it, and the keyboard. Under the offer only its two answers count: the heard words
+   * and the keyboard are dropped as it opens, and a spoken reply is only its yes («Evet, bitirelim») or its
+   * no («Devam edelim»); anything else repeats the question, never goes to the field.
+   */
+  const tiredOpen = useRef(false);
+  const openTired = useRef<() => void>(() => undefined);
+  /** The fatigue_ok line being said before the finish's next question is shown (see confirmTired). */
+  const finishAfter = useRef<{ text: string; done: () => void } | null>(null);
+  const fatigueSeen = useRef(false);
+  const confirmTired = useRef<() => void>(() => undefined);
   // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
   const [reporting, setReporting] = useState(false);
   const reportEntry = useRef<HTMLButtonElement | null>(null);
@@ -313,6 +331,50 @@ export default function StageScreen({
     send({ type: "drop" });
     setHeardPick(null);
   };
+  useLayoutEffect(() => {
+    tiredOpen.current = tired;
+    openTired.current = () => {
+      dropHeard();
+      setKb(false);
+      setTired(true);
+    };
+    confirmTired.current = () => {
+      setTired(false);
+      setSheet(null);
+      setPadOut(false);
+      // Owner (bundles 2, 4): after «Evet, bitirelim» Viva says the signed fatigue_ok line, only when important
+      // questions are still due (the finish's answer brings one); with none due the visit just ends, unsaid. The
+      // question it brings is shown once the line has been said, so the two never overlap.
+      const line = phrases?.fatigue_ok?.trim();
+      void act(async (a) => {
+        const next = await a.finishEarly(sessionId, "tired");
+        if (!line || next.screen !== "question" || !next.question) return next;
+        dispatch({ type: "say", text: line });
+        if (!maySpeak) return next;
+        await new Promise<void>((done) => {
+          finishAfter.current = { text: line, done };
+          fatigueSeen.current = false;
+          // Never said (no voice came for it): the question comes anyway.
+          window.setTimeout(() => {
+            if (finishAfter.current?.done === done) finishAfter.current = null;
+            done();
+          }, FATIGUE_WAIT_MS);
+        });
+        return next;
+      });
+    };
+  });
+  useEffect(() => {
+    const wait = finishAfter.current;
+    if (!wait) return;
+    const i = turn.steps.findIndex((x) => x.kind === "say" && x.line.text === wait.text);
+    if (i >= 0) fatigueSeen.current = true;
+    // Its step was planned and is now done (the turn moved past it), or its turn was replaced after it was seen.
+    if (!fatigueSeen.current || (i >= 0 && turn.at <= i)) return;
+    finishAfter.current = null;
+    wait.done();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the turn only
+  }, [turn.steps, turn.at]);
   /**
    * #472 (owner report, kit 3f): the patient goes from the microphone to the keyboard mid-answer. What the
    * microphone heard so far (its final and interim words) goes into the field after what is already typed,
@@ -351,7 +413,7 @@ export default function StageScreen({
         setKb(true);
         setFocusKey((n) => n + 1);
       },
-      tired: () => setTired(true),
+      tired: () => openTired.current(),
     };
   });
 
@@ -387,7 +449,7 @@ export default function StageScreen({
       send({
         type: "lines",
         settings,
-        lines: opening.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text) })),
+        lines: opening.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text), intro: true })),
       });
       return;
     }
@@ -413,11 +475,12 @@ export default function StageScreen({
     // right before the first line known to be hers when the turn is planned (hers by the api, a side line). A host
     // line the api voices with Vela only at its TTS answer (no clip of the host's on that pod) is the clip
     // manifest's to fix (#487), not a reason to name Vela before a line the host may well say herself.
-    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side";
+    // Owner hotfix 2026-12-24 (1.0.0a): a line of Viva's without a real lip-synced video is Vela's too (turn.plan).
+    // The hand-over and return lines without their videos are hers too, so the introduction may come first of all.
     const meet = velaIntro.replace(/\{name\}/g, presentation.vela.name).trim();
-    const first = meet && !velaMet(sessionId) ? lines.findIndex(velaMay) : -1;
+    const first = meet && !velaMet(sessionId) ? velaIntroAt(lines, settings, turn.owesReturn) : -1;
     if (first >= 0) {
-      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null });
+      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null, meet: true });
     }
     // #429: words heard and not yet sent when a new turn starts are dropped with their socket: a final still
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
@@ -635,6 +698,19 @@ export default function StageScreen({
     const text = r.text.trim() || outbox;
     sttReset();
     send({ type: "sent" });
+    if (tiredOpen.current) {
+      // The tired offer: yes or no, nothing else (owner bug, hotfix 1.0.0a).
+      send({ type: "settled" });
+      const said = fold(text, lang);
+      const stay = fold(t.common.tiredConfirmNo, lang).split(" ")[0] ?? "";
+      const pick = replyYesNo(text, t, lang) ?? (said === fold(t.common.tiredConfirmYes, lang) ? "yes" : stay && said.startsWith(stay) ? "no" : null);
+      window.setTimeout(() => {
+        if (pick === "yes") confirmTired.current();
+        else if (pick === "no") setTired(false);
+        else if (maySpeak) speech.replay({ id: Date.now(), text: t.common.tiredConfirmTitle, clip: null });
+      }, 0);
+      return;
+    }
     if (inIntro) {
       // Before the first question there is nothing to answer: a spoken yes begins, anything else waits.
       const yes = replyYesNo(text, t, lang) === "yes";
@@ -646,6 +722,13 @@ export default function StageScreen({
     // #429: where the words go is decided by what is on screen: a named option is shown pressed on its
     // tiles (a multi-choice tick waits for "İleri"); the field never opens over the options.
     const a = chat.ask;
+    // Owner (bundle 3): with "what we heard" on, a heard stop phrase (the existing stop intent, «yoruldum»…) is never
+    // held in the field to confirm: it opens the tired offer at once, as it does with the setting off.
+    if (presentation.voice.confirm_heard && a?.kind === "question" && state.can_finish_early && !(state.screen === "red_core" || !!state.red) && intentOf(text, t, lang) === "stop") {
+      send({ type: "settled" });
+      window.setTimeout(() => openTired.current(), 0);
+      return;
+    }
     const itemId = a?.kind === "question" ? a.q.item_id : questionId;
     const shown = shownRef.current;
     const codes = a?.kind === "question" && shown && itemId ? heardCodes(a.q, shown, { itemId, text, words }, t, lang) : [];
@@ -769,7 +852,7 @@ export default function StageScreen({
   const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
   // Owner addendum 2026-12-22, item 6: the colleague is on screen while the opening line that names her is
   // said: on video her figure beside the host (the hand-over's layout), by voice her card with her tablet.
-  const meets = inIntro && shown?.by === "host" ? introduced(shown.line.text, castNames) : [];
+  const meets = inIntro && (shown?.by === "host" || shown?.line.hostLine) ? introduced(shown.line.text, castNames) : [];
   const meetVida = meets.includes("vida");
   // A host line that names Vela shows her badge too: she is never named without it (item 7).
   const meetVela = meets.includes("vela");
@@ -786,10 +869,13 @@ export default function StageScreen({
     const key = sayHost.line.clip ?? "";
     lipsFallback(lineVideos.ready ? (key ? "no line video for this clip key" : "line has no clip key (live speech)") : "line video index not loaded", key || sayHost.line.text.slice(0, 40));
   }, [phase, sayHost, lip, lineVideos.ready]);
+  // Owner hotfix 2026-12-24 (1.0.0a): while Vela speaks (her own lines and every line of Viva's without a real
+  // lip-synced video), Viva stays on her listening video, facing the patient: no turn away, no drawn mouth.
+  const velaNow = phase === "colleague" && voiceAt(step) === "vela";
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
-    toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
-  }, [phase, lip, video, vidaTurn, withHim]);
+    toMascot({ type: "turn", phase: velaNow ? "listening" : withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
+  }, [phase, lip, video, vidaTurn, withHim, velaNow]);
   // RB-54: while the patient answers Vida he notes on his tablet: no pen, a soft tap now and then.
   const tablet = noteSound(vidaTurn) === "tablet";
   const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled && !tablet, penVolume: presentation.pen_sound.volume, rate };
@@ -1154,6 +1240,9 @@ export default function StageScreen({
   const optionsNow = !!optionsFor && revealNow({ scriptDone, maySpeak, muted: turn.muted, typing: kb });
   useEffect(() => {
     if (!optionsFor || optionsShownFor === optionsFor) return;
+    // Marks this question's options as shown once revealed (a one-way latch per question, kept as an effect so
+    // the reveal timing stays exactly as signed for v1.0.0).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (optionsNow) return setOptionsShownFor(optionsFor);
     if (voiceAsking(phase)) return;
     const id = window.setTimeout(() => setOptionsShownFor(optionsFor), OPTIONS_AFTER_MS);
@@ -1490,6 +1579,7 @@ export default function StageScreen({
               label={q.text_tr}
               onPick={pickOne}
               animate={presentation.stage.icon_animations}
+              multi={multi}
               item={q.item_id}
               typing={tray ? undefined : { label: s.typeAnswer, onClick: () => openKb() }}
               trailing={
@@ -1844,7 +1934,7 @@ export default function StageScreen({
   // the React Compiler memoizes it (a manual memo on `shown` could not be preserved).
   const leadBefore = shown?.line.question ? turn.steps.slice(0, turn.steps.indexOf(shown)) : [];
   const lead = leadBefore
-    .filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line")
+    .filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && (x.by === "host" || !!x.line.hostLine) && x.role === "line")
     .slice(-2)
     .map((x) => x.line);
   // The speaker label drives what is on screen (owner addendum 2026-12-22, item 7): Viva her figure, Vida her
@@ -1949,7 +2039,7 @@ export default function StageScreen({
     <>
       {sizeTools}
       {state.can_finish_early ? (
-        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+        <Key kind="quiet" disabled={busy} onClick={() => openTired.current()}>
           {s.summary.tired}
         </Key>
       ) : null}
@@ -1975,7 +2065,7 @@ export default function StageScreen({
         </div>
       ) : null}
       {state.can_finish_early ? (
-        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+        <Key kind="quiet" disabled={busy} onClick={() => openTired.current()}>
           {s.summary.tired}
         </Key>
       ) : null}
@@ -2038,7 +2128,8 @@ export default function StageScreen({
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
-          {video && !velaTurn && presentation.mascot.enabled ? (
+          {/* Hotfix 1.0.0a: an opening line of Viva's that Vela says still shows him while it names him. */}
+          {video && (!velaTurn || meetFigure) && presentation.mascot.enabled ? (
             <Mascot
               className="sg-col"
               // Owner 2026-12-24: while the host introduces him, his own character video (loaded ahead through the opening).
@@ -2070,12 +2161,10 @@ export default function StageScreen({
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long || speech.missed?.id === line.id ? 0 : undefined}>
                 {byCol ? (
                   <SpeakerCard speaker={shownCast?.mark === "wave" ? "vela" : "vida"} name={offName} live={(phase === "colleague" || (shownBy === "vela" && speech.speaking === line.id)) && sounding} level={speech.level} lens={lens} />
-                ) : (
-                  <>
-                    {meetVida ? <SpeakerCard speaker="vida" name={presentation.colleague.name} live={false} level={speech.level} lens={lens} intro /> : null}
-                    {meetVela ? <SpeakerCard speaker="vela" name={presentation.vela.name} live={false} level={speech.level} lens={lens} intro /> : null}
-                  </>
-                )}
+                ) : null}
+                {/* Hotfix 1.0.0a: an opening line of Viva's said by Vela still shows who it names (Vela's badge once). */}
+                {meetVida ? <SpeakerCard speaker="vida" name={presentation.colleague.name} live={false} level={speech.level} lens={lens} intro /> : null}
+                {meetVela && !(byCol && shownCast?.mark === "wave") ? <SpeakerCard speaker="vela" name={presentation.vela.name} live={false} level={speech.level} lens={lens} intro /> : null}
                 {aside && !byCol ? (
                   <p className="sg-pre sg-aside" role="status">
                     {aside.text}
@@ -2104,6 +2193,9 @@ export default function StageScreen({
               </p>
             ) : null}
             {micFault ? <MicNotice info={micFault} onType={openKb} onRetry={stt.retry} /> : null}
+            {/* Owner bug (bundle 4): a failed request's notice in the words' lane, like the microphone's: never over
+                the answer keys, the dock, her words or the island. */}
+            {notice ? <div className="sg-notice">{notice}</div> : null}
             </div>
             {/* Beside the keyboard sheet the way out stands under her words, not under the keys. */}
             {dock.alt && osk ? (
@@ -2152,9 +2244,9 @@ export default function StageScreen({
               <ReportIssueButton ref={reportEntry} open={reporting} onOpen={() => setReporting(true)} />
             </Glass>
           ) : null}
-          {/* #441: the note's Dynamic Island encloses this row (behind it) and opens under it: never over a control. */}
-          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           </div>
+          {/* #441, hotfix 1.0.0a: the note's Dynamic Island, a black pill centred under this row (notch.css): never over a control. */}
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
 
           <div ref={heardRef}>
             <Glass lens={lens} className="sg-heard" gone={!heardShown} aria-label={s.heard}>
@@ -2260,18 +2352,7 @@ export default function StageScreen({
               <Button variant="quiet" size="lg" onClick={() => setTired(false)}>
                 {t.common.tiredConfirmNo}
               </Button>
-              <Button
-                variant="primary"
-                size="lg"
-                loading={busy}
-                onClick={() => {
-                  setTired(false);
-                  setSheet(null);
-                  setPadOut(false);
-                  if (phrases) dispatch({ type: "say", text: phrases.fatigue_ok });
-                  void act((a) => a.finishEarly(sessionId, "tired"));
-                }}
-              >
+              <Button variant="primary" size="lg" loading={busy} onClick={() => confirmTired.current()}>
                 {t.common.tiredConfirmYes}
               </Button>
             </div>

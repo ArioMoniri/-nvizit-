@@ -370,6 +370,7 @@ def build_services(
         record=medlog.write,
         silence_commit_ms=settings.stt_silence_commit_ms,
         interim_ms=settings.hearing_interim_ms,
+        gate_margin_db=settings.stt_gate_margin_db,
     )
     characters = CharacterVoices.from_settings(settings)
     live = LiveSpeech(

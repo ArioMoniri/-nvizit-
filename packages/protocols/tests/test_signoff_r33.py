@@ -96,11 +96,14 @@ COMBINED_TABLE_VERSIONS = {"goz_hastaliklari": "0.1.3"}
 R40_VERSIONS = {"pediatri": "0.1.5"}
 #: Pack revision 41 (owner decision 214; test_signoff_r41): the children questions on one screen.
 R41_VERSIONS = {"common": "0.1.19"}
+#: Pack revision 43 (signed by the owner 2026-12-24; test_urine_screen): the dahiliye urine screen.
+R43_VERSIONS = {"dahiliye": "0.1.14"}
 LATER_VERSIONS = {
     "noroloji": "0.1.11",
     **R38_VERSIONS,
     **R40_VERSIONS,
     **R41_VERSIONS,
+    **R43_VERSIONS,
     "kadin_dogum": "0.1.9",
 }  # kadin_dogum: combined at
 # integration with revisions 34 and 35 on the hospital line

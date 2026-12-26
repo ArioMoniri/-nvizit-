@@ -8,7 +8,7 @@
  * patient why); nothing celebrates a skip or an "I do not know"; the reward never depends on WHAT was
  * answered; no points, streaks or scores; no sound; nothing blocks input; in-flow moments last at most
  * 1.6 s and the finish 3 s; reduced motion and low power leave state changes only; one particle effect
- * per section and none within 20 s of the last. Adults get no stars or confetti: light motes at `full`.
+ * per section and none within 20 s of the last. Adults get no stars or confetti: light motes at `full`, and at the finish also a lighter burst at `subtle`.
  */
 export type Level = "off" | "subtle" | "full";
 export type AnswerKind = "given" | "unknown" | "skipped";
@@ -58,6 +58,8 @@ export const FINISH_MAX_MS = 3000;
 /** No particle effect within this long of the previous one. */
 export const PARTICLE_GAP_MS = 20_000;
 export const MOTES = 12;
+/** The finish at `subtle`: a lighter burst than `full`. */
+export const FINISH_SUBTLE_MOTES = 10;
 
 const NOTHING: Reward = { card: "none", skipChip: false, bump: false, disc: "none", ripple: false, stamp: false, motes: 0, ms: 0 };
 
@@ -82,7 +84,12 @@ export function reward(event: VisitEvent, g: Gate): Reward {
     }
     case "visitDone":
       if (g.quiet) return { ...NOTHING, disc: "ink", ms: 340 };
-      return { ...NOTHING, disc: "green", stamp: moving, motes, ms: moving ? (motes ? 2700 : 1840) : 160 };
+      {
+        // v1.0.0 (owner, 2026-12-24: "the celebrations do not play"): the finish plays its light motes once at
+        // `subtle` too (fewer than at `full`); never after a red flag, never under reduced motion or low power.
+        const fin = level === "full" ? motes : moving && level === "subtle" && (g.sinceParticles == null || g.sinceParticles >= PARTICLE_GAP_MS) ? FINISH_SUBTLE_MOTES : 0;
+        return { ...NOTHING, disc: "green", stamp: moving, motes: fin, ms: moving ? (fin ? 2700 : 1840) : 160 };
+      }
   }
 }
 

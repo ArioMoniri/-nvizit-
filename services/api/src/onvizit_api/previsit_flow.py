@@ -1244,7 +1244,10 @@ class PrevisitFlow:
             raise _refused("story_not_ready", "Öykünüz henüz hazır değil.")
         m = await self._materials(svc, db, loaded, previsit_id)
         assert m is not None
-        return _story_view(loaded, m)
+        view = _story_view(loaded, m)
+        # Owner decision (2026-12-24): the patient's questions for the doctor on their own end summary too.
+        view["patient_questions"] = await closing_question.own_words(svc, db, loaded)
+        return view
 
     async def decide(
         self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID, decision: str, story_sha256: str
@@ -1906,7 +1909,8 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
         "session_id": str(loaded.session_id),
         "language": m.language,
         "story_sha256": sha,
-        "text": f"{story['text']} {closing}".strip(),
+        # The stored story the patient approves (``patient_story``); the closing is a booth line only.
+        "text": str(story["text"]),
         "sentences": [
             {
                 "n": int(s["n"]),

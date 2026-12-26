@@ -183,8 +183,11 @@ describe("#472: what the microphone heard carries over", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
     await speak("göğsüm sıkışıyor");
     act(() => mic.voice(false));
-    // The pause after the last words: what was heard goes to the field (what we heard, RB-67), after the typed words.
+    // The pause after the last words: what was heard follows the typed words (what we heard, RB-67). Owner request
+    // 2026-12-24: they are shown with «Düzenle», no keyboard; its tap opens the field with all of them.
     await act(() => vi.advanceTimersByTimeAsync(4000));
+    await waitFor(() => expect(screen.getByTestId("held-words").textContent).toBe("dün başladı göğsüm sıkışıyor"), { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: tr.stage.heardEdit }));
     await waitFor(async () => expect((await field()).value).toBe("dün başladı göğsüm sıkışıyor"), { timeout: 5000 });
   }, 40_000);
 });
