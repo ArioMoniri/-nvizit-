@@ -4,6 +4,7 @@ only, never the dot."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
 from tests.test_answer_integrity import answer_until, reply, to_question
+from tests.test_local_auth import _rows
 
 pytestmark = pytest.mark.integration
 make_app = redflag.make_app
@@ -30,16 +32,37 @@ def _body(value: Any, spot: Any = None, ts: str = "s1") -> dict[str, Any]:
     return body if spot is None else {**body, "spot": spot}
 
 
-async def test_a_spot_outside_the_picked_card_is_refused(make_app, staff_headers, inference) -> None:
+async def test_a_spot_that_does_not_fit_is_dropped_and_the_answer_stands(
+    make_app, staff_headers, inference, raw_dsn
+) -> None:
+    """C-MED gate: a spot is optional; a bad one (UI bug, atlas drift) never costs the answer its cards."""
     async with client_for(make_app()) as client:
         sid, _ = await _at_sites(client, staff_headers, inference)
-        # karin_alt_sol rolls up to «Alt karın», not «Karın»
-        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=_body(["karin"], [TAP]))
-        assert r.status_code == 422 and r.json()["error"]["code"] == "spot_mismatch", r.text
+        good = {**TAP, "code": "alt_karin"}
+        # karin_alt_sol rolls up to «Alt karın», not «Karın»: that entry is dropped, the other kept
         r = await client.post(
-            f"/api/v1/sessions/{sid}/answers", json=_body(["karin"], [{**TAP, "code": "bel"}], "s2")
+            f"/api/v1/sessions/{sid}/answers", json=_body(["karin", "alt_karin"], [TAP, good])
         )
-        assert r.status_code == 422, r.text
+        assert r.status_code == 200, r.text
+        assert "bölgeye ait değil" not in r.text  # no spot error reaches the patient
+        r = await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+        items = {i["item_id"]: i for s in r.json()["sections"] for i in s["items"]}
+        value = items["pain_sites"]["value_tr"]
+        assert value.startswith("Karın") or "Karın" in value  # both cards recorded
+        assert "Alt karın · işaretlenen yer (yaklaşık): sol iliak bölge (sol alt kadran)" in value
+        assert "Karın · işaretlenen yer" not in value and "Karın · tam yer" not in value
+    rows = await _rows(raw_dsn, "SELECT payload::text AS p FROM events WHERE type = 'answer_recorded'")
+    stored = [json.loads(x["p"]) for x in rows if '"spot' in x["p"]]
+    assert stored[-1]["value"] == ["karin", "alt_karin"]
+    assert [e["code"] for e in stored[-1]["spot"]] == ["alt_karin"]
+    assert stored[-1]["spot_dropped"] == [{"code": "karin", "reason": "spot_mismatch"}]
+    audit = await _rows(
+        raw_dsn, "SELECT details::text AS d FROM audit_log WHERE action = 'booth.spot_dropped'"
+    )
+    assert [json.loads(a["d"]) for a in audit] == [
+        {"item_id": "pain_sites", "dropped": [{"code": "karin", "reason": "spot_mismatch"}]}
+    ]
+    assert all('"x"' not in a["d"] for a in audit)  # no dot in the audit
 
 
 async def test_staff_read_the_signed_words_and_never_the_dot(make_app, staff_headers, inference) -> None:

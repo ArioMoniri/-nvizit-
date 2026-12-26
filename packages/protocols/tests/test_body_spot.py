@@ -201,6 +201,24 @@ def test_head_face_neck_and_groin(leaf: str, term: str) -> None:
         assert bs.text_tr(tap(leaf, face, col, 1)) == term
 
 
+def test_sift_drops_only_the_entries_that_do_not_fit() -> None:
+    good = tap("karin_alt_sag", "front", code="alt_karin")
+    bad = tap("karin_alt_sag", "front", code="karin")  # rolls up to «Alt karın», not «Karın»
+    kept, dropped = bs.sift(
+        "pain_sites", ["karin", "alt_karin"], [bad, good, good, {"code": "x", "skipped": 1}]
+    )
+    assert [k["code"] for k in kept] == ["alt_karin"]
+    assert dropped == [
+        {"code": "karin", "reason": "spot_mismatch"},
+        {"code": "alt_karin", "reason": "spot_mismatch"},  # named twice
+        {"code": "x", "reason": "spot_mismatch"},  # not picked
+    ]
+    assert bs.sift("chief_complaint", "x", [good]) == (
+        [],
+        [{"code": "alt_karin", "reason": "spot_not_allowed"}],
+    )
+
+
 def test_the_genital_area_never_has_a_spot() -> None:
     assert bs.text_tr(tap("cinsel_bolge", "front")) is None
     for item in ("pain_sites", "skin_sites"):

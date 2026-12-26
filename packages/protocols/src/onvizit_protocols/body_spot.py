@@ -34,6 +34,7 @@ __all__ = [
     "line_tr",
     "lines",
     "rollup",
+    "sift",
     "text_tr",
 ]
 
@@ -168,6 +169,25 @@ def _fraction(v: Any) -> bool:
     return isinstance(v, int | float) and not isinstance(v, bool) and 0.0 <= float(v) <= 1.0
 
 
+def sift(
+    item_id: str, value: Any, spots: Iterable[Mapping[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """The entries :func:`check` accepts one by one, and the dropped ones as ``{code, reason}`` (the card code
+    and the error code; no dot). C-MED gate 2026-12-26: a spot is optional; a bad one never costs the answer
+    its cards. A dropped card reads as if its step was not offered (no line)."""
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, str]] = []
+    for s in spots:
+        code = str(s.get("code") or "") if isinstance(s, Mapping) else ""
+        try:
+            if not isinstance(s, Mapping) or any(k["code"] == code for k in kept):
+                raise SpotError("spot_mismatch", "spot card named twice")
+            kept += check(item_id, value, [s])
+        except SpotError as exc:
+            dropped.append({"code": code, "reason": exc.code})
+    return kept, dropped
+
+
 def check(item_id: str, value: Any, spots: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The spot entries of one answer, as they are stored (raw dot included, for audit), or SpotError.
 
@@ -175,14 +195,14 @@ def check(item_id: str, value: Any, spots: Iterable[Mapping[str, Any]]) -> list[
     face is an atlas face and ``x``, ``y`` and ``box`` (``[x0, y0, x1, y1]``, x0 < x1, y0 < y1) are fractions
     of the face's drawing. ``{code, skipped: true}`` is a spot step the patient skipped."""
     if item_id not in BODY_SITE_ITEMS:
-        raise SpotError("spot_not_allowed", "Bu soru için yer işareti alınmaz.")
+        raise SpotError("spot_not_allowed", "spot on an item that is not a body place")
     picked = {str(v) for v in value} if isinstance(value, list) else {str(value)} if value else set()
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for s in spots:
         code = str(s.get("code") or "")
         if code not in picked or code in seen:
-            raise SpotError("spot_mismatch", "İşaret seçilen bölgeye ait değil.")
+            raise SpotError("spot_mismatch", "spot card not picked, or named twice")
         seen.add(code)
         if s.get("skipped"):
             out.append({"code": code, "skipped": True})
@@ -196,7 +216,7 @@ def check(item_id: str, value: Any, spots: Iterable[Mapping[str, Any]]) -> list[
             or not (isinstance(box, list | tuple) and len(box) == 4 and all(_fraction(b) for b in box))
             or not (box[0] < box[2] and box[1] < box[3])
         ):
-            raise SpotError("spot_mismatch", "İşaret seçilen bölgeye ait değil.")
+            raise SpotError("spot_mismatch", "spot leaf, face or dot does not fit the card")
         out.append(
             {
                 "code": code,

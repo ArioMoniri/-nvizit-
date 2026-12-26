@@ -816,8 +816,12 @@ carry `"spot": [ {code, leaf, face, x, y, box} | {code, skipped: true} ]`, at mo
 `leaf` is the atlas leaf tapped, which must roll up to `code` (the card, which must be in `value`); `face` is an
 atlas face (front, back, ftop, fsole, fmed, flat, hpalm, hback); `x`, `y` and `box` (`[x0, y0, x1, y1]`, the
 leaf's box) are fractions of the face's drawing. `{code, skipped: true}`: the step was shown and the patient
-chose «Bilmiyorum / Atla». A card with no entry had no spot step. Otherwise 422 `spot_mismatch` (422
-`spot_not_allowed` on any other item). An answer without `spot` is recorded as before. The entries are kept
+chose «Bilmiyorum / Atla». A card with no entry had no spot step. An entry that does not fit (a card not
+picked or named twice, a leaf that does not roll up to it, a bad face or dot; any spot on another item) is
+dropped, never the answer: the answer is recorded with its cards, `answer_recorded.spot_dropped` lists
+`{code, reason}` (`spot_mismatch` / `spot_not_allowed`), an `admin_audit.v1` `booth.spot_dropped` record is
+written (no dot), and the card reads as if no step was offered. An answer without `spot` is recorded as
+before. The entries are kept
 in `answer_recorded.spot`, with the raw dot for audit only. Staff and the record read only the signed words
 (`onvizit_protocols.body_spot`): the staff summary item's `value_tr` ends with "; <card> · işaretlenen yer
 (yaklaşık): <term>" or "; <card> · tam yer belirtilmedi". No rule, route or question reads a spot. The

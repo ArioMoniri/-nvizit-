@@ -6329,10 +6329,28 @@ class BoothService:
         if spot and not skipped:
             # v1.0.1: the body-map spot of each picked card, kept with the answer (the raw dot for audit
             # only; the doctor reads the signed words, body_spot.lines). Never read by a rule or the engine.
-            try:
-                payload["spot"] = body_spot.check(item_id, stored, spot)
-            except body_spot.SpotError as exc:
-                raise invalid(exc.code, str(exc)) from None
+            # C-MED gate: a spot that does not fit is dropped and audited; the answer (its cards) stands.
+            kept_spot, dropped_spot = body_spot.sift(item_id, stored, spot)
+            if kept_spot:
+                payload["spot"] = kept_spot
+            if dropped_spot:
+                payload["spot_dropped"] = dropped_spot
+                logger.warning(
+                    "spot_dropped session_id=%s item_id=%s reasons=%s",
+                    loaded.session_id,
+                    item_id,
+                    ",".join(sorted({d["reason"] for d in dropped_spot})),
+                )
+                await audit.write(
+                    db,
+                    audit.ADMIN,
+                    actor_sub="booth",
+                    actor_realm="booth",
+                    action="booth.spot_dropped",
+                    target_type="session",
+                    target_id=str(loaded.session_id),
+                    details={"item_id": item_id, "dropped": dropped_spot},
+                )
         verbal = (
             self._verbal_severity(loaded, text)
             if not skipped and stored == "unknown" and item_id in _ZERO_TO_TEN and isinstance(text, str)
