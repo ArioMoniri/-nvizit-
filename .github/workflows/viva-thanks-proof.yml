@@ -3,6 +3,8 @@
 name: viva-thanks-proof
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/viva-thanks-proof]
 permissions:
   contents: read
 env:
