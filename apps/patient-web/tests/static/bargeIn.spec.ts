@@ -433,7 +433,10 @@ for (const c of THANKS_CASES) {
     // and the grid has settled (a tap during the move lands where the tile was).
     await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
     await booth.wait(1500);
-    await booth.tap(/Baskı$/); // the option tile names carry its letter in front ("BBaskı")
+    // Playwright's own click: it waits until the tile has stopped moving (the grid settling, the microphone hint
+    // pushing the tiles down) and clicks where it is then. The probe's last coordinates can be stale. The tile's
+    // name carries its letter in front ("BBaskı").
+    await page.getByRole("button", { name: /Baskı$/ }).click();
     const sent = await booth.until("the answer", () => barge.first("answer"), 15_000);
     expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "pressing" });
     // The next question (question_2), then every line before it has been said.
