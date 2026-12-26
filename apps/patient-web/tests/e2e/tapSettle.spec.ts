@@ -38,7 +38,10 @@ async function open(browser: Browser, scenario: Scenario): Promise<{ page: Page;
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) now[key(el)] = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
-      for (const k of Object.keys(now)) if (prev[k] && Math.hypot(now[k].x - prev[k].x, now[k].y - prev[k].y) > 1) movedAt = performance.now();
+      for (const [k, a] of Object.entries(now)) {
+        const b = prev[k];
+        if (b && Math.hypot(a.x - b.x, a.y - b.y) > 1) movedAt = performance.now();
+      }
       const stage = document.querySelector<HTMLElement>(".stg")?.dataset.stage;
       if (stage === "hv" && Object.keys(now).length > 0) wasHv = true;
       if (wasHv && stage !== "hv" && !w.__slide && Object.keys(prev).length > 0) w.__slide = { old: prev };
@@ -86,11 +89,12 @@ for (const c of [
     // The stage leaves the hand-over layout: tap at the first tile's centre there, at once, mid-slide.
     const slide = await page.waitForFunction(() => (window as unknown as { __slide: Probe }).__slide, null, { timeout: 60_000, polling: "raf" });
     const old = ((await slide.jsonValue()) as NonNullable<Probe>).old;
-    const [aimed] = Object.keys(old);
-    await page.mouse.click(old[aimed].x, old[aimed].y);
+    const [aimed, at] = Object.entries(old)[0] ?? ["", { x: 0, y: 0 }];
+    expect(aimed, "tiles in the hand-over layout").not.toBe("");
+    await page.mouse.click(at.x, at.y);
     await page.waitForTimeout(600);
     const downs = await page.evaluate(() => (window as unknown as { __downs: Down[] }).__downs);
-    const down = downs[downs.length - 1];
+    const down = downs[downs.length - 1] ?? { moving: false, tile: null, t: 0 };
     const posted = answers(api).slice(before);
     test.info().annotations.push({ type: "mid-slide tap", description: JSON.stringify({ aimed, down, posted }) });
 
@@ -105,7 +109,7 @@ for (const c of [
     await expect(tile).toBeEnabled();
     await tile.click();
     await expect.poll(() => answers(api).slice(before).length, { timeout: 15_000 }).toBe(1);
-    expect(answers(api).slice(before)[0].item_id).toBe(c.item);
+    expect(answers(api).slice(before)[0]?.item_id).toBe(c.item);
     await page.context().close();
   });
 }
