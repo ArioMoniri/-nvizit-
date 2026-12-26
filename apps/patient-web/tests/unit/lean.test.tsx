@@ -134,11 +134,14 @@ function mockApi(state: Record<string, unknown>) {
   return calls;
 }
 
-function stubCanvas() {
+/** A PNG data URL long enough to pass the signature export's "real PNG" check. */
+const PNG_URL = `data:image/png;base64,${"iVBORw0KGgo".padEnd(160, "A")}`;
+
+function stubCanvas(dataUrl = PNG_URL) {
   // Any drawing call is a no-op; property writes are accepted.
   const g = new Proxy({}, { get: () => () => undefined, set: () => true }) as unknown as CanvasRenderingContext2D;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => g) as unknown as HTMLCanvasElement["getContext"]);
-  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,iVBORw0KGgo=");
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(dataUrl);
 }
 
 const leanBooth = BoothContext.parse({ ...ctx, features: { ...ctx.features, lean_confirm: true } });
@@ -181,6 +184,21 @@ describe("lean read-back: one 'Onaylıyorum ve imzalıyorum' under the full text
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/signature"))).toBe(true));
     const body = calls.find((c) => c.url.endsWith("/signature"))!.body as { attestations: string[] };
     expect([...body.attestations].sort()).toEqual(["content_correct", "kvkk_ack", "read_aloud"]);
+  });
+
+  it("a signature no canvas can read keeps the button off and says so under the pad (Safari 'data:,')", async () => {
+    stubCanvas("data:,");
+    const calls = mockApi(await readbackState());
+    render(<SessionRunner booth={leanBooth} sessionId={leanBooth.session_id ?? ""} />);
+    await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
+    expect(screen.queryByText(tr.readback.signatureUnreadable)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: tr.readback.typedSignature }));
+    fireEvent.change(screen.getByRole("textbox", { name: tr.readback.signLabel }), { target: { value: "Ayşe Yılmaz" } });
+    expect(await screen.findByText(tr.readback.signatureUnreadable)).toBeInTheDocument();
+    const go = screen.getByRole("button", { name: tr.readback.leanSign });
+    expect(go).toBeDisabled();
+    await userEvent.click(go);
+    expect(calls.some((c) => c.url.endsWith("/signature"))).toBe(false);
   });
 
   it("'Düzeltmek istiyorum' closes the signing until the patient goes back", async () => {

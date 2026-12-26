@@ -520,6 +520,8 @@ export const ar: Dict = {
     typedSignature: "التوقيع بلوحة المفاتيح",
     drawSignature: "التوقيع بالرسم",
     clearSignature: "مسح التوقيع",
+    // DRAFT pending C-MED sign-off (translation of the owner-approved tr.ts line).
+    signatureUnreadable: "تعذّرت قراءة توقيعكم. يُرجى المحاولة مرة أخرى أو إبلاغ الموظف المسؤول.",
     sign: "توقيع",
     signing: "جارٍ التوقيع",
     signedTitle: "تم توقيع ملخصكم",

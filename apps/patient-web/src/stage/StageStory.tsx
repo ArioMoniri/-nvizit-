@@ -1,4 +1,5 @@
 "use client";
+import { MaterialLayer } from "@/stage/material";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
@@ -15,6 +16,7 @@ import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
 import { usePcmRecorder } from "@/hooks/usePcmRecorder";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
+import { Ico } from "./icons";
 import { Mascot } from "./Mascot";
 import { ApprovedStamp, PaperPlane, Printer } from "./ScenePieces";
 import { lowPower, StageRoot } from "./StageRoot";
@@ -31,6 +33,13 @@ const READ_TICK_MS = 60;
 /** Under reduced motion the stamp rests on the sheet this long after its fade, before the page moves on. */
 const STILL_STAMP_MS = 650;
 const ms = (scene: "plane" | "drift", phase: string) => TIMELINES[scene].find((s) => s.phase === phase)?.ms ?? 0;
+/** v1.0.1 (owner, demo bundle 12): the fix box grows with its text (to a cap, then it scrolls), so every word of
+ * the correction stays in view. `field-sizing: content` where the engine has it (stage.css); this for the rest. */
+const grow = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight + 2}px`;
+};
 
 /**
  * The pod's read-back (onprem-v1 section 10.6, RB-30) as the last scene of the visit (RB-61): Viva gathers
@@ -449,6 +458,7 @@ export default function StageStory({
                 ) : null}
                 <div className={table ? "sg-desk" : "sg-press"}>
                   <div className="sg-paperwrap">
+                    <MaterialLayer kind="bend" />
                     {story ? (
                       <div className="sg-paper" ref={paper} data-testid="story-sheet">
                         {/* #449: the report's head, as on a printed document: its title and the day (signed words only) */}
@@ -471,7 +481,7 @@ export default function StageStory({
                           ) : null}
                         </header>
                         <h3 className="sg-paper__section">{t.summary.told}</h3>
-                        <ol className="sg-story" data-testid="story">
+                        <ol className="sg-story" data-testid="story" data-fixable={(!table && !stamped) || undefined}>
                           {story.sentences.map((x, i) => {
                             const on = table ? next?.n === x.n : speaking === x.n;
                             const lit = table ? (recording && heard.n === x.n ? wordsRead(heard.events, wordsOf(x.text).length) : 0) : said && said.n === x.n && on ? said.at + 1 : 0;
@@ -489,14 +499,15 @@ export default function StageStory({
                                   <span>{x.text}</span>
                                 )}
                                 {!table && !stamped && x.fact_ids.length > 0 && fixing === null ? (
-                                  <button type="button" className="sg-storyfix" onClick={() => (stop(), setFixing(x.n), setText(""))}>
+                                  <button type="button" className="sg-storyfix sg-storyfix--line" onClick={() => (stop(), setFixing(x.n), setText(""))}>
+                                    <Ico name="pen" />
                                     {s.fix}
                                   </button>
                                 ) : null}
                                 {fixing === x.n ? (
                                   <label className="sg-fix">
                                     <span>{s.fixTitle}</span>
-                                    <textarea value={text} rows={2} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} />
+                                    <textarea ref={grow} value={text} rows={2} maxLength={500} autoFocus onChange={(e) => (setText(e.target.value), grow(e.target))} />
                                   </label>
                                 ) : null}
                               </li>

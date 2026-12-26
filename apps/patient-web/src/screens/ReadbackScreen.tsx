@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { legalFor, speechAllowed } from "@/i18n/legal";
@@ -10,7 +10,7 @@ import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schem
 import { ScreenHead } from "@/components/Shell";
 import { AnswerChecklist, answerText } from "@/components/AnswerChecklist";
 import { useReadProgress } from "@/hooks/useReadProgress";
-import { signaturePng } from "@/lib/signature";
+import { exportSignature } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
@@ -53,6 +53,9 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const [upload, setUpload] = useState<{ state: "idle" | "sending" | "done" | "error"; error?: string }>({ state: "idle" });
   const [att, setAtt] = useState({ read_aloud: false, content_correct: false, kvkk_ack: false });
   const [signature, setSignature] = useState<SignatureValue | null>(null);
+  // The PNG is made as soon as the signature changes (with the smaller-canvas fallback), so a canvas that cannot
+  // be read (Safari: "data:,") keeps «İmzala» off and says so under the pad instead of a silent no-op.
+  const sigExport = useMemo(() => exportSignature(signature), [signature]);
   /** idle → signing → signed ("✓ İmzalandı" held for a beat) → the signed view. */
   const [phase, setPhase] = useState<"idle" | "signing" | "signed">("idle");
   const signing = phase === "signing";
@@ -91,7 +94,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   const canSign = readDone && (lean ? choice !== "fix" : choice === "yes");
 
   const sign = async () => {
-    const png = signaturePng(signature);
+    const png = sigExport.png;
     if (!png) return;
     setPhase("signing");
     setSignError(null);
@@ -296,6 +299,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         height={220}
         className="fin-sig"
       />
+      {sigExport.unreadable ? <InlineError title={t.readback.signatureUnreadable} /> : null}
       <p className="fin-legal">{t.finish.legal}</p>
       {signError ? <InlineError title={signError} onRetry={() => void sign()} retryLabel={t.common.retry} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">
@@ -304,7 +308,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
           size="booth"
           className="pw-signbtn"
           data-phase={phase}
-          disabled={phase === "idle" && (!canSign || !allAttested || !signature)}
+          disabled={phase === "idle" && (!canSign || !allAttested || !sigExport.png)}
           loading={signing}
           aria-disabled={phase === "signed" || undefined}
           onClick={() => phase === "idle" && void sign()}

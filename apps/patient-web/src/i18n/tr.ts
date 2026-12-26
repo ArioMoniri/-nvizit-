@@ -607,6 +607,8 @@ export const tr = {
     typedSignature: "Klavye ile imzala",
     drawSignature: "Çizerek imzala",
     clearSignature: "İmzayı temizle",
+    // Owner-approved (exact): shown under the pad when no canvas gives a readable PNG; «İmzala» stays off.
+    signatureUnreadable: "İmzanız okunamadı. Lütfen tekrar deneyin veya görevliye haber verin.",
     sign: "İmzala",
     signing: "İmzalanıyor",
     signedTitle: "Özetiniz imzalandı",
