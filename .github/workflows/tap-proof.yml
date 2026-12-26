@@ -1,0 +1,46 @@
+# PROOF ONLY (C-UI, v1.0.0 tap safety fix): runs on claude/v100-tap-settle-proof only. Never merged.
+name: tap-proof
+on:
+  push:
+    branches: [claude/v100-tap-settle-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Before = 450dc4af (no guard), the same spec
+        if: matrix.side == 'before'
+        run: |
+          keep=$(git rev-parse HEAD)
+          git checkout -q 450dc4af0c7c5a3b762badc1b7c8168be5625447
+          git checkout -q "$keep" -- apps/patient-web/tests/e2e/tapSettle.spec.ts
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: tapSettle (6 cases), annotations printed
+        working-directory: apps/patient-web
+        env: { PLAYWRIGHT_JSON_OUTPUT_NAME: tap.json }
+        run: |
+          set +e
+          npx playwright test tests/e2e/tapSettle.spec.ts --project=booth --workers=1 --retries=0 --reporter=list,json --trace off; a=$?
+          node -e '
+            const r = require("./tap.json");
+            const walk = (s) => [...(s.specs || []), ...(s.suites || []).flatMap(walk)];
+            for (const sp of r.suites.flatMap(walk)) for (const t of sp.tests) for (const res of t.results)
+              console.log("TAP", res.status, "|", sp.title, "|", JSON.stringify(t.annotations));
+          '
+          echo "RESULT side=${{ matrix.side }} tapSettle=$a"
+          [ "${{ matrix.side }}" = before ] && exit 0
+          exit $a
