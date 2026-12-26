@@ -320,6 +320,24 @@ def check_knowledge(cfg: Bootstrap) -> Check:
     return _check("knowledge", "ok", "verified", **detail)
 
 
+#: The plain reason ``onvizitctl health`` and the installer give for a pod without its consent texts.
+CONSENT_DEGRADED = (
+    "DEGRADED: the consent texts (knowledge/content/consent/text_sha256.json) are {problem}: no consent "
+    "can be taken and every patient is sent to staff; staff screens work. Install a complete kit."
+)
+
+
+def check_consent_texts(cfg: Bootstrap) -> Check:
+    """Owner decision 2026-12-26 (option B): the api starts without its consent texts, so the pod runs
+    degraded rather than down; this check makes it obvious (never part of the installer's ready gate)."""
+    problem = verify.consent_texts_problem(cfg.knowledge.resolve())
+    if problem:
+        reason = "no consent can be taken; patients are sent to staff"
+        return _check("consent_texts", "warn", f"degraded_{problem}", state="degraded", reason=reason,
+                      file=verify.CONSENT_TEXTS)  # fmt: skip
+    return _check("consent_texts", "ok", "readable")
+
+
 def _load_driver() -> ModuleType | None:
     try:
         import asyncpg
@@ -918,6 +936,8 @@ def attention(report: dict[str, Any]) -> list[str]:
     lines: list[str] = []
     for check in report["checks"]:
         detail = check["detail"]
+        if check["name"] == "consent_texts" and check["status"] != "ok":
+            lines.append(CONSENT_DEGRADED.format(problem=str(check["code"]).removeprefix("degraded_")))
         skew = detail.get("skew_s")
         if check["name"] == "host_clock" and isinstance(skew, int) and abs(skew) >= CLOCK_SKEW_LOUD_S:
             lines.append(f"ATTENTION: {detail.get('note', '')}")
@@ -950,6 +970,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     panel = panel_values(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout) if database else {}
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
+    checks.append(_timed(partial(check_consent_texts, cfg)))
     checks.append(_timed(partial(check_favicons, cfg, timeout)))
     if secrets:
         checks.append(_timed(partial(check_content, cfg, secrets)))

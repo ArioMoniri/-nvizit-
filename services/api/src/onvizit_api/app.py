@@ -251,7 +251,7 @@ def create_app(
         )
     from onvizit_api import consent_texts
 
-    consent_texts.check_startup(settings)  # production: no consent texts, no start (12-24 review A2)
+    consent_texts.check_startup(settings)  # unreadable: logged, health degraded, consents go to staff
     endpoint_telemetry = EndpointTelemetry()
     # Endpoint addresses by host name: only names on the pod network, checked again on every connection
     # (onvizit_obs.onnet); an outside endpoint whose certificate has expired is used only with the key the

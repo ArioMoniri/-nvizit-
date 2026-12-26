@@ -546,3 +546,30 @@ def test_every_patient_language_of_the_repository_is_in_the_bundle_knowledge(tmp
     ]
     assert tools.main(["languages", str(tree)]) == 1
     assert "dahiliye.yaml" in capsys.readouterr().err
+
+
+def test_a_pod_without_its_consent_texts_runs_degraded_and_the_installer_says_so() -> None:
+    """Owner decision 2026-12-26 (option B): missing consent texts never shut the ready gate (the api starts,
+    staff screens work), and the installer prints a WARNING that the pod runs degraded."""
+    report = _report("production", ("ok", "reachable"))
+    degraded = {
+        **report,
+        "checks": [*report["checks"], {"name": "consent_texts", "status": "warn", "code": "degraded_missing",
+                                       "required": True, "ms": 0, "detail": {"state": "degraded"}}],
+    }  # fmt: skip
+    assert helper.health_ready(degraded) and helper.health_why(degraded) == "none"
+    text = "\n".join(helper.health_degraded(degraded))
+    assert "WARNING: this pod runs DEGRADED" in text
+    assert "(knowledge/content/consent/text_sha256.json)\nare missing: no consent can be taken" in text
+    assert "«Lütfen görevliye başvurun.»" in text and "the staff screens work" in text
+    assert helper.health_degraded(report) == []
+    fine = {
+        "name": "consent_texts",
+        "status": "ok",
+        "code": "readable",
+        "required": True,
+        "ms": 0,
+        "detail": {},
+    }
+    ok = {**report, "checks": [*report["checks"], fine]}
+    assert helper.health_degraded(ok) == []

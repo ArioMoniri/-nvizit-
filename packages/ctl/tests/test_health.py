@@ -660,3 +660,34 @@ def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
     check = health.check_favicons(cfg, 1.0)
     assert check["status"] == "warn" and check["code"] == "favicon_not_served"
     assert check["detail"]["admin_favicon_ico"] == "http_404"
+
+
+def test_the_consent_texts_check_is_ok_on_a_complete_knowledge_directory(tree) -> None:
+    cfg = config.load(tree())
+    assert health.check_consent_texts(cfg) == {
+        "name": "consent_texts", "status": "ok", "required": True, "code": "readable", "ms": 0, "detail": {}
+    }  # fmt: skip
+
+
+def test_without_its_consent_texts_the_pod_is_reported_degraded_never_down(pod) -> None:
+    """Owner decision 2026-12-26 (option B): the api starts, staff screens work, and health makes the
+    degraded state obvious: check consent_texts (warn, degraded_missing, its reason), a DEGRADED line on
+    standard error, and the installer's ready gate stays open."""
+    cfg = pod()
+    (cfg.knowledge.resolve() / "content/consent/text_sha256.json").unlink()
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    check = by_name(report)["consent_texts"]
+    assert (check["status"], check["code"]) == ("warn", "degraded_missing")
+    assert check["detail"] == {
+        "state": "degraded",
+        "reason": "no consent can be taken; patients are sent to staff",
+        "file": "content/consent/text_sha256.json",
+    }
+    assert report["status"] != "ok"
+    assert health.ready_gate(report)["ready"], "never shuts the ready gate: the pod runs, degraded"
+    loud = [line for line in health.attention(report) if line.startswith("DEGRADED:")]
+    assert loud == [
+        "DEGRADED: the consent texts (knowledge/content/consent/text_sha256.json) are missing: no consent "
+        "can be taken and every patient is sent to staff; staff screens work. Install a complete kit."
+    ]

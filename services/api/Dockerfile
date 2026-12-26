@@ -38,7 +38,7 @@ COPY --chown=root:root content/overlays /app/content/overlays
 # Signed department form maps (the pre-visit row; ONVIZIT_FORMS_DIR empty = content/forms beside the packs).
 COPY --chown=root:root content/forms /app/content/forms
 # The consent texts' sha256 (12-24 review A2; content/consent beside the packs): without them no consent is
-# taken, so a production api refuses to start (consent_texts.check_startup).
+# taken (the patient is sent to staff) and the api logs an error at start (consent_texts.check_startup).
 COPY --chown=root:root content/consent /app/content/consent
 WORKDIR /app
 USER 10001:10001

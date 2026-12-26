@@ -28,7 +28,8 @@ MANIFEST = "KNOWLEDGE.json"
 CLIP_MANIFEST = "content/clips/manifest.json"
 PROMPT_INDEX = "prompts.json"
 #: The sha256 of the consent texts the booth shows (12-24 review A2): an api without it takes no consent
-#: and a production api does not start, so a release without it is never switched to.
+#: (the patient is sent to staff). Owner decision 2026-12-26 (option B): a warning, never a refusal; the
+#: pod runs degraded and ``onvizitctl health`` says so (check ``consent_texts``).
 CONSENT_TEXTS = "content/consent/text_sha256.json"
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: Category → path prefixes (a prefix ending in ``/`` is a folder, otherwise one file).
@@ -37,14 +38,13 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
     "lexicons": ("content/lexicon/",),
     "prompts": (PROMPT_INDEX,),
     "clip_manifest": (CLIP_MANIFEST,),
-    "consent_texts": (CONSENT_TEXTS,),
     "field_map": ("fieldmap/", "content/forms/"),
     "code_tables": ("codes/",),
     "evals": ("evals/",),
 }
 #: Missing in any phase is an error: the booth cannot ask or speak without them. The other categories
 #: arrive with later bundle work: a warning while commissioning, an error in production.
-ALWAYS_REQUIRED = frozenset({"packs", "lexicons", "clip_manifest", "consent_texts"})
+ALWAYS_REQUIRED = frozenset({"packs", "lexicons", "clip_manifest"})
 
 
 @dataclass(frozen=True)
@@ -229,9 +229,13 @@ def _check_prompts(root: Path, prompts_dir: Path, result: Result) -> None:
             result.findings.append(Finding("prompt_changed", name))
 
 
-def _check_consent_texts(path: Path, result: Result) -> None:
-    """The file the api reads at start (onvizit_api.consent_texts): a terms version and, per deployment and
-    language, a sha256 per consent scope. Unreadable here is unreadable there."""
+def consent_texts_problem(root: Path) -> str:
+    """``""`` when ``root``'s consent texts read as the api reads them (onvizit_api.consent_texts: a terms
+    version and, per deployment and language, a sha256 per consent scope), else ``missing`` or
+    ``unreadable``."""
+    path = root / CONSENT_TEXTS
+    if not path.is_file():
+        return "missing"
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
         texts = doc["texts"]["onprem"]["tr"]
@@ -242,8 +246,7 @@ def _check_consent_texts(path: Path, result: Result) -> None:
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         ok = False
-    if not ok:
-        result.findings.append(Finding("consent_texts_unreadable", CONSENT_TEXTS))
+    return "" if ok else "unreadable"
 
 
 def knowledge(
@@ -306,6 +309,7 @@ def knowledge(
         _check_voice_sexes(in_use, result)
     if prompts_dir is not None and PROMPT_INDEX in listed and (root / PROMPT_INDEX).is_file():
         _check_prompts(root, prompts_dir, result)
-    if CONSENT_TEXTS in listed and (root / CONSENT_TEXTS).is_file():
-        _check_consent_texts(root / CONSENT_TEXTS, result)
+    problem = consent_texts_problem(root)
+    if problem:
+        result.findings.append(Finding(f"consent_texts_{problem}", CONSENT_TEXTS, "warning"))
     return result

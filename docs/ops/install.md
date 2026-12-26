@@ -223,12 +223,13 @@ sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
-A kit whose knowledge lacks the consent texts (or has an unreadable copy) is refused at this step, with exit
-code 1 and `install.sh: the consent texts of <new> (knowledge/content/consent/text_sha256.json) are missing
-or unreadable; the upgrade is refused, nothing was switched or stopped: <previous> keeps running`: the
-running release, the booth and the staff screens are not touched. Use a kit built from a complete
-repository (its `content/consent/` included) and run the upgrade again; the verify findings are in
-`var/log/install-*.log`.
+A kit whose knowledge lacks the consent texts (or has an unreadable copy) is not refused (owner decision
+2026-12-26): the release installs and its api starts, but the pod runs degraded. The installer ends with
+`WARNING: this pod runs DEGRADED. The consent texts (knowledge/content/consent/text_sha256.json) are
+missing: no consent can be taken, and every patient who reaches the consent step is sent to staff`;
+`onvizitctl health` shows check `consent_texts` as `warn degraded_missing` (or `degraded_unreadable`) with
+a `DEGRADED:` line on standard error, and the admin panel lists it as a pod alert. Staff screens work.
+Install a complete kit (built with `content/consent/`) with `--upgrade`.
 When the new version brings database migrations, `onvizitctl db backup --verify` writes (and reads back)
 `var/backups/pre-<new>.dump` first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,

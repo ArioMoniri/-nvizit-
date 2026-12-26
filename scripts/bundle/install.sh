@@ -1046,6 +1046,15 @@ report_health() {
   gate health-summary
 }
 
+report_degraded() { # the WARNING for a pod that runs degraded (owner decision 2026-12-26: the consent texts)
+  local block
+  [[ -n "$HEALTH_JSON" ]] || return 0
+  block=$(gate health-degraded 2>/dev/null) || return 0
+  [[ -n "$block" ]] || return 0
+  printf '%s\n' "$block" >&2
+  log_line "$block"
+}
+
 report_external() { # the WARNING block, last thing printed: outside services that do not answer
   local block
   [[ -n "$HEALTH_JSON" ]] || return 0
@@ -1324,6 +1333,7 @@ do_install() {
   remove_kit
   print_links
   first_admin
+  report_degraded
   report_external
 }
 
@@ -1360,19 +1370,12 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
 }
 
 check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
-  # Before anything stops: a refusal here leaves the running release, its services and the booth untouched.
-  local release=$1 tmp out
+  local release=$1 tmp
   tmp=$(release_config "$release")
-  if ! out=$(as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify 2>&1); then
-    log_line "$out"
+  if ! logged as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify; then
     rm -f "$tmp"
-    # v1.0.1: without its consent texts the new api takes no consent and does not start in production.
-    if grep -q -e 'consent_texts' -e 'content/consent/' <<<"$out"; then
-      die "$EXIT_FAIL" "the consent texts of $release (knowledge/content/consent/text_sha256.json) are missing or unreadable; the upgrade is refused, nothing was switched or stopped: $(installed_version) keeps running"
-    fi
     die "$EXIT_FAIL" "the knowledge directory of $release does not verify; nothing was switched"
   fi
-  log_line "$out"
   rm -f "$tmp"
 }
 
@@ -1473,6 +1476,7 @@ do_upgrade() {
       die "$EXIT_HEALTH" "$why; after the switch back, $(not_ready "$installed" "$back"); see onvizitctl health"
     fi
     report_health
+    report_degraded
     report_external
     die "$EXIT_HEALTH" "$why; $installed runs again (its own processes and data are ready)"
   fi
@@ -1482,6 +1486,7 @@ do_upgrade() {
   record_state
   remove_kit
   print_links
+  report_degraded
   report_external
 }
 
@@ -1568,6 +1573,7 @@ do_rollback() {
   report_health
   record_state
   print_links
+  report_degraded
   report_external
 }
 

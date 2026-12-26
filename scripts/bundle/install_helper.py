@@ -11,6 +11,8 @@
                                        one line: what keeps the gate shut (own: ... | external: ... | none)
     onvizitctl health --json | python -I install_helper.py health-summary   lines for the operator
     onvizitctl health --json | python -I install_helper.py health-external [--outages F]
+    onvizitctl health --json | python -I install_helper.py health-degraded
+                                       the WARNING for a pod that runs degraded (its consent texts)
                                        the WARN block: outside services that do not answer, since when,
                                        and what the booth does meanwhile (empty when every one answers)
 
@@ -376,13 +378,32 @@ def health_external(report: dict[str, Any], outages: dict[str, dict[str, str]] |
     return lines
 
 
+def health_degraded(report: dict[str, Any]) -> list[str]:
+    """Owner decision 2026-12-26 (option B): the api starts without its consent texts, so an install or an
+    upgrade goes ahead; this WARNING, printed before the outside services' block, makes the degraded pod
+    impossible to miss. Empty when the consent texts read."""
+    found = [
+        c for c in report.get("checks", []) if c.get("name") == "consent_texts" and c.get("status") != "ok"
+    ]
+    if not found:
+        return []
+    problem = str(found[0].get("code", "")).removeprefix("degraded_") or "unreadable"
+    return [
+        "",
+        "WARNING: this pod runs DEGRADED. The consent texts (knowledge/content/consent/text_sha256.json)",
+        f"are {problem}: no consent can be taken, and every patient who reaches the consent step is sent to",
+        "staff («Lütfen görevliye başvurun.»); the staff screens work. Install a complete kit (built with",
+        "content/consent/) with --upgrade; `onvizitctl health` shows it as check consent_texts.",
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="install_helper")
     parser.add_argument(
         "command",
         choices=[
             "db-check", "db-create", "db-owner", "db-revision", "tls",
-            "health-ready", "health-why", "health-summary", "health-external",
+            "health-ready", "health-why", "health-summary", "health-external", "health-degraded",
         ],
     )  # fmt: skip
     parser.add_argument("--config", default="")
@@ -408,6 +429,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if health_ready(report, require_external=args.require_external) else 1
         if args.command == "health-why":
             sys.stdout.write(health_why(report, require_external=args.require_external) + "\n")
+            return 0
+        if args.command == "health-degraded":
+            lines = health_degraded(report)
+            if lines:
+                sys.stdout.write("\n".join(lines) + "\n")
             return 0
         if args.command == "health-external":
             outages = track_outages(report, args.outages) if args.outages else None

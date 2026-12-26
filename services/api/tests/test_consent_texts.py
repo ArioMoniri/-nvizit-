@@ -114,17 +114,17 @@ def test_unreadable_texts_tell_every_patient_language_to_ask_staff() -> None:
     )  # message_tr: «Lütfen görevliye başvurun.»
 
 
-def test_a_production_api_without_the_texts_does_not_start(tmp_path: Path, caplog) -> None:
-    """The orchestrator's v1.0.1 condition: a pod without its consent texts never meets a patient."""
+def test_an_api_without_the_texts_starts_and_logs_an_error(tmp_path: Path, caplog) -> None:
+    """Owner decision 2026-12-26 (option B): the api starts (staff screens keep working), logs an error;
+    the pod is reported degraded by `onvizitctl health` and every consent goes to staff."""
     (tmp_path / "packs").mkdir()
-    missing = SimpleNamespace(deployment="onprem", packs_dir=str(tmp_path / "packs"), env="production")
-    with pytest.raises(consent_texts.ConsentTextsMissing, match="consent texts unreadable"):
-        consent_texts.check_startup(missing)
-    consent_texts.check_startup(SimpleNamespace(**{**vars(missing), "env": "test"}))  # logged only
-    assert "consent_texts_unreadable" in caplog.text
-    consent_texts.check_startup(
-        SimpleNamespace(**{**vars(settings()), "env": "production"})
-    )  # shipped: starts
+    for env in ("production", "test"):
+        missing = SimpleNamespace(deployment="onprem", packs_dir=str(tmp_path / "packs"), env=env)
+        caplog.clear()
+        with caplog.at_level("ERROR", logger="onvizit.api.consent_texts"):
+            assert consent_texts.check_startup(missing) is False
+        assert "consent_texts_unreadable" in caplog.text and "patients are sent to staff" in caplog.text
+    assert consent_texts.check_startup(SimpleNamespace(**{**vars(settings()), "env": "production"})) is True
 
 
 async def _start(pod: Any, tc: str) -> str:
@@ -172,7 +172,7 @@ async def test_a_placeholder_hash_is_refused_and_the_shown_texts_are_taken(pod_f
 async def test_unreadable_texts_send_the_patient_to_staff_never_back_to_consent(
     pod_factory, monkeypatch, tmp_path
 ) -> None:
-    """The orchestrator's v1.0.1 condition: should the texts become unreadable on a running pod, the consent
+    """The orchestrator's v1.0.1 condition: with the texts unreadable (at start or later on), the consent
     is refused with the staff message, not retryable (the booth offers no "Tekrar dene"), and nothing is
     recorded; never the consent screen again and again."""
     c = case(IdentityGenerator(seed=2413), "kardiyoloji")

@@ -3014,7 +3014,7 @@ class BoothService:
                 self.s.settings, self.language_of(loaded), text_sha256, wanted, terms_version
             )
         except consent_texts.ConsentTextsUnavailable:
-            # The texts cannot be read (a production api does not start without them): never a retry loop
+            # The texts cannot be read (the pod runs degraded, onvizitctl health says so): never a retry loop
             # at the consent screen, the patient is sent to staff at once.
             logger.error("consent_texts_unavailable session_id=%s", session_id)
             raise SafeError(

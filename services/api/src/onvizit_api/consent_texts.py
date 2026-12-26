@@ -22,10 +22,6 @@ FILE = Path("consent") / "text_sha256.json"
 logger = logging.getLogger("onvizit.api.consent_texts")
 
 
-class ConsentTextsMissing(RuntimeError):
-    """A production api without its consent texts: it takes no consent, so it does not start."""
-
-
 class ConsentTextsUnavailable(Exception):
     """The consent texts cannot be read now: no consent is taken, and the booth sends the patient to staff."""
 
@@ -75,15 +71,18 @@ def unknown(
     return [s for s in scopes if not texts.get(s) or texts.get(s) != text_sha256.get(s)]
 
 
-def check_startup(settings: Any) -> None:
-    """The consent texts are read once at start. In production an api that cannot read them refuses to start
-    (:class:`ConsentTextsMissing`): it would refuse every patient's consent, so no patient ever meets that pod
-    (the installer's start check and ``onvizitctl health`` see it first). Elsewhere it is logged."""
+def check_startup(settings: Any) -> bool:
+    """The consent texts are read once at start. Owner decision 2026-12-26 (option B): an api that cannot read
+    them still starts (staff screens keep working) and logs an error; ``onvizitctl health`` reports the pod
+    degraded (check ``consent_texts``) and the installer prints it as a WARNING. Meanwhile every consent
+    records nothing and sends the patient to staff (:class:`ConsentTextsUnavailable`). False: unreadable."""
     try:
         shown(settings, "tr")
     except (OSError, ValueError) as exc:
-        if getattr(settings, "env", "") == "production":
-            raise ConsentTextsMissing(
-                f"consent texts unreadable: {path(settings)} ({type(exc).__name__})"
-            ) from exc
-        logger.warning("consent_texts_unreadable file=%s error=%s", path(settings), type(exc).__name__)
+        logger.error(
+            "consent_texts_unreadable file=%s error=%s: no consent can be taken, patients are sent to staff",
+            path(settings),
+            type(exc).__name__,
+        )
+        return False
+    return True
