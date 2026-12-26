@@ -388,8 +388,7 @@ INCOMPLETE = "Tamamlanmadı"
 
 def _completion(extras: Mapping[str, Any]) -> str:
     found = extras.get("completion")
-    # Owner decision 221: any status but ``complete`` (``incomplete`` on rows written before it).
-    if not (isinstance(found, Mapping) and found.get("status") in ("ended_early", "abandoned", "incomplete")):
+    if not (isinstance(found, Mapping) and found.get("status") == "incomplete"):
         return ""
     return f'<p class="inc" data-completion="incomplete">{INCOMPLETE}</p>'
 

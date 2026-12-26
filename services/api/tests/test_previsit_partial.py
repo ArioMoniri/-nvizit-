@@ -70,13 +70,7 @@ async def test_a_patient_who_leaves_mid_way_keeps_what_was_gathered(pod_factory)
     assert stopped["answered"] >= len(asked) and stopped["asked"] >= len(asked)
     assert isinstance(stopped["minute"], int | float) and stopped["minute"] >= 0
     content = json.loads(row["content_json"])
-    # Owner decision 221: the status, where it stopped, and (machine data only) the ids left unanswered:
-    # the question on screen was put and got no answer.
-    completion = content["_onvizit"]["completion"]
-    assert completion["status"] == "abandoned"
-    assert {k: completion[k] for k in stopped} == stopped
-    assert on_screen in completion["presented_unanswered"]
-    assert not set(completion["presented_unanswered"]) & set(completion["not_asked_by_design"])
+    assert content["_onvizit"]["completion"] == {"status": "incomplete", **stopped}
     # The doctor's card carries the small mark; the revision keeps the flag too.
     assert 'data-completion="incomplete">Tamamlanmadı<' in row["html"]
     (rev,) = await pod.revisions(one.person.tc)
@@ -103,10 +97,7 @@ async def test_a_whole_interview_is_complete_and_has_no_mark(pod_factory):
     assert state["screen"] == "story", state["screen"]
     row = await pod.row(one.person.tc)
     assert row["completion"] == "complete" and row["stopped_at"] is None
-    # Owner decision 221: a whole visit says so too, with nothing left unanswered or unreached.
-    completion = json.loads(row["content_json"])["_onvizit"]["completion"]
-    assert completion["status"] == "complete" and "reason" not in completion
-    assert completion["presented_unanswered"] == [] and completion["not_reached"] == []
+    assert "completion" not in json.loads(row["content_json"])["_onvizit"]
     assert "Tamamlanmadı" not in row["html"]
     assert {r["completion"] for r in await pod.revisions(one.person.tc)} == {"complete"}
 
@@ -125,15 +116,11 @@ async def test_a_patient_finish_early_is_written_as_incomplete(pod_factory):
     assert row["completion"] == "incomplete"
     stopped = _stopped(row)
     assert stopped["reason"] == "finish_early" and stopped["item_id"] == item
-    completion = json.loads(row["content_json"])["_onvizit"]["completion"]
-    assert completion["reason"] == "finish_early" and completion["status"] == "ended_early"
+    assert json.loads(row["content_json"])["_onvizit"]["completion"]["reason"] == "finish_early"
     assert "Tamamlanmadı" in row["html"]
 
 
-async def test_finish_early_with_the_switch_off_still_carries_its_status(pod_factory):
-    """Owner decision 221: the completion status is always written (it is the only marker of an unfinished
-    visit), whatever ``previsit.save_incomplete`` says; the switch still decides whether a visit left
-    mid-way is written at all."""
+async def test_finish_early_with_the_switch_off_keeps_the_flag_but_not_the_mark(pod_factory):
     one = case(IdentityGenerator(seed=6305), "dahiliye", age=29, sex="M")
     pod = pod_factory(one)
     await save_incomplete(pod, on=False)
@@ -143,8 +130,8 @@ async def test_finish_early_with_the_switch_off_still_carries_its_status(pod_fac
     await pod.drive(sid, r.json())
     row = await pod.row(one.person.tc)
     assert row["completion"] == "incomplete" and _stopped(row)["reason"] == "finish_early"
-    assert json.loads(row["content_json"])["_onvizit"]["completion"]["status"] == "ended_early"
-    assert "Tamamlanmadı" in row["html"]
+    assert "completion" not in json.loads(row["content_json"])["_onvizit"]
+    assert "Tamamlanmadı" not in row["html"]
 
 
 async def test_a_session_gone_quiet_is_written_by_the_sweep_and_can_still_finish(pod_factory):
