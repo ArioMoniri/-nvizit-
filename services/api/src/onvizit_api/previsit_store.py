@@ -119,6 +119,10 @@ SETTLE = timedelta(minutes=10)
 AUDIT_ERASED = "previsit.erased"
 #: The admin let the patient do a completed pre-visit again (one admin audit row per reopening).
 AUDIT_REOPENED = "previsit.reopened"
+#: 12-24 review B: an earlier visit's row moved aside so a new visit of the same appointment id starts clean.
+AUDIT_PREVIOUS_VISIT = "previsit.previous_visit_set_aside"
+#: Joins the appointment id and the earlier visit's date on a row moved aside (``<id>@visit:<date>``).
+PREVIOUS_VISIT_MARK = "@visit:"
 #: Why a completed pre-visit is reopened: closed codes, so no free text (and no health data) reaches the
 #: audit log.
 REOPEN_REASONS = ("patient_request", "wrong_answers", "clinical_request", "technical_problem", "other")
@@ -511,6 +515,7 @@ async def create_or_bind(
     if not isinstance(appointment_id, str) or not appointment_id or appointment_id.startswith(ERASED_PREFIX):
         raise ValueError("appointment_id must be the appointment service's id")
     await lock_chain(db, f"previsit-bind:{session_id}")
+    await _set_aside_previous_visit(db, tc, appointment_id, visit_date, session_id)
     inserted = (
         await db.execute(
             insert(PrevisitRecord)
@@ -574,6 +579,62 @@ async def create_or_bind(
         revision=row.revision,
         has_context=_has_context(row.previous_context),
     )
+
+
+async def _set_aside_previous_visit(
+    db: AsyncSession, tc: str, appointment_id: str, visit_date: date, session_id: uuid.UUID
+) -> uuid.UUID | None:
+    """12-24 review B: a row written for an earlier visit date of the same appointment id (an appointment
+    service that gives one id to a patient's visits on several days) is never the new visit's row. A doctor
+    would otherwise read the earlier visit's report, red included, as today's. The row keeps its content,
+    history and red (red is latched, migration 0008) and moves aside under ``<id>@visit:<its date>``,
+    unbound; the new visit then gets a row of its own. Its id, or None when there is nothing to set aside
+    (no row, nothing written yet, the same or a later date, or an erased row)."""
+    row = (
+        await db.execute(
+            select(PrevisitRecord)
+            .where(PrevisitRecord.tc == tc, PrevisitRecord.appointment_id == appointment_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if row is None or row.revision == 0 or row.visit_date is None or row.visit_date >= visit_date:
+        return None
+    if _is_erased(row):
+        return None
+    tag = f"{appointment_id}{PREVIOUS_VISIT_MARK}{row.visit_date.isoformat()}"
+    taken = (
+        await db.execute(
+            select(PrevisitRecord.id).where(PrevisitRecord.tc == tc, PrevisitRecord.appointment_id == tag)
+        )
+    ).first()
+    if taken is not None:
+        tag = f"{tag}:{row.id}"
+    row.appointment_id = tag
+    row.session_id = None  # the earlier visit's session can no longer write to it
+    await db.flush()
+    await audit.write(
+        db,
+        audit.DATA_ACCESS,
+        actor_sub="booth",
+        actor_realm="booth",
+        action=AUDIT_PREVIOUS_VISIT,
+        target_type="previsit",
+        target_id=str(row.id),
+        details={
+            "visit_date": row.visit_date.isoformat(),
+            "new_visit_date": visit_date.isoformat(),
+            "revision": row.revision,
+            "session_id": str(session_id),
+        },
+    )
+    logger.info(
+        "previsit_previous_visit_set_aside previsit_id=%s visit_date=%s revision=%d",
+        row.id,
+        row.visit_date,
+        row.revision,
+    )
+    return row.id
 
 
 async def release(db: AsyncSession, previsit_id: uuid.UUID, session_id: uuid.UUID) -> bool:

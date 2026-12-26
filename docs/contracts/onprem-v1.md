@@ -245,6 +245,12 @@ is called. A `filled` row is shown as already filled with `written_at` and its p
 change a part, restart or leave. Several appointments on one day are several rows; a session is bound to exactly
 one of them, so they cannot mix.
 
+An appointment service may give the same `appointment_id` to one patient's visits on several days (12-24 review).
+A row written for an earlier `visit_date` is then never the new visit's row: at the bind it moves aside, its
+`appointment_id` becoming `<id>@visit:<its visit_date>` (content, revisions and red unchanged, no session bound),
+with one audit row `previsit.previous_visit_set_aside`, and the new visit gets a row of its own. A doctor never
+reads an earlier visit's report as today's.
+
 Earlier drafts used `filled_at`; the column is `written_at`, with `written_on` beside it, because the owner asked
 for the date and the time of writing on every row.
 
