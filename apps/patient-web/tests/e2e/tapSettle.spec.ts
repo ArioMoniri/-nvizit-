@@ -113,15 +113,24 @@ async function thenTapWorks(page: Page, api: FixtureApi, before: number, item: s
   expect(answers(api).slice(before)[0]?.item_id).toBe(item);
 }
 
+// Set explicitly (with the answer list collected, the fixture's own question_1 is another yes/no).
 const QUESTIONS = [
-  { name: "an option grid", at: "question_1" as const, item: "ear_side" },
-  { name: "a red-flag yes/no question", at: "question_2" as const, item: "child_breathing_difficulty" },
+  {
+    name: "an option grid",
+    item: "ear_side",
+    first: { item_id: "ear_side", kind: "single_choice", label_tr: "Hangi kulak", tier: "T2", red_flag: false, options: [{ code: "sag", text_tr: "Sağ kulağı" }, { code: "sol", text_tr: "Sol kulağı" }, { code: "iki", text_tr: "İki kulağı da" }] },
+  },
+  {
+    name: "a red-flag yes/no question",
+    item: "child_breathing_difficulty",
+    first: { item_id: "child_breathing_difficulty", kind: "yes_no", label_tr: "Nefes almada zorluk", tier: "T0", red_flag: true, options: [] },
+  },
 ];
 
 for (const q of QUESTIONS) {
   test(`(1) a tap at a tile's old place while the tiles slide in after the hand-over posts no neighbour: ${q.name}`, async ({ browser }) => {
     test.setTimeout(150_000);
-    const { page, api } = await open(browser, { width: 1280, height: 900 }, { resumeAt: q.at, followupAt: q.at, presentation: { host: { intro_lines: [] }, colleague: COLLEAGUE }, collected: true });
+    const { page, api } = await open(browser, { width: 1280, height: 900 }, { resumeAt: "question_1", followupAt: "question_1", firstQuestion: q.first, presentation: { host: { intro_lines: [] }, colleague: COLLEAGUE }, collected: true } as Scenario);
     await expect(page.locator('.stg[data-stage="hv"]')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator(TILES).first()).toBeVisible({ timeout: 60_000 });
     const before = answers(api).length;
@@ -138,11 +147,13 @@ for (const q of QUESTIONS) {
   for (const size of [
     { name: "landscape kiosk", width: 1280, height: 900 },
     { name: "portrait kiosk", width: 1080, height: 1920 },
+    { name: "tablet", width: 768, height: 1024 },
+    { name: "phone", width: 390, height: 844 },
   ]) {
     test(`(2) a tap at a tile's old place just after the microphone card appears above settled tiles posts no neighbour: ${q.name}, ${size.name}`, async ({ browser }) => {
       test.setTimeout(150_000);
       let stt: WebSocketRoute | null = null;
-      const { page, api } = await open(browser, { width: size.width, height: size.height }, { resumeAt: q.at, presentation: { host: { intro_lines: [] } }, collected: true }, (ws) => {
+      const { page, api } = await open(browser, { width: size.width, height: size.height }, { resumeAt: "question_1", firstQuestion: q.first, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario, (ws) => {
         stt = ws;
       });
       await expect(page.locator(TILES).first()).toBeVisible({ timeout: 60_000 });

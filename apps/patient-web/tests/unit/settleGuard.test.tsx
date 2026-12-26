@@ -162,3 +162,31 @@ describe("createShiftTracker (an instant reflow: the microphone card arriving ab
     expect(tr.shifted(tile)).toBe(false);
   });
 });
+
+describe("the tile's own press feedback is not a shift (proof run 51950112756)", () => {
+  it("a key scaled by its :active press, its layout box unchanged, is tappable", () => {
+    let t = 0;
+    let scale = 1;
+    const root = document.createElement("div");
+    const holder = document.createElement("div");
+    const tile = document.createElement("button");
+    tile.className = "sg-key sg-yes";
+    holder.append(tile);
+    root.append(holder);
+    holder.getBoundingClientRect = () => ({ left: 0, top: 500, width: 400, height: 100, right: 400, bottom: 600, x: 0, y: 500, toJSON: () => ({}) }) as DOMRect;
+    Object.defineProperty(tile, "offsetParent", { get: () => holder });
+    Object.defineProperty(tile, "offsetLeft", { get: () => 10 });
+    Object.defineProperty(tile, "offsetTop", { get: () => 10 });
+    Object.defineProperty(tile, "offsetWidth", { get: () => 180 });
+    Object.defineProperty(tile, "offsetHeight", { get: () => 72 });
+    // What the transform does to the drawn box: smaller, around its centre.
+    tile.getBoundingClientRect = () => ({ left: 10 + 90 * (1 - scale), top: 510 + 36 * (1 - scale), width: 180 * scale, height: 72 * scale, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const tr = createShiftTracker(() => root, () => t);
+    tr.sample();
+    t = 1000;
+    tr.sample();
+    scale = 0.955; // the finger comes down
+    t = 1010;
+    expect(tr.shifted(tile)).toBe(false);
+  });
+});
