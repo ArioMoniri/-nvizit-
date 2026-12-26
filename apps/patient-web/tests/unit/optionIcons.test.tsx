@@ -59,7 +59,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     for (const code of ["bas", "gogus", "sag_kol", "back", "az", "cok", "gun", "surekli", "kunt", "batici", "stabbing", "a_rh_pozitif", "zz", "tree_nuts", "hazelnut"]) expect(optionIcon(code), code).toBeNull();
   });
 
-  it("a set with pictures: the picture is decorative (the label is the name); the others get a neutral mark at the same size, never a tiny dot; selection shows the check", () => {
+  it("a set with pictures: the picture is decorative (the label is the name); the others are their label alone (owner rule 2026-12-26); selection shows the check", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="İlaç" picked={["hap"]} options={[{ code: "hap", label: "Hap" }, { code: "duzensiz", label: "Düzensiz" }, { code: "diger", label: "Diğer" }, { code: "yok", label: "Yok" }]} onPick={() => undefined} />
@@ -84,8 +84,12 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect(varies.querySelector(".sg-well")).toBeNull();
     expect(varies.querySelector(".sg-tok")).toBeNull();
     expect(varies.textContent).toBe("Değişken");
-    expect(screen.getByRole("button", { name: "Yok" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "none");
-    expect(screen.getByRole("button", { name: "Diğer" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "other");
+    // owner rule 2026-12-26: "Yok" and "Diğer" have no real icon either: their label alone
+    for (const name of ["Yok", "Diğer"]) {
+      const b = screen.getByRole("button", { name });
+      expect(b, name).toHaveClass("sg-opt--plain");
+      expect(b.querySelector(".sg-well, .sg-tok, svg.sg-gl"), name).toBeNull();
+    }
   });
 
   it("a card is one button: the picture area on top, the name (and an optional quiet line) below it, the check in the card", () => {
@@ -104,13 +108,18 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect(screen.getByRole("button", { name: "Kusma" }).querySelector(".sg-sub")).toBeNull();
   });
 
-  it("a set with no picture keeps its glyphs as before", () => {
+  it("owner rule 2026-12-26: a set with no picture shows no category glyph, its labels alone", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="Süre" picked={[]} options={[{ code: "hours", label: "Saatler" }, { code: "days", label: "Günler" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getByRole("button", { name: "Saatler" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "time");
+    for (const name of ["Saatler", "Günler"]) {
+      const b = screen.getByRole("button", { name });
+      expect(b).toHaveClass("sg-opt--plain");
+      expect(b.querySelector(".sg-well, svg.sg-gl")).toBeNull();
+    }
+    expect(screen.getByRole("group")).toHaveAttribute("data-plain", "");
   });
 
   describe("whole-picture movements (iconMotion.ts): the fallback where a picture has no clip", () => {
@@ -431,10 +440,10 @@ describe("v1.0.1: an answer with no real icon is a plain button (owner: never le
       expect(b.textContent, label).toBe(label);
     }
     expect(screen.getByRole("button", { name: "Bel" })).toHaveAttribute("aria-pressed", "true");
-    // "I do not know" keeps its real neutral mark, so the set is not all plain
+    // owner rule 2026-12-26: "I do not know" has no real icon either: its label alone, the whole set plain
     const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
-    expect(unknown.querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "unknown");
-    expect(screen.getByRole("group").hasAttribute("data-plain")).toBe(false);
+    expect(unknown.querySelector(".sg-well, svg.sg-gl")).toBeNull();
+    expect(screen.getByRole("group")).toHaveAttribute("data-plain", "");
   });
 
   it("a set with no icon at all is marked plain; no card anywhere shows a letter mark", () => {
@@ -447,22 +456,26 @@ describe("v1.0.1: an answer with no real icon is a plain button (owner: never le
     expect(container.querySelector('[data-glyph="letter"], [data-glyph="dot"]')).toBeNull();
   });
 
-  it("real icons stay: a picture, a category glyph and the neutral marks", () => {
+  it("owner rule 2026-12-26: only a real animated picture is shown; every other card is its label alone", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="Alerji" picked={[]} options={[{ code: "food", label: "Yiyecek" }, { code: "zz", label: "Başka bir şey" }, { code: "diger", label: "Diğer", glyph: "other" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
     expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
-    expect(screen.getByRole("button", { name: "Başka bir şey" })).toHaveClass("sg-opt--plain");
-    expect(screen.getByRole("button", { name: "Diğer" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "other");
+    for (const name of ["Başka bir şey", "Diğer"]) {
+      const b = screen.getByRole("button", { name });
+      expect(b, name).toHaveClass("sg-opt--plain");
+      expect(b.querySelector(".sg-well, svg.sg-gl"), name).toBeNull();
+      expect(b.textContent, name).toBe(name);
+    }
+    // a stand-in figure of the screen (the localisation ask's body glyph) is no real icon: label alone
     render(
       <I18nProvider lang="tr">
-        <Options label="Ne zaman" picked={[]} options={[{ code: "week", label: "Hafta" }, { code: "zz2", label: "Başka" }]} onPick={() => undefined} />
+        <Options label="Nerede" picked={[]} options={[{ code: "bas", label: "Baş", glyph: "body" }, { code: "week", label: "Hafta" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getByRole("button", { name: "Hafta" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "time");
-    expect(screen.getByRole("button", { name: "Başka" })).toHaveClass("sg-opt--plain");
+    for (const name of ["Baş", "Hafta"]) expect(screen.getByRole("button", { name }).querySelector(".sg-well, svg.sg-gl"), name).toBeNull();
   });
 
   it("the grid says why its pictures keep still (pod diagnosis): the setting off, or reduced motion", () => {

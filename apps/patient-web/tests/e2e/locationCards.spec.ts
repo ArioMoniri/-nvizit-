@@ -78,9 +78,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       // a card's text is its name: no letter, no placeholder
       expect(c.text, `${c.name}`).toBe(c.name);
       expect(Math.min(c.w, c.h), `${c.name} is a 64 px+ target`).toBeGreaterThanOrEqual(64);
-      // "Diğer" keeps its real neutral mark; every body place is its name only
-      if (c.name === "Diğer") expect(c.mark).toBe("other");
-      else expect(c.plainCard && c.mark === null, `${c.name} is a plain button`).toBe(true);
+      // owner rule 2026-12-26: no real animated icon, so every card ("Diğer" too) is its name only
+      expect(c.plainCard && c.mark === null, `${c.name} is a plain button`).toBe(true);
     }
     expect(r.cards.find((c) => c.name === "Bel")!.pressed).toBe("true");
     await ctx.close();

@@ -4,7 +4,7 @@ import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
-import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
+import { CheckBadge, Ico } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
 import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, gridUnits, pictureFloor, pictureShare, rowsBox, sizedRows, spanOf, stepWells, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
@@ -184,19 +184,17 @@ export function Options({
     pending.current = { code: o.code, o, pic, timer: setTimeout(commit, ms) };
     setPendingCode(o.code);
   };
-  // An object picture where the code has an honest one (optionIcons.ts), else its glyph where it has a real one
-  // (glyphOf). v1.0.1 (owner): an answer with no real icon is a plain button, its name only: never a letter
-  // placeholder and never a bead that reads as a missing picture.
-  const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code, item)));
+  // Owner rule (v1.0.1, 2026-12-26): every answer card shows a real, labelled, animated icon (an object picture
+  // of optionIcons.ts that has its tap clip, iconClips.ts), or its label alone: never a placeholder figure, a
+  // category glyph, a bead or a letter disc. Cards that carry a stand-in glyph of the screen's own (o.glyph, the
+  // body figure of the localisation ask) have no real icon, so they are label-only too.
+  const pics = options.map((o) => {
+    if (o.glyph) return null;
+    const icon = optionIcon(o.code, item);
+    return icon && iconClip(icon) ? icon : null;
+  });
   const mixed = pics.some(Boolean);
-  /** The card's glyph, or null for none: in a set with pictures only the neutral marks ("none", "other", "I do
-   *  not know") keep theirs, beside the pictures; elsewhere a category glyph, never the bead ("dot"). */
-  const glyphOf = (o: Option, quiet: boolean): string | null => {
-    const g = quiet ? (o.glyph ?? "unknown") : (o.glyph ?? glyphFor(o.code));
-    const neutral = g === "none" || g === "other" || g === "unknown";
-    return !neutral && (mixed || g === "dot") ? null : g;
-  };
-  const plain = options.every((o, n) => !pics[n] && glyphOf(o, false) === null) && exclusive.every((o) => glyphOf(o, true) === null);
+  const plain = !mixed;
   const count = options.length + exclusive.length;
 
   // ── the layout (optionFit.ts), measured in the page before paint ──
@@ -254,11 +252,6 @@ export function Options({
     else sc.scrollBy({ top: (card?.offsetHeight ?? 120) + gap, behavior });
   };
 
-  const mark = (g: string) => (
-    <span className="sg-tok" data-glyph={g} aria-hidden="true">
-      <Glyph name={g} />
-    </span>
-  );
   const picture = (icon: string) => {
     const f = fitPicture(ICON_BOX[icon], fit.ratio);
     const style = {
@@ -289,8 +282,7 @@ export function Options({
     );
   };
   const card = (o: Option, n: number, icon: string | null, quiet: boolean) => {
-    const g = icon ? null : glyphOf(o, quiet);
-    const cls = ["sg-opt", quiet ? "sg-opt--quiet" : "", icon || g ? "" : "sg-opt--plain"].filter(Boolean).join(" ");
+    const cls = ["sg-opt", quiet ? "sg-opt--quiet" : "", icon ? "" : "sg-opt--plain"].filter(Boolean).join(" ");
     return (
     <button
       key={o.code}
@@ -304,7 +296,7 @@ export function Options({
     >
       {/* v1.0.1: the card's surface is the Glisse material, flat (frost, tint, lit rim; never a bend). material-tiles.css */}
       <MaterialLayer kind="flat" />
-      {icon || g ? <span className="sg-well">{icon ? picture(icon) : mark(g!)}</span> : null}
+      {icon ? <span className="sg-well">{picture(icon)}</span> : null}
       <span className="sg-lb">
         {o.label}
         {o.note ? (

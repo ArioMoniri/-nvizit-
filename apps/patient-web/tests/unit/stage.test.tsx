@@ -485,11 +485,12 @@ describe("Evet / Hayır and option tiles", () => {
     expect(screen.getByRole("button", { name: "Başka bir şey" })).toHaveClass("sg-opt--plain");
     expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector(".sg-tok")).toBeNull();
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
-    // "I do not know" is a card of the same grid, with a neutral mark
+    // "I do not know" is a card of the same grid, its label alone (owner rule 2026-12-26: no placeholder mark)
     const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
     expect(unknown).toHaveClass("sg-opt", "sg-opt--quiet");
     expect(unknown.closest(".sg-grid")).toBe(screen.getByRole("button", { name: "Yiyecek" }).closest(".sg-grid"));
-    expect(unknown.querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "unknown");
+    expect(unknown.querySelector(".sg-well, svg.sg-gl")).toBeNull();
+    expect(unknown).toHaveClass("sg-opt--plain");
   });
 });
 
