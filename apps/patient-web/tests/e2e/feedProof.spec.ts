@@ -149,7 +149,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           };
         }
         // her idle loop is a video: on a CI runner with no GPU its decode competes with every frame
-        if (mode === "no-video" || mode === "no-loop-video" || mode === "no-loop-video-flat") {
+        if (mode === "no-loop-video" || mode === "no-loop-video-flat") {
           const stop = () => document.querySelectorAll("video").forEach((v) => {
             v.pause();
             v.autoplay = false;
