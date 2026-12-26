@@ -39,7 +39,7 @@ async function open(browser: Browser, size: { width: number; height: number }, s
     resumeAt: "question_1",
     // the paediatric pack's onset (common_cocuk: the same five codes, the parent's wording), a parent answering
     firstQuestion: child ? { ...ONSET, text_tr: "Çocuğunuzun bu şikâyeti ne zamandır var?" } : ONSET,
-    ...(child ? { child: { age: 8, answerer: "parent" } } : {}),
+    ...(child ? { child: { age: 8, answerer: "parent" }, childAsksFirstQuestion: true } : {}),
     presentation: { host: { intro_lines: [] } },
     collected: true,
   } as unknown as Scenario);

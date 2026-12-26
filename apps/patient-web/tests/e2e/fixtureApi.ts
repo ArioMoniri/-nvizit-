@@ -46,6 +46,8 @@ export interface Scenario {
   redOnCorrectionYes?: boolean;
   /** Replace fields of the question served at question_1 (typed-tray checks: onset strip, 0–10 scale). */
   firstQuestion?: Json;
+  /** A paediatric visit asks `firstQuestion` (not the scripted ear question) on question_1. */
+  childAsksFirstQuestion?: boolean;
   /** Replace fields of the question served at question_2 (kit 3f.2: two yes/no questions in a row). */
   secondQuestion?: Json;
   /** Replace the end check's pending facts (kit 3f.2, C-SIM finding 3: answers read with a check, no spans). */
@@ -392,6 +394,7 @@ export class FixtureApi {
       };
     if (this.scenario.collected) s.collected = collectedFor(this.current, s, this.scenario.collectedSkipped, !!this.scenario.child);
     this.childState(s);
+    if (this.current === "question_1" && this.scenario.child && this.scenario.childAsksFirstQuestion && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion, audience: this.answerer ?? "patient", decoration: null };
     if (this.current === "question_1" && this.scenario.localise && !this.localised) {
       s.localise = load<Record<string, Json>>("localise.json")[`${this.scenario.localise}_${this.language === "ar" ? "ar" : "tr"}`];
       s.question = null;
