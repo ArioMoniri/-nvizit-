@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { PageTrack } from "./mascot";
-import { arrivedAt, cameraAt, fullTarget, GROW_MS, padAt, pageTarget, type PadMode } from "./notepad";
+import { arrivedAt, cameraAt, figureFrame, fullTarget, GROW_MS, padAt, pageTarget, type PadMode } from "./notepad";
 import { useI18n } from "@/i18n/context";
 import { Ico } from "./icons";
 
@@ -177,7 +177,16 @@ export function Notepad({
         sheet.style.setProperty("--th", `${target.h}px`);
       }
       if (el && el.offsetWidth > 0) {
-        const cam = cameraAt({ x: el.offsetLeft, y: el.offsetTop, s: el.offsetWidth }, page, at.page, framed, at.camera);
+        // The stage glides her by a translate and a scale from a still layout box (useStageLayout.ts): the camera
+        // starts from where she is seen, and owns her whole transform while the notepad is up.
+        const num = (k: string) => parseFloat(root.style.getPropertyValue(k));
+        const k = num("--vtk");
+        const glide = root.dataset.glide !== undefined && Number.isFinite(k) ? { tx: num("--vtx") || 0, ty: num("--vty") || 0, k } : null;
+        const cam = cameraAt(figureFrame({ x: el.offsetLeft, y: el.offsetTop, s: el.offsetWidth }, glide), page, at.page, framed, at.camera);
+        if (el.style.translate !== "none") {
+          el.style.translate = "none";
+          el.style.scale = "none";
+        }
         if (cam.figure !== last.fig) {
           last.fig = cam.figure;
           el.style.transformOrigin = "0 0";
@@ -236,6 +245,8 @@ export function Notepad({
       if (el) {
         el.style.transform = "";
         el.style.transformOrigin = "";
+        el.style.translate = "";
+        el.style.scale = "";
       }
     },
     [rootRef],

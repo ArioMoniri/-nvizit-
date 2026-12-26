@@ -24,8 +24,11 @@ const SIZES = [
 const visit = (language: Lang = "tr"): Scenario => ({ resumeAt: "question_2", language, presentation: { host: { intro_lines: [] } }, collected: true, collectedSkipped: ["pain_score"] });
 
 async function open(browser: Browser, scenario: Scenario, opts: { size?: { width: number; height: number }; reduced?: boolean; scale?: number } = {}): Promise<Page> {
-  const viewport = opts.size ? { width: opts.size.width, height: opts.size.height } : { width: 1920, height: 1080 };
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: opts.scale ?? 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: opts.reduced ? "reduce" : "no-preference" });
+  // (B12_FILM / B12_SIZE: the demo bundle 12 proof films the notepad at another size; unset, nothing changes)
+  const film = process.env.B12_FILM;
+  const forced = process.env.B12_SIZE?.split("x").map(Number);
+  const viewport = forced?.length === 2 ? { width: forced[0]!, height: forced[1]! } : opts.size ? { width: opts.size.width, height: opts.size.height } : { width: 1920, height: 1080 };
+  const ctx = await browser.newContext({ viewport, ...(film ? { recordVideo: { dir: film, size: viewport } } : {}), deviceScaleFactor: opts.scale ?? 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: opts.reduced ? "reduce" : "no-preference" });
   const page = await ctx.newPage();
   await new FixtureApi(scenario).install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
