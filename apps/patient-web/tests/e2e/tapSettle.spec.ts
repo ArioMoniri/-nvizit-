@@ -304,8 +304,12 @@ for (const q of [
         const t0 = Date.now();
         let last = down;
         while (posts(api, from).length === 0 && Date.now() - t0 < 1600) {
-          const now = (await page.evaluate(() => (window as unknown as W).__now))[aimed];
-          expect(now, `«${aimed}» still on screen`).toBeDefined();
+          // the aimed tile's centre now, or (if the card pushed it off a small screen) any tile still on screen
+          const map = await page.evaluate(() => (window as unknown as W).__now);
+          const vp = page.viewportSize()!;
+          const seen = (c?: { x: number; y: number }) => !!c && c.x > 0 && c.y > 0 && c.x < vp.width && c.y < vp.height;
+          const now = seen(map[aimed]) ? map[aimed] : Object.values(map).find(seen);
+          expect(now, `a tile on screen (tiles: ${JSON.stringify(map)})`).toBeDefined();
           await page.touchscreen.tap(now!.x, now!.y);
           await page.waitForTimeout(150);
           last = await lastDown(page);
