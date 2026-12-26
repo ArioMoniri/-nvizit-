@@ -431,7 +431,12 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       // While she speaks, only sustained speech (`sustained`, hooks/useStt.ts) counts: a beep or a click the
       // detector takes for a voice for a frame or two never cuts her line.
       const over = e.speech === undefined ? undefined : e.speech && e.sustained !== false;
-      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : speaking ? (overHer(e.level, over, e.settings) ? VOICE_FRAMES : 0) : e.speech ? VOICE_FRAMES : 0;
+      // v1.0.1: once the patient's words are in, only sustained speech is more of their answer. A monitor's 20 ms
+      // beep that falls across two frames can pass the detector's voice test for those two frames (lib/vad.ts),
+      // never for three: counted as a voice, twice a second it held the end-of-answer pause off until the cap.
+      const answering = !!st.heard.trim();
+      const more = e.speech === true && (!answering || e.sustained !== false);
+      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : speaking ? (overHer(e.level, over, e.settings) ? VOICE_FRAMES : 0) : more ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
       // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
       // with the next voice (or words), never from a cough long before the patient answers.
