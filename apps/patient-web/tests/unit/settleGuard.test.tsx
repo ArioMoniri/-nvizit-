@@ -74,9 +74,7 @@ describe("tileMoving", () => {
 });
 
 describe("useSettledTaps", () => {
-  it("a tap on a moving option tile or yes/no key posts nothing; the next tap once settled posts the tile tapped", () => {
-    let clock = 10_000;
-    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => clock);
+  it("a tap on a moving option tile or yes/no key posts nothing; the next tap once settled posts the tile tapped", async () => {
     const onPick = vi.fn();
     render(<Tray onPick={onPick} />);
     const dock = screen.getByTestId("dock");
@@ -87,11 +85,10 @@ describe("useSettledTaps", () => {
     tap(yes);
     expect(onPick).not.toHaveBeenCalled();
     stub(dock, []);
-    clock += SHIFT_WINDOW_MS + 100; // settled: the tiles appeared (and last moved) over 500 ms ago
+    await new Promise((r) => setTimeout(r, SHIFT_WINDOW_MS + 100)); // settled: the tiles appeared over 500 ms ago
     tap(opt);
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenLastCalledWith("baski");
-    nowSpy.mockRestore();
   });
   it("an ignored tap is not kept for later, and the keyboard is never blocked", () => {
     const onPick = vi.fn();
