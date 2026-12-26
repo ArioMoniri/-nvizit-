@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 506597bb3afd7b04e79f00a569cf92273831e63fb89bb550c4f8a123bb03fb59
+source_sha256: c53b9598ae6857e55fa0b8dd04fff0e4a1b46cac167eaac937b5304e6aae05f5
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Cardiology
@@ -27,6 +27,7 @@ modules:
   chest_pain: Chest pain
   cp_exertion: Chest pain
   cp_exertion_20min_detail: "Chest pain"
+  cp_exertion_recent_detail: "Chest pain"
   cp_breathless_detail: Chest pain
   palpitation_detail: Palpitations
   hf_detail: "Breathlessness and swelling"
@@ -81,6 +82,14 @@ items:
     label: "Exertional chest pain not easing within twenty minutes of rest"
     text: "Did your chest pain that started while walking or climbing stairs last more than twenty minutes, even after you stopped and rested?"
     proxy: "Did the patient's chest pain that started while walking or climbing stairs last more than twenty minutes, even after they stopped and rested?"
+  cp_exertion_lt2wk:
+    label: "Exertional pain for less than two weeks"
+    text: "Did this pain start less than two weeks ago?"
+    proxy: "Did the patient's pain start less than two weeks ago?"
+  cp_exertion_ongoing:
+    label: "Exertional pain also in the last few days"
+    text: "Has this pain also happened in the last few days?"
+    proxy: "Has the patient's pain also happened in the last few days?"
   cp_relief_rest:
     label: Chest pain that goes with rest
     text: When you stop and rest, does your chest pain go away within a few minutes?

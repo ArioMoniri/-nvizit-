@@ -607,7 +607,12 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     # Pack revision 22 (sign-off item SC2): the new yes/no item ``low_urine`` is listed in the frame by the
     # revision-22 record (the revision-20 record is kept as written).
     # Pack revision 23 (sign-off items H3, H6): the two new yes/no items, listed by the revision-23 record.
-    later = {("low_urine", "Çok az idrar yapma"), ("children_any", "Çocuk sahibi")}
+    later = {
+        ("low_urine", "Çok az idrar yapma"),
+        ("children_any", "Çocuk sahibi"),
+        ("cp_exertion_lt2wk", "Efor ağrısı iki haftadan kısa süredir"),
+        ("cp_exertion_ongoing", "Efor ağrısı son günlerde de oluyor"),
+    }
     # Pack revision 43 (SIGNOFF row 43): the urine screen, a new yes/no item.
     later |= {("urine_change_screen", "İdrar değişikliği (sıklık, gece, yanma)")}
     later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}

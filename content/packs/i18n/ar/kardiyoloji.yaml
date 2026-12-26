@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 506597bb3afd7b04e79f00a569cf92273831e63fb89bb550c4f8a123bb03fb59
+source_sha256: c53b9598ae6857e55fa0b8dd04fff0e4a1b46cac167eaac937b5304e6aae05f5
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: أمراض القلب
@@ -27,6 +27,7 @@ modules:
   chest_pain: ألم الصدر
   cp_exertion: ألم الصدر
   cp_exertion_20min_detail: "ألم الصدر"
+  cp_exertion_recent_detail: "ألم الصدر"
   cp_breathless_detail: ألم الصدر
   palpitation_detail: الخفقان
   hf_detail: "ضيق التنفّس والتورّم"
@@ -81,6 +82,14 @@ items:
     label: "ألم صدر بدأ مع الجهد ولم يزل خلال عشرين دقيقة من الراحة"
     text: "هل استمر ألم الصدر الذي بدأ أثناء المشي أو صعود الدرج أكثر من عشرين دقيقة رغم توقفكم وراحتكم؟"
     proxy: "هل استمر ألم الصدر لدى المريض الذي بدأ أثناء المشي أو صعود الدرج أكثر من عشرين دقيقة رغم توقفه وراحته؟"
+  cp_exertion_lt2wk:
+    label: "ألم مع الجهد منذ أقل من أسبوعين"
+    text: "هل بدأ هذا الألم منذ أقل من أسبوعين؟"
+    proxy: "هل بدأ ألم المريض منذ أقل من أسبوعين؟"
+  cp_exertion_ongoing:
+    label: "ألم مع الجهد ما زال يحدث في الأيام الأخيرة"
+    text: "هل ما زال هذا الألم يحدث في الأيام الأخيرة؟"
+    proxy: "هل ما زال ألم المريض يحدث في الأيام الأخيرة؟"
   cp_relief_rest:
     label: ألم صدر يزول بالراحة
     text: عندما تتوقفون وترتاحون، هل يزول ألم صدركم خلال بضع دقائق؟

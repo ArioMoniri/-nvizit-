@@ -62,6 +62,10 @@ def _value(engine: SessionEngine, q: dict[str, Any], given: dict[str, Any]) -> A
         return given[q["item_id"]]
     if q.get("told"):
         return q["told"]["value"]
+    if q["item_id"] == "onset":
+        # Decision 218: an exertional pain begun in the last days is RED by itself; these visits test the
+        # 20-minute question, so the pain is an old one.
+        return "months"
     item = engine.registry.pack("kardiyoloji").items[q["item_id"]]
     if item.kind == "yes_no":
         return "no"

@@ -1894,7 +1894,13 @@ class SessionEngine:
         }
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
-            if item_id in reads and (reads - {item_id}) & known:
+            # Decision 218: never a rule the confirmed answers already rule out (a "no" to the chest pain
+            # leaves r_cp_exertion_new nothing the told cp_trigger could complete).
+            if (
+                item_id in reads
+                and (reads - {item_id}) & known
+                and _may_hold(rule.when, answers, reads - set(answers)) is not False
+            ):
                 return True
         return bool(_red_completing(pack, {**told, **answers}, [item_id]))
 

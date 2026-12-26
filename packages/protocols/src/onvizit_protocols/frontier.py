@@ -565,7 +565,30 @@ def told_gate_kept(
         modules = set(t.activate_modules)
         opened = set(t.activate_items) | {i for i, item in pack.items.items() if item.module in modules}
         kept.update(opened & relevant)
-    return frozenset(kept)
+    # Decision 218 (cp_trigger now a RED-rule input itself): a kept item that is no red flag stays only
+    # while asking it can still lead to RED: a RED rule reading it, or a trigger it feeds that opens a
+    # red-relevant item, can still hold over the answers (a denied chest pain: nothing cp_trigger can make
+    # hold).
+    return frozenset(i for i in kept if pack.items[i].red_flag or _may_lead_red(pack, i, answers, relevant))
+
+
+def _may_lead_red(
+    pack: CompiledPack, item_id: str, answers: Mapping[str, Any], relevant: frozenset[str]
+) -> bool:
+    def open_now(p: Any) -> set[str]:
+        return {i for i in predicate_items(p) if i not in answers}
+
+    for r in pack.red_rules:
+        if item_id in predicate_items(r.when) and may_hold(r.when, answers, open_now(r.when)) is not False:
+            return True
+    for t in pack.triggers:
+        if item_id not in predicate_items(t.when):
+            continue
+        modules = set(t.activate_modules)
+        opened = set(t.activate_items) | {i for i, it in pack.items.items() if it.module in modules}
+        if opened & relevant and may_hold(t.when, answers, open_now(t.when)) is not False:
+            return True
+    return False
 
 
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
