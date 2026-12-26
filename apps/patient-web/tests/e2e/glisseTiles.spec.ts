@@ -38,6 +38,17 @@ async function open(browser: Browser, viewport: { width: number; height: number 
   await page.goto("/");
   await expect(page.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(1500); // the cards' entrance
+  // A slow runner can still be fading a name in after the fixed wait: the contrast read then sees the ink half drawn
+  // (one CI run measured 1.79 on a card that measures AA when settled). Wait until every finite animation on the cards
+  // has ended. A loop (iterations Infinity) never ends and is left out. This can only stop a false fail; a name that
+  // is truly low on contrast still fails, as the read is of the settled pixels.
+  await page.evaluate(async () => {
+    const finite = document
+      .getAnimations()
+      .filter((a) => (a.effect?.getComputedTiming().iterations ?? 1) !== Infinity && a.playState !== "finished");
+    await Promise.race([Promise.allSettled(finite.map((a) => a.finished)), new Promise((r) => setTimeout(r, 8000))]);
+  });
+  await page.waitForTimeout(100);
   return { ctx, page };
 }
 
