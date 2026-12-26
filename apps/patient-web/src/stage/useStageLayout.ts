@@ -192,6 +192,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
 
       const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
       const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
+      el.dataset.dbg = JSON.stringify({ need, room, bare, ceiling: Math.round(ceiling), hair: Math.round(p.y + anchors.head * p.size), mode: p.mode, gone, W, H });
       if (wordsFirst(p, anchors, ceiling, need, room, bare, gone)) {
         el.dataset.peek = "gone";
         left.current = { W, H, key: keyNow.current };
