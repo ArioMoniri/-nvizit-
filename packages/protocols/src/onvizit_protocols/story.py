@@ -203,6 +203,9 @@ _SCALES = {
 _FROM_APPOINTMENT = ("age_years", "sex")
 #: The appointment's age in the other booth languages, without plural forms ("age 61").
 _APPOINTMENT_AGE = {"en": "age {value}", "ar": "العمر {value}", "ru": "возраст {value}"}
+#: Owner sign-off 2026-12-26 ("Approve, fix EN"): in English the verbal severity is read as an adjective
+#: ("moderate"), not the option's adverbial text ("Moderately"); the other languages use the option text.
+_SEVERITY_VERBAL_WORDS = {"en": {"az": "mild", "orta": "moderate", "cok": "severe"}}
 #: Numbers read in their own sentence: ``{item_id: template key}``.
 _NUMBERS = {
     "fever_max": "fever_max",
@@ -1298,7 +1301,8 @@ def story_text(
                 )
                 appointment_parts = []
         elif item_id == "severity_verbal" and words(item_id, [value]):
-            step.sentences.append(say("severity_verbal", value=words(item_id, [value])[0]))
+            verbal = _SEVERITY_VERBAL_WORDS.get(lang, {}).get(str(value)) or words(item_id, [value])[0]
+            step.sentences.append(say("severity_verbal", value=verbal))
         elif item_id == "sex" and value == _SEX_DECLINED:
             step.sentences.append(say("sex_declined"))
         elif item_id == "sex" and words(item_id, [value]):

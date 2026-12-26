@@ -315,6 +315,9 @@ def test_every_answered_item_of_every_pack_appears(lang: str, mode: str) -> None
                 marks = [own["sex_declined"]]
             elif item_id == "onset_unit":
                 marks = [_number(answers["onset_amount"]["value"], lang)]
+            elif item_id == "severity_verbal" and lang == "en":
+                # Owner sign-off 2026-12-26 ("Approve, fix EN"): the English story says the adjective.
+                marks = [{"az": "mild", "orta": "moderate", "cok": "severe"}[value]]
             elif (
                 item_id in {"allergies", "current_medicines", "chronic_illness", "previous_surgery"}
                 and value == "yes"

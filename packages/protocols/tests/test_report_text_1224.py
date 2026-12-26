@@ -170,3 +170,17 @@ def test_the_appointments_age_is_said_in_the_booth_language(lang: str, want: str
     rows = [i for sec in summary["sections"] for i in sec["items"]]
     text = story.story_text(reg.pack("kardiyoloji"), rows, answers, lang, localized=localized)
     assert want in text and "yaş" not in text, text
+
+
+@pytest.mark.parametrize(("code", "want"), [("az", "mild"), ("orta", "moderate"), ("cok", "severe")])
+def test_the_verbal_severity_in_english_is_an_adjective(code: str, want: str) -> None:
+    """Owner sign-off 2026-12-26: "moderate", never the option's adverbial "moderately"."""
+    reg = repo()
+    answers = {**BASE, "severity": a("unknown"), "severity_verbal": a(code)}
+    localized = reg.localized("kardiyoloji", "en")
+    summary = build_patient_summary(
+        reg.pack("kardiyoloji"), list(answers), answers, [], set(), "GREEN", localized, voice="patient"
+    )
+    rows = [i for sec in summary["sections"] for i in sec["items"]]
+    text = story.story_text(reg.pack("kardiyoloji"), rows, answers, "en", localized=localized)
+    assert f"In words, you described the severity as: {want}." in text, text

@@ -1,8 +1,7 @@
 # Draft for sign-off: story-brief templates for the 12-24 demo review (v1.0.1)
 
-**Status: DRAFT, NOT SIGNED.** Nothing here is in `content/phrases/SIGNOFF.md`. The rows are added there
-only on the clinical owner's instruction, after C-MED's review. Until then `test_every_template_is_signed_verbatim`
-fails on this branch (`claude/v101-report-wording`), and the train takes part A (`claude/v101-report-text`) only.
+**Status: SIGNED 2026-12-26** by the owner via ON-SITE (#271): `from_appointment` "Approve", `severity_verbal`
+"Approve, fix EN" (English value is the adjective mild / moderate / severe). Recorded in `content/phrases/SIGNOFF.md`.
 
 Source: the review of the owner's 2026-12-24 test visits (fake patients; `kit/demo-1224/REPORT.md`, local only),
 items 23 and 24.

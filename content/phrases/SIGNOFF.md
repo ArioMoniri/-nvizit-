@@ -30,6 +30,7 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | 2026-12-20 | `closing_question` | Owner decision 106: the closing question before the story read-back on the pod ("Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."), its answers written at the top of the pre-visit record as "Hastanın doktora soruları"; never a clinical answer, never red. Turkish, English, Arabic and Russian; the translations drafted by an AI. Keeps `review: pending` until its clip is rendered | The clinician (role only), owner decision 106, 2026-12-20 |
 | 2026-12-23 | `declined_ack`, `declined_close` | Pack revision 33, owner decision 160 (`docs/review/signoff-r33.md`, the gentle psikiyatri path, `onvizit_protocols.declined`): the line the booth says when the patient says they do not want to talk, before only the safety questions, and the line that closes the visit after them; signed with the path, as worded below (the same text as `declined.LINES`), in Turkish, English, Arabic and Russian; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural, the Russian "Вы". Added to content/phrases with their clips (no `review: pending`) | The clinician (role only), owner decision 160, 2026-12-23 |
 | 2026-12-23 | `hearing_far`, `hearing_close`, `hearing_noisy`, `hearing_unclear` | Owner decision 162 (sign-off list item 2, PR 353; `docs/review/signoff-162-hearing.md`): the lines Viva says over the open question when she could not hear the patient well (the relay's verdict `distance: far` or a voice that keeps dropping out, `distance: close`, `reason: noisy`, `reason: low_confidence`; booth setting `hearing.prompts`, now on at install), as drafted, in Turkish, English, Arabic and Russian as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural. Spoken live (no clip yet): the Turkish phrases keep `review: pending` until their clips are rendered | The clinician (role only), owner decision 162, 2026-12-23 |
+| 2026-12-26 | Story brief templates `from_appointment`, `severity_verbal` (patient, child and staff voices) | v1.0.1 doctor-report review of the 2026-12-24 test visits (`docs/review/signoff-v101-report-text.md`): age and sex the appointment gave are read as the appointment's in one sentence, never as told; the verbal severity (0-10 answered "Bilmiyorum") is read without the internal label "(sözle)". Worded as in "Story brief templates: v1.0.1 report text" below; English, Arabic and Russian drafted by an AI on the decision-144 basis (Russian «выраженность жалобы» left to native review). After C-MED's medical review. The owner answered "Approve" for `from_appointment` and "Approve, fix EN" for `severity_verbal`: in English the value is the adjective (mild / moderate / severe), not the option's adverbial text | The clinical owner, via ON-SITE (#271), 2026-12-26 |
 
 ### 2026-12-23 wording (owner decision 162, hearing lines)
 
@@ -377,3 +378,28 @@ C-MED fixes (#271, same day): «{value} var.» for a told symptom; the closing f
 | yes | {value} var. | Present: {value}. | يوجد: {value}. | Есть: {value}. |
 | yes_also | Ayrıca {value} var. | Also present: {value}. | ويوجد أيضًا: {value}. | Также есть: {value}. |
 | closing (relative) | Hasta için bunları belirttiniz. Doğru mu? | You stated these for the patient. Is that correct? | هذا ما ذكرتموه عن المريض. هل هو صحيح؟ | Это то, что вы указали о пациенте. Всё верно? |
+
+## Story brief templates: v1.0.1 report text (2026-12-26, owner sign-off)
+
+Signed off by the owner 2026-12-26, via ON-SITE (#271), after C-MED's medical review: `from_appointment` "Approve",
+`severity_verbal` "Approve, fix EN". `from_appointment` is used only for answers whose source is the appointment; its
+`{value}` is the age and/or sex in the booth language joined by ", " (Arabic "، "): Turkish "61 yaş, erkek"; English,
+Arabic and Russian say the age as below. `severity_verbal`'s `{value}` is the option's text in lower case; in English
+the adjective below.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| from_appointment | Randevu bilginize göre: {value}. | From your appointment: {value}. | حسب بيانات موعدكم: {value}. | По данным Вашей записи: {value}. |
+| severity_verbal | Şikâyetinizin şiddetini sözle şöyle anlattınız: {value}. | In words, you described the severity as: {value}. | وصفتم شدة الشكوى بالكلمات: {value}. | Словами Вы описали силу жалобы так: {value}. |
+| child from_appointment | Randevu bilgisine göre çocuğunuz: {value}. | From the appointment, your child: {value}. | حسب بيانات الموعد، طفلكم: {value}. | По данным записи, ребёнок: {value}. |
+| child severity_verbal | Çocuğunuzun şikâyetinin şiddetini sözle şöyle anlattınız: {value}. | In words, you described the severity of your child's complaint as: {value}. | وصفتم شدة شكوى طفلكم بالكلمات: {value}. | Словами Вы описали силу жалобы ребёнка так: {value}. |
+| age from the appointment (in `{value}`) | {n} yaş (pack unit) | age {n} | العمر {n} | возраст {n} |
+| verbal severity in English (in `{value}`) | | mild / moderate / severe | | |
+
+Staff voice (the doctor's note):
+
+| key | tr | en |
+|---|---|---|
+| from_appointment | Randevu bilgisine göre: {value}. | From the appointment: {value}. |
+| severity_verbal | Şikâyetinin şiddetini sözle şöyle anlatıyor: {value}. | In words, the patient describes the severity as: {value}. |
+| child from_appointment | Randevu bilgisine göre çocuk: {value}. | From the appointment, the child: {value}. |
