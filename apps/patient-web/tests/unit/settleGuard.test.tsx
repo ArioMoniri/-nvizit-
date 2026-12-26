@@ -1,0 +1,105 @@
+import { useRef } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { SETTLE_CAP_MS, tileMoving, useSettledTaps } from "../../src/stage/settleGuard";
+
+/**
+ * Patient safety (C-MED, v1.0.0): a tap on an answer tile while the tiles move into place is ignored, never
+ * posted as the neighbour that slid under the finger. jsdom has no Web Animations, so the animations are stubbed.
+ */
+type Fake = { playState: string; pending: boolean; transitionProperty?: string; effect: { getComputedTiming: () => object; getKeyframes?: () => object[] } };
+const transition = (prop: string, localTime = 200, endTime = 760, progress = 0.3): Fake => ({ playState: "running", pending: false, transitionProperty: prop, effect: { getComputedTiming: () => ({ localTime, endTime, progress }) } });
+const animation = (frames: object[], localTime = 100, endTime: number = 340): Fake => ({ playState: "running", pending: false, effect: { getComputedTiming: () => ({ localTime, endTime, progress: 0.3 }), getKeyframes: () => frames } });
+const stub = (el: Element, list: Fake[]) => Object.defineProperty(el, "getAnimations", { configurable: true, value: () => list });
+
+function Tray({ onPick }: { onPick: (v: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSettledTaps(ref);
+  return (
+    <div ref={ref} data-testid="host">
+      <div className="sg-glass sg-dock" data-testid="dock">
+        <button type="button" className="sg-opt" onClick={() => onPick("baski")}>
+          Baskı
+        </button>
+        <button type="button" className="sg-key sg-yes" onClick={() => onPick("yes")}>
+          Evet
+        </button>
+      </div>
+    </div>
+  );
+}
+const tap = (el: Element) => {
+  fireEvent.pointerDown(el);
+  fireEvent.click(el, { detail: 1 });
+};
+
+afterEach(cleanup);
+
+describe("tileMoving", () => {
+  it("is true while an ancestor slides or resizes, false once it settles", () => {
+    const dock = document.createElement("div");
+    const tile = document.createElement("button");
+    dock.append(tile);
+    stub(tile, []);
+    stub(dock, [transition("inset-inline-start")]);
+    expect(tileMoving(tile)).toBe(true);
+    stub(dock, [transition("width")]);
+    expect(tileMoving(tile)).toBe(true);
+    stub(dock, [{ ...transition("left"), playState: "finished" }]);
+    expect(tileMoving(tile)).toBe(false);
+  });
+  it("ignores colour, opacity and glow, endless ambient motion, and the tile's own press transition", () => {
+    const dock = document.createElement("div");
+    const tile = document.createElement("button");
+    dock.append(tile);
+    stub(dock, [transition("opacity"), transition("box-shadow"), transition("--glow"), animation([{ transform: "translateY(2px)" }], 100, Infinity)]);
+    stub(tile, [transition("transform")]);
+    expect(tileMoving(tile)).toBe(false);
+  });
+  it("counts the tile's own entrance (a keyframe animation of its transform)", () => {
+    const tile = document.createElement("button");
+    stub(tile, [animation([{ opacity: "0", transform: "translateY(0.5rem) scale(0.94)" }, {}])]);
+    expect(tileMoving(tile)).toBe(true);
+  });
+  it("has a hard upper bound: a motion older than the cap, or not yet started, never blocks", () => {
+    const dock = document.createElement("div");
+    const tile = document.createElement("button");
+    dock.append(tile);
+    stub(tile, []);
+    stub(dock, [transition("left", SETTLE_CAP_MS + 1, 60_000)]);
+    expect(tileMoving(tile)).toBe(false);
+    stub(dock, [{ ...transition("left"), pending: true }]);
+    expect(tileMoving(tile)).toBe(false);
+  });
+});
+
+describe("useSettledTaps", () => {
+  it("a tap on a moving option tile or yes/no key posts nothing; the next tap once settled posts the tile tapped", () => {
+    const onPick = vi.fn();
+    render(<Tray onPick={onPick} />);
+    const dock = screen.getByTestId("dock");
+    const opt = screen.getByText("Baskı");
+    const yes = screen.getByText("Evet");
+    stub(dock, [transition("inset-inline-start")]);
+    tap(opt);
+    tap(yes);
+    expect(onPick).not.toHaveBeenCalled();
+    stub(dock, []);
+    tap(opt);
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenLastCalledWith("baski");
+  });
+  it("an ignored tap is not kept for later, and the keyboard is never blocked", () => {
+    const onPick = vi.fn();
+    render(<Tray onPick={onPick} />);
+    const dock = screen.getByTestId("dock");
+    const yes = screen.getByText("Evet");
+    stub(dock, [transition("width")]);
+    tap(yes);
+    stub(dock, []);
+    expect(onPick).not.toHaveBeenCalled();
+    stub(dock, [transition("width")]);
+    fireEvent.click(yes, { detail: 0 });
+    expect(onPick).toHaveBeenCalledWith("yes");
+  });
+});
