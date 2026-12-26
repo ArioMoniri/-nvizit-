@@ -429,7 +429,7 @@ for (const c of THANKS_CASES) {
       ...(c.lipOnly ? {} : { presentation: { mascot: { enabled: true, clips_enabled: false } } }),
     });
     await booth.until("the colleague's question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 40_000);
-    await booth.tap("Baskı");
+    await booth.tap(/Baskı$/); // the option tile names carry its letter in front ("BBaskı")
     const sent = await booth.until("the answer", () => barge.first("answer"), 15_000);
     expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "pressing" });
     // The next question (question_2), then every line before it has been said.
