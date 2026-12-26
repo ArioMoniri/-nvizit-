@@ -201,3 +201,35 @@ for (const size of SIZES) {
     await page.context().close();
   });
 }
+
+// The owner's tile rule: the strip's rows fill the strip; a short last row stretches (no empty slot), each row's
+// cells share it equally, and the rows keep the five codes in order.
+for (const size of [...SIZES, { name: "laptop 1440x900", width: 1440, height: 900 }]) {
+  test(`onset: every row of the time strip fills its width, a short last row stretches: ${size.name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { page } = await open(browser, size);
+    const strip = page.locator(".sg-dock .chatx-onset");
+    const box = (await strip.boundingBox())!;
+    const cells = await page.locator(".sg-dock .chatx-onset__cell").evaluateAll((els) =>
+      els.map((e) => ({ code: (e as HTMLElement).dataset.code, ...JSON.parse(JSON.stringify(e.getBoundingClientRect())) })),
+    );
+    expect(cells.map((c) => c.code)).toEqual(["today", "yesterday", "few_days", "weeks", "months"]);
+    const rows = new Map<number, typeof cells>();
+    for (const c of cells) {
+      const key = [...rows.keys()].find((y) => Math.abs(y - c.y) < 4) ?? c.y;
+      rows.set(key, [...(rows.get(key) ?? []), c]);
+    }
+    test.info().annotations.push({ type: `strip rows ${size.name}`, description: [...rows.values()].map((r) => r.length).join(" + ") });
+    for (const row of rows.values()) {
+      const left = Math.min(...row.map((c) => c.x));
+      const right = Math.max(...row.map((c) => c.x + c.width));
+      expect(left - box.x, "the row starts at the strip's start").toBeLessThan(2);
+      expect(box.x + box.width - right, "the row reaches the strip's end").toBeLessThan(2);
+      const w = row.map((c) => c.width);
+      expect(Math.max(...w) - Math.min(...w), "the row's cells share it equally").toBeLessThan(2);
+    }
+    mkdirSync("onset-shots", { recursive: true });
+    await page.screenshot({ path: `onset-shots/onset-strip-${size.width}x${size.height}.png` });
+    await page.context().close();
+  });
+}
