@@ -114,6 +114,8 @@ interface DockSpec {
   alt?: { label: string; onClick: () => void } | null;
   /** #429: the choice controls drawn (what a spoken answer may show pressed). */
   shown?: ShownChoice;
+  /** The spot step: its one heading, in the headline's place while it is on. */
+  head?: string;
 }
 
 /**
@@ -1426,8 +1428,6 @@ export default function StageScreen({
     </>
   );
   /** `tray`: what we heard, in the field under the options (RB-67 on a choice question, #429). */
-  // The spot step's heading takes the headline's place while the step is on (one heading, never two).
-  let spotHeadline: string | null = null;
   function questionDock(a: Extract<Ask, { kind: "question" }>, tray?: ReactNode): DockSpec {
     const q: Question = a.q;
     // The option heard: pressed while it waits to be sent, or while the field still holds the words that named it.
@@ -1586,14 +1586,14 @@ export default function StageScreen({
       const run = spotOn && spotRun?.item === q.item_id && !fixingThis ? spotRun : null;
       if (run && spotUi) {
         const code = run.codes[run.i]!;
-        spotHeadline = spotHeading(spotUi, options.find((o) => o.code === code)?.label ?? code);
+        const head = spotHeading(spotUi, options.find((o) => o.code === code)?.label ?? code);
         const step = (spots: SpotRun["spots"]) => {
           if (run.i + 1 < run.codes.length) return setSpotRun({ ...run, i: run.i + 1, spots });
           setSpotRun(null);
           send(run.codes.flatMap((c, k) => (spots[k] ? [{ code: c, ...spots[k]! }] : [])));
         };
         return {
-          kind: "opts", shown: { ...shown, codes: [], exclusive: [] },
+          kind: "opts", shown: { ...shown, codes: [], exclusive: [] }, head,
           alt: cancel,
           node: (
             <>
@@ -2228,7 +2228,7 @@ export default function StageScreen({
                   </p>
                 )) : null}
                 <h1 className="sg-line" data-line={shown?.role}>
-                  <Words text={spotHeadline ?? line.text} lit={spotHeadline ? 9999 : lit} className="" />
+                  <Words text={dock.head ?? line.text} lit={dock.head ? 9999 : lit} className="" />
                 </h1>
               </div>
             ) : null}
