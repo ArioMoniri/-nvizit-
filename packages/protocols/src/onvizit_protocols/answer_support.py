@@ -1064,6 +1064,12 @@ READER_NEUTRAL_INPUTS: dict[str, frozenset[str]] = {
 }
 
 
+#: C-MED rulings (b) and P3 on decision 218 (2026-12-26): RED-rule inputs that are no red flag but are read
+#: as carefully as one (``ItemTerms.red_flag``): a hedged «hayır galiba» or «evet galiba» is «Bilmiyorum»,
+#: and their edits get the red flags' protection. The two exertional chest pain follow-ups.
+CAREFUL_RED_INPUTS: frozenset[str] = frozenset({"cp_exertion_lt2wk", "cp_exertion_ongoing"})
+
+
 def _rule_reads_for_reader(pack: Any, item_id: str) -> bool:
     """Whether a RED rule reads the item, for the answer reader (:data:`READER_NEUTRAL_INPUTS` left out)."""
     return any(
@@ -1093,7 +1099,11 @@ def guards_red_flag(pack: Any, item_id: str) -> bool:
 def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTerms:
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
-    careful = bool(getattr(item, "red_flag", False)) or guards_red_flag(pack, item_id)
+    careful = (
+        bool(getattr(item, "red_flag", False))
+        or guards_red_flag(pack, item_id)
+        or item_id in CAREFUL_RED_INPUTS
+    )
     red_rule = _rule_reads_for_reader(pack, item_id)
     labels = [item.label_tr]
     # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.

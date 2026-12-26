@@ -63,3 +63,55 @@ def test_d1_the_chest_pain_gate_reads_answers_as_before_218(engine: SessionEngin
     assert not terms.red_rule and not terms.red_flag
     # The two exertion rules still make their other inputs RED-rule inputs for the reader.
     assert item_terms(engine.registry.pack("kardiyoloji"), "cp_exertion_lt2wk").red_rule
+
+
+# C-MED ruling P2 (2026-12-26): told values that could complete a 218 rule ask the chest pain at once.
+
+
+@pytest.mark.parametrize("onset", ["today", "few_days", "weeks", "unknown"])
+def test_p2_a_told_exertional_trigger_and_onset_ask_the_chest_pain_first(
+    engine: SessionEngine, onset: str
+) -> None:
+    told = [TRIGGER, {**ONSET, "value": onset}]
+    _, asked = _go(engine, told, {"chest_pain_present": "yes", "onset": onset})
+    k = asked.index("chest_pain_present")
+    for later in ("allergies", "current_medicines", "chief_complaint", "severity"):
+        if later in asked:
+            assert asked.index(later) > k, asked
+    assert k <= 2, asked
+
+
+def test_p2_evet_fires_the_218_red_early(engine: SessionEngine) -> None:
+    """The chest pain first, then the told onset, then the chest-pain red flags the signed precedence puts
+    before the trigger (each can fire RED itself), then the told trigger: RED before the history block."""
+    state, asked = _go(engine, [TRIGGER, ONSET], {"chest_pain_present": "yes"})
+    assert "r_cp_exertion_new" in state.triage["rules_fired"]
+    assert asked[:2] == ["chest_pain_present", "onset"], asked
+    k = asked.index("cp_trigger")
+    for later in ("chief_complaint", "severity", "allergies", "current_medicines"):
+        assert later not in asked[:k], asked
+
+
+def test_p2_hayir_gives_no_218_red(engine: SessionEngine) -> None:
+    state, asked = _go(engine, [TRIGGER, ONSET], {"chest_pain_present": "no"})
+    assert asked.index("chest_pain_present") <= 2, asked
+    assert not {"r_cp_exertion_new", "r_cp_exertion_recent"} & set(state.triage["rules_fired"])
+
+
+def test_p2_a_months_onset_makes_no_urgency(engine: SessionEngine) -> None:
+    from onvizit_protocols.frontier import FrontierInput, told_armed_gates
+
+    pack = engine.registry.pack("kardiyoloji")
+    base: dict[str, Any] = dict(
+        answers={},
+        skipped=frozenset(),
+        planner_added=(),
+        elapsed_s=0.0,
+        questions_answered=0,
+        finish_early=False,
+    )
+    months = FrontierInput(**base, told={"cp_trigger": "exertion", "onset": "months"})
+    recent = FrontierInput(**base, told={"cp_trigger": "exertion", "onset": "few_days"})
+    rest = FrontierInput(**base, told={"cp_trigger": "rest", "onset": "today"})
+    assert told_armed_gates(pack, months) == frozenset() == told_armed_gates(pack, rest)
+    assert told_armed_gates(pack, recent) == {"chest_pain_present"}

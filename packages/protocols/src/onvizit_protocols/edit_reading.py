@@ -53,8 +53,8 @@ __all__ = [
 
 #: C-MED ruling (b) on decision 218: RED-rule inputs that are no red flag but whose review edits get the
 #: red flags' protection (an edit the reader abstains on never leaves their "no" standing; a "bilmiyorum"
-#: never weakens their "yes"): the two exertional chest pain follow-ups.
-EDIT_PROTECTED_RED_INPUTS: frozenset[str] = frozenset({"cp_exertion_lt2wk", "cp_exertion_ongoing"})
+#: never weakens their "yes"): the exertional chest pain follow-ups (``answer_support.CAREFUL_RED_INPUTS``).
+EDIT_PROTECTED_RED_INPUTS: frozenset[str] = _support.CAREFUL_RED_INPUTS
 
 _NONE_CODES = frozenset({"none", "hicbiri"})
 # Folded word starts that take the clause's options out of the list.

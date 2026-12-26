@@ -9823,6 +9823,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
     """Catalogue spec (labels and options in every language) → answer-support terms; the range
     (``min``/``max``) comes from the question as asked."""
     question = question or {}
+    # C-MED P3 on decision 218: the exertional chest pain follow-ups are read as carefully as a red flag.
+    careful = bool(spec.get("red_flag")) or spec.get("item_id") in EDIT_PROTECTED_RED_INPUTS
     return ItemTerms(
         item_id=str(spec["item_id"]),
         kind=str(spec.get("kind") or "free_text"),
@@ -9835,13 +9837,13 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
             if o.get("code")
         },
         unit=(spec.get("unit") or {}).get("code"),
-        red_flag=bool(spec.get("red_flag")),
+        red_flag=careful,
         min=_number_or_none(question.get("min")),
         max=_number_or_none(question.get("max")),
         # "Şu anda ne kadar şiddetli?": the number said for now is offered first (sim review r2 M3)
         question=str(question.get("text_tr") or ""),
         # From the question as asked ("… oldu mu?"): "şimdi yok" does not answer it.
-        past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
+        past_event=bool(question) and asks_past_event(question.get("text_tr"), careful),
         # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
         told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
         # Sim review r23 M4: the told value the question checks ("…: 56 kez. Doğru mu?"): a yes is that value.

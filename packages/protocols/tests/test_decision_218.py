@@ -183,9 +183,37 @@ def test_cmed_b_an_unread_edit_never_leaves_a_follow_up_no_standing(
 
     assert item_id in EDIT_PROTECTED_RED_INPUTS
     terms = item_terms(engine.registry.pack("kardiyoloji"), item_id)
-    assert not terms.red_flag
+    assert terms.red_flag  # C-MED P3: read as carefully as a red flag (no red flag in the pack)
+    assert not engine.registry.pack("kardiyoloji").items[item_id].red_flag
     text = "eşim öyle diyor"
     assert understand(terms, text).abstain is not None
     edit = read_yes_no_edit(terms, text, previous="no")
     assert (edit.value, edit.noted) == ("unknown", True)
     assert read_yes_no_edit(terms, "evet", previous="no").value == "yes"
+
+
+@pytest.mark.parametrize(
+    ("item_id", "text"),
+    [(i, t) for i in (LT2, ONGOING) for t in ("hayır galiba", "galiba hayır", "hayır sanki")],
+)
+def test_cmed_p3_a_hedged_no_to_a_follow_up_is_bilmiyorum(
+    engine: SessionEngine, item_id: str, text: str
+) -> None:
+    """C-MED ruling P3: the follow-ups are read as carefully as a red flag; a hedged «hayır» is «Bilmiyorum»
+    (the same result as on the red flag cp_exertion_20min), live and as an edit of a recorded «Hayır»."""
+    from onvizit_protocols.answer_support import item_terms
+    from onvizit_protocols.edit_reading import read_yes_no_edit
+    from onvizit_protocols.understand import understand
+
+    pack = engine.registry.pack("kardiyoloji")
+    terms, flag = item_terms(pack, item_id), item_terms(pack, "cp_exertion_20min")
+    assert terms.red_flag
+    got = [c.value for c in understand(terms, text).candidates]
+    assert got == [c.value for c in understand(flag, text).candidates]  # same reader, same result
+    assert (
+        read_yes_no_edit(terms, text, previous="no").value
+        == read_yes_no_edit(flag, text, previous="no").value
+    )
+    if "galiba" in text:
+        assert "no" not in got and read_yes_no_edit(terms, text, previous="no").value == "unknown"
+    assert read_yes_no_edit(terms, "hayır", previous="yes").value == "no"  # a clear «Hayır» is a correction

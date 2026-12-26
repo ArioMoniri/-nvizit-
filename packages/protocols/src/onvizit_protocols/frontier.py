@@ -174,6 +174,48 @@ def red_completing_items(
     return frozenset(out)
 
 
+#: C-MED ruling P2 on decision 218 (2026-12-26): a gate asked first, before the history block, while the told
+#: and confirmed values of the listed inputs could complete a RED rule with the gate answered "yes" (a told
+#: exertional trigger and a told recent, weeks or unknown onset: the chest pain is asked at once, so the RED
+#: is reached early). Ordering only (P2): triage reads the confirmed answers.
+TOLD_ARMED_GATES: dict[str, tuple[str, ...]] = {"chest_pain_present": ("cp_trigger", "onset")}
+
+
+def _open_holds(p: Any, values: Mapping[str, Any]) -> bool | None:
+    """``p`` over ``values`` with every other item open: True or False when no further value changes it."""
+    if p.all_ is not None or p.any_ is not None:
+        parts = [_open_holds(c, values) for c in (p.all_ if p.all_ is not None else p.any_)]
+        decided = p.all_ is None
+        if decided in parts:
+            return decided
+        return None if None in parts else not decided
+    if p.not_ is not None:
+        inner = _open_holds(p.not_, values)
+        return None if inner is None else not inner
+    return evaluate_predicate(p, values) if p.item in values else None
+
+
+def told_armed_gates(pack: CompiledPack, inp: FrontierInput) -> frozenset[str]:
+    """:data:`TOLD_ARMED_GATES` whose listed inputs are all told or confirmed and leave a RED rule reading the
+    gate not ruled out with the gate "yes" (a months onset rules both 218 rules out): the gate while it is
+    unanswered; once it is answered "yes", its listed inputs still only told (checked next, so the rule can
+    fire at once)."""
+    out: set[str] = set()
+    for gate, inputs in TOLD_ARMED_GATES.items():
+        if gate not in pack.items or inp.answers.get(gate, "yes") != "yes":
+            continue
+        values = {**inp.told, **inp.answers}
+        if any(i not in values for i in inputs):
+            continue
+        trial = {**values, gate: "yes"}
+        if any(
+            gate in predicate_items(rule.when) and _open_holds(rule.when, trial) is not False
+            for rule in pack.red_rules
+        ):
+            out |= {gate} if gate not in inp.answers else {i for i in inputs if i not in inp.answers}
+    return frozenset(out)
+
+
 def _told_opens_flag(pack: CompiledPack, inp: FrontierInput, item_id: str) -> bool:
     """Sim review r24 S8: does ``item_id``'s told value (none told: True, as before) make a trigger hold
     that opens a red flag ("Göğüs ağrısı: Evet" opens the chest-pain flags; the hip opens none)?"""
@@ -675,6 +717,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # C-MED 8023113519: what a told-then-denied gate keeps open is asked now, never left to the end check
     # (the told week after «hayır» to pregnancy: the input that makes a pre-eclampsia sign RED).
     deferred -= kept
+    # C-MED ruling P2 on decision 218: a told input the confirmed gate armed is checked now, not at the end.
+    deferred -= told_armed_gates(pack, inp)
     exempt = red_rule_inputs(pack)
     # Pack revision 12: optional items a ``protected`` row makes required on the confirmed answers.
     protected = protected_items(pack, inp.answers)
@@ -779,7 +823,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         candidates = tuple(i for i in candidates if i not in last)
     # Pack revision 15 (sign-off item 2): an item whose answer would complete a half-armed RED rule is
     # urgent: asked first, with what the patient mentioned.
-    urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered)
+    armed = told_armed_gates(pack, inp)
+    urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered) | armed
     first = tuple(i for i in ordered if i in urgent)
     # Sim review r24 S8: a red flag, a RED-rule input or a told value that opens a red flag comes before a
     # told value that opens none (the told hip among the pain sites waits behind the told head strike).
@@ -812,6 +857,12 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         flags = tuple(i for i in first if items[i].red_flag and inp.told.get(i) == "yes")
         lead = flags + lead
         first = lead + tuple(i for i in first if i not in lead)
+    armed_first = tuple(i for i in first if i in armed)
+    if armed_first and not lead:
+        # C-MED ruling P2 on decision 218: the told-armed gate, then its told inputs, before the other
+        # urgent items (the module's red flags are still asked right after). Ordering only.
+        first = armed_first + tuple(i for i in first if i not in armed_first)
+        lead = armed_first
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
         ordered = first + tuple(i for i in ordered if i not in urgent)
         candidates = lead or reds or first
