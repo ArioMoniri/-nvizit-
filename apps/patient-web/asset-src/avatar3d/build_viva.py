@@ -103,8 +103,9 @@ X_MID = (P[:, 0].max() + P[:, 0].min()) / 2
 Y0 = P[:, 1].min()
 def rig(x, y):
     return (X_MID + (x + 0.00067) * S_RIG, Y0 + y * S_RIG)
-MOUTH_X, MOUTH_Y = rig(0.0005, 0.9898)
-MOUTH_HW = 0.017 * S_RIG
+# Measured on a render of the rigged figure: the line between the lips at y 1.357, the lips 56 mm wide.
+MOUTH_X, MOUTH_Y = rig(0.0005, 0.99363)
+MOUTH_HW = 0.0205 * S_RIG
 EYES = {"eyeBlinkRight": rig(-0.0355, 1.045), "eyeBlinkLeft": rig(0.034, 1.045)}  # her right is −x
 EYE_RX, EYE_RY = 0.0148 * S_RIG, 0.0102 * S_RIG
 BROW_Y = Y0 + 1.077 * S_RIG
