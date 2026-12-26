@@ -11,6 +11,7 @@
     .rp-entry,
     .sg-chip,
     .sg-storyfix,
+    .fin-checklist__edit,
     .pw-textsize,
     .pw-speed__btn,
     .pw-choice,
@@ -68,7 +69,7 @@
     var(--gm-rim) border-box;
 }
 @media (prefers-reduced-transparency: reduce) {
-  :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
+  :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .fin-checklist__edit, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
     --gm-milk: #fff;
     --gm-quiet: #ecece9;
     --gm-pri: #0b44a0;
@@ -79,7 +80,7 @@
   }
 }
 @media (forced-colors: active) {
-  :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
+  :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .fin-checklist__edit, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
     background: ButtonFace;
     color: ButtonText;
     border-color: ButtonText;

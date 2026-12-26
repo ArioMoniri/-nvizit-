@@ -1,0 +1,149 @@
+/*
+ * The last pages, redesigned (owner, 2026-12-26: "the last pages' UI needs change and is so small"): the summary
+ * (one checklist card with «Düzelt» beside each line), the read-back, the finish (Teşekkür ederiz) and her story
+ * sheet on the stage. One type scale that grows with the screen (a phone keeps today's sizes, the kiosk reads from
+ * a step back), the card across the whole centred column, the page using its full height with the actions at its
+ * foot, and big Glisse buttons. Words, colours of the brand and order are unchanged.
+ *
+ * Scale (vmin): phone 390 → laptop 900 → kiosk 1080.
+ */
+:root {
+  --es-title: clamp(2rem, 1.1rem + 3.6vmin, 4.25rem);
+  --es-lead: clamp(1.125rem, 0.8rem + 1.5vmin, 1.875rem);
+  --es-sec: clamp(1.25rem, 0.85rem + 1.6vmin, 2.125rem);
+  --es-q: clamp(1.0625rem, 0.75rem + 1.25vmin, 1.75rem);
+  --es-a: clamp(1.375rem, 0.9rem + 2vmin, 2.5rem);
+  --es-pad: clamp(1.25rem, 0.5rem + 3vmin, 3.25rem);
+  --es-row: clamp(4.5rem, 2rem + 7vmin, 7.5rem);
+  --es-pill: clamp(3.5rem, 2rem + 4.5vmin, 5rem);
+  --es-pill-fs: clamp(1.125rem, 0.75rem + 1.3vmin, 1.75rem);
+  --es-act: clamp(4.25rem, 2rem + 7vmin, 6.5rem);
+  --es-act-fs: clamp(1.25rem, 0.8rem + 1.7vmin, 2.25rem);
+}
+
+/* ── the page: the panel fills the screen's height, the actions stand at its foot ── */
+.pw-main:has(.fin-sumcard, .pw-done) {
+  padding-block-end: var(--s-6);
+}
+.pw-main:has(.fin-sumcard, .pw-done) > * {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pw-panel:has(> .fin-sumcard),
+.pw-panel.pw-done {
+  flex: 1;
+  width: min(1180px, 100%);
+  gap: clamp(1.25rem, 0.5rem + 2.5vmin, 2.75rem);
+}
+.pw-panel:has(> .fin-sumcard) .pw-head .pw-title,
+.pw-panel.pw-done .pw-title {
+  font-size: var(--es-title);
+  line-height: 1.1;
+}
+.pw-panel:has(> .fin-sumcard) .pw-head .pw-lead,
+.pw-panel.pw-done > .pw-head .pw-lead {
+  font-size: var(--es-lead);
+  line-height: 1.4;
+  max-width: none;
+}
+.pw-panel:has(> .fin-sumcard) > .pw-actions,
+.pw-panel.pw-done > .pw-actions {
+  margin-block-start: auto;
+  position: sticky;
+  bottom: var(--s-4);
+  z-index: 3;
+}
+.pw-panel:has(> .fin-sumcard) > .pw-actions .ov-btn,
+.pw-panel.pw-done > .pw-actions .ov-btn {
+  min-block-size: var(--es-act);
+  font-size: var(--es-act-fs);
+  padding-inline: clamp(1.5rem, 1rem + 3vmin, 3.5rem);
+}
+
+/* ── the checklist card: the whole column, roomy rows, a clear hierarchy ── */
+.fin-sumcard {
+  align-self: stretch;
+  max-inline-size: none;
+  padding: var(--es-pad);
+  gap: clamp(1.25rem, 0.5rem + 2.5vmin, 2.5rem);
+}
+.fin-sumcard__title {
+  font-size: var(--es-sec);
+  color: var(--c-text);
+  letter-spacing: -0.01em;
+}
+.fin-sumrow,
+.fin-checklist__row:not(.fin-checklist__row--edit) {
+  min-block-size: var(--es-row);
+  grid-template-columns: 1.4em minmax(0, 1fr) auto;
+  gap: clamp(0.75rem, 0.25rem + 2vmin, 1.75rem);
+  font-size: var(--es-a);
+}
+.fin-checklist__mark {
+  inline-size: 1.2em;
+  block-size: 1.2em;
+  font-size: var(--es-q);
+}
+.fin-checklist__q {
+  font-size: var(--es-q);
+}
+.fin-checklist__a {
+  font-size: var(--es-a);
+  line-height: 1.3;
+}
+.fin-checklist__text {
+  gap: 0.2em;
+}
+/* «Düzelt»: a big Glisse pill (the material comes from glisse.css) */
+.fin-checklist__edit {
+  min-block-size: var(--es-pill);
+  padding-inline: 1.2em;
+  font-size: var(--es-pill-fs);
+}
+.fin-nextsteps {
+  font-size: var(--es-q);
+}
+
+/* ── the finish ── */
+.pw-done .pw-success-hero {
+  padding-block-start: clamp(0rem, -1rem + 4vmin, 2.5rem);
+}
+.pw-done .fin-next,
+.pw-done .pw-done__summary {
+  padding: var(--es-pad);
+}
+.pw-done .fin-next__title,
+.pw-done .pw-card-title {
+  font-size: var(--es-sec);
+}
+.pw-done .pw-lead {
+  font-size: var(--es-lead);
+}
+.pw-done .pw-dl dt {
+  font-size: var(--es-q);
+}
+.pw-done .pw-dl dd,
+.pw-done .pw-figure {
+  font-size: var(--es-a);
+  line-height: 1.3;
+}
+.pw-done .pw-done__countdown {
+  margin-block-start: auto;
+  font-size: var(--es-q);
+}
+.pw-done > .pw-actions {
+  margin-block-start: 0;
+  justify-content: center;
+}
+
+/* ── her story sheet on the stage: the sentence gets the line, «Düzelt» stays beside it, compact ── */
+.stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
+  grid-template-columns: minmax(1.3em, auto) minmax(0, 1fr) auto;
+}
+.stg .sg-paper .sg-storyfix--line {
+  font-size: max(1.125rem, 0.56em);
+  min-height: max(56px, 1.9em);
+  padding-inline: 0.9em;
+}

@@ -34,6 +34,7 @@ import "./tc.css";
 import "@/stage/material/material.css";
 import "./material-paper.css";
 // the shared Glisse control material, then its booth mapping: last, so it wins over the controls' solid fills
+import "./endscreens.css";
 import "@onvizit/ui/glisse-material.css";
 import "./glisse.css";
 
