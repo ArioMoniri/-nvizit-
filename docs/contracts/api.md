@@ -403,7 +403,10 @@ patient or a model.
 `research_interest` (optional, default false) is the patient's "ask me about research" tick. It is a wish, not a
 consent: nothing enters the ledger. While research is available it makes the session go to `screen = research`
 after signing, where the research consent is asked with its own text (`POST /research`); otherwise it is ignored.
-→ `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`).
+→ `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`), and it must be the
+sha256 of the text the booth shows for that scope in the session language and this deployment
+(`content/consent/text_sha256.json`, also served at `GET /booth/consent-texts?lang=`); any other hash is
+`422 consent_text_unknown` (12-24 review: a consent is never recorded against a placeholder text).
 A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
 language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.
 The text shown, and so its hash, is the deployment's variant (`legal.cloud` or `legal.onprem` in the booth's

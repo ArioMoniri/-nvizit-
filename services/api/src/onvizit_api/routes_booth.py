@@ -11,6 +11,7 @@ from onvizit_obs import SafeError
 from onvizit_api import answerer as answerer_view
 from onvizit_api import (
     consent,
+    consent_texts,
     hearing_events,
     languages,
     metrics,
@@ -122,6 +123,22 @@ async def booth_phrases(request: Request, lang: str = "tr") -> dict[str, Any]:
     except (OSError, ValueError):
         raise SafeError("phrases_unavailable", "Metinler şu anda yüklenemedi.", status_code=503) from None
     return {"lang": lang, "phrases": found}
+
+
+@router.get("/booth/consent-texts")
+async def booth_consent_texts(request: Request, lang: str = "tr") -> dict[str, Any]:
+    """The consent texts this booth shows in ``lang``, by sha256 (``{"terms_version", "text_sha256":
+    {scope: sha256}}``): the only hashes ``POST /sessions/{id}/consent`` accepts. Scripted clients (the
+    go-live check) consent with these, never a placeholder of their own."""
+    svc = services(request)
+    if lang not in languages.enabled(svc.registry, svc.settings):
+        raise SafeError("language_unavailable", "Bu dil şu anda kullanılamıyor.", status_code=422)
+    try:
+        return consent_texts.shown(svc.settings, lang)
+    except (OSError, ValueError):
+        raise SafeError(
+            "consent_texts_unavailable", "Onay metinleri şu anda yüklenemedi.", status_code=503
+        ) from None
 
 
 @router.post("/booth/lookup", response_model=LookupResponse)

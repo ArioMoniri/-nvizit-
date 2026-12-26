@@ -47,6 +47,16 @@ def _follow_prompts_switch(request: pytest.FixtureRequest, monkeypatch: pytest.M
 
 
 @pytest.fixture(autouse=True)
+def _consent_texts_switch(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suites consent with stand-in hashes ("a" * 64) to test other behaviour; the check that a consent
+    hash is a text the booth shows (``consent_texts.unknown``) runs for ``@pytest.mark.consent_texts_on``."""
+    if not request.node.get_closest_marker("consent_texts_on"):
+        from onvizit_api import consent_texts
+
+        monkeypatch.setattr(consent_texts, "unknown", lambda *_args, **_kw: [])
+
+
+@pytest.fixture(autouse=True)
 def _fresh_settings() -> Iterator[None]:
     """``get_settings()`` is cached per process (a CLI run is one process); a test reads it from its own
     environment, never from one an earlier test's command cached (the erase command then built that

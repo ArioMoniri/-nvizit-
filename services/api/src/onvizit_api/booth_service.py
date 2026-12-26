@@ -183,6 +183,7 @@ from onvizit_api import (
     closing_question,
     codehash,
     consent,
+    consent_texts,
     eventstore,
     followups,
     languages,
@@ -3008,6 +3009,10 @@ class BoothService:
             )
         if any(not _HEX64.match(text_sha256.get(s, "")) for s in wanted):
             raise invalid("consent_text_hash_required")
+        if consent_texts.unknown(self.s.settings, self.language_of(loaded), text_sha256, wanted):
+            # 12-24 review: a consent is recorded only against a text the booth shows (its sha256), never
+            # a placeholder's.
+            raise invalid("consent_text_unknown", "Onay metni tanınmadı. Lütfen onay ekranını yeniden açın.")
         if loaded.renewal_pending:
             return await self._renew_consent(db, loaded, terms_version, wanted, text_sha256)
         triage_before, screen_before = triage_of(loaded.state), get(loaded.state, "screen")

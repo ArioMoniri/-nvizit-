@@ -1,0 +1,49 @@
+{
+  "terms_version": "kvkk-aydinlatma-v2",
+  "texts": {
+    "cloud": {
+      "tr": {
+        "health_data_processing": "89a8f47e604671b5a2ad4dd53e4afd387b846c52576431925dd4dbbc94b4b965",
+        "ai_processing_cross_border": "a0cbe5e163b3a81a0bcccc286b7d764b0fb9976bf9414a0c82de4b38e362601c",
+        "voice_recording": "3f7ab186c252a1a91e5706e8b18afeb25010c9d0ae7116878036cbdfe77719f1"
+      },
+      "en": {
+        "health_data_processing": "1212a0d386be64271e280afdb336b376567a1dcf7c623a4dfeddd08321dfc677",
+        "ai_processing_cross_border": "d407a51830cbcfb2468dc5a6f4140cf2eaa7b723e738e8b1accb068d17ebd457",
+        "voice_recording": "dfde347bafb1348d85a489735f782def38d9866f7a4ae48e06aa27ed1bfd6bcf"
+      },
+      "ar": {
+        "health_data_processing": "3b4bf91a7b6455d66f5bb0854bd1988dcc674d8b2683d674b0a7adfae8b7283e",
+        "ai_processing_cross_border": "8636ee763841b0053fa6426964bf5bc8a947ad74b9690869d5f24c92376c8949",
+        "voice_recording": "045a8ac85dfea6e69bbc2c2b84329f9c657c4a0c1d5932c3ab997c0ddef6514c"
+      },
+      "ru": {
+        "health_data_processing": "c30d3beb8dbb838d0da0c0b71e8238156e98fdc39da5259fc083f7cc25b1db4d",
+        "ai_processing_cross_border": "3ceec80f38e7f8164ce1fdd9ec46040ecf9fde34a9af4c15de8e031b24e1f975",
+        "voice_recording": "7ab3014139667de017cb80923725c0fedf27134b40424598229383616cc1fd34"
+      }
+    },
+    "onprem": {
+      "tr": {
+        "health_data_processing": "5d1d4ac04bf9497efa696fad9dc80edcf7eb1a4a7863adb26da0a55f791714cf",
+        "ai_processing_cross_border": "1b6e7a9a67ad27616f202a7181a2f5d98dc42e3dd483b5e12e5d791583bbd283",
+        "voice_recording": "f03a2b5ed61b247629d2e363c2550f57839990009c872453a56439baefed33be"
+      },
+      "en": {
+        "health_data_processing": "1c98f8fc6b211923a00ffd7109810c6c4175cf2739d9708829b2c9f387cba812",
+        "ai_processing_cross_border": "1cf675eab3c1062e00d00f5a0d718da6a9ef9a933e2e1840e04972f3423dd2d1",
+        "voice_recording": "39e9e3bf52b6e2b4c60a785641d3ee33156a3b928714313b7c1488c70cd72a55"
+      },
+      "ar": {
+        "health_data_processing": "6791018ac0f8ed417334bee021bb79313ecbf5917850e56e7f21134d65c1d8e0",
+        "ai_processing_cross_border": "2b1eec82cbb2a70fe1125df4ce4440ada4f5305ff96ce6af7adf58412349be30",
+        "voice_recording": "39d16f6cc9d3a4211f890413a030597418681570c972f8cb5bd11bf1f3a7781b"
+      },
+      "ru": {
+        "health_data_processing": "68cbbee017f6331162b51829511d74793616cf37ea5b6e9c031db84336ba4a56",
+        "ai_processing_cross_border": "76e5bd8ab01b3193abbb046f7f58ebf74aed3539fd11dbe0245bbe53614067b3",
+        "voice_recording": "80987a6ac8a77aac4e06cdfe9fef313c271cca26fa9472b414c70327a3c69445"
+      }
+    }
+  }
+}

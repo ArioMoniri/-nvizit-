@@ -59,6 +59,7 @@ asyncio_default_test_loop_scope = "session"
 markers = [
     "integration: requires a real PostgreSQL 16",
     "follow_prompts_on: PackRegistry.load reads the shipped RB-22 follow prompts (tests/conftest.py)",
+    "consent_texts_on: a consent hash must be a text the booth shows (tests/conftest.py)",
 ]
 
 [tool.coverage.run]
