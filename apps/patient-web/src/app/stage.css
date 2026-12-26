@@ -374,6 +374,42 @@ vsc-controller,
     height var(--d-morph) var(--e-emph),
     opacity var(--d-move) linear;
 }
+/* Her corner place in the video hand-over, measured by the view and never shown */
+.sg-actor.sg-rest.sg-rest--mini {
+  --s: var(--ms, var(--as));
+  --x: var(--mx, var(--ax));
+  --y: var(--my, var(--ay));
+}
+/* No layout shift as she moves (owner, demo bundle 12, item 4): where the view places her (data-glide), her layout
+   box stays still at the largest place she takes in this layout (--abx / --aby / --abs) and she glides by a translate
+   and a scale of at most 1 from it (--vt* for her, --ct* for him; useStageLayout.ts), with the same timings and
+   curves as the glide it replaces. The words-first fade, her notepad and the hand-over's own rules keep theirs. */
+.stg[data-glide]:not([data-stage="pip"]) > .sg-actor:not(.sg-rest) {
+  inset-inline-start: var(--abx);
+  top: var(--aby);
+  width: var(--abs);
+  height: var(--abs);
+}
+.stg[data-glide]:not([data-stage="pip"]) > .sg-viva:not(.sg-rest) {
+  translate: var(--vtx, 0px) var(--vty, 0px);
+  scale: var(--vtk, 1);
+}
+.stg[data-glide]:not([data-stage="pip"]) > .sg-col {
+  translate: var(--ctx, 0px) var(--cty, 0px);
+  scale: var(--ctk, 1);
+}
+.stg[data-glide]:not([data-peek="gone"], [data-notepad]) > .sg-actor:not(.sg-rest) {
+  transition:
+    translate var(--d-stage) var(--sp-smooth),
+    scale var(--d-stage) var(--sp-smooth),
+    opacity var(--d-move) linear;
+}
+.stg[data-glide]:is([data-stage="call"], [data-stage="hv"]):not([data-peek="gone"], [data-notepad]) > .sg-actor:not(.sg-rest) {
+  transition:
+    translate var(--d-morph) var(--e-emph),
+    scale var(--d-morph) var(--e-emph),
+    opacity var(--d-move) linear;
+}
 /* The words come first (stage/place.ts wordsFirst): on a screen too short for both, she fades out where she
    stands and the words take the room; she comes back with the next layout that has room for her. */
 .stg[data-peek="gone"] > .sg-viva:not(.sg-rest),

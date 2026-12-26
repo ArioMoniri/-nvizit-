@@ -93,6 +93,8 @@ export function StageRoot({
     >
       <div className="sg-light" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
+      {/* her corner place in the video hand-over, measured by the view (useStageLayout.ts) */}
+      <div className="sg-actor sg-rest sg-rest--mini" aria-hidden="true" />
       {/* the room a question is given above the answer cards (a lead line and two lines of the question), measured by the view */}
       <div className="sg-sayref" aria-hidden="true" />
       {children({ lens: !low, still: low })}
