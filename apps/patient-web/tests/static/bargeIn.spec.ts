@@ -432,6 +432,9 @@ for (const c of THANKS_CASES) {
     // The tiles move from the hand-over layout into the question's grid: tap once his voice is on the question
     // and the grid has settled (a tap during the move lands where the tile was).
     await booth.until("the voice on the question", () => barge.first("voice_on", q.t - 50), 20_000);
+    // The grid replaces the hand-over layout when his line ends: a tap during that slide can land on the
+    // neighbouring tile (proof run 51950381434 posted «Yanma»). Tap after the line, once the grid has settled.
+    await booth.until("the question said", () => !barge.sounding() && barge.first("voice_end", q.t - 50), 30_000);
     await booth.wait(1500);
     // The microphone hint («Sesinizi duyamıyorum», shown when the relay hears no speech) can push the tiles down
     // as the tap lands: tap again where the tile is now, up to three times. The answer's value is checked, so a
