@@ -420,6 +420,8 @@ precedence:
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: chest_pain_present, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: cp_rest_20min, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Revision 47 (C-MED yes, finding of round-8 F18): the new red flag waits before the bleeding screen too.
+  - {before: cp_exertion_20min, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: cp_cold_sweat, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: cp_breathless, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: cp_breathless_rest, after: severe_bleeding, unless_told: [severe_bleeding]}

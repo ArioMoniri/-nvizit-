@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 506597bb3afd7b04e79f00a569cf92273831e63fb89bb550c4f8a123bb03fb59
+source_sha256: 1394e2abda62ae2829e596717a7c83cc52d1b3c40bf8ce431cedec208ffad628
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Cardiology
