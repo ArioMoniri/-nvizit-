@@ -34,7 +34,7 @@ const log = (row: object) => {
   console.log("LOCATION " + JSON.stringify(row));
 };
 
-async function open(browser: Browser, viewport: { width: number; height: number }, question: object, video?: string) {
+async function open(browser: Browser, viewport: { width: number; height: number }, question: typeof PAIN_SITES | typeof SMOKING, video?: string) {
   const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 1200, locale: "tr-TR", serviceWorkers: "block", reducedMotion: "no-preference", ...(video ? { recordVideo: { dir: video, size: viewport } } : {}) });
   const page = await ctx.newPage();
   await new FixtureApi({ resumeAt: "question_1", firstQuestion: question, presentation: { host: { intro_lines: [] } } }).install(page);

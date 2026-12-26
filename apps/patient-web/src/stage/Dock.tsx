@@ -6,7 +6,7 @@ import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
 import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
-import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, pictureFloor, pictureShare, rowsBox, sizedRows, stepWells, wholeRows } from "./optionFit";
+import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, gridUnits, pictureFloor, pictureShare, rowsBox, sizedRows, spanOf, stepWells, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
@@ -57,8 +57,8 @@ export interface Option {
  * holds them all, "Hiçbiri", "Bilmiyorum" and "Diğer" (`exclusive` too) as cards of the same shape with a neutral
  * mark at the pictures' size. The layout follows fixed rules (optionFit.ts): the columns from the screen alone (two
  * or three in portrait, four beside her on the landscape kiosk), one card height per screen and size step (sized from a
- * reference question, optionFit.ts `cardCap`), names on at most two balanced lines, every card of the grid as tall as the tallest. An odd count
- * leaves the end of the last row empty. Rows that do not fit: the pictures give way first (four answers or fewer
+ * reference question, optionFit.ts `cardCap`), names on at most two balanced lines, every card of the grid as tall as the tallest. A short
+ * last row stretches over the grid's width, its cards sharing it equally (owner decision 2026-12-26, optionFit.ts `spanOf`). Rows that do not fit: the pictures give way first (four answers or fewer
  * always show whole); past that a box of WHOLE rows (never half a card) with a labelled bar under it
  * ("Diğer seçenekler").
  * Under the grid, in one row of keys of the same shape: "Yazarak yanıtla" with its keyboard picture AND its name
@@ -296,7 +296,8 @@ export function Options({
       key={o.code}
       type="button"
       className={cls}
-      style={i(n)}
+      style={{ ...i(n), gridColumn: `span ${spanOf(n, count, fit.cols)}` }}
+      data-wide={spanOf(n, count, fit.cols) > gridUnits(fit.cols) / fit.cols ? "" : undefined}
       aria-pressed={pendingCode !== null && !quiet ? pendingCode === o.code : picked.includes(o.code)}
       disabled={disabled}
       onClick={(e) => (quiet ? (drop(), onPick(o)) : pick(o, e.currentTarget, icon))}
@@ -335,7 +336,7 @@ export function Options({
             data-motion={moving ? "" : undefined}
             data-still={moving ? undefined : animate ? "reduced-motion" : "setting-off"}
             data-break={fit.brk ? "" : undefined}
-            style={{ "--cols": fit.cols, "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
+            style={{ "--cols": fit.cols, "--units": gridUnits(fit.cols), "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
           >
             {options.map((o, n) => card(o, n, pics[n] ?? null, false))}
             {exclusive.map((o, n) => card(o, options.length + n, null, true))}

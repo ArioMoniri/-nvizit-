@@ -18,7 +18,8 @@ describe("option cards: one shape for every answer, picture and name inside (RB-
 
   it("one predictable grid: equal columns and rows, a scrolling box around it with a labelled bar for more", () => {
     expect(stage).toMatch(/\.sg-grid \{[^}]*--cols: 2;[^}]*grid-template-columns: repeat\(var\(--cols\), minmax\(0, 1fr\)\);[^}]*grid-auto-rows: 1fr;/);
-    expect(tiles).toMatch(/\.stg \.sg-grid \{\s*grid-template-columns: repeat\(var\(--cols, 2\), minmax\(0, 1fr\)\);\s*grid-auto-rows: 1fr;/);
+    // owner decision 2026-12-26: the grid in fine units (optionFit.ts gridUnits), so a short last row stretches
+    expect(tiles).toMatch(/\.stg \.sg-grid \{\s*grid-template-columns: repeat\(var\(--units, var\(--cols, 2\)\), minmax\(0, 1fr\)\);\s*grid-auto-rows: 1fr;/);
     // the box around the grid scrolls; the grid itself has no height limit, which would squeeze its equal rows
     expect(tiles).toMatch(/\.stg \.sg-optwrap > \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.55rem;\s*margin: -0\.55rem -0\.55rem 0;/);
     expect(stage + tiles).not.toMatch(/\.sg-grid(\[[^\]]*\])* \{[^}]*max-height/);
