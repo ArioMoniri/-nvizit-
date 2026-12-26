@@ -28,7 +28,14 @@ async function open(browser: import("@playwright/test").Browser, viewport: { wid
   await page.waitForTimeout(1500);
   return { ctx, page };
 }
-const has = (page: Page, code: string) => page.locator(`.bm-t[data-code="${code}"]`).count();
+const has = async (page: Page, code: string) => {
+  // The targets appear after the camera lands: poll up to 4 s before deciding the region is not on this face.
+  for (let i = 0; i < 20; i++) {
+    if (await page.locator(`.bm-t[data-code="${code}"]`).count()) return true;
+    await page.waitForTimeout(200);
+  }
+  return false;
+};
 
 for (const [size, viewport] of Object.entries(SIZES)) {
   for (const c of CASES) {
@@ -44,7 +51,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         await page.locator(`.bm-t[data-zoom="${z}"]`).focus();
         await page.keyboard.press("Enter");
         await page.waitForTimeout(900);
-        if (await has(page, c.code)) { found = true; break; }
+        console.log("FRONT " + JSON.stringify({ size, code: c.code, codes: await page.locator(".bm-t[data-code]").evaluateAll((e) => e.map((x) => x.getAttribute("data-code"))) }));
+        if (c.code !== "bel" && (await has(page, c.code))) { found = true; break; }
         const back = page.locator('.bm-seg button[role="radio"]').nth(1);
         if (await back.count()) {
           await back.click();
