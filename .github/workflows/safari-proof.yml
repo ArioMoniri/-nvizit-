@@ -1,0 +1,87 @@
+# Throwaway proof (never merged): walks the patient booth in REAL Safari (safaridriver) on macOS, and runs the
+# Playwright WebKit project over the flow specs on the same runner, to compare. Findings only; no gate.
+name: safari-proof
+
+on:
+  push:
+    branches: [claude/v101-safari-proof]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safari:
+    name: real Safari + Playwright WebKit (macOS)
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      OUT: ${{ github.workspace }}/safari-out
+      SESSION_SECRET: e2e-only-cookie-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - name: harness tools (temp dir, not the lockfile)
+        run: npm i --no-save --prefix "$RUNNER_TEMP/sd" selenium-webdriver@4 tsx@4
+      - name: next start + fixture proxy
+        working-directory: apps/patient-web
+        run: |
+          mkdir -p "$OUT"
+          nohup pnpm exec next start -p 3107 > "$OUT/next.log" 2>&1 &
+          for i in $(seq 1 60); do c=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3107/healthz || true); [ "$c" != "000" ] && break; sleep 2; done
+          echo "next: $c"
+          FX_PORT=3200 UPSTREAM=http://127.0.0.1:3107 nohup "$RUNNER_TEMP/sd/node_modules/.bin/tsx" tests/safari/fixtureServer.ts > "$OUT/fixture-server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3200/__fx/calls > /dev/null && break; sleep 1; done
+          curl -s http://localhost:3200/bff/context | head -c 300; echo
+          curl -s http://localhost:3200/ | grep -c "__cap" || echo "capture script NOT injected"
+          cat "$OUT/fixture-server.log"
+      - name: enable safaridriver
+        run: |
+          sw_vers
+          defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString || true
+          sudo safaridriver --enable
+          defaults write com.apple.Safari AllowRemoteAutomation 1 || true
+      - name: walk the booth in real Safari
+        working-directory: apps/patient-web
+        continue-on-error: true
+        timeout-minutes: 25
+        run: SD_DIR="$RUNNER_TEMP/sd" BASE=http://localhost:3200 node tests/safari/walk.mjs
+      - name: stop the proxy and next
+        if: always()
+        run: |
+          pkill -f fixtureServer.ts || true
+          pkill -f "next start -p 3107" || true
+          pkill -f "next-server" || true
+          sleep 2
+      - name: Playwright WebKit (booth-webkit) over the flow specs
+        working-directory: apps/patient-web
+        continue-on-error: true
+        timeout-minutes: 40
+        env:
+          E2E_WEBKIT: "1"
+          E2E_PORT: "3108"
+        run: |
+          pnpm exec playwright install webkit
+          pnpm exec playwright test -c tests/safari/playwright.webkit.config.ts --project=booth-webkit --trace off || true
+          cp test-results/pw-webkit.json "$OUT/" || true
+          mkdir -p "$OUT/pw-webkit" && cp -R test-results/pw-webkit/. "$OUT/pw-webkit/" || true
+      - name: findings
+        if: always()
+        working-directory: apps/patient-web
+        run: node tests/safari/summarize.mjs "$OUT" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-proof
+          path: safari-out/
+          retention-days: 14
