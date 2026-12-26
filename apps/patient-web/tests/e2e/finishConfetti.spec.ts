@@ -40,17 +40,21 @@ for (const level of ["subtle", "full"] as const) {
     await expect(page.getByRole("heading", { name: "Tamamlandı" })).toBeVisible({ timeout: 60_000 });
     const layer = page.locator('.sg-cele[data-effect="confetti"]');
     await expect(layer).toHaveCount(1, { timeout: 5000 });
-    expect(await layer.locator("i").count()).toBe(level === "full" ? 40 : 26);
-    // Decorative: takes no touch and no room; the key stays usable while it flies.
-    expect(await layer.evaluate((el) => [el.getAttribute("aria-hidden"), getComputedStyle(el).pointerEvents, el.getBoundingClientRect().width])).toEqual(["true", "none", 0]);
+    // Checked at once, in one read of the page (it flies for 1.55 s): the pieces, decorative, no touch, no room,
+    // and colourful (at least five different colours).
+    const seen = await page.evaluate(() => {
+      const el = document.querySelector('.sg-cele[data-effect="confetti"]');
+      if (!el) return null;
+      const pieces = [...el.querySelectorAll("i")];
+      return { n: pieces.length, hidden: el.getAttribute("aria-hidden"), pe: getComputedStyle(el).pointerEvents, w: el.getBoundingClientRect().width, colours: new Set(pieces.map((p) => getComputedStyle(p).backgroundColor)).size };
+    });
+    expect(seen).not.toBeNull();
+    expect(seen).toMatchObject({ n: level === "full" ? 40 : 26, hidden: "true", pe: "none", w: 0 });
+    expect(seen!.colours).toBeGreaterThanOrEqual(5);
     await expect(page.getByRole("button", { name: "Bitir" })).toBeEnabled();
-    // Colourful: at least five different colours among the pieces.
-    const colours = await layer.locator("i").evaluateAll((els) => new Set(els.map((e) => getComputedStyle(e).backgroundColor)).size);
-    expect(colours).toBeGreaterThanOrEqual(5);
-    await page.waitForTimeout(450);
+    // Shot while it flies (a full kiosk screenshot can take a few hundred ms in WebKit).
     await page.screenshot({ path: `test-results/proof/finish-${tag}-1-burst.png` });
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: `test-results/proof/finish-${tag}-2-falling.png` });
+    if ((await layer.count()) === 1) await page.screenshot({ path: `test-results/proof/finish-${tag}-2-falling.png` });
     // Once, and gone within the finish's 3 s (it started 1.4 s in and lasts at most 1.55 s).
     await expect(layer).toHaveCount(0, { timeout: 2000 });
     await page.waitForTimeout(1500);

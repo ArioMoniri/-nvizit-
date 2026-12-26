@@ -257,13 +257,13 @@ test("the finish: ring, title, what happens next; real confetti once for adults,
   await expect(page.getByText("Doktorunuz sizi çağırana kadar bekleme salonunda bekleyebilirsiniz.")).toBeVisible();
   await expect(page.getByText(/araştırmaya katkıda/)).toHaveCount(0);
   // Owner, 2026-12-26 (revising decisions 78/79): adults get real colourful confetti at the finish, once.
-  const motes = page.locator('.sg-cele[data-effect="confetti"]');
-  await expect(motes).toHaveCount(1);
+  const confetti = page.locator('.sg-cele[data-effect="confetti"]');
+  await expect(confetti).toHaveCount(1);
   // Decorative, takes no touch, takes no room (no layout shift), and is gone within its time.
-  await expect(motes).toHaveAttribute("aria-hidden", "true");
-  expect(await motes.evaluate((el) => [getComputedStyle(el).pointerEvents, getComputedStyle(el).position, el.getBoundingClientRect().width, el.children.length])).toEqual(["none", "absolute", 0, 40]);
+  await expect(confetti).toHaveAttribute("aria-hidden", "true");
+  expect(await confetti.evaluate((el) => [getComputedStyle(el).pointerEvents, getComputedStyle(el).position, el.getBoundingClientRect().width, el.children.length])).toEqual(["none", "absolute", 0, 40]);
   await expect(page.getByRole("button", { name: "Bitir" })).toBeEnabled();
-  await expect(motes).toHaveCount(0, { timeout: 2500 });
+  await expect(confetti).toHaveCount(0, { timeout: 2500 });
   await page.waitForTimeout(1500);
   const before = await page.getByRole("heading", { name: "Tamamlandı" }).boundingBox();
   await expectNoAxeViolations(page, "stage done");
