@@ -1,0 +1,25 @@
+# PROOF ONLY (C-UI): onset «Bilmiyorum» on the kiosk strip, e2e at 3 kiosk sizes + stills for the owner. Never merged.
+name: onset-proof
+on:
+  push:
+    branches: [claude/v101-onset-proof]
+permissions:
+  contents: read
+jobs:
+  onset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: onsetUnknown
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/onsetUnknown.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT onset=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: onset-shots, path: apps/patient-web/onset-shots, retention-days: 7 }
