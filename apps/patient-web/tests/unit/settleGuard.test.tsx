@@ -75,6 +75,8 @@ describe("tileMoving", () => {
 
 describe("useSettledTaps", () => {
   it("a tap on a moving option tile or yes/no key posts nothing; the next tap once settled posts the tile tapped", () => {
+    let clock = 10_000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => clock);
     const onPick = vi.fn();
     render(<Tray onPick={onPick} />);
     const dock = screen.getByTestId("dock");
@@ -85,9 +87,11 @@ describe("useSettledTaps", () => {
     tap(yes);
     expect(onPick).not.toHaveBeenCalled();
     stub(dock, []);
+    clock += SHIFT_WINDOW_MS + 100; // settled: the tiles appeared (and last moved) over 500 ms ago
     tap(opt);
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenLastCalledWith("baski");
+    nowSpy.mockRestore();
   });
   it("an ignored tap is not kept for later, and the keyboard is never blocked", () => {
     const onPick = vi.fn();
@@ -297,7 +301,7 @@ describe("a tile that has just appeared (the grid replacing the hand-over tiles,
     expect(tr.shifted(tile)).toBe(false);
   });
   it("a tile first seen at the tap itself is not tappable", () => {
-    let t = 5000;
+    const t = 5000;
     const root = document.createElement("div");
     const tr = createShiftTracker(() => root, () => t);
     expect(tr.shifted(mk(root, 100))).toBe(true);
