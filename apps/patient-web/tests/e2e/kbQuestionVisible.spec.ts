@@ -58,10 +58,38 @@ for (const size of LANDSCAPE) {
       const field = page.locator(".sg-field");
       await expect(field).toBeVisible({ timeout: 30_000 });
       const fb = await field.boundingBox();
+      // From the tap on, every frame for 2.5 s: her words' size (--say-fit) and their scroll. No dip below where it
+      // settles (a jump the patient sees: C-VIVA run 52023237563, 0.6 for a second, then back) and, once the sheet
+      // is up (0.8 s), never a scroll.
+      const trace = page.evaluate(
+        () =>
+          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string }>((done) => {
+            const t0 = performance.now();
+            let minFit = 1;
+            let lateScroll = 0;
+            const seen: string[] = [];
+            const f = () => {
+              const root = document.querySelector<HTMLElement>(".stg");
+              const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+              const fit = parseFloat(root?.style.getPropertyValue("--say-fit") || "1");
+              const t = performance.now() - t0;
+              minFit = Math.min(minFit, fit);
+              if (t > 800 && turn) lateScroll = Math.max(lateScroll, turn.scrollHeight - turn.clientHeight);
+              const tag = `${Math.round(t)}:${fit}`;
+              if (seen.length < 12 && !seen.some((x) => x.endsWith(`:${fit}`))) seen.push(tag);
+              if (t < 2500) requestAnimationFrame(f);
+              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" ") });
+            };
+            requestAnimationFrame(f);
+          }),
+      );
       await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
       if (lang === "tr") for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
-      await page.waitForTimeout(2500); // the sheet's slide, her step aside, the layout's passes
+      const tr = await trace; // the sheet's slide, her step aside, the layout's passes
+      console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(tr)}`);
+      expect(tr.minFit, "her words dipped smaller than where they settle (a jump)").toBeGreaterThanOrEqual(tr.endFit - 0.02);
+      expect(tr.lateScroll, "her words scrolled after the sheet was up").toBeLessThanOrEqual(1);
       // Settled and holding: over 1.5 s (a sample each frame) the fit (--kbf, --say-fit) never moves and her words
       // never scroll, so no moment of a swing shows a cut line (C-VIVA run 52022244744: Arabic, a size that moved).
       const hold = await page.evaluate(
