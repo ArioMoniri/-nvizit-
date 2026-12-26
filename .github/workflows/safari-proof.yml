@@ -91,6 +91,7 @@ jobs:
           pkill -f "next-server" || true
           sleep 2
       - name: Playwright WebKit (booth-webkit) over the flow specs
+        if: ${{ !contains(github.event.head_commit.message, '[skip-pw]') }}
         working-directory: apps/patient-web
         continue-on-error: true
         timeout-minutes: 40

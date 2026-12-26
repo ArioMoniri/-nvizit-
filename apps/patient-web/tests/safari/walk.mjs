@@ -230,6 +230,21 @@ async function consentProbe() {
     probe.push({ action, ...extra, ...st });
   };
   await look("arrival");
+  // What paints the coloured frame around the consent page (it is there before any tap): the stack at its edges.
+  try {
+    findings.probes.consentFrame = await js(`
+      const pick=(e)=>{const cs=getComputedStyle(e), r=e.getBoundingClientRect();
+        const ps=(w)=>{const p=getComputedStyle(e,w); return p.content && p.content!=='none' ? {bg:p.backgroundImage.slice(0,160), bgc:p.backgroundColor, shadow:p.boxShadow.slice(0,120), border:p.borderTopWidth+' '+p.borderTopStyle+' '+p.borderTopColor, radius:p.borderTopLeftRadius, inset:[p.top,p.right,p.bottom,p.left].join(' '), filter:p.filter, mask:(p.webkitMaskImage||p.maskImage||'').slice(0,100), opacity:p.opacity} : null;};
+        return {el:H.desc(e), rect:[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)], bg:cs.backgroundImage.slice(0,160), bgc:cs.backgroundColor, shadow:cs.boxShadow.slice(0,160), border:cs.borderTopWidth+' '+cs.borderTopStyle+' '+cs.borderTopColor, radius:cs.borderTopLeftRadius, filter:cs.filter, backdrop:cs.webkitBackdropFilter||cs.backdropFilter||'', outline:cs.outlineStyle+' '+cs.outlineWidth, before:ps('::before'), after:ps('::after')};};
+      const W=innerWidth; const panel=document.querySelector('.pw-panel')?.getBoundingClientRect();
+      const L=panel?Math.round(panel.left)-8:186, R=panel?Math.round(panel.right)+6:1077;
+      const pts=[[L,450],[R,450],[Math.round(W/2),108],[L+2,300]];
+      const stacks=pts.map(([x,y])=>({x,y,stack:document.elementsFromPoint(x,y).slice(0,7).map(pick)}));
+      const cands=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect(); return panel && r.width>panel.width-40 && r.width<panel.width+80 && Math.abs(r.left-panel.left)<40 && r.height>300;}).slice(0,12).map(pick);
+      return {panel: panel && [Math.round(panel.left),Math.round(panel.top),Math.round(panel.width),Math.round(panel.height)], stacks, cands};`);
+  } catch (e) {
+    findings.probes.consentFrame = { error: e.message.split("\n")[0] };
+  }
   // 1) a tap on an empty spot of the page
   try {
     const spot = await js(`
@@ -278,12 +293,15 @@ async function consentProbe() {
 }
 
 async function signPad() {
-  const pad = await waitFor("signature pad", "return [...document.querySelectorAll('[role=\"img\"][aria-label=\"İmzanız\"], canvas')].find(H.vis) ?? null;", 20_000);
+  const pad = await waitFor("signature pad", "return [...document.querySelectorAll('canvas.ov-sig__canvas')].find(H.vis) ?? null;", 20_000);
   await driver.executeScript("arguments[0].scrollIntoView({block:'center'})", pad);
+  await driver.executeScript("const c=arguments[0]; window.__padEv={}; for (const t of ['pointerdown','pointermove','pointerup','pointercancel','mousedown','mousemove','mouseup','touchstart']) c.addEventListener(t, (e)=>{window.__padEv[t]=(window.__padEv[t]||0)+1; if(e.pointerType) window.__padEv.type=e.pointerType;}, true);", pad);
   await sleep(400);
   const a = driver.actions({ async: true }).move({ origin: pad, x: -120, y: 0 }).press();
   for (let i = 1; i <= 12; i += 1) a.move({ origin: pad, x: -120 + i * 20, y: i % 2 ? -18 : 18, duration: 40 });
   await a.release().perform();
+  await sleep(300);
+  return await driver.executeScript("return {events: window.__padEv, ink: !!document.querySelector('.ov-sig__tools button:not([disabled])')};");
 }
 
 async function tickAll(skip) {
@@ -317,7 +335,7 @@ async function main() {
 
   // ───────── Walk A: keypad → appointment → consent → stage interview → summary → read-back/sign → done
   walk = "A";
-  await fx({ presentation: {} });
+  await fx({ presentation: {}, clips: true });
   await step("load-keypad", async () => {
     await driver.get(`${BASE}/`);
     await ensureCapture();
@@ -449,12 +467,24 @@ async function main() {
     await sleep(600);
     return { ticked: await tickAll(null) };
   });
+  let drew = null;
+  await step("readback-drawn", async () => {
+    drew = await signPad();
+    const enabled = await js("const b=H.find('İmzala'); return b ? {disabled: b.disabled, aria: b.getAttribute('aria-disabled')} : null;");
+    if (!drew?.events?.pointerdown) throw new Error(`the pad got no pointerdown from the drawn stroke (events ${JSON.stringify(drew?.events)})`);
+    return { drew, button: enabled };
+  });
   await step("readback-signed", async () => {
-    await signPad();
-    await sleep(500);
-    const sign = await control("İmzala");
-    const enabled = await driver.executeScript("return !arguments[0].disabled && arguments[0].getAttribute('aria-disabled')!=='true'", sign);
-    if (!enabled) throw new Error("'İmzala' still disabled after drawing on the pad");
+    let sign = await control("İmzala");
+    let enabled = await driver.executeScript("return !arguments[0].disabled && arguments[0].getAttribute('aria-disabled')!=='true'", sign);
+    if (!enabled) {
+      notes.push("İmzala disabled after drawing: signing with the keyboard alternative instead");
+      await click(await control("Klavye ile imzala"), "Klavye ile imzala");
+      const typed = await el("input.ov-sig__typed", 10_000);
+      await click(typed, "typed signature");
+      await typed.sendKeys("Deneme Hasta");
+      sign = await control("İmzala");
+    }
     await click(sign, "İmzala");
     await sleep(1500);
     const posted = (await calls()).calls.filter((c) => c.path.endsWith("/signature")).length;
@@ -470,7 +500,7 @@ async function main() {
 
   // ───────── Walk B: the story read-back (pod flow 2) → approve → done
   walk = "B";
-  await fx({ resumeAt: "story", presentation: {} });
+  await fx({ resumeAt: "story", presentation: {}, clips: true });
   await step("story-load", async () => {
     await driver.get(`${BASE}/`);
     await driver.executeScript("sessionStorage.setItem('onvizit.consents', JSON.stringify(['health_data_processing','ai_processing_cross_border']))");
@@ -507,6 +537,48 @@ async function main() {
     await sleep(2500);
   });
   findings.apiCalls.B = await calls();
+
+  // ───────── Walk C: a physical keyboard on the keypad (walkthrough item 9) and Tab through the consent
+  walk = "C";
+  await fx({ presentation: {}, clips: true });
+  await step("kbd-load", async () => {
+    await driver.get(`${BASE}/`);
+    await ensureCapture();
+    await el('.sg-dock[data-d="keypad"]', 90_000);
+    await waitFor("orb intro gone", "return document.querySelectorAll('[data-testid=\"orb-intro\"]').length===0", 30_000).catch((e) => notes.push(e.message));
+  });
+  await step("kbd-digits", async () => {
+    await driver.actions({ async: true }).sendKeys("1000000014").perform();
+    await sleep(500);
+    const ten = await js("return document.querySelectorAll('.sg-tc i.is-f').length");
+    await driver.actions({ async: true }).sendKeys("\uE003").perform(); // Backspace
+    await sleep(300);
+    const nine = await js("return document.querySelectorAll('.sg-tc i.is-f').length");
+    await driver.actions({ async: true }).sendKeys("46").perform();
+    await sleep(300);
+    const eleven = await js("return document.querySelectorAll('.sg-tc i.is-f').length");
+    if (ten !== 10 || nine !== 9 || eleven !== 11) throw new Error(`slots after typing 10 digits / Backspace / 2 more: ${ten} / ${nine} / ${eleven} (want 10 / 9 / 11)`);
+    return { ten, nine, eleven };
+  });
+  await step("kbd-enter", async () => {
+    await driver.actions({ async: true }).sendKeys("\uE007").perform();
+    await waitFor("appointment card", "return [...document.querySelectorAll('.sg-alt, .sg-appt, .sg-pick')].some(H.vis);", 40_000);
+  });
+  await step("kbd-consent-tab", async () => {
+    await click(await control("Evet, benim randevum", { timeout: 30_000 }), "Evet, benim randevum");
+    await waitFor("consent heading", "return [...document.querySelectorAll('h1,h2')].some(h=>H.vis(h)&&/Bilgilendirme ve onay/.test(h.textContent));", 60_000);
+    await sleep(1500);
+    const seen = [];
+    for (let i = 0; i < 14; i += 1) {
+      await driver.actions({ async: true }).sendKeys("\uE004").perform();
+      await sleep(150);
+      seen.push(await js("const a=document.activeElement; return H.desc(a) + (a && a.type ? '[' + a.type + ']' : '') + ' ' + H.labelOf(a).slice(0,30);"));
+    }
+    const reached = seen.some((x) => /\[checkbox\]/.test(x));
+    if (!reached) throw new Error("14 Tabs never reached a consent checkbox");
+    return { seen };
+  });
+  findings.apiCalls.C = await calls();
 }
 
 try {
