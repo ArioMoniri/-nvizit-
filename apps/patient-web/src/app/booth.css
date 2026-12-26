@@ -1959,6 +1959,8 @@ textarea,
   font-size: 20px;
 }
 
+/* physical-corner:start — the one block allowed physical sides (tests/unit/chat.test.tsx): the corner is upper-right
+   in every language, Arabic included, by the owner's decision. */
 /* Owner decision 2026-12-26: the Vivax name and logo at the upper-right corner of the whole page, only there, the
    same spot on every screen and size (smaller on a phone). One fixed mark in the root layout, over everything,
    never a control; the top rows and the controls under that corner leave it its room (--vx-w, --vx-b). */
@@ -2001,3 +2003,4 @@ textarea,
 .pw-top {
   padding-right: calc(clamp(var(--s-3), 4vw, var(--s-6)) + var(--vx-w));
 }
+/* physical-corner:end */
