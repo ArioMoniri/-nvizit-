@@ -66,6 +66,13 @@ for (const size of SIZES) {
     const k = B.listen[0]!;
     expect(k.l >= 0 && k.t >= 0 && k.r <= B.vw && k.b <= B.vh, "«Dinle» wholly on screen").toBe(true);
     for (const o of B.others) expect(meets(k, o), `«Dinle» over «${o.name}»`).toBe(false);
+    // nothing in the row is crushed by it: the status line keeps a readable width, the chips keep theirs
+    const squeezed = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>(".sg-dock .bm-bar .bm-none, .sg-dock .bm-bar .bm-chip"))
+        .filter((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().width < 64)
+        .map((el) => `${(el.textContent ?? "").trim()} ${Math.round(el.getBoundingClientRect().width)}px`),
+    );
+    expect(squeezed, "a squeezed status or chip beside «Dinle»").toEqual([]);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/replay-${size.width}x${size.height}.png` });
     // «Dinle» plays the line again

@@ -369,8 +369,8 @@ export function BodyMap({
             <span className="bm-back-t">{W("whole_figure")}</span>
           </button>
         ) : null}
-        <div className={lead ? "bm-slot has-lead" : "bm-slot"} dir="auto">
-          {lead ? <div className="bm-lead">{lead}</div> : null}
+        {lead ? <div className="bm-lead">{lead}</div> : null}
+        <div className="bm-slot" dir="auto">
           {note || order.length || keys.length ? (
             <div className="bm-chips">
               {note ? (
