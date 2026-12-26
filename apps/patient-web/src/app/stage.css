@@ -3894,3 +3894,18 @@ vsc-controller,
   bottom: auto;
   height: 3.25rem;
 }
+/* a phone in the call (owner: "always"): the mark stays, smaller, at the top inline end over nothing */
+@media (max-aspect-ratio: 1/1) and (max-width: 699px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot {
+    opacity: 1;
+    visibility: visible;
+    top: 0.5rem;
+    inset-inline-end: 0.6rem;
+    height: 2rem;
+    font-size: 0.8125rem;
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot img {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+}
