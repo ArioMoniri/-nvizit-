@@ -58,7 +58,14 @@ async function presence(page: Page, size: Size, screen: string): Promise<void> {
       }),
   );
   const seen = [...new Set(r.peeks)];
-  console.log("PRESENCE " + JSON.stringify({ size: size.name, screen, seen, changes: r.changes }));
+  // her figure as seen (its on-screen width and opacity), logged to compare builds; not asserted
+  const fig = await page.evaluate(() => {
+    const f = document.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
+    if (!f) return null;
+    const b = f.getBoundingClientRect();
+    return { x: Math.round(b.x + b.width / 2), w: Math.round(b.width), o: Number(getComputedStyle(f).opacity) };
+  });
+  console.log("PRESENCE " + JSON.stringify({ size: size.name, screen, seen, changes: r.changes, fig }));
   if (RECORD) return;
   expect.soft(r.changes, `${size.name} ${screen}: her place changed at rest (${seen.join(" ↔ ")})`).toBe(0);
   const gone = (GONE[size.name] ?? []).includes(screen);
