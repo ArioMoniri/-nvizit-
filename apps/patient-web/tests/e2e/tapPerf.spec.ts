@@ -69,7 +69,7 @@ for (let round = 1; round <= 3; round++) {
     });
     test(`frame cost while the host speaks a lip-synced line, tracker ${mode}, round ${round}`, async ({ browser }) => {
       test.setTimeout(150_000);
-      const page = await open(browser, { resumeAt: "question_1", clips: true }, off);
+      const page = await open(browser, { resumeAt: "question_1", clips: true, alignment: true, collected: true } as Scenario, off);
       await page.waitForTimeout(1500);
       log(`lipsync ${mode} r${round}`, { ...(await frames(page, 4000)), measures: await page.evaluate(() => (window as unknown as PW).__shiftMeasures) });
       await page.context().close();
@@ -82,7 +82,7 @@ test("no measuring with no tiles on screen, nor with the page hidden", async ({ 
   // No tiles: the consent / opening before any question (no resume).
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "tr-TR", serviceWorkers: "block" });
   const page = await ctx.newPage();
-  await new FixtureApi({ resumeAt: "narrative", presentation: { host: { intro_lines: [] } } }).install(page);
+  await new FixtureApi({ resumeAt: "narrative", presentation: { host: { intro_lines: [] } }, collected: true } as Scenario).install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");
   await expect(page.locator(".stg")).toBeVisible({ timeout: 60_000 });
@@ -97,7 +97,7 @@ test("no measuring with no tiles on screen, nor with the page hidden", async ({ 
   await new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true }).install(p2);
   await p2.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await p2.goto("/");
-  await expect(p2.locator(".sg-dock .sg-opt").first()).toBeVisible({ timeout: 60_000 });
+  await expect(p2.locator(".sg-dock .sg-opt, .sg-dock .sg-yes").first()).toBeVisible({ timeout: 60_000 });
   const other = await ctx2.newPage();
   await other.bringToFront();
   await p2.waitForTimeout(500);

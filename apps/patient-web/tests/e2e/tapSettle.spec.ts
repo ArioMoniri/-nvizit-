@@ -124,8 +124,15 @@ function noNeighbour(posted: Post[], down: Down) {
 /** A touch tap on a settled tile posts exactly one answer, for this question, with the tile's value. */
 async function settledTapPosts(page: Page, api: FixtureApi, selector: string, item: string, value?: string) {
   await settled(page);
+  // A tile below the fold (the last card of a long grid on the landscape kiosk) is first scrolled into view, as a
+  // patient would; the page scroll moves it, so it is let settle again before the tap.
+  await page.locator(selector).first().scrollIntoViewIfNeeded();
+  await settled(page);
+  await page.waitForTimeout(600);
   const from = posts(api).length;
   const at = await centreOf(page, selector);
+  const vp = page.viewportSize();
+  expect(vp && at.y > 0 && at.y < vp.height && at.x > 0 && at.x < vp.width, `${selector} is on screen`).toBe(true);
   await page.touchscreen.tap(at.x, at.y);
   await expect.poll(() => posts(api, from).length, { timeout: 15_000, message: `a settled tap on ${selector} posts` }).toBe(1);
   await page.waitForTimeout(500);
@@ -169,6 +176,29 @@ test("(A) two quick taps: the second press during the first press's scale-back p
   expect(p[0]).toMatchObject({ item_id: YESNO.item_id, value: "yes" });
   expect(p.filter((x) => x.item_id === YESNO.item_id), "the question answered once").toHaveLength(1);
   await page.context().close();
+});
+
+test.describe("(A) the new-tile block ends", () => {
+  for (const c of [
+    { name: "an option grid", q: GRID, sel: ".sg-dock .sg-opt:not(.sg-opt--quiet) >> nth=0", value: "pressing" },
+    { name: "a red-flag yes/no question", q: YESNO, sel: ".sg-dock .sg-yes", value: "yes" },
+  ]) {
+    test(`(A) a touch tap 700 ms after a question's tiles appear posts: ${c.name}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const { page, api } = await open(browser, KIOSKS[0]!, { resumeAt: "question_1", firstQuestion: c.q, presentation: { host: { intro_lines: [] } }, collected: true } as Scenario);
+      await expect(page.locator(c.sel).first()).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(700); // the 500 ms after a tile appears, plus margin; no wait for "settled"
+      const from = posts(api).length;
+      const at = await centreOf(page, c.sel);
+      await page.touchscreen.tap(at.x, at.y);
+      await expect.poll(() => posts(api, from).length, { timeout: 15_000, message: "the block after the tiles appear has ended" }).toBe(1);
+      const down = await lastDown(page);
+      test.info().annotations.push({ type: "tap 700 ms after the tiles appeared", description: JSON.stringify({ down, posted: posts(api, from) }) });
+      expect(down.type).toBe("touch");
+      expect(posts(api, from)[0]).toMatchObject({ item_id: c.q.item_id, value: c.value });
+      await page.context().close();
+    });
+  }
 });
 
 // (B) the hand-over slide
