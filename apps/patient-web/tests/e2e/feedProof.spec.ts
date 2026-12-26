@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-loop", "no-loop-video", "no-loop-video-flat"] as const) {
+  for (const mode of ["as-is", "no-loop-video", "no-loop-video-breath", "no-loop-video-filter"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -124,6 +124,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-viva": ".sg-viva{display:none!important}",
             "no-shadow": ".sg-paperwrap::after{display:none!important}",
             "no-narrow": ".stg[data-feed] .sg-press>.sg-paperwrap{inline-size:auto!important;margin-inline:0!important}",
+            // her rest pose breathes (a scale on the image inside her masked, filtered clip): stilled
+            "no-loop-video-breath": ".sg-actor>img{animation:none!important}",
+            // her clip without its filter (brightness) and its feathered mask
+            "no-loop-video-filter": ".sg-actor{filter:none!important;-webkit-mask:none!important;mask:none!important}",
             // the settle and the rest without any turn: the cost of rotating the receipt
             "no-loop-video-flat": ".stg[data-feed] .sg-press>.sg-paperwrap{rotate:none!important;--tilt:0deg!important;animation-name:none!important}",
             // everything but the moment itself stands still: what the rest of the page costs meanwhile
@@ -149,7 +153,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           };
         }
         // her idle loop is a video: on a CI runner with no GPU its decode competes with every frame
-        if (mode === "no-loop-video" || mode === "no-loop-video-flat") {
+        if (mode.startsWith("no-loop-video")) {
           const stop = () => document.querySelectorAll("video").forEach((v) => {
             v.pause();
             v.autoplay = false;
