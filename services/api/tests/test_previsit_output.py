@@ -101,7 +101,7 @@ def test_the_output_is_the_checked_content_its_page_and_the_patient_story() -> N
     assert extras["sources"]["6000110_LS"] == {"item": "diabetes", "status": "told_confirmed"}
     assert extras["note"]["mode"] == "template" and extras["red"]["value"] is False and out.red is False
     assert extras["pack"] == {"department": "kardiyoloji", "hash": packs().pack("kardiyoloji").hash}
-    assert [(r["item_id"], r["status"]) for r in extras["unanswered"]] == [("palpitations", "not_asked")]
+    assert extras["unanswered"] == []  # owner decision 221: no per-item list for the doctor
     story = complaint["9900_TC"]
     assert "10000000146" not in story and "P-000001" not in story and "10000000146" not in out.html
     assert [line.split(": ")[0] for line in story.splitlines()] == [

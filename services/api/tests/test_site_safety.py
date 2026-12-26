@@ -411,10 +411,9 @@ async def test_bilmiyorum_to_every_t0_yes_no_is_listed_and_named_and_non_red(
     row = await pod.row(one.person.tc)
     found = extras(row)
     assert row["red"] is False and found["red"]["value"] is False and 'data-red="true"' not in row["html"]
-    listed = {u["item_id"]: u for u in found["unanswered"] if u["status"] == "unknown"}
+    # Owner decision 221: no per-item list; each «Bilmiyorum» stays its answer and is named in the line.
+    assert found["unanswered"] == []
     pack = REGISTRY.pack("gogus_hastaliklari")
-    for item in asked_unknown:
-        assert listed[item]["label_tr"] == pack.items[item].label_tr, (item, found["unanswered"])
     # One signed line, every unknown red flag named once (site retest k2c: the resting breathlessness
     # two rules read was named twice, under the allergy rule's id).
     (line,) = found["staff_lines"]
@@ -446,9 +445,7 @@ async def test_the_site_switch_makes_an_unknown_red_flag_red(pod_factory) -> Non
     kinds = {(s["kind"], s["rule_id"]) for s in found["red"]["sources"]}
     assert ("unknown_red_flag", UNKNOWN_RULE) in kinds, found["red"]
     assert 'data-red="true"' in row["html"]
-    assert {"item_id": "coughing_blood", "label_tr": "Öksürükle kan gelmesi", "status": "unknown"} in found[
-        "unanswered"
-    ]
+    assert found["unanswered"] == []  # owner decision 221: no per-item list
     assert any(x["text_tr"].startswith("Yanıtlanmadı: ") for x in found["staff_lines"])
 
 
@@ -511,10 +508,8 @@ def test_every_red_flag_of_the_rule_left_unknown_is_listed_in_the_record(dept: s
     for item in _rule_items(dept):
         assert item in listed, (dept, item)
         rows = [{"item_id": item, "label_tr": pack.items[item].label_tr, "status": "unknown"}]
-        content = _content(pack, rows)
-        assert {"item_id": item, "label_tr": pack.items[item].label_tr, "status": "unknown"} in content[
-            "unanswered"
-        ]
+        # Owner decision 221: no per-item list; the «Bilmiyorum» is named in the signed line below.
+        assert _content(pack, rows)["unanswered"] == []
         (line,) = previsit.unanswered_lines(pack, {item: "unknown"})
         assert line == {
             "item_ids": [item],
@@ -735,7 +730,7 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         assert not LEVEL_WORDS.search(text), LEVEL_WORDS.search(text)
     # The YELLOW rules' answers are still in the record: the unknown red flags and the chosen option.
     unknown_row = extras(await pod.row(unknown_case.person.tc))
-    assert any(u["status"] == "unknown" for u in unknown_row["unanswered"])
+    assert unknown_row["unanswered"] == []  # owner decision 221: named in the staff line instead
     assert any(x["text_tr"].startswith("Yanıtlanmadı: ") for x in unknown_row["staff_lines"])
     choice = (await pod.row(choice_case.person.tc))["content_json"]
     option = next(o.text_tr for o in REGISTRY.pack("kardiyoloji").items["cp_trigger"].options)

@@ -643,7 +643,6 @@ def content(
     one. ``model_alerts``: the items a late story reading found once the patient could no longer be
     asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
     rows = list(rows)
-    unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
         # Owner decision 106: "Hastanın doktora soruları" first (the side questions asked during the
@@ -665,12 +664,11 @@ def content(
         # Site test 2026-12-22, finding 2: a red flag answered "Bilmiyorum" is no answer either
         # (``unknown``), so the doctor sees it beside the questions skipped or not asked
         # (signed rule ``y_red_flag_unknown``).
-        "unanswered": [
-            _row(r, "status")
-            for r in rows
-            if r.get("status") in ("skipped", "not_asked")
-            or (r.get("status") == "unknown" and str(r.get("item_id")) in unknown_red)
-        ],
+        # Owner decision 221 (C-MED's ruling (c), 2026-12-26): no per-item list of unasked, skipped or
+        # unknown items for the doctor; the key stays, always empty, for readers of the shape. An answered
+        # «Bilmiyorum» stays the item's own value; a red flag answered so is named in the signed
+        # "Yanıtlanmadı" staff line; the completion status says a visit was left unfinished.
+        "unanswered": [],
         # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`) and the
         # signed "Doktor dikkatine" lines (:func:`attention_lines`, K3E-STAFFLINES), present only when any.
         **(

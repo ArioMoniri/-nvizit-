@@ -114,10 +114,8 @@ def test_unanswered_questions_and_told_facts_are_listed_for_the_doctor() -> None
     extras = previsit.content(build, pack=pack, language="tr", written_at=WRITTEN, rows=sheets.rows)[
         "_onvizit"
     ]
-    assert extras["unanswered"] == [
-        {"item_id": "fever", "label_tr": pack.items["fever"].label_tr, "status": "not_asked"},
-        {"item_id": "allergy_list", "label_tr": pack.items["allergy_list"].label_tr, "status": "skipped"},
-    ]
+    # Owner decision 221: no per-item list of what was not asked or skipped (the key stays, empty).
+    assert extras["unanswered"] == []
     (told,) = extras["unconfirmed_told"]
     assert told["item_id"] == "diabetes" and told["value_tr"].endswith("Evet")
     # a fact that was told but not confirmed is never a fact of the note
