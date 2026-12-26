@@ -522,10 +522,20 @@ SITE_ITEMS: frozenset[str] = frozenset({"pain_location", "pain_sites"})
 _SITE_GATED: dict[str, frozenset[str]] = {}
 
 
+#: The one department whose site-only modules are held from the planner (C-MED R14 ruling, 2026-12-26).
+SITE_GATE_DEPARTMENT = "ortopedi"
+
+
 def site_gated_modules(pack: CompiledPack) -> frozenset[str]:
     """C-MED R14: the modules every opening trigger of which reads only where the pain is
     (:data:`SITE_ITEMS`): ortopedi's back pain. The planner does not open them while the site is due or
-    known (:func:`compute_frontier`). Cached per pack."""
+    known (:func:`compute_frontier`). Cached per pack.
+
+    C-MED ruling 2026-12-26: ortopedi only. In noroloji, beyin_cerrahisi and fiziksel_tip_rehabilitasyon a
+    limb site with new leg weakness, bladder or saddle symptoms is a cord or cauda question, not a limb one:
+    whatever the planner adds there is asked as before the gate."""
+    if pack.department_code != SITE_GATE_DEPARTMENT:
+        return frozenset()
     cached = _SITE_GATED.get(pack.hash)
     if cached is None:
         opened: dict[str, list[set[str]]] = {}

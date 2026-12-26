@@ -148,7 +148,9 @@ def test_cmed_r14_told_cauda_with_a_limb_site_is_never_dropped() -> None:
     assert {m["rule_id"] for m in state.red_marks} >= {"r_bladder_bowel_change", "r_saddle_anaesthesia"}
 
 
-def _neuro(planner: list[str], gate: bool) -> list[str]:
+def _neuro(
+    planner: list[str], gate: bool, dept: str = "noroloji", site: list[str] | None = None, pain: bool = False
+) -> list[str]:
     import onvizit_protocols.frontier as frontier
 
     real = frontier.site_gated_modules
@@ -156,21 +158,25 @@ def _neuro(planner: list[str], gate: bool) -> list[str]:
         frontier.site_gated_modules = lambda pack: frozenset()
     try:
         engine = SessionEngine(REG)
-        pack = REG.pack("noroloji")
+        pack = REG.pack(dept)
         log = Log()
-        log.add("session_started", department_booked="noroloji", language="tr", flow=2)
+        log.add("session_started", department_booked=dept, language="tr", flow=2)
         log.add("consent_given", scopes=["care"], terms_version="v1")
-        log.add("department_set", code="noroloji")
+        log.add("department_set", code=dept)
         log.add("identity_verified", age_years=60, sex="erkek")
         log.add("narrative_submitted", text_ref="t1", source="voice", max_turns=1, time_cap_s=600)
         story = [
             {
                 "fact_id": "f0",
                 "item_id": "chief_complaint",
-                "value": "bacaklarımda güçsüzlük var",
+                "value": "dizim ağrıyor, bacaklarımda güçsüzlük var"
+                if pain
+                else "bacaklarımda güçsüzlük var",
                 "spans": [],
             }
         ]
+        if pain:
+            story.append({"fact_id": "f1", "item_id": "pain_present", "value": "yes", "spans": []})
         log.add("facts_extracted", text_ref="t1", source="voice", facts=story)
         log.add("narrative_finished", reason="patient_done")
         if planner:
@@ -185,7 +191,9 @@ def _neuro(planner: list[str], gate: bool) -> list[str]:
                 item = pack.items[state.question["item_id"]]
                 asked.append(item.id)
                 value: Any = "no" if item.kind == "yes_no" else None
-                if item.kind == "single_choice":
+                if item.id == "pain_sites" and site is not None:
+                    value = site
+                elif item.kind == "single_choice":
                     value = item.options[-1].code
                 elif item.kind == "multi_choice":
                     value = [item.options[-1].code]
@@ -219,3 +227,22 @@ def test_cmed_r14_a_neuro_leg_weakness_with_no_site_keeps_the_planner_order(plan
         "sudden_speech_difficulty",
     ], asked
     assert set(planner) <= set(asked)
+
+
+@pytest.mark.parametrize("dept", ["noroloji", "beyin_cerrahisi", "fiziksel_tip_rehabilitasyon"])
+def test_cmed_r14_a_knee_site_outside_ortopedi_keeps_every_planner_flag(dept: str) -> None:
+    """C-MED ruling 2026-12-26: the site gate is ortopedi's only. Knee pain with new leg weakness in noroloji
+    (beyin cerrahisi, FTR): the planner's progressive weakness, bladder and saddle flags are asked, the same
+    as without the gate."""
+    planner = ["weakness_progressive", "bladder_bowel_change", "saddle_anaesthesia"]
+    asked = _neuro(planner, gate=True, dept=dept, site=["sag_diz"], pain=True)
+    assert asked == _neuro(planner, gate=False, dept=dept, site=["sag_diz"], pain=True)
+    assert set(planner) <= set(asked), asked
+
+
+def test_cmed_r14_the_site_gate_is_ortopedi_only() -> None:
+    from onvizit_protocols.frontier import site_gated_modules
+
+    assert site_gated_modules(REG.pack("ortopedi"))
+    for dept in ("noroloji", "beyin_cerrahisi", "fiziksel_tip_rehabilitasyon"):
+        assert site_gated_modules(REG.pack(dept)) == frozenset(), dept
