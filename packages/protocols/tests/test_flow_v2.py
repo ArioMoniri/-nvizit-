@@ -151,6 +151,10 @@ def test_every_signed_red_rule_marks_and_never_stops(department: str, rule_id: s
     values = _satisfying(pack, rule.when)
     if values is None:
         pytest.skip("no single-answer assignment found for this rule's condition")
+    if any(pack.is_derived(item_id) for item_id in values):
+        # A derived item is recorded only from its source answer's words (r_cp_told_20min_onset_unknown
+        # reads cp_told_20min: test_told_duration_check covers its mark).
+        pytest.skip("reads a derived item, never answered directly")
     assert evaluate_predicate(rule.when, values)
     log = start(department, age_years=None, sex=None)
     for item_id, value in values.items():
