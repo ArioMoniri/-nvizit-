@@ -1,0 +1,43 @@
+# PROOF ONLY (C-VIVA): the laptop number screen's words: what they need and the room they have, on the pod's base and
+# every bundle12 commit, to find which one took the room (owner: keep Viva shown there). Never merged.
+name: viva-number-bisect
+on:
+  push:
+    branches: [claude/viva-number-bisect]
+permissions:
+  contents: read
+jobs:
+  room:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        sha: [450dc4af0c7c5a3b762badc1b7c8168be5625447, c1d55651bedf7a4700c39815679c8595f3ed3c9b, 793c5464fc242b4262e1e404c0e808ed11d91673, b0314100fe31a19e2fea8c900518db1ae529d627, e40253df32c720085f0ecf05a5b62e29572a47b6, 4e6057ee4614d72fe39bc94682908ed174764401, 9744a718355a6263ba4fde88be80cdd805658b57, 952c76540e90c5e2e471e8dfaa65ba041962d92b, ff26e03aec9a8c1fbacca953c35508771b88287c, 67597ccd037b79fde437b06adcb0a824bd0d18e5, 1f30258e27e45e040cff5668591c8b9b2abc9bbc]
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: probe }
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.sha }}", path: app }
+      - name: the spec, and the room logged on the stage (proof only)
+        run: |
+          cp probe/apps/patient-web/tests/e2e/vivaPresence.spec.ts app/apps/patient-web/tests/e2e/
+          f=app/apps/patient-web/src/stage/useStageLayout.ts
+          grep -q "if (wordsFirst(p, anchors, ceiling, need, room, bare" $f
+          sed -i 's|^\(\s*\)if (wordsFirst(p, anchors, ceiling, need, room, bare|\1el.dataset.dbg = JSON.stringify({ need, room, bare, ceiling: Math.round(ceiling), cap: el.style.getPropertyValue("--cap") });\n\1if (wordsFirst(p, anchors, ceiling, need, room, bare|' $f
+          grep -n "dataset.dbg" $f
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - run: pnpm --filter "@onvizit/patient-web..." build
+        working-directory: app
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+        working-directory: app
+      - name: the number screen at the laptop sizes (record)
+        working-directory: app/apps/patient-web
+        env: { VIVA_PRESENCE_RECORD: "1" }
+        run: npx playwright test tests/e2e/vivaPresence.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off -g "(1440x900|1280x800).*department" 2>&1 | grep -E "PRESENCE|✘|passed|failed" | sed "s/^PRESENCE /PRESENCE ${{ matrix.sha }} /"
