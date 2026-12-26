@@ -25,8 +25,11 @@ jobs:
           npx playwright test tests/e2e/glissePaperProof.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; c=$?
           npx playwright test tests/e2e/glissePaperProof.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; w=$?
           npx playwright test tests/e2e/scene.spec.ts tests/e2e/boothDesign.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off; s=$?
-          echo "proof chromium=$c webkit=$w; scene+boothDesign=$s"
-          exit $((c + w + s))
+          npx playwright test tests/e2e/ownerBundle12.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          npx vitest run tests/unit; u=$?
+          npx tsc --noEmit -p .; t=$?
+          echo "proof chromium=$c webkit=$w; scene+boothDesign=$s; bundle12=$b; unit=$u; tsc=$t"
+          exit $((c + w + s + b + u + t))
       - uses: actions/upload-artifact@v4
         if: always()
         with:
