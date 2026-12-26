@@ -467,12 +467,7 @@ export default function StageStory({
                         {/* #449: the report's head, as on a printed document: its title and the day (signed words only) */}
                         <header className="sg-paper__doc">
                           <div>
-                            {/* v1.0.1 (owner's reference): the house's mark heads the sheet, as on a printed slip */}
-                            <p className="sg-paper__brand">
-                              {/* eslint-disable-next-line @next/next/no-img-element -- the bundled logo, small */}
-                              <img src="/stage/logo.png" alt="" />
-                              {t.stage.brand}
-                            </p>
+                            {/* the owner: the Vivax mark only at the page's top right, never inside the sheet */}
                             <p className="sg-paper__title">{t.summary.title}</p>
                             <p className="sg-paper__date">{today}</p>
                             {dept ? (
