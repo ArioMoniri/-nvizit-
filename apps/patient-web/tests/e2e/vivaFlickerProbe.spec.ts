@@ -24,7 +24,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           let runs = 0;
           let peeks = 0;
           el?.addEventListener("transitionrun", () => runs++);
-          if (stg) new MutationObserver(() => peeks++).observe(stg, { attributes: true, attributeFilter: ["data-peek"] });
+          // a flip is a change of value (the stage also rewrites the same value on every layout pass)
+          if (stg) new MutationObserver((ms) => ms.forEach((m) => m.oldValue !== stg.dataset.peek && peeks++)).observe(stg, { attributes: true, attributeOldValue: true, attributeFilter: ["data-peek"] });
           const samples: string[] = [];
           const ts: number[] = [];
           const tick = (t: number) => {
