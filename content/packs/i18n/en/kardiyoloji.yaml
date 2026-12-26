@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: c53b9598ae6857e55fa0b8dd04fff0e4a1b46cac167eaac937b5304e6aae05f5
+source_sha256: a5b317009fbe373b525209fafa0fd1efeea1a24f94f0879d43eed99f9ca5b0e9
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Cardiology
@@ -82,6 +82,8 @@ items:
     label: "Exertional chest pain not easing within twenty minutes of rest"
     text: "Did your chest pain that started while walking or climbing stairs last more than twenty minutes, even after you stopped and rested?"
     proxy: "Did the patient's chest pain that started while walking or climbing stairs last more than twenty minutes, even after they stopped and rested?"
+    told: "You told us that your chest pain, which started while walking or climbing stairs, lasted more than twenty minutes even after you stopped and rested. Is that right?"
+    told_proxy: "You told us that the patient's chest pain, which started while walking or climbing stairs, lasted more than twenty minutes even after they stopped and rested. Is that right?"
   cp_exertion_lt2wk:
     label: "Exertional pain for less than two weeks"
     text: "Did this pain start less than two weeks ago?"

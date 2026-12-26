@@ -267,8 +267,11 @@ def test_the_red_flag_rule_reads_the_opening_trigger_and_the_denied_premise():
     assert not premise_skip_allowed(pack, "syncope", "chest_pain_present", {}, {"chest_pain_present": "no"})
     # cp_breathless is no red flag but a RED rule reads it: the same rule.
     assert not premise_skip_allowed(pack, "cp_breathless", None, {}, {})
-    # An ordinary item: always, unless the premise was confirmed.
-    assert premise_skip_allowed(pack, "cp_trigger", None, {}, {})
+    # Decision 218: cp_trigger is a RED-rule input now (new exertional chest pain), so like the red flags
+    # it is passed over only with the chest pain denied; an ordinary item is passed over always.
+    assert not premise_skip_allowed(pack, "cp_trigger", None, {}, {})
+    assert premise_skip_allowed(pack, "cp_trigger", "chest_pain_present", {}, {"chest_pain_present": "no"})
+    assert premise_skip_allowed(pack, "cp_relief_rest", None, {}, {})
     assert not premise_skip_allowed(
         pack, "cp_trigger", "chest_pain_present", {"chest_pain_present": "yes"}, {}
     )

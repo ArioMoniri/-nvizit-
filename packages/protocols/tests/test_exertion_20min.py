@@ -30,6 +30,14 @@ PROXY = (
     "uzun sürdü mü?"
 )
 PAIN = {"fact_id": "s0", "item_id": "chest_pain_present", "value": "yes", "spans": [{"start": 21, "end": 40}]}
+TOLD = (
+    "Anlattığınıza göre yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde "
+    "20 dakikadan uzun sürdü. Doğru mu?"
+)
+TOLD_PROXY = (
+    "Anlattığınıza göre hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği "
+    "halde 20 dakikadan uzun sürdü. Doğru mu?"
+)
 SKIP = object()  # the patient passes the question over
 LABEL = "Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı"
 #: Finding 10's precedence: never asked before it once it is open.
@@ -120,7 +128,9 @@ def test_the_item_is_as_approved(repo: PackRegistry) -> None:
     item = repo.pack("kardiyoloji").items[ITEM]
     assert (item.text_tr, item.text_proxy_tr, item.label_tr) == (TEXT, PROXY, LABEL)
     assert item.red_flag and item.tier == "T0" and item.kind == "yes_no"
-    assert ITEM in ASKED_ONLY_ITEMS
+    # Revision 49 (decision 224): the signed told check, so it is no longer asked-only.
+    assert (item.text_told_tr, item.text_told_proxy_tr) == (TOLD, TOLD_PROXY)
+    assert ITEM not in ASKED_ONLY_ITEMS
 
 
 def test_e1_exertion_and_evet_is_red(engine: SessionEngine) -> None:
@@ -217,20 +227,36 @@ def test_e7_the_relatives_form(engine: SessionEngine) -> None:
     assert q["text_tr"] == PROXY
 
 
-@pytest.mark.parametrize("origin", ["narrative", "reply"])
-def test_never_filled_from_the_story_or_a_reply(engine: SessionEngine, origin: str) -> None:
-    fact = {"fact_id": "s9", "item_id": ITEM, "value": "yes", "spans": [{"start": 0, "end": 9}]}
-    if origin == "narrative":
-        log = _log(facts=[fact])
-    else:
-        log = _log()
-        log.answer("chest_pain_present", "yes")
-        log.add("facts_extracted", text_ref="r1", source="typed", origin="reply", facts=[fact])
-    state = engine.replay(log.events)
-    assert all(f.get("item_id") != ITEM for f in state.pending_confirmations or []), (
-        state.pending_confirmations
-    )
-    assert ITEM not in state.answers
+def _told_visit(
+    engine: SessionEngine, answer: str, informant: str | None = None
+) -> tuple[Any, dict[str, Any]]:
+    """Decision 224: the story told the chest pain, its exertional start and the 20 minutes despite rest."""
+    facts = [
+        PAIN,
+        {"fact_id": "s1", "item_id": "cp_trigger", "value": "exertion", "spans": [{"start": 0, "end": 9}]},
+        {"fact_id": "s2", "item_id": ITEM, "value": "yes", "spans": [{"start": 41, "end": 60}]},
+    ]
+    state, asked = _run(engine, _log(informant=informant, facts=facts), {ITEM: answer})
+    return state, next(q for q in asked if q["item_id"] == ITEM)
+
+
+def test_224_a_told_one_is_checked_with_the_signed_line_and_evet_is_red(engine: SessionEngine) -> None:
+    state, q = _told_visit(engine, "yes")
+    assert q.get("told") and q["told"]["value"] == "yes"
+    assert q["confirm_tr"] == TOLD and q["text_tr"] == TEXT  # the signed question stays for «Hayır»
+    assert state.answers[ITEM]["value"] == "yes"
+    assert state.triage["level"] == "RED" and "r_cp_exertion_20min" in state.triage["rules_fired"]
+
+
+def test_224_hayir_to_the_check_is_no_red_from_it(engine: SessionEngine) -> None:
+    state, _ = _told_visit(engine, "no")
+    assert state.answers[ITEM]["value"] == "no"
+    assert "r_cp_exertion_20min" not in state.triage["rules_fired"]
+
+
+def test_224_the_relatives_check(engine: SessionEngine) -> None:
+    _, q = _told_visit(engine, "yes", informant="proxy")
+    assert q["confirm_tr"] == TOLD_PROXY
 
 
 def test_a_told_chest_pain_denied_never_keeps_it_nor_its_trigger(engine: SessionEngine) -> None:

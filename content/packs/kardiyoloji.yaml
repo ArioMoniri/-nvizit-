@@ -25,7 +25,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.15"
+version: "0.1.16"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -192,6 +192,10 @@ items:
     label_tr: "Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı"
     text_tr: "Yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü mü?"
     text_proxy_tr: "Hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü mü?"
+    # Pack revision 49 (decision 224; owner signed 2026-12-26): a story that told it is checked with these
+    # lines, which state only what the patient said; «Evet» is the told "yes" (RED), «Hayır» asks the question.
+    text_told_tr: "Anlattığınıza göre yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü. Doğru mu?"
+    text_told_proxy_tr: "Anlattığınıza göre hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü. Doğru mu?"
   # Pack revision 48 (decision 218; owner signed 2026-12-26): an exertional chest pain begun "Birkaç hafta önce":
   # is it new (under two weeks) and still happening? Both "Evet", or «Bilmiyorum» to either, is RED
   # (r_cp_exertion_recent). T0 inputs of that RED rule (not red flags by themselves: neither alone is RED),
@@ -480,6 +484,8 @@ precedence:
   - {before: cp_breathless_rest, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: cp_crescendo, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: syncope, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Revision 49: revision 47's red flag waits for no bleeding screen either (test_f18, sign-off r10 F18).
+  - {before: cp_exertion_20min, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: cp_rest_20min
     text_tr: "Hiç hareket etmeden dururken başlayan ve 20 dakikadan uzun süren bir göğüs ağrınız oldu mu?"
@@ -530,16 +536,18 @@ red_rules:
     script_id: s_red_cardiac
   # Pack revision 48 (decision 218; owner signed 2026-12-26): new exertional chest pain.
   - id: r_cp_exertion_new
+    # Like the other chest-pain RED rules, it reads only the chest-pain module's items (asked only after a
+    # yes to the chest pain), never chest_pain_present itself, so the gate's answer reading is unchanged.
     when:
       all:
-        - {item: chest_pain_present, eq: "yes"}
         - {item: cp_trigger, in: [exertion, both]}
         - {item: onset, in: [today, yesterday, few_days]}
     script_id: s_red_cardiac
   - id: r_cp_exertion_recent
+    # Like the other chest-pain RED rules, it reads only the chest-pain module's items (asked only after a
+    # yes to the chest pain), never chest_pain_present itself, so the gate's answer reading is unchanged.
     when:
       all:
-        - {item: chest_pain_present, eq: "yes"}
         - {item: cp_trigger, in: [exertion, both]}
         - {item: onset, eq: weeks}
         - any:
