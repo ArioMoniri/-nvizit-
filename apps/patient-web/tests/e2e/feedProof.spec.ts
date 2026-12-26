@@ -103,7 +103,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 // Logged per phase, with the main thread's long tasks and an idle baseline after the rest on the same machine;
 // a second pass without any frost (backdrop-filter) shows what the glass costs there.
 for (const [size, viewport] of Object.entries(SIZES)) {
-  for (const mode of ["as-is", "no-anim"] as const) {
+  for (const mode of ["as-is", "no-video"] as const) {
     test(`the receipt moment holds its frame rate (${size}, ${mode})`, async ({ browser, browserName }) => {
       test.setTimeout(60_000);
       const tag = `${browserName}-${size}-${mode}`;
@@ -127,6 +127,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
             "no-anim": "body *:not(.sg-paper):not(.sg-paperwrap):not(.sg-printer):not(.sg-printer *):not(.sg-dock):not(.sg-alt){animation-play-state:paused!important}",
           } as Record<string, string>
         )[mode];
+        // her idle loop is a video: on a CI runner with no GPU its decode competes with every frame
+        if (mode === "no-video") {
+          const stop = () => document.querySelectorAll("video").forEach((v) => {
+            v.pause();
+            v.autoplay = false;
+          });
+          new MutationObserver(stop).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] });
+          document.addEventListener("play", (e) => (e.target as HTMLMediaElement).pause?.(), true);
+        }
         if (css) {
           const put = () => {
             const st = document.createElement("style");
