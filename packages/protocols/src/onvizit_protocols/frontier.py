@@ -569,24 +569,40 @@ def told_gate_kept(
     # while asking it can still lead to RED: a RED rule reading it, or a trigger it feeds that opens a
     # red-relevant item, can still hold over the answers (a denied chest pain: nothing cp_trigger can make
     # hold).
-    return frozenset(i for i in kept if pack.items[i].red_flag or _may_lead_red(pack, i, answers, relevant))
+    return frozenset(
+        i for i in kept if pack.items[i].red_flag or _may_lead_red(pack, i, answers, relevant, told_denied)
+    )
 
 
 def _may_lead_red(
-    pack: CompiledPack, item_id: str, answers: Mapping[str, Any], relevant: frozenset[str]
+    pack: CompiledPack,
+    item_id: str,
+    answers: Mapping[str, Any],
+    relevant: frozenset[str],
+    told_denied: Mapping[str, Any],
 ) -> bool:
-    def open_now(p: Any) -> set[str]:
-        return {i for i in predicate_items(p) if i not in answers}
+    from onvizit_protocols.engine import TOLD_DENIED_RED_RULES
 
+    def open_now(p: Any, given: Mapping[str, Any]) -> set[str]:
+        return {i for i in predicate_items(p) if i not in given}
+
+    told = {**answers, **told_denied}
     for r in pack.red_rules:
-        if item_id in predicate_items(r.when) and may_hold(r.when, answers, open_now(r.when)) is not False:
+        if item_id not in predicate_items(r.when):
+            continue
+        if may_hold(r.when, answers, open_now(r.when, answers)) is not False:
+            return True
+        # TOLD_DENIED_RED (verifier of eaa3b8e78): a listed rule reads the story's told «evet» in place of
+        # the patient's «hayır», so it is judged over the told values too (a told fall denied once keeps
+        # cannot_bear_weight; the fever kept for chills, the reliever for the night waking).
+        if r.id in TOLD_DENIED_RED_RULES and may_hold(r.when, told, open_now(r.when, told)) is not False:
             return True
     for t in pack.triggers:
         if item_id not in predicate_items(t.when):
             continue
         modules = set(t.activate_modules)
         opened = set(t.activate_items) | {i for i, it in pack.items.items() if it.module in modules}
-        if opened & relevant and may_hold(t.when, answers, open_now(t.when)) is not False:
+        if opened & relevant and may_hold(t.when, answers, open_now(t.when, answers)) is not False:
             return True
     return False
 

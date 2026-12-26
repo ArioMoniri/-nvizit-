@@ -1892,16 +1892,20 @@ class SessionEngine:
             for i, item in pack.items.items()
             if i != item_id and any(src in known for src in derived_sources(item))
         }
+        denied = self._told_denied(acc) if TOLD_DENIED_RED else {}
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
+            if item_id not in reads or not (reads - {item_id}) & known:
+                continue
             # Decision 218: never a rule the confirmed answers already rule out (a "no" to the chest pain
-            # leaves r_cp_exertion_new nothing the told cp_trigger could complete).
-            if (
-                item_id in reads
-                and (reads - {item_id}) & known
-                and _may_hold(rule.when, answers, reads - set(answers)) is not False
-            ):
+            # leaves r_cp_exertion_new nothing the told cp_trigger could complete). A TOLD_DENIED_RED rule
+            # is judged over the told values too: it reads the told «evet» in place of the «hayır».
+            if _may_hold(rule.when, answers, reads - set(answers)) is not False:
                 return True
+            if rule.id in TOLD_DENIED_RED_RULES:
+                told_view = {**answers, **{k: v for k, v in denied.items() if k in reads}}
+                if _may_hold(rule.when, told_view, reads - set(told_view)) is not False:
+                    return True
         return bool(_red_completing(pack, {**told, **answers}, [item_id]))
 
     def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
