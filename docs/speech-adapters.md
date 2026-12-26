@@ -183,9 +183,21 @@ visit's log and never changes triage.
   Coughs 2/200 (1 %); speech, a loud word, a shush, a clap, a door, beeps and rustling 0/200 each. A one- to
   three-syllable answer said 0, 0.2 or 0.5 s before a sneeze in the same utterance: never taken for one (0/180).
   CI pins these (`test_voice_sneeze.py`), and that a word within 0.7 s of a sneeze, before or after it, is always
-  posted and comes back as the answer. **Not yet measured: real Turkish short answers** (evet, hayır, var, yok,
-  çok, az, bilmiyorum, ıhı, hı hı, words starting with ş) through the detector, asked for by C-MED; they need
-  recorded or rendered speech, to be supplied. A cough taken for a sneeze costs one «Çok yaşayın!».
+  posted and comes back as the answer. A cough taken for a sneeze costs one «Çok yaşayın!».
+- **Turkish short answers** (asked for by C-MED, 2026-12-26): 15 answers (evet, hayır, var, yok, çok, az,
+  bilmiyorum, ıhı, hı hı, hiç, şu, şimdi, şeker, şişti, şurası ağrıyor) rendered with the Mac's built-in Turkish
+  system voice, **not the project voice**, at 140, 180 and 220 words a minute. Each was played at two levels (about
+  −12 and −3 dBFS) over two room-noise floors (−62 and −48 dBFS), alone and 0.3 s before and after a sneeze in the
+  same utterance (180 utterances each). The samples are not in the repository.
+
+  | Case | Taken for a sneeze |
+  | --- | --- |
+  | The answer alone | 0/180 |
+  | The answer, then a sneeze | 0/180 |
+  | A sneeze, then the answer | 2/180 (hayır, hı hı; the louder floor) |
+
+  The two after a sneeze are still posted. When the speech service hears the word, it is the answer and there is
+  no blessing; she blesses only when the transcript comes back empty.
 - **On the pod**: `onvizit_inference_stt_sneezes_total` shows how often she blessed. If it runs high in a day,
   turning `voice.bless_sneeze` off is the owner's decision.
 

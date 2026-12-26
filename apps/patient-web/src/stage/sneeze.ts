@@ -5,8 +5,7 @@
  * answer and changes nothing in the visit (no turn event, no triage).
  *
  * Whether she says it: the setting `voice.bless_sneeze` is on (on at install), speech is allowed, the line has
- * text in the visit's language (English, Arabic and Russian, signed 2026-12-26, are empty until applied with
- * content/phrases: she stays quiet in them until then), she is not speaking herself (a sneeze over her own line is let
+ * text in the visit's language (all four signed, owner decision 226, 2026-12-26), she is not speaking herself (a sneeze over her own line is let
  * pass), and she has not said it in the last `BLESS_GAP_MS` (one blessing per burst of sneezes).
  */
 
