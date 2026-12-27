@@ -5597,7 +5597,10 @@ class BoothService:
         # puts the pregnancy once again as a check; the week it tells is read too (its told check follows).
         # C-MED (gate of e712bc1ff): a later statement, and one while the question is outside its gate
         # (never asked), keep their words for staff; a relative's reply speaks of the patient.
-        restated = self._pregnancy_statement(loaded, answers, taken, text)
+        stated_before = any(
+            f.get("item_id") == _PREGNANCY_ITEM and f.get("told_part") == "restated" for f in facts
+        )
+        restated = self._pregnancy_statement(loaded, answers, taken, text, stated_before)
         if restated == _STATED_LATER_ITEM and (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no":
             have = {c["item_id"] for c in specs}
             specs = [
@@ -5679,7 +5682,7 @@ class BoothService:
         return out
 
     def _pregnancy_statement(
-        self, loaded: Loaded, answers: dict[str, Any], taken: set[Any], text: str
+        self, loaded: Loaded, answers: dict[str, Any], taken: set[Any], text: str, stated_before: bool = False
     ) -> str | None:
         """Finding 12: the staff item a reply's pregnancy statement goes to, or None.
         ``pregnancy_stated_later`` when the pregnancy was answered "no" or stated before (the engine puts the
@@ -5690,7 +5693,11 @@ class BoothService:
         same reply; for a woman never another person's pregnancy (:func:`pregnancy_stated_now`; a relative
         speaks of the patient)."""
         if is_male(answers):
-            # C-MED F-b: his own statement only (a relative's reply: one that speaks of the patient)
+            # C-MED F-b: his own statement only (a relative's reply: one that speaks of the patient). Once
+            # only: the reply is read again for the items it opens, and once the engine kept his staff line a
+            # second read wrote it twice; a model's pregnancy fact (refused for a man) never stops it.
+            if stated_before:
+                return None
             proxy = get(loaded.state, "informant") == "proxy"
             return _STATED_OUTSIDE_ITEM if pregnancy_stated_now(text, proxy=proxy) else None
         if _PREGNANCY_ITEM in taken:
