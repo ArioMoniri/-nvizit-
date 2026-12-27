@@ -57,7 +57,7 @@ const YESNO = {
 };
 const CASES: { name: string; scenario: Record<string, unknown>; text: string | null; tall: boolean }[] = [
   { name: "onset card", scenario: { resumeAt: "question_1", firstQuestion: ONSET }, text: ONSET.text_tr, tall: true },
-  { name: "body map", scenario: { resumeAt: "question_1", collected: true, localise: "body" }, text: null, tall: true },
+  { name: "body map", scenario: { resumeAt: "question_1", collected: true, localise: "body" }, text: "Ağrı vücudunuzun neresinde?", tall: true },
   { name: "longest list (pain_sites)", scenario: { resumeAt: "question_1", firstQuestion: PAIN_SITES }, text: PAIN_SITES.text_tr, tall: true },
   { name: "short yes/no card", scenario: { resumeAt: "question_1", firstQuestion: YESNO }, text: YESNO.text_tr, tall: false },
 ];
@@ -131,7 +131,10 @@ for (const size of SIZES) {
       expect(m.first!.t, "the first answers above the view").toBeGreaterThanOrEqual(m.log.t - 0.5);
       expect(m.first!.b, "the first answers below the view").toBeLessThanOrEqual(m.log.b + 0.5);
       if (c.tall) expect(m.lastH, "the case is not taller than the view (not the case under test)").toBeGreaterThan(m.view);
-      else expect(m.atEnd, "a short card not at the end").toBeLessThanOrEqual(2);
+      else if (m.lastH <= m.view) expect(m.atEnd, "a short card not at the end").toBeLessThanOrEqual(2);
+      // (at 360 x 740 even the yes/no card, with its «Bilmiyorum», is taller than the view: it is then shown from its
+      // top by the same rule; at 390 x 844 it fits and must land at the end)
+      if (!c.tall && size.width === 390) expect(m.lastH, "the short card does not fit at 390 (no end case left)").toBeLessThanOrEqual(m.view);
       await page.context().close();
     });
   }
