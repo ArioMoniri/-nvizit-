@@ -298,13 +298,14 @@ def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
 #: warning-sign background questions (a pregnancy, diabetes, dialysis, sickle cell, a recent chemotherapy)
 #: are the patient's background, not a symptom they denied.
 COMPLAINT_SECTIONS = frozenset({"complaint", "details"})
-#: C-MED gate ruling: the answer sources that are the patient's own when an item a re-ask waits on gets an
-#: answer elsewhere (``answered_otherwise``): their own answer (a list's «hiçbiri» included), a told card
-#: they confirmed, and a told card they edited on the confirm screen (``narrative_edit``: owner ruling, the
-#: patient's own edit is their own answer; ``fact_decided`` is written only from the booth, by the patient's
-#: confirmations or the list check, never by staff). Any other source (a summary edit or correction
-#: ``summary_edited``, the appointment) is not.
-RETOLD_OWN_SOURCES = frozenset({"answer", "narrative", "narrative_edit"})
+#: C-MED gate rulings: the answer sources that are the patient's own, for re-asking (``_retold_open``) and
+#: for the staff line (``answered_otherwise``) alike, one set so the two always agree. Every source the booth
+#: writes is own (patient or companion; proxy = patient): their answer (a list's «hiçbiri» included), a told
+#: card they confirmed or edited on the confirm screen (``narrative_edit``), and a summary edit
+#: (``summary_edited``: the summary screen, a correction, the parent check, the premise check). Not own
+#: (``not_own_answer``): any source not written from the booth, today only the appointment's value
+#: (``IdentityVerified``, flow 2).
+RETOLD_OWN_SOURCES = frozenset({"answer", "narrative", "narrative_edit", "edit"})
 
 
 def retold_gates(pack: CompiledPack) -> frozenset[str]:
@@ -1848,8 +1849,9 @@ class SessionEngine:
         """C-MED re-ask ruling: why a «Hayır» restated in a reply's words may NOT be taken back now, or None
         when it may. Only in the question phase (never at RED, a flow-2 red mark included; never once the
         end check began, on the told facts' screen, after finishing early or the safety-only path, or at
-        the close), only over the patient's own answer (``source == "answer"``; not a list's denial, not a
-        companion's or a relative's answer), never over the question on screen or a fact already waiting."""
+        the close), only over the patient's own answer (a source of ``RETOLD_OWN_SOURCES``: every source the
+        booth writes, the patient's or a companion's), never over the question on screen or a fact already
+        waiting."""
         old = acc.answers.get(item_id) or {}
         if acc.red is not None or acc.red_marks:
             return "red"
@@ -1857,16 +1859,18 @@ class SessionEngine:
             return "end_check"
         if acc.closed or acc.finish_early or acc.frontier_stop or not acc.extraction_done:
             return "not_question_phase"
-        if old.get("source") != "answer":
-            # Medical gate ruling: a companion's or parent's «Hayır» and a list denial («hiçbiri») are the
-            # patient's own (proxy = patient); an edit or an appointment's value is not.
+        if old.get("source") not in RETOLD_OWN_SOURCES:
+            # Medical gate rulings: every booth source is the patient's own (a companion's or parent's
+            # «Hayır», a list denial, their card edit, a summary edit; proxy = patient); a non-booth one
+            # (the appointment's value) is not.
             return "not_own_answer"
         item = pack.items.get(item_id) if pack is not None else None
         if item is not None and any(
-            (acc.answers.get(src) or {}).get("source", "answer") != "answer" for src in derived_sources(item)
+            (acc.answers.get(src) or {}).get("source", "answer") not in RETOLD_OWN_SOURCES
+            for src in derived_sources(item)
         ):
             # Medical gate ruling: a «Hayır» derived from answers is the patient's own only when every input
-            # answer is (staff entry, the appointment or someone else's edit in any input: not own).
+            # answer is (a non-booth source in any input: not own).
             return "not_own_answer"
         if item_id == acc.open_presentation:
             return "on_screen"

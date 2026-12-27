@@ -303,3 +303,32 @@ async def test_words_unreadable_at_the_write_then_the_words_line_once_readable(
     assert entry["words"] and lines == [expected(entry["words"], "answered", None, entry["answer"])]
     assert in_dikkat(row, lines[0]) and not in_dikkat(row, unreadable)
     assert len(await pod.revisions(one.person.tc)) == before + 1
+
+
+async def test_a_corrected_no_is_re_asked_with_the_approved_line(pod_factory) -> None:
+    """Gate ruling on 8dc34bb33: a «Hayır» set by the patient's own correction in the question phase
+    (``summary_edited``, source ``edit``) is their own: their words take it back, the flag is asked again
+    with its signed told text, and «Evet» gives the approved re-asked line on the row (red)."""
+    pod, one = _pod(pod_factory, 27272)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid, "Başım dönüyor.")
+    state = await pod.drive(sid, state, until="allergies")
+    r = await pod.client.put(
+        f"/api/v1/sessions/{sid}/answers/{SPEECH}", json={"value": "no", "mode": "typed", "client_ts": "fix1"}
+    )
+    assert r.status_code == 200, r.text
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/answers",
+        json={"item_id": "allergies", "value": "no", "text": WORDS, "mode": "typed", "client_ts": "w1"},
+    )
+    assert r.status_code == 200, r.text
+    state = r.json()
+    q = state["question"]
+    assert state["screen"] == "question" and q["item_id"] == SPEECH and q["told"]["value"] == "yes", q
+    state = await pod.answer(sid, SPEECH, "yes", 900)
+    state = await pod.drive(sid, state)
+    row = await pod.row(one.person.tc)
+    entry, lines = on_row(row)
+    assert (entry["status"], entry["answer"]) == ("answered", "Evet")
+    assert lines == [expected(entry["words"], "answered", None, "Evet")]
+    assert in_dikkat(row, lines[0]) and row["red"] is True

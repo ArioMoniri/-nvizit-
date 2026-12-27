@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -387,15 +388,16 @@ def test_the_patients_own_edit_of_the_told_card_is_their_answer_for_the_line(val
     assert (state.red is not None) is red
 
 
-def test_a_summary_edit_is_not_the_patients_own_answer_for_the_line() -> None:
-    """Gate ruling, unchanged: an answer from a source that is not own (``summary_edited``: the summary's
-    edit or correction, source ``edit``) keeps no answer, so the staff line has the catch-all."""
+def test_a_summary_edit_is_the_patients_own_answer_for_the_line() -> None:
+    """Gate ruling on 8dc34bb33 (was ``test_a_summary_edit_is_not_the_patients_own_answer_for_the_line``): an
+    answer from a summary edit (``summary_edited``, source ``edit``) is own: the line takes it («Hayır»)."""
     log = _retold(_noroloji())
     log.add("summary_edited", item_id=SPEECH, value="no")
     state = ENGINE.replay(log.events)
     entry = _entry(state)
     assert state.answers[SPEECH]["source"] == "edit"
-    assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", None)
+    assert (entry["status"], entry["reason"]) == ("unanswered", "answered_otherwise")
+    assert entry["answer"]["value"] == "no" and entry["answer"]["source"] == "edit"
 
 
 def test_red_arising_during_a_pending_re_ask_keeps_the_words() -> None:
@@ -412,8 +414,10 @@ def test_red_arising_during_a_pending_re_ask_keeps_the_words() -> None:
     assert _entry(ENGINE.replay(log.events))["reason"] == "red"
 
 
-def test_an_edited_value_is_not_taken_back() -> None:
-    """A «Hayır» set by correcting a told fact (``narrative_edit``), not by the question's own answer."""
+def test_an_own_card_edit_no_is_re_asked() -> None:
+    """Gate ruling on 8dc34bb33 (was ``test_an_edited_value_is_not_taken_back``): a «Hayır» the patient set by
+    editing the told card on the confirm screen (``narrative_edit``) is their own: their words then take it
+    back and the flag is asked again with its signed told text (never «"Hayır" yanıtı hastadan gelmedi»)."""
     log = Log()
     log.add("session_started", department_booked="noroloji", language="tr")
     log.add("consent_given", scopes=["care"], terms_version="v1")
@@ -426,10 +430,72 @@ def test_an_edited_value_is_not_taken_back() -> None:
     )
     log.add("fact_decided", fact_id="s1", decision="edit", value="no")
     assert ENGINE.replay(log.events).answers[SPEECH]["source"] == "narrative_edit"
-    log.answer("allergies", "yok")
-    state = ENGINE.replay(_retold(log).events)
-    assert state.answers[SPEECH]["value"] == "no"
-    assert _entry(state)["reason"] == "not_own_answer"
+    log.answer("allergies", _value(REG.pack("noroloji").items["allergies"]))
+    log = _retold(log)
+    state = ENGINE.replay(log.events)
+    assert SPEECH not in state.answers and _entry(state)["status"] == "reasked"
+    assert state.question["item_id"] == SPEECH
+    assert state.question["confirm_tr"] == REG.pack("noroloji").clips[f"item:{SPEECH}:told"].text_tr
+
+
+def test_a_summary_edit_no_is_re_asked() -> None:
+    """Gate ruling on 8dc34bb33: a «Hayır» set by a summary edit (``summary_edited``, source ``edit``: a
+    correction or the premise check in the question phase) is the patient's own: re-asked."""
+    log = _noroloji()
+    log.add("summary_edited", item_id=SPEECH, value="no")
+    assert ENGINE.replay(log.events).answers[SPEECH]["source"] == "edit"
+    log = _retold(log)
+    state = ENGINE.replay(log.events)
+    assert SPEECH not in state.answers and _entry(state)["status"] == "reasked"
+    assert state.question["item_id"] == SPEECH
+
+
+def test_a_parents_summary_edit_no_is_re_asked() -> None:
+    """Gate ruling on 8dc34bb33 (proxy = patient): a parent's correction (``summary_edited`` with the parent
+    as answerer, the edit path the parent check uses) is own: the gate is asked again. On the booth the
+    parent check itself is on the summary screen, after the question phase, so no re-ask follows it there."""
+    gate = "child_fever"
+    log = Log()
+    log.add("session_started", department_booked="pediatri", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="pediatri")
+    log.add("answerer_set", answerer="parent", reason="start")
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    log.add("facts_extracted", facts=[], yellow_review=[])
+    log.answer(gate, "yes")
+    log.add("summary_edited", item_id=gate, value="no")
+    before = ENGINE.replay(log.events).answers[gate]
+    assert (before["source"], before["by"]) == ("edit", "parent")
+    state = ENGINE.replay(_retold(log, gate).events)
+    assert gate not in state.answers and _entry(state, gate)["status"] == "reasked"
+    assert state.question["item_id"] == gate
+
+
+def test_only_a_non_booth_answer_is_not_own() -> None:
+    """Gate rulings on 8dc34bb33: re-asking and the line use one own-source set (every source the booth
+    writes); ``not_own_answer`` is left only for a source not written from the booth. Every source the
+    engine records is listed here, so a new one must be placed on one side."""
+    from onvizit_protocols import engine as eng
+    from onvizit_protocols.engine import RETOLD_OWN_SOURCES, _Acc
+
+    src = Path(eng.__file__).read_text(encoding="utf-8")
+    calls = re.findall(r"self\._(?:record|related_values)\(((?:[^()]|\([^()]*\))*)\)", src)
+    recorded = {m.group(1) for c in calls if (m := re.search(r'"([a-z_]+)"\s*$', c.strip()))}
+    assert recorded == {"answer", "narrative", "narrative_edit", "edit", "appointment"}
+    assert RETOLD_OWN_SOURCES == {"answer", "narrative", "narrative_edit", "edit"}
+    assert recorded - RETOLD_OWN_SOURCES == {"appointment"}  # IdentityVerified (flow 2): not the booth
+    for source in sorted(recorded):
+        acc = _Acc()
+        acc.extraction_done = True
+        acc.answers = {SPEECH: {"value": "no", "source": source, "evidence": []}}
+        eligible = SessionEngine._retold_open(acc, SPEECH) is None
+        acc.answers[SPEECH] = {"value": "no", "source": source, "evidence": []}
+        acc.retold = {
+            SPEECH: {"status": "reasked", "said": {"fact_id": "x"}, "denied": {"value": "no"}, "answer": None}
+        }
+        SessionEngine._settle_retold(acc)
+        kept = acc.retold[SPEECH].get("answer") is not None
+        assert eligible == kept == (source in RETOLD_OWN_SOURCES), source
 
 
 def test_never_over_the_question_on_screen() -> None:
@@ -607,10 +673,11 @@ def _derived_speech_pack() -> Any:
     return fake
 
 
-def test_a_derived_no_is_own_only_when_every_input_is_the_patients() -> None:
-    """Medical gate ruling: a «Hayır» derived from answers may be taken back only when every input answer
-    is the patient's own; any staff, appointment or edit input makes it ``not_own_answer`` (not asked
-    again; the line «"Hayır" yanıtı hastadan gelmedi»)."""
+def test_a_derived_no_is_own_only_when_every_input_is_from_the_booth() -> None:
+    """Medical gate rulings (renamed from ``test_a_derived_no_is_own_only_when_every_input_is_the_patients``
+    by the ruling on 8dc34bb33): a «Hayır» derived from answers may be taken back only when every input
+    answer is own (any booth source, a summary edit included); a non-booth input (the appointment) makes it
+    ``not_own_answer`` (not asked again; the line «"Hayır" yanıtı hastadan gelmedi»)."""
     from onvizit_protocols.engine import _Acc
 
     fake = _derived_speech_pack()
@@ -620,6 +687,8 @@ def test_a_derived_no_is_own_only_when_every_input_is_the_patients() -> None:
     acc.answers = {SPEECH: own, "allergies": own}
     assert SessionEngine._retold_open(acc, SPEECH, fake) is None  # own inputs: re-askable
     acc.answers["allergies"] = {"value": "no", "source": "edit", "evidence": []}
+    assert SessionEngine._retold_open(acc, SPEECH, fake) is None  # a summary edit: own
+    acc.answers["allergies"] = {"value": "no", "source": "appointment", "evidence": []}
     assert SessionEngine._retold_open(acc, SPEECH, fake) == "not_own_answer"
     [line] = previsit.retold_lines(
         [
