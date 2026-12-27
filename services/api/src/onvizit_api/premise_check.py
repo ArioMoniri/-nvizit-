@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols import dialogue, voices
-from onvizit_protocols.frontier import TOLD_ARMED_GATES, red_rule_inputs
+from onvizit_protocols.frontier import red_rule_inputs
 from onvizit_protocols.phrases import _lower_first
 from onvizit_protocols.told_derivations import PAIN_GATES
 
@@ -105,15 +105,11 @@ def eligible(svc: BoothService, loaded: Loaded, item_id: str, premise_item: str 
     if any(e.type == ASKED and e.payload.get("item_id") == premise_item for e in loaded.events):
         return False  # asked once
     urgent = _urgent(svc, loaded)
-    # C-MED ruling on CI 51944787337 (finding 3): decision 218 made the chest pain a RED-rule input, which
-    # must not take the premise check away from it: a denied chest pain is checked first, as before 218. The
-    # earlier "yes" still stays on a red-flag question (``answer``).
-    gates = frozenset(TOLD_ARMED_GATES)
     return (
         urgent is not None
         and item_id in urgent[1]
         and premise_item in urgent[1]
-        and (premise_item not in urgent[0] or premise_item in gates)
+        and premise_item not in urgent[0]
     )
 
 
