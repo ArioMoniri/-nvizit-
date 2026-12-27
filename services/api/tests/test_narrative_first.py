@@ -108,8 +108,8 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         assert state["question"]["item_id"] == "chest_pain_present"
         # Pack revision 16 (item 5): the told diabetes implies the heart-history list (kardiyoloji table
         # 0.1.4 dedupe.implies), so that item waits for the same check too.
-        # Decision 218: the told onset of a few days could complete the new exertional chest pain rule with the
-        # told chest pain, so it is checked right after it (VALUE_GATED_URGENT), not at the end.
+        # Decision 218: the told onset of a few days could complete the new exertional chest pain rule with
+        # the told chest pain, so it is checked inline after it (VALUE_GATED_URGENT), not at the end.
         assert set(state["deferred"]) == {"chief_complaint", "diabetes", "heart_history", *onset} - {
             "chest_pain_present",
             "onset",
