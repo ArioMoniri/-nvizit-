@@ -136,9 +136,14 @@ def test_m4_a_mans_reply_reaches_the_staff_line_only(department: str) -> None:
     assert not excluded & set(asked) and not excluded & set(checked)
     assert "pregnancy" not in state.answers
     assert state.answers["pregnancy_stated_outside"]["value"] == WORDS
-    assert {"reason": "male_patient"}.items() <= next(
-        r for r in state.rejected_events if r.get("reason") == "male_patient"
-    ).items()
+    # C-MED (pregnancy API tests on d69d20c81): the fact that carries his staff line is never refused (the API
+    # stores only the facts the engine keeps, so a refusal lost the line at the booth); one without a staff
+    # line (the week) still is.
+    plain, _, _ = _finish(_pod(department, []), [])
+    assert state.triage["level"] == plain.triage["level"]  # his words change no triage
+    refused = [r for r in state.rejected_events if r.get("reason") == "male_patient"]
+    assert 0 not in [r.get("fact") for r in refused]
+    assert [r.get("fact") for r in refused] == ([1] if "gestation_weeks" in pack.items else [])
 
 
 def test_m5_a_man_who_answers_erkek_after_telling_a_pregnancy_is_never_checked_on_it() -> None:
