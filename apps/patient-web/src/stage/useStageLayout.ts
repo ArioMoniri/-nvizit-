@@ -11,7 +11,7 @@ const STEP_TZ = [1, 1.15, 1.3] as const;
 /** How far the keyboard sheet can give way, in px, at --kbf 1 (stage.css: keys 49.6 → 48 px, the gaps, the padding and the
  *  bottom margin): the measured shortfall is turned into --kbf by this. */
 const KB_GIVE = 60;
-/** The fit aims for KB_AIM px to spare under her words and gives room back only past KB_SLACK px spare: in between it
+/** The fit aims for KB_AIM px to spare under her words; the sheet's room is given back only past KB_SLACK px spare: in between it
  *  holds still, so a pixel of text measure (Arabic lines move by one or two between passes) never sets it swinging. */
 const KB_AIM = 4;
 const KB_SLACK = 10;
@@ -42,6 +42,12 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   // (0..1, stage.css --kbf) and how far her words have shrunk (--say-fit), so the question is always whole above it.
   const kbf = useRef(0);
   const sayFit = useRef(1);
+  // The last size of her words seen not to fit once the layout stood still, with the room and width it was read in:
+  // the fit never grows back to it in that same room (so a pixel of text measure cannot swing it), and forgets it
+  // when the room grows or the width changes.
+  const kbFail = useRef<{ fit: number; bare: number; w: number } | null>(null);
+  // The room and width the previous pass read: her words shrink only when two passes agree (the layout stands still).
+  const kbLast = useRef("");
 
   useEffect(() => {
     const el = root.current;
@@ -136,19 +142,38 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           const underL = listen ? listen.offsetHeight + (parseFloat(getComputedStyle(listen).marginTop) || 0) : 0;
           const fits = bare - underL;
           const spare = fits - need;
+          const w = turn ? turn.clientWidth : 0;
+          const read = `${Math.round(bare)}:${w}`;
+          // The moment after the tap her words' column, the sheet and she are still on their way: what is read then
+          // is not where they stand (run 52025530251: her Arabic words shrank to 0.88 in the first frames, then the
+          // dead band kept them at 0.93-0.97 where 1.0 fits). Her words shrink only once two passes read the same
+          // room and width; until then only the sheet gives way, and the pass is read again next frame.
+          const still = read === kbLast.current;
+          kbLast.current = read;
+          const fail = kbFail.current;
+          const ceil = fail && fail.w === w && bare <= fail.bare + 1 ? fail.fit - 0.005 : 1;
           if (spare < 0) {
             if (kbf.current < 1) kbf.current = Math.min(1, kbf.current + (KB_AIM - spare) / KB_GIVE);
-            // never more than KB_STEP a pass: what one odd measure says never shrinks her words at once
-            else sayFit.current = Math.max(0.6, sayFit.current - KB_STEP, sayFit.current * ((fits - KB_AIM) / need));
-          } else if (spare > KB_SLACK) {
-            if (sayFit.current < 1) sayFit.current = Math.min(1, sayFit.current * ((fits - KB_AIM) / Math.max(1, need)));
-            else if (kbf.current > 0) kbf.current = Math.max(0, kbf.current - (spare - KB_AIM) / KB_GIVE);
+            else if (still) {
+              kbFail.current = { fit: sayFit.current, bare, w };
+              // never more than KB_STEP a pass: what one odd measure says never shrinks her words at once
+              sayFit.current = Math.max(0.6, sayFit.current - KB_STEP, sayFit.current * ((fits - KB_AIM) / need));
+            }
+            if (!still || kbf.current < 1) schedule();
+          } else if (sayFit.current < 1 && spare > KB_AIM + 1) {
+            // back up to the size that fits with KB_AIM px to spare, never to a size seen not to fit in this room
+            const to = Math.min(1, ceil, sayFit.current * ((fits - KB_AIM) / Math.max(1, need)));
+            if (to > sayFit.current + 0.001) sayFit.current = to;
+          } else if (sayFit.current >= 1 && spare > KB_SLACK && kbf.current > 0) {
+            kbf.current = Math.max(0, kbf.current - (spare - KB_AIM) / KB_GIVE);
           }
           el.style.setProperty("--kbf", kbf.current.toFixed(3));
           el.style.setProperty("--say-fit", sayFit.current.toFixed(3));
-        } else if (kbf.current !== 0 || sayFit.current !== 1) {
+        } else if (kbf.current !== 0 || sayFit.current !== 1 || kbLast.current) {
           kbf.current = 0;
           sayFit.current = 1;
+          kbFail.current = null;
+          kbLast.current = "";
           el.style.removeProperty("--kbf");
           el.style.removeProperty("--say-fit");
         }
