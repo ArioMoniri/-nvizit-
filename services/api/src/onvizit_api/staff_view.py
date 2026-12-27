@@ -333,13 +333,21 @@ async def answer_residues(svc: BoothService, db: AsyncSession, loaded: Loaded) -
     return {item: "; ".join(parts) for item, parts in found.items()}
 
 
-async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
-    """C-MED re-ask ruling (draft, held for the owner): the engine's ``retold_flags`` for staff, one entry
-    per red flag answered «Hayır» that a later reply's words stated, so it was asked again once:
-    ``item_id``, the signed ``label_tr``; ``denied_tr``, the original answer ("Hayır") and ``denied_ref``
-    its ``answer_recorded`` event (kept in the log); ``words_tr``, the reply's words verbatim (the clause
-    that said it; staff only, never logged); ``answer_tr``, the answer since (None while the re-ask is
-    open) and ``answer_ref``. Coded values in their signed wording; no new staff sentence."""
+async def _retold_words(svc: BoothService, db: AsyncSession, said: Mapping[str, Any]) -> str | None:
+    """The patient's words of a re-told item: the clause(s) of its spans in the vaulted reply, verbatim."""
+    ref = parse_text_ref(str(said.get("text_ref") or ""))
+    text = await svc.s.vault.get(db, ref) if ref is not None else None
+    if not isinstance(text, str):
+        return None
+    parts = [
+        text[int(sp["start"]) : int(sp["end"])].strip()
+        for sp in said.get("spans") or []
+        if isinstance(sp, Mapping) and isinstance(sp.get("start"), int) and isinstance(sp.get("end"), int)
+    ]
+    return "; ".join(p for p in parts if p) or text.strip() or None
+
+
+def _retold_marks(svc: BoothService, loaded: Loaded) -> list[tuple[Any, Mapping[str, Any]]]:
     marks = [r for r in to_plain(get(loaded.state, "retold_flags")) or [] if isinstance(r, Mapping)]
     dept = department_code(loaded.state)
     pack_fn = getattr(svc.s.registry, "pack", None)
@@ -349,44 +357,63 @@ async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) ->
         items = pack_fn(dept).items
     except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
         return []
+    return [(items[str(m.get("item_id"))], m) for m in marks if str(m.get("item_id")) in items]
+
+
+def _ref(answer: Mapping[str, Any] | None) -> str | None:
+    if not isinstance(answer, Mapping):
+        return None
+    return next((str(e.get("ref")) for e in answer.get("evidence") or [] if isinstance(e, Mapping)), None)
+
+
+async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """C-MED re-ask ruling (owner-approved for v1.0.1): the engine's ``retold_flags`` for staff, one entry
+    per red flag or red-flag gate answered «Hayır» that a later reply's words described: ``item_id``, the
+    signed ``label_tr``; ``denied_tr``, the original answer ("Hayır") and ``denied_ref`` its
+    ``answer_recorded`` event (kept in the log); ``words_tr``, the reply's words verbatim (the clause that
+    said it; staff only, never logged); ``status`` and ``reason`` (asked again, answered, left unanswered
+    or not asked again, and why); ``answer_tr``, the re-ask's own answer (None unless answered) and
+    ``answer_ref``. Coded values in their signed wording."""
     out: list[dict[str, Any]] = []
-    for mark in marks:
-        item = items.get(str(mark.get("item_id")))
-        if item is None:
-            continue
+    for item, mark in _retold_marks(svc, loaded):
         denied = mark.get("denied") if isinstance(mark.get("denied"), Mapping) else {}
         answer = mark.get("answer") if isinstance(mark.get("answer"), Mapping) else None
         said = mark.get("said") if isinstance(mark.get("said"), Mapping) else {}
-        ref = parse_text_ref(str(said.get("text_ref") or ""))
-        text = await svc.s.vault.get(db, ref) if ref is not None else None
-        words: str | None = None
-        if isinstance(text, str):
-            parts = [
-                text[int(sp["start"]) : int(sp["end"])].strip()
-                for sp in said.get("spans") or []
-                if isinstance(sp, Mapping)
-                and isinstance(sp.get("start"), int)
-                and isinstance(sp.get("end"), int)
-            ]
-            words = "; ".join(p for p in parts if p) or text.strip() or None
         out.append(
             {
                 "item_id": item.id,
                 "label_tr": item.label_tr,
+                "gate": bool(mark.get("gate")),
                 "denied_tr": render_value(item, denied.get("value", "no")),
-                "denied_ref": next(
-                    (str(e.get("ref")) for e in denied.get("evidence") or [] if isinstance(e, Mapping)), None
-                ),
-                "words_tr": words,
+                "denied_ref": _ref(denied),
+                "words_tr": await _retold_words(svc, db, said),
+                "status": mark.get("status"),
+                "reason": mark.get("reason"),
                 "answer_tr": render_value(item, answer["value"]) if answer is not None else None,
-                "answer_ref": next(
-                    (str(e.get("ref")) for e in answer.get("evidence") or [] if isinstance(e, Mapping)), None
-                )
-                if answer is not None
-                else None,
+                "answer_ref": _ref(answer),
             }
         )
     return out
+
+
+async def retold_row_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """The pod row's ``_onvizit.retold`` (flow 2, read by the admin panel's records): the entries of
+    :func:`retold_entries` in the row's shape (``previsit-content.schema.json``); the approved staff line
+    is written for each answered re-ask (``previsit.retold_lines``)."""
+    return [
+        {
+            "kind": "retold",
+            "item_id": e["item_id"],
+            "label": e["label_tr"],
+            "gate": e["gate"],
+            "denied": e["denied_tr"],
+            "words": e["words_tr"],
+            "status": str(e["status"]),
+            "reason": e["reason"],
+            "answer": e["answer_tr"],
+        }
+        for e in await retold_entries(svc, db, loaded)
+    ]
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:

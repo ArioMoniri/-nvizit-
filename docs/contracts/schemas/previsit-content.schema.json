@@ -974,7 +974,7 @@
             "properties": {
               "rule_id": {
                 "type": "string",
-                "pattern": "^(told_denied|model_story|d|medcheck)_[a-z0-9_]+$"
+                "pattern": "^(told_denied|retold|model_story|d|medcheck)_[a-z0-9_]+$"
               },
               "item_ids": {
                 "type": "array",
@@ -1049,6 +1049,71 @@
               "at": {
                 "type": "string",
                 "format": "date-time"
+              }
+            }
+          }
+        },
+        "retold": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "item_id",
+              "label",
+              "gate",
+              "denied",
+              "words",
+              "status",
+              "reason",
+              "answer"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "retold"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "gate": {
+                "type": "boolean"
+              },
+              "denied": {
+                "type": "string",
+                "minLength": 1
+              },
+              "words": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "reasked",
+                  "answered",
+                  "unanswered",
+                  "not_reasked"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "answer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }

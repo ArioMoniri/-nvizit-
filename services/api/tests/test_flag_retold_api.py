@@ -1,13 +1,13 @@
-"""C-MED re-ask ruling over the API with the real engine and content/packs, the model stubbed (rules only): a
-red flag answered «Hayır» that the words of a later reply state plainly is asked again once with its signed
-wording; «Evet» is RED through the normal answer path; a second «Hayır» stands and is never asked a third
-time; staff see the original «Hayır», the words and the new answer.
+"""C-MED re-ask ruling (owner-approved for v1.0.1) over the API with the real engine and content/packs, the
+model stubbed (rules only): a red flag answered «Hayır» that the words of a later reply state plainly is
+asked again once with its signed wording; «Evet» is RED through the normal answer path; a second «Hayır»
+stands and is never asked a third time; staff see the original «Hayır», the words and the new answer.
 
 * noroloji: «kolum uyuştu, konuşamıyorum» typed with the «Hayır» to the allergy question. The signed alert
   rows read the speech flag ("konusamiyor"); "uyuştu" is no signed cue of the weakness flag, so that flag
   is not re-asked (a lexicon decision for the owner).
-* kardiyoloji and dahiliye: «göğsüm sıkışıyor» names the chest pain question (``chest_pain_present``),
-  which is no red flag in either pack: the ruling does not reach it, nothing is re-asked.
+* kardiyoloji: «göğsüm sıkışıyor» after «Hayır» to the chest pain (a red-flag gate, owner ruling): asked
+  again with its signed question; dahiliye asks the chest pain only after a told cough.
 """
 
 from __future__ import annotations
@@ -158,26 +158,45 @@ async def test_no_words_nothing_is_re_asked(make_app, staff_headers, inference):
         assert (await staff_summary(client, sid, staff_headers))["retold_flags"] == []
 
 
-@pytest.mark.parametrize("dept", ["kardiyoloji", "dahiliye"])
-async def test_gate_item_retold_is_not_yet_reasked_known_gap(make_app, staff_headers, inference, dept):
-    """KNOWN GAP (the owner has not ruled on gate items). «göğsüm sıkışıyor» names ``chest_pain_present``,
-    no red flag in either pack (kardiyoloji asks it always, as the gate of its chest-pain red flags; dahiliye
-    only once a cough is told). The ruling covers red flags only, so nothing is re-asked yet and no retold
-    fact is written (a medical decision for the owner)."""
+async def test_kardiyoloji_chest_pain_gate_retold_is_asked_again(make_app, staff_headers, inference):
+    """Owner ruling (C-MED): a red-flag gate is re-asked too. «Hayır» to the chest pain, then «göğsüm
+    sıkışıyor» (read by the story's own cue reader): asked again with its signed question; «Evet» opens the
+    chest-pain red flags exactly as an «Evet» at first does."""
     app = make_app()
+    gate = "chest_pain_present"
     async with client_for(app) as client:
-        sid, _ = await at_narrative(client, staff_headers, dept)
+        sid, _ = await at_narrative(client, staff_headers, "kardiyoloji")
         inference.extract_facts = []
         state = await say(client, sid, text="halsizim", done=True)
-        target = "chest_pain_present" if dept == "kardiyoloji" else "allergies"
-        state = await to_question(client, sid, state, target, "c")
-        if dept == "kardiyoloji":
-            state = await reply(client, sid, target, "no", "hayır", "w0")
-        else:
-            assert "chest_pain_present" not in (await engine_state(app, sid)).answers  # not in the path
+        state = await to_question(client, sid, state, gate, "c")
+        state = await reply(client, sid, gate, "no", "hayır", "w0")
         q = state["question"]
         state = await reply(client, sid, q["item_id"], safe_value(q), "Hayır, ama göğsüm sıkışıyor", "w1")
-        chest = ((await engine_state(app, sid)).answers.get("chest_pain_present") or {}).get("value")
-        assert chest == ("no" if dept == "kardiyoloji" else None)
-        assert state["screen"] != "question" or state["question"]["item_id"] != "chest_pain_present"
+        pack = app.state.services.registry.pack("kardiyoloji")
+        assert state["question"]["item_id"] == gate
+        assert state["question"]["text_tr"] == pack.items[gate].text_tr
+        assert gate not in (await engine_state(app, sid)).answers  # the «Hayır» taken back; kept in the log
+        [told] = retold_facts(await events(app, sid))
+        assert told["item_id"] == gate
+        state = await reply(client, sid, gate, "yes", "evet", "w2")
+        assert pack.items[state["question"]["item_id"]].red_flag
+        summary = await staff_summary(client, sid, staff_headers)
+        [entry] = summary["retold_flags"]
+        assert (
+            entry["gate"] is True and entry["answer_tr"] == "Evet" and "göğsüm sıkışıyor" in entry["words_tr"]
+        )
+
+
+async def test_dahiliye_chest_pain_not_asked_so_nothing_to_take_back(make_app, staff_headers, inference):
+    """dahiliye asks the chest pain only once a cough is told (``t_cough_breathing``): with no «Hayır» to it
+    the words take nothing back and nothing is re-asked (the dahiliye re-ask itself is pinned in the engine,
+    ``test_gate_item_retold_is_asked_again_dahiliye``)."""
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        inference.extract_facts = []
+        state = await say(client, sid, text="halsizim", done=True)
+        state = await to_question(client, sid, state, "allergies", "c")
+        assert "chest_pain_present" not in (await engine_state(app, sid)).answers
+        state = await reply(client, sid, "allergies", "no", "Hayır, ama göğsüm sıkışıyor", "w1")
         assert retold_facts(await events(app, sid)) == []

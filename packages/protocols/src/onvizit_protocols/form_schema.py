@@ -312,12 +312,12 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "required": ["item_ids", "text_tr"],
                 "additionalProperties": False,
                 "properties": {
-                    # A line's own id where it has one (``told_denied_<item_id>``,
+                    # A line's own id where it has one (``told_denied_<item_id>``, ``retold_<item_id>``,
                     # ``model_story_<item_id>``, a signed ``d_*`` staff line, a ``medcheck_*`` medicine
                     # check); never a level.
                     "rule_id": {
                         "type": "string",
-                        "pattern": "^(told_denied|model_story|d|medcheck)_[a-z0-9_]+$",
+                        "pattern": "^(told_denied|retold|model_story|d|medcheck)_[a-z0-9_]+$",
                     },
                     "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
@@ -354,6 +354,40 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                     "kind": {"const": "told_denied_gate"},
                     "item_id": {"type": "string", "minLength": 1},
                     "at": _TIME,
+                },
+            },
+        },
+        # C-MED re-ask ruling (owner-approved for v1.0.1): each red flag or red-flag gate answered «Hayır»
+        # that the patient's own words later described; ``status`` ``answered`` carries the owner-approved
+        # staff line (``retold_<item_id>``); ``unanswered`` / ``not_reasked`` are data only, with ``reason``
+        # (no signed "not answered" wording exists for a line).
+        "retold": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "item_id",
+                    "label",
+                    "gate",
+                    "denied",
+                    "words",
+                    "status",
+                    "reason",
+                    "answer",
+                ],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {"const": "retold"},
+                    "item_id": {"type": "string", "minLength": 1},
+                    "label": {"type": "string", "minLength": 1},
+                    "gate": {"type": "boolean"},
+                    "denied": {"type": "string", "minLength": 1},
+                    "words": {"type": ["string", "null"]},
+                    "status": {"enum": ["reasked", "answered", "unanswered", "not_reasked"]},
+                    "reason": {"type": ["string", "null"]},
+                    "answer": {"type": ["string", "null"]},
                 },
             },
         },

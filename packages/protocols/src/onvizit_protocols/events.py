@@ -239,6 +239,10 @@ class AnswerRecorded(_Base):
     #: value stays as confirmed, the hedge is kept for audit and the answer also waits in the end check
     #: (``check``). Older logs have none.
     uncertain: StrictBool = False
+    #: Sim review r16 M4: the list item whose free-text reply denied having anything ("benim hastalığım
+    #: yok ki"), which set this yes/no parent to "no". Read by the C-MED re-ask ruling only (a list's denial
+    #: is not the patient's answer to this question). Older logs have none.
+    list_denied: StrictStr | None = None
 
 
 class ItemCovered(_Base):

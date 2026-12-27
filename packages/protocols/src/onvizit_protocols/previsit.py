@@ -242,6 +242,34 @@ TOLD_DENIED = "told_denied"
 TOLD_DENIED_GATE = "told_denied_gate"
 
 
+#: C-MED re-ask ruling (v1.0.1): the staff line of a red flag or red-flag gate the patient answered «Hayır»
+#: and later described in their own words, so it was asked again once. Owner-approved wording, relayed by
+#: the C-MED medical gate (2026-12-27), used exactly as approved: ``{sözler}`` is the patient's words,
+#: ``{yanıt}`` the re-ask's answer in the item's signed answer label (``render_value``). Written only for a
+#: re-ask that was answered: no approved words exist yet for a re-ask left unanswered or not made.
+RETOLD_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». Yeniden soruldu; yanıt: {yanıt}."  # noqa: E501
+#: ``_onvizit.retold[].kind`` and the prefix of the line's own id (``retold_<item_id>``).
+RETOLD = "retold"
+
+
+def retold_line(words: str, answer_tr: str) -> str:
+    """The staff line of a re-asked item, in the approved words, the patient's words and the answer label."""
+    return RETOLD_LINE_TR.replace("{sözler}", words).replace("{yanıt}", answer_tr)
+
+
+def retold_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The staff lines of ``_onvizit.retold``: one per re-ask that was answered (``status: answered``)."""
+    return [
+        {
+            "rule_id": f"{RETOLD}_{e['item_id']}",
+            "item_ids": [str(e["item_id"])],
+            "text_tr": retold_line(str(e["words"]), str(e["answer"])),
+        }
+        for e in entries
+        if e.get("status") == "answered" and e.get("words") and e.get("answer")
+    ]
+
+
 def told_denied_line(label_tr: str) -> str:
     """The staff line of a told red flag then denied, in the template's words and the item's signed label."""
     return TOLD_DENIED_TEMPLATE_TR.replace("{bulgu}", label_tr)
@@ -616,6 +644,7 @@ def content(
     staff_lines: Sequence[Mapping[str, Any]] = (),
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    retold_entries: Sequence[Mapping[str, Any]] = (),
     degraded: Mapping[str, Any] | None = None,
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
@@ -671,10 +700,19 @@ def content(
         # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`) and the
         # signed "Doktor dikkatine" lines (:func:`attention_lines`, K3E-STAFFLINES), present only when any.
         **(
-            {"staff_lines": [*told_denied_lines(told_denied_entries), *(dict(x) for x in staff_lines)]}
-            if staff_lines or told_denied_entries
+            {
+                "staff_lines": [
+                    *told_denied_lines(told_denied_entries),
+                    *retold_lines(retold_entries),
+                    *(dict(x) for x in staff_lines),
+                ]
+            }
+            if staff_lines or told_denied_entries or retold_lines(retold_entries)
             else {}
         ),
+        # C-MED re-ask ruling: every red flag or gate answered «Hayır» that the patient's own words later
+        # described, with the words, whether it was asked again and its answer (present only when any).
+        **({"retold": [dict(e) for e in retold_entries]} if retold_entries else {}),
         # The told red flags the patient denied (owner: non-red), for audit; present only when any.
         **({"told_denied": [dict(e) for e in told_denied_entries]} if told_denied_entries else {}),
         # Owner decision 161: the told red-flag gates the patient denied (the chest pain), for audit only:
