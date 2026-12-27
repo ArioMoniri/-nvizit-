@@ -20,6 +20,8 @@ const KB_SLACK = 10;
 const KB_WAIT = 500;
 /** The most her words shrink in one pass (of --say-fit). */
 const KB_STEP = 0.05;
+/** Her words' own size aims at KB_FIT_AIM px to spare (not KB_AIM: run 52062082174 settled Arabic 3% under the size that fits). */
+const KB_FIT_AIM = 1;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -166,12 +168,12 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
             else if (still) {
               kbFail.current = { fit: sayFit.current, bare, w };
               // never more than KB_STEP a pass: what one odd measure says never shrinks her words at once
-              sayFit.current = Math.max(0.6, sayFit.current - KB_STEP, sayFit.current * ((fits - KB_AIM) / need));
+              sayFit.current = Math.max(0.6, sayFit.current - KB_STEP, sayFit.current * ((fits - KB_FIT_AIM) / need));
             }
             if (!still || kbf.current < 1) schedule();
-          } else if (sayFit.current < 1 && spare > KB_AIM + 1) {
-            // back up to the size that fits with KB_AIM px to spare, never to a size seen not to fit in this room
-            const to = Math.min(1, ceil, sayFit.current * ((fits - KB_AIM) / Math.max(1, need)));
+          } else if (sayFit.current < 1 && spare > KB_FIT_AIM + 1) {
+            // back up to the size that fits with KB_FIT_AIM px to spare, never to a size seen not to fit in this room
+            const to = Math.min(1, ceil, sayFit.current * ((fits - KB_FIT_AIM) / Math.max(1, need)));
             if (to > sayFit.current + 0.001) sayFit.current = to;
           } else if (sayFit.current >= 1 && spare > KB_SLACK && kbf.current > 0) {
             kbf.current = Math.max(0, kbf.current - (spare - KB_AIM) / KB_GIVE);
