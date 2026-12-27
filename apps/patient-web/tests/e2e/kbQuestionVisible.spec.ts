@@ -209,6 +209,81 @@ for (const size of LANDSCAPE) {
   }
 }
 
+// C-MED: a room that never stands still (her words shrink only once the layout does, or after 500 ms at most): her
+// words' region is moved by a pixel or two every frame, and the layout read again, for 2 s from the tap; past the
+// bound (0.7 s) at every frame the question is whole (no scroll), above the sheet, the field on screen and above it,
+// and her figure never over the question.
+for (const size of LANDSCAPE) {
+  for (const lang of ["ar", "tr"] as const) {
+    if (lang === "tr" && size.width !== 1280) continue;
+    test(`keyboard up, a room that never settles: the question still whole: ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      await open(page, lang);
+      const field = page.locator(".sg-field");
+      await expect(field).toBeVisible({ timeout: 30_000 });
+      const fb = await field.boundingBox();
+      const run = page.evaluate(
+        (a) =>
+          new Promise<{ frames: number; scroll: number; under: number; fieldOff: number; overlap: number; firstBadAt: number; fit: string }>((done) => {
+            const t0 = performance.now();
+            let frames = 0, scroll = 0, under = 0, fieldOff = 0, overlap = 0, firstBadAt = -1, k = 0;
+            const f = () => {
+              const t = performance.now() - t0;
+              const say = document.querySelector<HTMLElement>(".sg-say");
+              // the room moves every frame (her words' region shifted by 0 / 2 px, read again)
+              if (say) say.style.transform = `translateY(${k++ % 2 ? 2 : 0}px)`;
+              window.dispatchEvent(new Event("resize"));
+              if (t > 700) {
+                frames++;
+                const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+                const line = document.querySelector<HTMLElement>(".sg-say .sg-line")?.getBoundingClientRect();
+                const sheetEl = document.querySelector<HTMLElement>(".sg-dock.is-kb > .sg-in") ?? document.querySelector<HTMLElement>(".sg-dock.is-kb");
+                const sheet = sheetEl?.getBoundingClientRect();
+                const fe = document.querySelector<HTMLElement>(".sg-field")?.getBoundingClientRect();
+                const sc = turn ? turn.scrollHeight - turn.clientHeight : 0;
+                const un = line && sheet ? line.bottom - sheet.top : 0;
+                const fo = fe ? Math.max(0 - fe.top, fe.bottom - window.innerHeight, 0) : 99;
+                let ov = 0;
+                const viva = document.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
+                if (viva && line) {
+                  const cs = getComputedStyle(viva);
+                  const r = viva.getBoundingClientRect();
+                  if (cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.05 && r.width > 0) {
+                    const z = r.width, cx = r.left + z / 2, w = Math.max(a.half, a.body) * z;
+                    const ox = Math.min(cx + w, line.right) - Math.max(cx - w, line.left);
+                    const oy = Math.min(r.top + 0.94 * z, line.bottom) - Math.max(r.top + a.head * z, line.top);
+                    if (ox > 1 && oy > 1) ov = ox * oy;
+                  }
+                }
+                scroll = Math.max(scroll, sc);
+                under = Math.max(under, un);
+                fieldOff = Math.max(fieldOff, fo);
+                overlap = Math.max(overlap, ov);
+                if (firstBadAt < 0 && (sc > 1 || un > 0.5 || fo > 0 || ov > 0)) firstBadAt = Math.round(t);
+              }
+              if (t < 2700) requestAnimationFrame(f);
+              else done({ frames, scroll, under: Math.round(under * 10) / 10, fieldOff, overlap: Math.round(overlap), firstBadAt, fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit") || "1" });
+            };
+            requestAnimationFrame(f);
+          }),
+        HOST,
+      );
+      await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
+      const r = await run;
+      console.log(`KBQ-UNSETTLED ${size.name} ${lang} ${JSON.stringify(r)}`);
+      expect(r.frames, "too few frames read").toBeGreaterThan(30);
+      expect(r.scroll, `her words scrolled (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(1);
+      expect(r.under, `the question under the sheet (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(0.5);
+      expect(r.fieldOff, "the field off screen").toBe(0);
+      expect(r.overlap, "her figure over the question").toBe(0);
+      await ctx.close();
+    });
+  }
+}
+
 for (const size of OTHER) {
   test(`keyboard question, unchanged: ${size.name}`, async ({ browser }) => {
     test.setTimeout(120_000);

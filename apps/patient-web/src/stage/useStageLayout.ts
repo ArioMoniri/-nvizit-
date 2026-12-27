@@ -15,6 +15,9 @@ const KB_GIVE = 60;
  *  holds still, so a pixel of text measure (Arabic lines move by one or two between passes) never sets it swinging. */
 const KB_AIM = 4;
 const KB_SLACK = 10;
+/** The longest her words wait for the layout to stand still before they shrink to the room as it is read (C-MED: a room
+ *  that never settles, a looping animation or a sheet that keeps resizing, never leaves the question too big for it). */
+const KB_WAIT = 500;
 /** The most her words shrink in one pass (of --say-fit). */
 const KB_STEP = 0.05;
 
@@ -48,6 +51,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const kbFail = useRef<{ fit: number; bare: number; w: number } | null>(null);
   // The room and width the previous pass read: her words shrink only when two passes agree (the layout stands still).
   const kbLast = useRef("");
+  // When her words first lacked room with the sheet given way and the layout still moving (0: they do not).
+  const kbShort = useRef(0);
 
   useEffect(() => {
     const el = root.current;
@@ -148,7 +153,11 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           // is not where they stand (run 52025530251: her Arabic words shrank to 0.88 in the first frames, then the
           // dead band kept them at 0.93-0.97 where 1.0 fits). Her words shrink only once two passes read the same
           // room and width; until then only the sheet gives way, and the pass is read again next frame.
-          const still = read === kbLast.current;
+          // A room that never settles still gets fitted: past KB_WAIT ms of lacking room it is taken as it is read.
+          const now = performance.now();
+          if (spare >= 0 || kbf.current < 1) kbShort.current = 0;
+          else if (!kbShort.current) kbShort.current = now;
+          const still = read === kbLast.current || (kbShort.current > 0 && now - kbShort.current >= KB_WAIT);
           kbLast.current = read;
           const fail = kbFail.current;
           const ceil = fail && fail.w === w && bare <= fail.bare + 1 ? fail.fit - 0.005 : 1;
@@ -174,6 +183,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           sayFit.current = 1;
           kbFail.current = null;
           kbLast.current = "";
+          kbShort.current = 0;
           el.style.removeProperty("--kbf");
           el.style.removeProperty("--say-fit");
         }
