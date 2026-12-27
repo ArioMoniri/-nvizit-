@@ -197,7 +197,8 @@ def _pregnancy(retold: bool) -> Log:
 
 
 def _scenarios() -> dict[str, Log]:
-    """Logs with no retold words, replayed by the base commit (5b4c96cf3) into ``flag_retold_base.json``."""
+    """Logs with no retold words, replayed by the base (the kit 5b4c96cf3 merged into combined3 0d1ff075e)
+    into ``flag_retold_base.json``."""
     legacy = _retold(_noroloji(), retold=False)  # an older reply flag fact over the answer, no ``retold``
     flow2 = _noroloji(flow=2)
     _rest(flow2)
