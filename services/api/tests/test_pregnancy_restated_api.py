@@ -319,3 +319,53 @@ async def test_a_first_statement_after_red_keeps_red_and_its_staff_line(make_app
         services = app.state.services
         async with services.sessionmaker() as db:
             assert await services.vault.resolve_refs(db, lines[0]["value"]) == SAID
+
+
+async def test_the_re_ask_never_takes_a_pregnancy_statement(make_app, staff_headers, inference):
+    """Trial merge with the v1.0.1 re-ask: a pregnancy «Hayır», then «Hamileyim, 26 haftalığım» and a
+    second statement, go only through this restated path (the check put again once, the words joined on
+    the staff line). The re-ask never reads them: no retold fact is written and nothing is kept in
+    ``retold_flags`` (the pregnancy is a history item, never asked again from words)."""
+    import uuid
+
+    from onvizit_api import eventstore
+    from tests.test_flag_retold_api import engine_state
+
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await _at_lmp(client, staff_headers, inference)
+        state = await reply(client, sid, "lmp_days_ago", 30, SAID, "lmp")
+        q = state["question"]
+        assert q["item_id"] == "pregnancy" and q["confirm_tr"] == RESTATED
+        assert q["told"]["part"] == "restated"
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": "pregnancy", "value": "no", "mode": "typed", "client_ts": "re"},
+        )
+        assert r.status_code == 200, r.text
+        q = r.json()["question"]
+        again = "Aslında ikiz gebeyim"
+        state = await reply(client, sid, q["item_id"], safe_value(q), again, "again")
+        assert (state.get("question") or {}).get("confirm_tr") != RESTATED
+        log = await events(app, sid)
+        facts = [f for e in log if e.type == "facts_extracted" for f in e.payload.get("facts", [])]
+        assert [f["item_id"] for f in facts if f.get("retold")] == []
+        assert [f["item_id"] for f in facts if f.get("told_part") == "restated"] == ["pregnancy", "pregnancy"]
+        assert (await engine_state(app, sid)).retold_flags == []
+        answers = [
+            e.payload["value"]
+            for e in log
+            if e.type == "answer_recorded" and e.payload["item_id"] == "pregnancy"
+        ]
+        assert answers == ["no", "no"], answers
+        services = app.state.services
+        async with services.sessionmaker() as db:
+            loaded = await eventstore.load(db, uuid.UUID(sid))
+            lines = [
+                f["related"][0]["value"]
+                for e in loaded
+                if e.type == "facts_extracted"
+                for f in e.payload.get("facts", [])
+                if f.get("told_part") == "restated"
+            ]
+            assert await services.vault.resolve_refs(db, lines[-1]) == f'1. kez: "{SAID}"; 2. kez: "{again}"'
