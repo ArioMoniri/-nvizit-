@@ -119,7 +119,30 @@ export default function ChatScreen({
   // Newest message in view.
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
-  const toLatest = useCallback(() => end.current?.scrollIntoView?.({ block: "end", behavior: reduced ? "auto" : "smooth" }), [reduced]);
+  // A question whose card (the question and its answers) is taller than the log's view is shown from its TOP, so
+  // the patient reads the question before the answers (C-MED, v1.0.1: on a phone the onset card, the body map and
+  // the long lists landed on their answers with the question above the view); any other turn: the newest at the end.
+  const toLatest = useCallback(() => {
+    const lg = log.current;
+    const behavior = reduced ? "auto" : "smooth";
+    const items = lg?.querySelectorAll<HTMLElement>(".pw-chat__msgs > .pw-chat__item");
+    const last = items && items.length ? items[items.length - 1] : undefined;
+    // the card: the bubble that asks (a turn may open with a receipt above it), or, when the answers stand in a row of
+    // their own (the patient spoke last), the turn just above them
+    let card: HTMLElement | null | undefined = last?.querySelector<HTMLElement>(".pw-bubble--answers") ?? last;
+    const prev = last?.previousElementSibling;
+    if (last?.classList.contains("pw-chat__item--chips") && prev instanceof HTMLElement && prev.classList.contains("pw-chat__item--assistant")) card = prev;
+    const asks = !!last && (last.classList.contains("pw-chat__item--chips") || !!last.querySelector(".pw-bubble--answers"));
+    if (lg && last && card && asks) {
+      const view = lg.getBoundingClientRect();
+      const top = card.getBoundingClientRect().top;
+      if (last.getBoundingClientRect().bottom - top > lg.clientHeight) {
+        lg.scrollTo?.({ top: lg.scrollTop + top - view.top - 8, behavior });
+        return;
+      }
+    }
+    end.current?.scrollIntoView?.({ block: "end", behavior });
+  }, [reduced]);
   useEffect(() => {
     toLatest();
   }, [chat.msgs.length, chat.queue.length, chat.ask, chat.waiting, toLatest]);
