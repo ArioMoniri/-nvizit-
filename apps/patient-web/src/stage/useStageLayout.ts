@@ -22,6 +22,8 @@ const KB_WAIT = 500;
 const KB_STEP = 0.05;
 /** Her words' own size aims at KB_FIT_AIM px to spare (not KB_AIM: run 52062082174 settled Arabic 3% under the size that fits). */
 const KB_FIT_AIM = 1;
+/** Passes in a row that must read the same room and width before her words shrink. */
+const KB_SAME = 3;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -49,10 +51,12 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const sayFit = useRef(1);
   // The last size of her words seen not to fit once the layout stood still, with the room and width it was read in:
   // the fit never grows back to it in that same room (so a pixel of text measure cannot swing it), and forgets it
-  // when the room grows or the width changes.
+  // when the room grows by a pixel or the width changes.
   const kbFail = useRef<{ fit: number; bare: number; w: number } | null>(null);
-  // The room and width the previous pass read: her words shrink only when two passes agree (the layout stands still).
+  // The room and width the previous pass read, and how many passes in a row read it: her words shrink only when
+  // KB_SAME passes agree (the layout stands still; two agreeing mid-move shrank Arabic early in run 52101498158).
   const kbLast = useRef("");
+  const kbSame = useRef(0);
   // When her words first lacked room with the sheet given way and the layout still moving (0: they do not).
   const kbShort = useRef(0);
 
@@ -153,16 +157,17 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           const read = `${Math.round(bare)}:${w}`;
           // The moment after the tap her words' column, the sheet and she are still on their way: what is read then
           // is not where they stand (run 52025530251: her Arabic words shrank to 0.88 in the first frames, then the
-          // dead band kept them at 0.93-0.97 where 1.0 fits). Her words shrink only once two passes read the same
+          // dead band kept them at 0.93-0.97 where 1.0 fits). Her words shrink only once KB_SAME passes read the same
           // room and width; until then only the sheet gives way, and the pass is read again next frame.
           // A room that never settles still gets fitted: past KB_WAIT ms of lacking room it is taken as it is read.
           const now = performance.now();
           if (spare >= 0 || kbf.current < 1) kbShort.current = 0;
           else if (!kbShort.current) kbShort.current = now;
-          const still = read === kbLast.current || (kbShort.current > 0 && now - kbShort.current >= KB_WAIT);
+          kbSame.current = read === kbLast.current ? kbSame.current + 1 : 1;
           kbLast.current = read;
+          const still = kbSame.current >= KB_SAME || (kbShort.current > 0 && now - kbShort.current >= KB_WAIT);
           const fail = kbFail.current;
-          const ceil = fail && fail.w === w && bare <= fail.bare + 1 ? fail.fit - 0.005 : 1;
+          const ceil = fail && fail.w === w && bare <= fail.bare ? fail.fit - 0.005 : 1;
           if (spare < 0) {
             if (kbf.current < 1) kbf.current = Math.min(1, kbf.current + (KB_AIM - spare) / KB_GIVE);
             else if (still) {
@@ -171,7 +176,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
               sayFit.current = Math.max(0.6, sayFit.current - KB_STEP, sayFit.current * ((fits - KB_FIT_AIM) / need));
             }
             if (!still || kbf.current < 1) schedule();
-          } else if (sayFit.current < 1 && spare > KB_FIT_AIM + 1) {
+          } else if (sayFit.current < 1 && spare > KB_FIT_AIM) {
             // back up to the size that fits with KB_FIT_AIM px to spare, never to a size seen not to fit in this room
             const to = Math.min(1, ceil, sayFit.current * ((fits - KB_FIT_AIM) / Math.max(1, need)));
             if (to > sayFit.current + 0.001) sayFit.current = to;
@@ -185,6 +190,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           sayFit.current = 1;
           kbFail.current = null;
           kbLast.current = "";
+          kbSame.current = 0;
           kbShort.current = 0;
           el.style.removeProperty("--kbf");
           el.style.removeProperty("--say-fit");
