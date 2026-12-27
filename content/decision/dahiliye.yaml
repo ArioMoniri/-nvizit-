@@ -89,6 +89,10 @@ alerts:
   - cues: ["kafasi karisik", "tanimiyor", "bilinci bulanik", "sacmaliyor", "sacmaliyo", "tanimiyo"]
     items: [drowsy_confused]
     reader: false
+  # PROPOSAL (C-FLOW v1.0.1, held for the medical gate; NOT signed): breathlessness at rest said in plain
+  # words, the cues of the signed gogus_hastaliklari row for the same common item, reused as they are.
+  - cues: ["nefes alamiyor", "nefesim kesil"]
+    items: [breathless_at_rest]
 # Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).
 deny_cues:
   # Pack revision 16 (sign-off item 18, sim review r18 M6): the same for the sudden severe abdominal pain.
