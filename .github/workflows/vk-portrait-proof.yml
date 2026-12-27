@@ -1,0 +1,40 @@
+# Proof only (never merged), information for the v1.0.1 beep fix: voiceKeys (d) kiosk portrait x20 on H1 1fefa383,
+# traces kept for failures only (synthetic fixture data), artifact kept 3 days.
+name: vk-portrait-proof
+on:
+  push:
+    branches: [claude/v100-vk-portrait-h1-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  FORCE_COLOR: "1"
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
+      - run: pnpm -r build
+      - name: voiceKeys (d) kiosk portrait x20 (traces on failure)
+        working-directory: apps/patient-web
+        run: npx playwright test -c playwright.config.ts --trace retain-on-failure --repeat-each 20 --reporter=list --grep "kiosk portrait .*\\(d\\) a late reading after moving on is dropped" tests/e2e/voiceKeys.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: vk-portrait-traces
+          path: apps/patient-web/test-results/
+          retention-days: 3
