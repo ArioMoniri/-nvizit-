@@ -715,7 +715,7 @@ class PrevisitFlow:
 
         # Kit 3e.1: the staff summary's signed medicine checks, for the row's staff lines.
         medicine_checks = await staff_view.row_medicine_checks(svc, db, loaded)
-        retold = await staff_view.retold_row_entries(svc, db, loaded)
+        retold = await staff_view.retold_row_entries(svc, db, loaded, stop)
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),

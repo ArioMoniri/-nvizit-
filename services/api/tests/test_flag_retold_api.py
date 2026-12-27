@@ -200,3 +200,65 @@ async def test_dahiliye_chest_pain_not_asked_so_nothing_to_take_back(make_app, s
         assert "chest_pain_present" not in (await engine_state(app, sid)).answers
         state = await reply(client, sid, "allergies", "no", "Hayır, ama göğsüm sıkışıyor", "w1")
         assert retold_facts(await events(app, sid)) == []
+
+
+async def test_words_kept_without_a_re_ask_still_alert_the_staff_in_flow_1(
+    make_app, staff_headers, inference
+):
+    """Medical gate: staff learning of the words never depends on another answer. The questions are done
+    (the told facts' screen); the patient edits a told card with words describing the speech flag they
+    answered «Hayır»: nothing is asked again (``not_question_phase``), the words are kept, and the signed
+    story red-flag alert fires at once (``story_red_flag_alerted``)."""
+    from tests.test_confirm_redflag import answer_all, confirm, fact
+
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "noroloji")
+        inference.extract_facts = [fact("dizziness", "yes")]
+        state = await say(client, sid, text="başım dönüyor", done=True)
+        state = await answer_all(client, sid, state, "q")
+        assert state["screen"] == "confirm"
+        assert (await engine_state(app, sid)).answers[SPEECH]["value"] == "no"
+        dizzy = next(f for f in state["pending_confirmations"] if f["item_id"] == "dizziness")
+        r = await confirm(
+            client,
+            sid,
+            [{"fact_id": dizzy["fact_id"], "decision": "edit", "value": {"text": "Hayır, konuşamıyorum"}}],
+        )
+        assert r.status_code == 200, r.text
+        now = await engine_state(app, sid)
+        [entry] = now.retold_flags
+        assert (entry["item_id"], entry["status"], entry["reason"]) == (
+            SPEECH,
+            "not_reasked",
+            "not_question_phase",
+        )
+        assert now.answers[SPEECH]["value"] == "no"
+        alerts = [e for e in await events(app, sid) if e.type == "story_red_flag_alerted"]
+        assert [a.payload["item_id"] for a in alerts] == [SPEECH]
+
+
+async def test_a_retold_fact_the_engine_does_not_take_never_fails_the_turn(
+    make_app, staff_headers, inference, monkeypatch
+):
+    """Verifier: booth and engine share one check (``retold_candidate``); were they ever to disagree, the
+    engine lets the fact go (never a rejection, never ``invalid_transition``): the answer is recorded, the
+    turn succeeds, and the reply's words stay in the log (its ``facts_extracted`` event and vaulted text)."""
+    from onvizit_api import booth_service
+
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await noroloji_at_allergies(client, staff_headers, inference)
+        state = await reply(client, sid, "allergies", "no", WORDS, "w1")
+        state = await reply(client, sid, SPEECH, "no", "hayır", "w2")  # the re-ask answered: done once
+        # The booth now believes the flag can be asked again (the engine does not: already re-asked).
+        monkeypatch.setattr(booth_service, "retold_candidate", lambda *a, **k: True)
+        q = state["question"]
+        state = await reply(client, sid, q["item_id"], safe_value(q), WORDS, "w3")  # 200, or reply() fails
+        evs = await events(app, sid)
+        assert len(retold_facts(evs)) == 2  # the booth wrote it; the words' event is kept
+        now = await engine_state(app, sid)
+        late = [e.seq for e in evs if e.type == "facts_extracted" and e.payload.get("origin") == "reply"][-1]
+        assert not [r for r in now.rejected_events if r["seq"] == late]
+        assert now.answers[q["item_id"]] is not None and now.answers[SPEECH]["value"] == "no"
+        assert [e["status"] for e in now.retold_flags] == ["answered"]  # once per item, unchanged

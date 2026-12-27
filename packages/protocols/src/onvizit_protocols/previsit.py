@@ -242,12 +242,39 @@ TOLD_DENIED = "told_denied"
 TOLD_DENIED_GATE = "told_denied_gate"
 
 
-#: C-MED re-ask ruling (v1.0.1): the staff line of a red flag or red-flag gate the patient answered «Hayır»
-#: and later described in their own words, so it was asked again once. Owner-approved wording, relayed by
-#: the C-MED medical gate (2026-12-27), used exactly as approved: ``{sözler}`` is the patient's words,
-#: ``{yanıt}`` the re-ask's answer in the item's signed answer label (``render_value``). Written only for a
-#: re-ask that was answered: no approved words exist yet for a re-ask left unanswered or not made.
+#: C-MED re-ask ruling (v1.0.1): the staff lines of a red flag or complaint gate the patient answered «Hayır»
+#: and later described in their own words. ALL wording below is owner-approved, relayed by the C-MED medical
+#: gate (2026-12-27), and used character for character; the guillemets around whole lines in the rulings are
+#: their quoting, not part of the text. ``{sözler}`` is the patient's words; ``{yanıt}`` the re-ask's answer
+#: in the item's signed answer label (``render_value``), or :data:`RETOLD_UNANSWERED_TR` with its reason.
 RETOLD_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». Yeniden soruldu; yanıt: {yanıt}."  # noqa: E501
+#: The line of words kept with no re-ask (``status: not_reasked``), ``{neden}`` from
+#: :data:`RETOLD_NOT_REASKED_REASON_TR`.
+RETOLD_NOT_REASKED_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». Yeniden sorulmadı ({neden})."  # noqa: E501
+#: The ``{yanıt}`` of a re-ask left unanswered (``status: unanswered``), ``{neden}`` from
+#: :data:`RETOLD_UNANSWERED_REASON_TR`.
+RETOLD_UNANSWERED_TR = "yanıt alınamadı ({neden})"
+RETOLD_UNANSWERED_REASON_TR: Mapping[str, str] = {
+    "finished_early": "hasta erken bitirdi",
+    "left": "hasta ayrıldı",
+    "timeout": "hasta ayrıldı",  # owner ruling: a timeout maps to "left"
+    "card_rejected": "soru reddedildi",
+    "safety_only": "hasta yanıtlamak istemedi",
+    "end_check": "son kontrol başladı",
+    "red": "bu sırada durum KIRMIZI oldu",
+    "not_answered": "yanıt kaydedilemedi",
+}
+RETOLD_NOT_REASKED_REASON_TR: Mapping[str, str] = {
+    "red": "durum zaten KIRMIZI idi",
+    "end_check": "son kontrol başlamıştı",
+    "not_question_phase": "soru aşaması bitmişti",
+    "not_own_answer": "«Hayır» yanıtı hastadan gelmedi",
+    "on_screen": "soru o anda ekrandaydı",
+    "waiting": "aynı bilgi zaten onay bekliyordu",
+}
+#: Reasons with no line: ``history`` by ruling (a history item's words are data only); ``answered_otherwise``
+#: (an answer the re-ask did not get: a list's denial, a confirmed told fact) has no approved wording yet.
+RETOLD_NO_LINE = frozenset({"history", "answered_otherwise"})
 #: ``_onvizit.retold[].kind`` and the prefix of the line's own id (``retold_<item_id>``).
 RETOLD = "retold"
 
@@ -258,16 +285,25 @@ def retold_line(words: str, answer_tr: str) -> str:
 
 
 def retold_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """The staff lines of ``_onvizit.retold``: one per re-ask that was answered (``status: answered``)."""
-    return [
-        {
-            "rule_id": f"{RETOLD}_{e['item_id']}",
-            "item_ids": [str(e["item_id"])],
-            "text_tr": retold_line(str(e["words"]), str(e["answer"])),
-        }
-        for e in entries
-        if e.get("status") == "answered" and e.get("words") and e.get("answer")
-    ]
+    """The staff lines of ``_onvizit.retold``: one per entry with words, in the approved wording of its
+    status and reason; none for a reason of :data:`RETOLD_NO_LINE`. Raises ``KeyError`` on a reason with no
+    approved words (the mapping is total; a new reason never falls through silently)."""
+    out = []
+    for e in entries:
+        status, reason, words = e.get("status"), e.get("reason"), e.get("words")
+        if not words or status == "reasked" or reason in RETOLD_NO_LINE:
+            continue
+        if status == "answered":
+            text = retold_line(str(words), str(e["answer"]))
+        elif status == "unanswered":
+            answer = RETOLD_UNANSWERED_TR.replace("{neden}", RETOLD_UNANSWERED_REASON_TR[str(reason)])
+            text = retold_line(str(words), answer)
+        else:
+            text = RETOLD_NOT_REASKED_LINE_TR.replace("{sözler}", str(words)).replace(
+                "{neden}", RETOLD_NOT_REASKED_REASON_TR[str(reason)]
+            )
+        out.append({"rule_id": f"{RETOLD}_{e['item_id']}", "item_ids": [str(e["item_id"])], "text_tr": text})
+    return out
 
 
 def told_denied_line(label_tr: str) -> str:

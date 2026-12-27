@@ -42,7 +42,7 @@ from onvizit_protocols.decision_model import (
     table_terms,
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
-from onvizit_protocols.engine import premise_skip_allowed, red_flag_gates
+from onvizit_protocols.engine import premise_skip_allowed, retold_candidate
 from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
 from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
 from onvizit_protocols.item_mentions import tokens as mention_tokens
@@ -5487,14 +5487,14 @@ class BoothService:
         answers: Mapping[str, Any],
     ) -> list[tuple[str, int, int]]:
         """C-MED re-ask ruling (owner-approved for v1.0.1): the red flags and red-flag gates (an item whose
-        «yes» opens a red flag, ``red_flag_gates``: kardiyoloji's chest pain) answered «Hayır» that this
-        reply's words describe, as ``(item_id, start, end)`` of the clause that says it. A red flag is read
-        with the department's signed alert rows (:meth:`_reply_retold_flags`); a gate with the story's own
-        rules reader (``reply_facts_from_text``, its signed cues), never the model. Once per item
-        (``retold_flags``), never the item this reply answers, never at the close. Every such reading goes
-        to the engine, which asks the item again only in the question phase over the patient's own «Hayır»
-        and otherwise keeps the words for staff (``SessionEngine._flag_retold``); with no such words nothing
-        changes."""
+        «yes» opens a red flag, ``retold_candidate``; a history gate's words are kept as data only) answered
+        «Hayır» that this reply's words describe, as ``(item_id, start, end)`` of the clause that says it. A
+        red flag is read with the department's signed alert rows (:meth:`_reply_retold_flags`); a gate with
+        the story's own rules reader (``reply_facts_from_text``, its signed cues), never the model. Once per
+        item (``retold_flags``), never the item this reply answers, never at the close. Every such reading
+        goes to the engine, which asks the item again only in the question phase over the patient's own
+        «Hayır» and otherwise keeps the words for staff (``SessionEngine._flag_retold``); with no such words
+        nothing changes."""
         if loaded.closed or not text.strip():
             return []
         try:
@@ -5508,22 +5508,14 @@ class BoothService:
         }
 
         def denied(item_id: str) -> bool:
-            answer = answers.get(item_id)
-            return (
-                item_id != answered
-                and item_id not in done
-                and isinstance(answer, Mapping)
-                and answer.get("value") == "no"
-            )
+            # The engine's own check (one function for both): a fact written here is one it takes.
+            return item_id != answered and retold_candidate(pack, item_id, answers.get(item_id), done)
 
         out = self._reply_retold_flags(loaded, dept, text, pack, denied)
         gates = [
             c
             for c in catalogue(self.s.registry, dept, [])
-            if c["item_id"] in red_flag_gates(pack)
-            and not pack.items[c["item_id"]].red_flag
-            and pack.items[c["item_id"]].kind == "yes_no"
-            and denied(c["item_id"])
+            if c["item_id"] in pack.items and not pack.items[c["item_id"]].red_flag and denied(c["item_id"])
         ]
         if gates:
             story = await self.narrative_text(db, loaded)
@@ -9043,7 +9035,7 @@ class BoothService:
             "child_reported_tr": answerer_view.note_line(child_rows),
             # C-MED re-ask ruling: each red flag re-asked after its «Hayır» (the «Hayır», the words, the
             # answer since), also on the flag's own row (``retold``).
-            "retold_flags": summary.get("retold_flags") or [],
+            **({"retold_flags": summary["retold_flags"]} if summary.get("retold_flags") else {}),
         }
 
     async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:

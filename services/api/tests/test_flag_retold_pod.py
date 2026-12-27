@@ -6,7 +6,8 @@ admin panel's records show carries the owner-approved staff line (``previsit.RET
 * noroloji: «Hayır. kolum uyuştu, konuşamıyorum» with the «Hayır» to the allergy question; the speech flag is
   asked again; «Evet» (the row is red by the signed rule) or «Hayır» (stands; non-red), line pinned word for
   word.
-* A flow-2 red mark first (the weakness flag «Evet»): the words are kept, nothing is asked again, no line.
+* A flow-2 red mark first (the weakness flag «Evet»): the words are kept, nothing is asked again; the
+  approved not-re-asked line («durum zaten KIRMIZI idi»).
 * kardiyoloji: «Hayır» to the chest pain, then «göğsüm sıkışıyor»: asked again with its signed question;
   «Evet» opens the chest-pain red flags.
 * The pod has no live staff alert (onprem-v1: "no staff alert"): no ``story_red_flag_alerted`` event is
@@ -125,7 +126,11 @@ async def test_after_a_flow_2_red_mark_the_words_are_kept_and_nothing_is_asked_a
     (entry,) = found["retold"]
     assert (entry["item_id"], entry["status"], entry["reason"]) == (SPEECH, "not_reasked", "red")
     assert entry["answer"] is None and "konuşamıyorum" in entry["words"]
-    assert retold_lines(found) == []  # no approved words for a flag not asked again
+    (line,) = retold_lines(found)  # owner-approved (C-MED gate): the line of words kept, not asked again
+    assert line["text_tr"] == (
+        "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: "
+        f"«{entry['words']}». Yeniden sorulmadı (durum zaten KIRMIZI idi)."
+    )
 
 
 async def test_kardiyoloji_chest_pain_gate_is_asked_again_with_its_signed_question(pod_factory) -> None:

@@ -396,24 +396,39 @@ async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) ->
     return out
 
 
-async def retold_row_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+#: RB-63 stop of a session written before its end (``PrevisitFlow.stop``) -> the reason of a re-ask it left
+#: pending. The abandonment write runs before ``session_closed`` is appended, so the engine still says
+#: ``reasked``; the row says why it was never answered. ``timeout`` (the idle sweep) is its own reason.
+_STOP_REASON = {"abandoned": "left", "timeout": "timeout"}
+
+
+async def retold_row_entries(
+    svc: BoothService, db: AsyncSession, loaded: Loaded, stop: str | None = None
+) -> list[dict[str, Any]]:
     """The pod row's ``_onvizit.retold`` (flow 2, read by the admin panel's records): the entries of
     :func:`retold_entries` in the row's shape (``previsit-content.schema.json``); the approved staff line
-    is written for each answered re-ask (``previsit.retold_lines``)."""
-    return [
-        {
-            "kind": "retold",
-            "item_id": e["item_id"],
-            "label": e["label_tr"],
-            "gate": e["gate"],
-            "denied": e["denied_tr"],
-            "words": e["words_tr"],
-            "status": str(e["status"]),
-            "reason": e["reason"],
-            "answer": e["answer_tr"],
-        }
-        for e in await retold_entries(svc, db, loaded)
-    ]
+    is written for each answered re-ask and each unanswered one whose reason has approved words
+    (``previsit.retold_lines``). ``stop``: the session is written before its end (RB-63); a re-ask still
+    pending is unanswered, for the stop's reason."""
+    out = []
+    for e in await retold_entries(svc, db, loaded):
+        status, reason = str(e["status"]), e["reason"]
+        if stop is not None and status == "reasked":
+            status, reason = "unanswered", _STOP_REASON.get(stop, stop)
+        out.append(
+            {
+                "kind": "retold",
+                "item_id": e["item_id"],
+                "label": e["label_tr"],
+                "gate": e["gate"],
+                "denied": e["denied_tr"],
+                "words": e["words_tr"],
+                "status": status,
+                "reason": reason,
+                "answer": e["answer_tr"],
+            }
+        )
+    return out
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:
