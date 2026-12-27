@@ -715,6 +715,10 @@ class PrevisitFlow:
 
         # Kit 3e.1: the staff summary's signed medicine checks, for the row's staff lines.
         medicine_checks = await staff_view.row_medicine_checks(svc, db, loaded)
+        # Verifier pass 4: the words the row already holds for this session stay when the vault cannot give
+        # them back at this write (the basis below then has no ``retold_unread``: no rewrite loop).
+        previous = m.row.content_json if m.row.session_id == loaded.session_id else None
+        retold = await staff_view.retold_row_entries(svc, db, loaded, stop, previous)
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),
@@ -730,6 +734,16 @@ class PrevisitFlow:
                 # Owner decision 207: the model's note kept after the templates (left out when none, so
                 # the basis of every earlier row is unchanged).
                 **({"model_note": m.model_note.get("oyku_sha256")} if m.model_note else {}),
+                # C-MED re-ask ruling: the re-told items (left out when none: earlier bases unchanged).
+                **({"retold": [[e["item_id"], e["status"], e["answer"]] for e in retold]} if retold else {}),
+                # Owner ruling: words the vault could not give back at this write (the words-unreadable line)
+                # make the next write with the vault readable a new revision, with the words' line (left out
+                # when every entry has its words: the basis of every other row is unchanged).
+                **(
+                    {"retold_unread": unread}
+                    if (unread := [e["item_id"] for e in retold if not e["words"]])
+                    else {}
+                ),
                 # Late story readings after the end check, for the staff lines (left out when none).
                 **(
                     {"late_alerts": [a["item_id"] for a in alerts]} if (alerts := late_alerts(loaded)) else {}
@@ -781,6 +795,7 @@ class PrevisitFlow:
             told_denied_gate_entries=previsit.told_denied_gate(
                 m.pack, to_plain(get(state, "told_denied_gate_marks")) or []
             ),
+            retold_entries=retold,
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
             side_replies=await side_replies.records(svc, db, loaded),

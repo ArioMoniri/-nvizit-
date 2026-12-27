@@ -1,0 +1,2531 @@
+{
+ "flow2_whole_visit": {
+  "active_items": [
+   "chief_complaint",
+   "onset",
+   "severity",
+   "severity_worst",
+   "age_years",
+   "sex",
+   "pregnancy",
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "high_cholesterol",
+   "alcohol_use",
+   "headache_present",
+   "sudden_one_side_weakness",
+   "sudden_speech_difficulty",
+   "vision_change",
+   "seizure",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "sudden_vision_double"
+  ],
+  "answerer": null,
+  "answerer_log": [],
+  "answers": {
+   "age_years": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:19"
+     }
+    ],
+    "source": "answer",
+    "value": 40
+   },
+   "alcohol_use": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:59"
+     }
+    ],
+    "source": "answer",
+    "value": "hic"
+   },
+   "allergies": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:25"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "chief_complaint": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:13"
+     }
+    ],
+    "source": "answer",
+    "value": "yok"
+   },
+   "chronic_illness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:33"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "current_medicines": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:27"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "diabetes": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:35"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "dizziness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:49"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "fall_risk": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:55"
+     }
+    ],
+    "source": "answer",
+    "value": [
+     "hicbiri"
+    ]
+   },
+   "family_history": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:53"
+     }
+    ],
+    "source": "answer",
+    "value": [
+     "none"
+    ]
+   },
+   "headache_present": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:29"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "high_cholesterol": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:47"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "hypertension": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:37"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "numbness_tingling": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:51"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "onset": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:15"
+     }
+    ],
+    "source": "answer",
+    "value": "today"
+   },
+   "pain_present": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:31"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "pregnancy": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:23"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "previous_surgery": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:39"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "seizure": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:43"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "severity": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:17"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "severity_worst": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:45"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "sex": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:21"
+     }
+    ],
+    "source": "answer",
+    "value": "kadin"
+   },
+   "smoking": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:57"
+     }
+    ],
+    "source": "answer",
+    "value": "current"
+   },
+   "sudden_one_side_weakness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:7"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_speech_difficulty": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:9"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_vision_double": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:11"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "vision_change": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:41"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   }
+  },
+  "approved_sections": [],
+  "askable": [],
+  "booked_department": {
+   "code": "noroloji",
+   "name_tr": "Nöroloji"
+  },
+  "can_finish_early": false,
+  "candidates": [],
+  "confirmed_facts": [],
+  "consent_scopes": [
+   "care"
+  ],
+  "coverage": {
+   "red_flags": 1.0,
+   "t0": 1.0,
+   "t1": 1.0,
+   "t2": 0.8333333333333334
+  },
+  "deferred": [],
+  "department": "noroloji",
+  "department_name_tr": "Nöroloji",
+  "eligible": [],
+  "final_check": false,
+  "finish_early": false,
+  "flow": 2,
+  "informant": "patient",
+  "language": "tr",
+  "last_event_at": "2026-12-10T09:04:55Z",
+  "last_seq": 59,
+  "mode": "typed",
+  "narrative": {
+   "closed_reason": "max_turns",
+   "covered": [],
+   "follow_prompt": null,
+   "follow_waiting": null,
+   "max_turns": 1,
+   "open": false,
+   "story_reopen": null,
+   "time_cap_s": null,
+   "time_left_s": null,
+   "turns": 1
+  },
+  "pack_hash": "bdc37416d7444656c82f2fd9a60d19dc5980b768e0386c5bd060e4a6e821bc13",
+  "panel_before": {
+   "changed": {},
+   "planned": [
+    "alcohol_use"
+   ],
+   "told": [
+    "chief_complaint",
+    "onset",
+    "severity",
+    "severity_worst",
+    "age_years",
+    "sex",
+    "pregnancy",
+    "allergies",
+    "current_medicines",
+    "pain_present",
+    "chronic_illness",
+    "diabetes",
+    "hypertension",
+    "previous_surgery",
+    "family_history",
+    "fall_risk",
+    "smoking",
+    "high_cholesterol",
+    "headache_present",
+    "sudden_one_side_weakness",
+    "sudden_speech_difficulty",
+    "vision_change",
+    "seizure",
+    "dizziness",
+    "numbness_tingling",
+    "sudden_vision_double"
+   ]
+  },
+  "panel_upcoming": [],
+  "pending_confirmations": [],
+  "planner_added": [],
+  "precedence": {},
+  "presented": [
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_one_side_weakness"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_speech_difficulty"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_vision_double"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chief_complaint"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "onset"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "age_years"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sex"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pregnancy"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "allergies"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "current_medicines"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "headache_present"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pain_present"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chronic_illness"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "diabetes"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "hypertension"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "previous_surgery"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "vision_change"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "seizure"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity_worst"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "high_cholesterol"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "dizziness"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "numbness_tingling"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "family_history"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "fall_risk"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "smoking"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "alcohol_use"
+   }
+  ],
+  "progress": {
+   "answered": 27,
+   "estimated_total": 27,
+   "fraction": 1.0,
+   "told": 0
+  },
+  "provisional_items": [],
+  "question": null,
+  "questions_answered": 27,
+  "readback_recording_id": null,
+  "red": null,
+  "red_core": null,
+  "red_marks": [],
+  "rejected_events": [],
+  "screen": "story",
+  "signed_document_id": null,
+  "skipped": [],
+  "staff_triage": {
+   "clinical_severity": "non_red",
+   "rules_fired": [],
+   "told_then_denied": [],
+   "unknown_rules": []
+  },
+  "started_at": "2026-12-10T09:00:05Z",
+  "stop": true,
+  "stopped_at": "2026-12-10T09:04:55Z",
+  "story_decision": null,
+  "time_left_s": 310,
+  "told_denied": {},
+  "told_denied_gate_marks": [],
+  "told_denied_marks": [],
+  "triage": {
+   "level": null,
+   "rules_fired": [],
+   "yellow_review": []
+  },
+  "unknown_marks": [],
+  "waived": {}
+ },
+ "kardiyoloji_chest_no": {
+  "active_items": [
+   "chief_complaint",
+   "onset",
+   "severity",
+   "severity_worst",
+   "age_years",
+   "sex",
+   "pregnancy",
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "high_cholesterol",
+   "alcohol_use",
+   "chest_pain_present",
+   "syncope",
+   "palpitations",
+   "exertional_dyspnea",
+   "leg_swelling",
+   "orthopnea",
+   "heart_history"
+  ],
+  "answerer": null,
+  "answerer_log": [],
+  "answers": {
+   "age_years": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:15"
+     }
+    ],
+    "source": "answer",
+    "value": 40
+   },
+   "allergies": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:21"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "chest_pain_present": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:25"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "chief_complaint": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:9"
+     }
+    ],
+    "source": "answer",
+    "value": "yok"
+   },
+   "current_medicines": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:23"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "onset": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:11"
+     }
+    ],
+    "source": "answer",
+    "value": "today"
+   },
+   "pregnancy": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:19"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "severity": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:13"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "sex": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:17"
+     }
+    ],
+    "source": "answer",
+    "value": "kadin"
+   },
+   "syncope": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:7"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   }
+  },
+  "approved_sections": [],
+  "askable": [
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "palpitations",
+   "exertional_dyspnea",
+   "leg_swelling",
+   "severity_worst",
+   "high_cholesterol",
+   "orthopnea",
+   "heart_history"
+  ],
+  "booked_department": {
+   "code": "kardiyoloji",
+   "name_tr": "Kardiyoloji"
+  },
+  "can_finish_early": true,
+  "candidates": [
+   "pain_present",
+   "previous_surgery",
+   "palpitations",
+   "exertional_dyspnea",
+   "leg_swelling",
+   "severity_worst",
+   "high_cholesterol",
+   "orthopnea",
+   "heart_history"
+  ],
+  "confirmed_facts": [],
+  "consent_scopes": [
+   "care"
+  ],
+  "coverage": {
+   "red_flags": 1.0,
+   "t0": 1.0,
+   "t1": 0.0,
+   "t2": 0.0
+  },
+  "deferred": [],
+  "department": "kardiyoloji",
+  "department_name_tr": "Kardiyoloji",
+  "eligible": [
+   "pain_present",
+   "previous_surgery",
+   "palpitations",
+   "exertional_dyspnea",
+   "leg_swelling",
+   "severity_worst",
+   "high_cholesterol",
+   "orthopnea",
+   "heart_history",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use"
+  ],
+  "final_check": false,
+  "finish_early": false,
+  "flow": 1,
+  "informant": "patient",
+  "language": "tr",
+  "last_event_at": "2026-12-10T09:02:05Z",
+  "last_seq": 25,
+  "mode": "typed",
+  "narrative": {
+   "closed_reason": "max_turns",
+   "covered": [],
+   "follow_prompt": null,
+   "follow_waiting": null,
+   "max_turns": 1,
+   "open": false,
+   "story_reopen": null,
+   "time_cap_s": null,
+   "time_left_s": null,
+   "turns": 1
+  },
+  "pack_hash": "05b12db3b5ddef4d5a711b505ac0bdd90601ee51cc1c5e57cf34673da0b2f812",
+  "panel_before": {
+   "changed": {},
+   "planned": [
+    "severity_worst",
+    "pain_present",
+    "chronic_illness",
+    "diabetes",
+    "hypertension",
+    "previous_surgery",
+    "family_history",
+    "fall_risk",
+    "smoking",
+    "high_cholesterol",
+    "alcohol_use",
+    "chest_pain_present",
+    "palpitations",
+    "exertional_dyspnea",
+    "leg_swelling",
+    "orthopnea",
+    "heart_history"
+   ],
+   "told": [
+    "chief_complaint",
+    "onset",
+    "severity",
+    "age_years",
+    "sex",
+    "pregnancy",
+    "allergies",
+    "current_medicines",
+    "syncope"
+   ]
+  },
+  "panel_upcoming": [
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "palpitations",
+   "exertional_dyspnea",
+   "leg_swelling",
+   "severity_worst",
+   "high_cholesterol",
+   "orthopnea",
+   "heart_history"
+  ],
+  "pending_confirmations": [],
+  "planner_added": [],
+  "precedence": {
+   "alcohol_use": 2,
+   "exertional_dyspnea": 2,
+   "fall_risk": 2,
+   "family_history": 2,
+   "heart_history": 2,
+   "high_cholesterol": 2,
+   "leg_swelling": 2,
+   "orthopnea": 2,
+   "pain_present": 2,
+   "palpitations": 2,
+   "previous_surgery": 2,
+   "severity_worst": 2,
+   "smoking": 2
+  },
+  "presented": [
+   {
+    "chosen_by": "static",
+    "item_id": "syncope"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chief_complaint"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "onset"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "age_years"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sex"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pregnancy"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "allergies"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "current_medicines"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chest_pain_present"
+   }
+  ],
+  "progress": {
+   "answered": 10,
+   "estimated_total": 26,
+   "fraction": 0.3846,
+   "told": 0
+  },
+  "provisional_items": [],
+  "question": {
+   "allow_skip": false,
+   "allow_unknown": true,
+   "clarified": false,
+   "clip_sha256": "75aa5ba5e3302dd032177d9cec51c5dd8dc2fa8545a65bfb4e83bbb4de1dc73e",
+   "confirm_tr": null,
+   "context": null,
+   "group_id": null,
+   "help_tr": null,
+   "item_id": "pain_present",
+   "kind": "yes_no",
+   "label_tr": "Şu anda ağrı",
+   "language": "tr",
+   "max": null,
+   "min": null,
+   "options": [],
+   "text_tr": "Şu anda vücudunuzun herhangi bir yerinde ağrı var mı?",
+   "tier": "T1",
+   "told": null,
+   "unit": null,
+   "video_key_tr": null,
+   "why_tr": null
+  },
+  "questions_answered": 10,
+  "readback_recording_id": null,
+  "red": null,
+  "red_core": null,
+  "red_marks": [],
+  "rejected_events": [],
+  "screen": "question",
+  "signed_document_id": null,
+  "skipped": [],
+  "staff_triage": null,
+  "started_at": "2026-12-10T09:00:05Z",
+  "stop": false,
+  "stopped_at": null,
+  "story_decision": null,
+  "time_left_s": 480,
+  "told_denied": {},
+  "told_denied_gate_marks": [],
+  "told_denied_marks": [],
+  "triage": {
+   "level": "GREEN",
+   "rules_fired": [],
+   "yellow_review": []
+  },
+  "unknown_marks": [],
+  "waived": {}
+ },
+ "legacy_reply_fact": {
+  "active_items": [
+   "chief_complaint",
+   "onset",
+   "severity",
+   "severity_worst",
+   "age_years",
+   "sex",
+   "pregnancy",
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "high_cholesterol",
+   "alcohol_use",
+   "headache_present",
+   "sudden_one_side_weakness",
+   "sudden_speech_difficulty",
+   "vision_change",
+   "seizure",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "sudden_vision_double"
+  ],
+  "answerer": null,
+  "answerer_log": [],
+  "answers": {
+   "age_years": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:19"
+     }
+    ],
+    "source": "answer",
+    "value": 40
+   },
+   "allergies": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:25"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "chief_complaint": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:13"
+     }
+    ],
+    "source": "answer",
+    "value": "yok"
+   },
+   "onset": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:15"
+     }
+    ],
+    "source": "answer",
+    "value": "today"
+   },
+   "pregnancy": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:23"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "severity": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:17"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "sex": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:21"
+     }
+    ],
+    "source": "answer",
+    "value": "kadin"
+   },
+   "sudden_one_side_weakness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:7"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_speech_difficulty": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:9"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_vision_double": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:11"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   }
+  },
+  "approved_sections": [],
+  "askable": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "booked_department": {
+   "code": "noroloji",
+   "name_tr": "Nöroloji"
+  },
+  "can_finish_early": true,
+  "candidates": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "previous_surgery",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "confirmed_facts": [],
+  "consent_scopes": [
+   "care"
+  ],
+  "coverage": {
+   "red_flags": 1.0,
+   "t0": 0.8333333333333334,
+   "t1": 0.0,
+   "t2": 0.0
+  },
+  "deferred": [],
+  "department": "noroloji",
+  "department_name_tr": "Nöroloji",
+  "eligible": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "previous_surgery",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use"
+  ],
+  "final_check": false,
+  "finish_early": false,
+  "flow": 1,
+  "informant": "patient",
+  "language": "tr",
+  "last_event_at": "2026-12-10T09:02:10Z",
+  "last_seq": 26,
+  "mode": "typed",
+  "narrative": {
+   "closed_reason": "max_turns",
+   "covered": [],
+   "follow_prompt": null,
+   "follow_waiting": null,
+   "max_turns": 1,
+   "open": false,
+   "story_reopen": null,
+   "time_cap_s": null,
+   "time_left_s": null,
+   "turns": 1
+  },
+  "pack_hash": "bdc37416d7444656c82f2fd9a60d19dc5980b768e0386c5bd060e4a6e821bc13",
+  "panel_before": {
+   "changed": {},
+   "planned": [
+    "severity_worst",
+    "allergies",
+    "current_medicines",
+    "pain_present",
+    "chronic_illness",
+    "diabetes",
+    "hypertension",
+    "previous_surgery",
+    "family_history",
+    "fall_risk",
+    "smoking",
+    "high_cholesterol",
+    "alcohol_use",
+    "headache_present",
+    "vision_change",
+    "seizure",
+    "dizziness",
+    "numbness_tingling",
+    "memory_change"
+   ],
+   "told": [
+    "chief_complaint",
+    "onset",
+    "severity",
+    "age_years",
+    "sex",
+    "pregnancy",
+    "sudden_one_side_weakness",
+    "sudden_speech_difficulty",
+    "sudden_vision_double"
+   ]
+  },
+  "panel_upcoming": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "pending_confirmations": [],
+  "planner_added": [],
+  "precedence": {
+   "alcohol_use": 2,
+   "chronic_illness": 2,
+   "current_medicines": 0,
+   "dizziness": 2,
+   "fall_risk": 2,
+   "family_history": 2,
+   "headache_present": 0,
+   "high_cholesterol": 2,
+   "memory_change": 2,
+   "numbness_tingling": 2,
+   "pain_present": 2,
+   "previous_surgery": 2,
+   "seizure": 2,
+   "severity_worst": 2,
+   "smoking": 2,
+   "vision_change": 2
+  },
+  "presented": [
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_one_side_weakness"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_speech_difficulty"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_vision_double"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chief_complaint"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "onset"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "age_years"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sex"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pregnancy"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "allergies"
+   }
+  ],
+  "progress": {
+   "answered": 10,
+   "estimated_total": 28,
+   "fraction": 0.3571,
+   "told": 0
+  },
+  "provisional_items": [],
+  "question": {
+   "allow_skip": false,
+   "allow_unknown": true,
+   "clarified": false,
+   "clip_sha256": "28d54d8735f3286a41567f461512e49e8f9c410dc60fabe196b283ca8c0284dd",
+   "confirm_tr": null,
+   "context": null,
+   "group_id": null,
+   "help_tr": null,
+   "item_id": "current_medicines",
+   "kind": "yes_no",
+   "label_tr": "Düzenli kullanılan ilaç",
+   "language": "tr",
+   "max": null,
+   "min": null,
+   "options": [],
+   "text_tr": "Her gün ya da düzenli kullandığınız bir ilaç var mı?",
+   "tier": "T0",
+   "told": null,
+   "unit": null,
+   "video_key_tr": null,
+   "why_tr": null
+  },
+  "questions_answered": 10,
+  "readback_recording_id": null,
+  "red": null,
+  "red_core": null,
+  "red_marks": [],
+  "rejected_events": [
+   {
+    "fact": 0,
+    "reason": "item_covered",
+    "seq": 26
+   }
+  ],
+  "screen": "question",
+  "signed_document_id": null,
+  "skipped": [],
+  "staff_triage": null,
+  "started_at": "2026-12-10T09:00:05Z",
+  "stop": false,
+  "stopped_at": null,
+  "story_decision": null,
+  "time_left_s": 475,
+  "told_denied": {},
+  "told_denied_gate_marks": [],
+  "told_denied_marks": [],
+  "triage": {
+   "level": "GREEN",
+   "rules_fired": [],
+   "yellow_review": []
+  },
+  "unknown_marks": [],
+  "waived": {}
+ },
+ "list_denied": {
+  "active_items": [
+   "chief_complaint",
+   "onset",
+   "severity",
+   "severity_worst",
+   "age_years",
+   "sex",
+   "pregnancy",
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "high_cholesterol",
+   "alcohol_use",
+   "headache_present",
+   "sudden_one_side_weakness",
+   "sudden_speech_difficulty",
+   "vision_change",
+   "seizure",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "sudden_vision_double"
+  ],
+  "answerer": null,
+  "answerer_log": [],
+  "answers": {
+   "age_years": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:19"
+     }
+    ],
+    "source": "answer",
+    "value": 40
+   },
+   "allergies": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:25"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "chief_complaint": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:13"
+     }
+    ],
+    "source": "answer",
+    "value": "yok"
+   },
+   "chronic_illness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:27"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "onset": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:15"
+     }
+    ],
+    "source": "answer",
+    "value": "today"
+   },
+   "pregnancy": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:23"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "severity": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:17"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "sex": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:21"
+     }
+    ],
+    "source": "answer",
+    "value": "kadin"
+   },
+   "sudden_one_side_weakness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:7"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_speech_difficulty": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:9"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_vision_double": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:11"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   }
+  },
+  "approved_sections": [],
+  "askable": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "booked_department": {
+   "code": "noroloji",
+   "name_tr": "Nöroloji"
+  },
+  "can_finish_early": true,
+  "candidates": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "confirmed_facts": [],
+  "consent_scopes": [
+   "care"
+  ],
+  "coverage": {
+   "red_flags": 1.0,
+   "t0": 0.8333333333333334,
+   "t1": 0.09090909090909091,
+   "t2": 0.0
+  },
+  "deferred": [],
+  "department": "noroloji",
+  "department_name_tr": "Nöroloji",
+  "eligible": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use"
+  ],
+  "final_check": false,
+  "finish_early": false,
+  "flow": 1,
+  "informant": "patient",
+  "language": "tr",
+  "last_event_at": "2026-12-10T09:02:15Z",
+  "last_seq": 27,
+  "mode": "typed",
+  "narrative": {
+   "closed_reason": "max_turns",
+   "covered": [],
+   "follow_prompt": null,
+   "follow_waiting": null,
+   "max_turns": 1,
+   "open": false,
+   "story_reopen": null,
+   "time_cap_s": null,
+   "time_left_s": null,
+   "turns": 1
+  },
+  "pack_hash": "bdc37416d7444656c82f2fd9a60d19dc5980b768e0386c5bd060e4a6e821bc13",
+  "panel_before": {
+   "changed": {},
+   "planned": [
+    "severity_worst",
+    "current_medicines",
+    "pain_present",
+    "chronic_illness",
+    "diabetes",
+    "hypertension",
+    "previous_surgery",
+    "family_history",
+    "fall_risk",
+    "smoking",
+    "high_cholesterol",
+    "alcohol_use",
+    "headache_present",
+    "vision_change",
+    "seizure",
+    "dizziness",
+    "numbness_tingling",
+    "memory_change"
+   ],
+   "told": [
+    "chief_complaint",
+    "onset",
+    "severity",
+    "age_years",
+    "sex",
+    "pregnancy",
+    "allergies",
+    "sudden_one_side_weakness",
+    "sudden_speech_difficulty",
+    "sudden_vision_double"
+   ]
+  },
+  "panel_upcoming": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "pending_confirmations": [],
+  "planner_added": [],
+  "precedence": {
+   "alcohol_use": 2,
+   "current_medicines": 0,
+   "diabetes": 2,
+   "dizziness": 2,
+   "fall_risk": 2,
+   "family_history": 2,
+   "headache_present": 0,
+   "high_cholesterol": 2,
+   "hypertension": 2,
+   "memory_change": 2,
+   "numbness_tingling": 2,
+   "pain_present": 2,
+   "previous_surgery": 2,
+   "seizure": 2,
+   "severity_worst": 2,
+   "smoking": 2,
+   "vision_change": 2
+  },
+  "presented": [
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_one_side_weakness"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_speech_difficulty"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_vision_double"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chief_complaint"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "onset"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "age_years"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sex"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pregnancy"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "allergies"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chronic_illness"
+   }
+  ],
+  "progress": {
+   "answered": 11,
+   "estimated_total": 28,
+   "fraction": 0.3929,
+   "told": 0
+  },
+  "provisional_items": [],
+  "question": {
+   "allow_skip": false,
+   "allow_unknown": true,
+   "clarified": false,
+   "clip_sha256": "28d54d8735f3286a41567f461512e49e8f9c410dc60fabe196b283ca8c0284dd",
+   "confirm_tr": null,
+   "context": null,
+   "group_id": null,
+   "help_tr": null,
+   "item_id": "current_medicines",
+   "kind": "yes_no",
+   "label_tr": "Düzenli kullanılan ilaç",
+   "language": "tr",
+   "max": null,
+   "min": null,
+   "options": [],
+   "text_tr": "Her gün ya da düzenli kullandığınız bir ilaç var mı?",
+   "tier": "T0",
+   "told": null,
+   "unit": null,
+   "video_key_tr": null,
+   "why_tr": null
+  },
+  "questions_answered": 11,
+  "readback_recording_id": null,
+  "red": null,
+  "red_core": null,
+  "red_marks": [],
+  "rejected_events": [],
+  "screen": "question",
+  "signed_document_id": null,
+  "skipped": [],
+  "staff_triage": null,
+  "started_at": "2026-12-10T09:00:05Z",
+  "stop": false,
+  "stopped_at": null,
+  "story_decision": null,
+  "time_left_s": 470,
+  "told_denied": {},
+  "told_denied_gate_marks": [],
+  "told_denied_marks": [],
+  "triage": {
+   "level": "GREEN",
+   "rules_fired": [],
+   "yellow_review": []
+  },
+  "unknown_marks": [],
+  "waived": {}
+ },
+ "noroloji": {
+  "active_items": [
+   "chief_complaint",
+   "onset",
+   "severity",
+   "severity_worst",
+   "age_years",
+   "sex",
+   "pregnancy",
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "high_cholesterol",
+   "alcohol_use",
+   "headache_present",
+   "sudden_one_side_weakness",
+   "sudden_speech_difficulty",
+   "vision_change",
+   "seizure",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "sudden_vision_double"
+  ],
+  "answerer": null,
+  "answerer_log": [],
+  "answers": {
+   "age_years": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:19"
+     }
+    ],
+    "source": "answer",
+    "value": 40
+   },
+   "allergies": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:25"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "chief_complaint": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:13"
+     }
+    ],
+    "source": "answer",
+    "value": "yok"
+   },
+   "onset": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:15"
+     }
+    ],
+    "source": "answer",
+    "value": "today"
+   },
+   "pregnancy": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:23"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "severity": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:17"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "sex": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:21"
+     }
+    ],
+    "source": "answer",
+    "value": "kadin"
+   },
+   "sudden_one_side_weakness": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:7"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_speech_difficulty": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:9"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "sudden_vision_double": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:11"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   }
+  },
+  "approved_sections": [],
+  "askable": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "booked_department": {
+   "code": "noroloji",
+   "name_tr": "Nöroloji"
+  },
+  "can_finish_early": true,
+  "candidates": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "previous_surgery",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "confirmed_facts": [],
+  "consent_scopes": [
+   "care"
+  ],
+  "coverage": {
+   "red_flags": 1.0,
+   "t0": 0.8333333333333334,
+   "t1": 0.0,
+   "t2": 0.0
+  },
+  "deferred": [],
+  "department": "noroloji",
+  "department_name_tr": "Nöroloji",
+  "eligible": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "previous_surgery",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use"
+  ],
+  "final_check": false,
+  "finish_early": false,
+  "flow": 1,
+  "informant": "patient",
+  "language": "tr",
+  "last_event_at": "2026-12-10T09:02:05Z",
+  "last_seq": 25,
+  "mode": "typed",
+  "narrative": {
+   "closed_reason": "max_turns",
+   "covered": [],
+   "follow_prompt": null,
+   "follow_waiting": null,
+   "max_turns": 1,
+   "open": false,
+   "story_reopen": null,
+   "time_cap_s": null,
+   "time_left_s": null,
+   "turns": 1
+  },
+  "pack_hash": "bdc37416d7444656c82f2fd9a60d19dc5980b768e0386c5bd060e4a6e821bc13",
+  "panel_before": {
+   "changed": {},
+   "planned": [
+    "severity_worst",
+    "allergies",
+    "current_medicines",
+    "pain_present",
+    "chronic_illness",
+    "diabetes",
+    "hypertension",
+    "previous_surgery",
+    "family_history",
+    "fall_risk",
+    "smoking",
+    "high_cholesterol",
+    "alcohol_use",
+    "headache_present",
+    "vision_change",
+    "seizure",
+    "dizziness",
+    "numbness_tingling",
+    "memory_change"
+   ],
+   "told": [
+    "chief_complaint",
+    "onset",
+    "severity",
+    "age_years",
+    "sex",
+    "pregnancy",
+    "sudden_one_side_weakness",
+    "sudden_speech_difficulty",
+    "sudden_vision_double"
+   ]
+  },
+  "panel_upcoming": [
+   "current_medicines",
+   "headache_present",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use",
+   "vision_change",
+   "seizure",
+   "severity_worst",
+   "high_cholesterol",
+   "dizziness",
+   "numbness_tingling",
+   "memory_change"
+  ],
+  "pending_confirmations": [],
+  "planner_added": [],
+  "precedence": {
+   "alcohol_use": 2,
+   "chronic_illness": 2,
+   "current_medicines": 0,
+   "dizziness": 2,
+   "fall_risk": 2,
+   "family_history": 2,
+   "headache_present": 0,
+   "high_cholesterol": 2,
+   "memory_change": 2,
+   "numbness_tingling": 2,
+   "pain_present": 2,
+   "previous_surgery": 2,
+   "seizure": 2,
+   "severity_worst": 2,
+   "smoking": 2,
+   "vision_change": 2
+  },
+  "presented": [
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_one_side_weakness"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_speech_difficulty"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sudden_vision_double"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "chief_complaint"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "onset"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "age_years"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sex"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pregnancy"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "allergies"
+   }
+  ],
+  "progress": {
+   "answered": 10,
+   "estimated_total": 28,
+   "fraction": 0.3571,
+   "told": 0
+  },
+  "provisional_items": [],
+  "question": {
+   "allow_skip": false,
+   "allow_unknown": true,
+   "clarified": false,
+   "clip_sha256": "28d54d8735f3286a41567f461512e49e8f9c410dc60fabe196b283ca8c0284dd",
+   "confirm_tr": null,
+   "context": null,
+   "group_id": null,
+   "help_tr": null,
+   "item_id": "current_medicines",
+   "kind": "yes_no",
+   "label_tr": "Düzenli kullanılan ilaç",
+   "language": "tr",
+   "max": null,
+   "min": null,
+   "options": [],
+   "text_tr": "Her gün ya da düzenli kullandığınız bir ilaç var mı?",
+   "tier": "T0",
+   "told": null,
+   "unit": null,
+   "video_key_tr": null,
+   "why_tr": null
+  },
+  "questions_answered": 10,
+  "readback_recording_id": null,
+  "red": null,
+  "red_core": null,
+  "red_marks": [],
+  "rejected_events": [],
+  "screen": "question",
+  "signed_document_id": null,
+  "skipped": [],
+  "staff_triage": null,
+  "started_at": "2026-12-10T09:00:05Z",
+  "stop": false,
+  "stopped_at": null,
+  "story_decision": null,
+  "time_left_s": 480,
+  "told_denied": {},
+  "told_denied_gate_marks": [],
+  "told_denied_marks": [],
+  "triage": {
+   "level": "GREEN",
+   "rules_fired": [],
+   "yellow_review": []
+  },
+  "unknown_marks": [],
+  "waived": {}
+ },
+ "pregnancy_then_words": {
+  "active_items": [
+   "chief_complaint",
+   "onset",
+   "severity",
+   "severity_worst",
+   "age_years",
+   "sex",
+   "pregnancy",
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "children_any",
+   "family_history",
+   "fall_risk",
+   "lmp_days_ago",
+   "gravida",
+   "parite",
+   "abortus",
+   "smoking",
+   "periods_stopped",
+   "periods_regular",
+   "high_cholesterol",
+   "alcohol_use",
+   "gyn_visit_reason",
+   "gyn_pain_with_periods",
+   "gyn_pain_intercourse",
+   "gyn_discharge_fever",
+   "gyn_contraception",
+   "gyn_last_smear_years"
+  ],
+  "answerer": null,
+  "answerer_log": [],
+  "answers": {
+   "age_years": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:13"
+     }
+    ],
+    "source": "answer",
+    "value": 40
+   },
+   "chief_complaint": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:7"
+     }
+    ],
+    "source": "answer",
+    "value": "yok"
+   },
+   "onset": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:9"
+     }
+    ],
+    "source": "answer",
+    "value": "today"
+   },
+   "pregnancy": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:17"
+     }
+    ],
+    "source": "answer",
+    "value": "no"
+   },
+   "severity": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:11"
+     }
+    ],
+    "source": "answer",
+    "value": 6
+   },
+   "sex": {
+    "evidence": [
+     {
+      "kind": "answer",
+      "ref": "event:15"
+     }
+    ],
+    "source": "answer",
+    "value": "kadin"
+   }
+  },
+  "approved_sections": [],
+  "askable": [
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "children_any",
+   "family_history",
+   "fall_risk",
+   "lmp_days_ago",
+   "smoking",
+   "periods_stopped",
+   "alcohol_use",
+   "gyn_visit_reason",
+   "gyn_discharge_fever",
+   "severity_worst",
+   "gravida",
+   "parite",
+   "abortus",
+   "periods_regular",
+   "high_cholesterol",
+   "gyn_pain_with_periods",
+   "gyn_pain_intercourse",
+   "gyn_contraception",
+   "gyn_last_smear_years"
+  ],
+  "booked_department": {
+   "code": "kadin_dogum",
+   "name_tr": "Kadın Hastalıkları ve Doğum"
+  },
+  "can_finish_early": true,
+  "candidates": [
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "previous_surgery",
+   "periods_stopped",
+   "gyn_visit_reason",
+   "gyn_discharge_fever",
+   "severity_worst",
+   "parite",
+   "abortus",
+   "high_cholesterol",
+   "gyn_pain_with_periods",
+   "gyn_pain_intercourse",
+   "gyn_contraception",
+   "gyn_last_smear_years"
+  ],
+  "confirmed_facts": [],
+  "consent_scopes": [
+   "care"
+  ],
+  "coverage": {
+   "red_flags": 1.0,
+   "t0": 0.75,
+   "t1": 0.0,
+   "t2": 0.0
+  },
+  "deferred": [],
+  "department": "kadin_dogum",
+  "department_name_tr": "Kadın Hastalıkları ve Doğum",
+  "eligible": [
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "previous_surgery",
+   "periods_stopped",
+   "gyn_visit_reason",
+   "gyn_discharge_fever",
+   "severity_worst",
+   "parite",
+   "abortus",
+   "high_cholesterol",
+   "gyn_pain_with_periods",
+   "gyn_pain_intercourse",
+   "gyn_contraception",
+   "gyn_last_smear_years",
+   "children_any",
+   "family_history",
+   "fall_risk",
+   "smoking",
+   "alcohol_use"
+  ],
+  "final_check": false,
+  "finish_early": false,
+  "flow": 1,
+  "informant": "patient",
+  "language": "tr",
+  "last_event_at": "2026-12-10T09:01:30Z",
+  "last_seq": 18,
+  "mode": "typed",
+  "narrative": {
+   "closed_reason": "max_turns",
+   "covered": [],
+   "follow_prompt": null,
+   "follow_waiting": null,
+   "max_turns": 1,
+   "open": false,
+   "story_reopen": null,
+   "time_cap_s": null,
+   "time_left_s": null,
+   "turns": 1
+  },
+  "pack_hash": "89fabeea6fa31ed8beddf2e4504cc95aff9e22b47509aa81b290299cad08ee95",
+  "panel_before": {
+   "changed": {},
+   "planned": [
+    "severity_worst",
+    "pregnancy",
+    "allergies",
+    "current_medicines",
+    "pain_present",
+    "chronic_illness",
+    "diabetes",
+    "hypertension",
+    "previous_surgery",
+    "children_any",
+    "family_history",
+    "fall_risk",
+    "lmp_days_ago",
+    "gravida",
+    "parite",
+    "abortus",
+    "smoking",
+    "high_cholesterol",
+    "alcohol_use",
+    "gyn_visit_reason",
+    "gyn_pain_with_periods",
+    "gyn_pain_intercourse",
+    "gyn_discharge_fever",
+    "gyn_contraception",
+    "gyn_last_smear_years"
+   ],
+   "told": [
+    "chief_complaint",
+    "onset",
+    "severity",
+    "age_years",
+    "sex"
+   ]
+  },
+  "panel_upcoming": [
+   "allergies",
+   "current_medicines",
+   "pain_present",
+   "chronic_illness",
+   "diabetes",
+   "hypertension",
+   "previous_surgery",
+   "children_any",
+   "family_history",
+   "fall_risk",
+   "lmp_days_ago",
+   "smoking",
+   "periods_stopped",
+   "alcohol_use",
+   "gyn_visit_reason",
+   "gyn_discharge_fever",
+   "severity_worst",
+   "gravida",
+   "parite",
+   "abortus",
+   "periods_regular",
+   "high_cholesterol",
+   "gyn_pain_with_periods",
+   "gyn_pain_intercourse",
+   "gyn_contraception",
+   "gyn_last_smear_years"
+  ],
+  "pending_confirmations": [],
+  "planner_added": [],
+  "precedence": {
+   "abortus": 2,
+   "alcohol_use": 2,
+   "allergies": 0,
+   "children_any": 2,
+   "chronic_illness": 2,
+   "current_medicines": 0,
+   "fall_risk": 2,
+   "family_history": 2,
+   "gyn_contraception": 2,
+   "gyn_discharge_fever": 2,
+   "gyn_last_smear_years": 2,
+   "gyn_pain_intercourse": 2,
+   "gyn_pain_with_periods": 2,
+   "gyn_visit_reason": 2,
+   "high_cholesterol": 2,
+   "pain_present": 2,
+   "parite": 2,
+   "periods_stopped": 2,
+   "previous_surgery": 2,
+   "severity_worst": 2,
+   "smoking": 2
+  },
+  "presented": [
+   {
+    "chosen_by": "static",
+    "item_id": "chief_complaint"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "onset"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "severity"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "age_years"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "sex"
+   },
+   {
+    "chosen_by": "static",
+    "item_id": "pregnancy"
+   }
+  ],
+  "progress": {
+   "answered": 6,
+   "estimated_total": 23,
+   "fraction": 0.2105,
+   "told": 0
+  },
+  "provisional_items": [],
+  "question": {
+   "allow_skip": false,
+   "allow_unknown": true,
+   "clarified": false,
+   "clip_sha256": "4bad685a08880ca44c83ac39e69ad1098f44b3b3946d685c8824c22bedff1f4c",
+   "confirm_tr": null,
+   "context": null,
+   "group_id": null,
+   "help_tr": null,
+   "item_id": "allergies",
+   "kind": "yes_no",
+   "label_tr": "Alerji",
+   "language": "tr",
+   "max": null,
+   "min": null,
+   "options": [],
+   "text_tr": "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?",
+   "tier": "T0",
+   "told": null,
+   "unit": null,
+   "video_key_tr": null,
+   "why_tr": "Size zarar verebilecek bir ilacın ya da yiyeceğin verilmemesi için soruyoruz."
+  },
+  "questions_answered": 6,
+  "readback_recording_id": null,
+  "red": null,
+  "red_core": null,
+  "red_marks": [],
+  "rejected_events": [
+   {
+    "fact": 0,
+    "reason": "item_covered",
+    "seq": 18
+   }
+  ],
+  "screen": "question",
+  "signed_document_id": null,
+  "skipped": [],
+  "staff_triage": null,
+  "started_at": "2026-12-10T09:00:05Z",
+  "stop": false,
+  "stopped_at": null,
+  "story_decision": null,
+  "time_left_s": 515,
+  "told_denied": {},
+  "told_denied_gate_marks": [],
+  "told_denied_marks": [],
+  "triage": {
+   "level": "GREEN",
+   "rules_fired": [],
+   "yellow_review": []
+  },
+  "unknown_marks": [],
+  "waived": {}
+ }
+}

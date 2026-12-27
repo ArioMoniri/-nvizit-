@@ -6,6 +6,7 @@ import { Presentation } from "@/lib/presentation";
 import type { BoothContext } from "@/lib/schemas";
 import { resetVoiceUnlockForTests } from "@/lib/voiceUnlock";
 import { BARGE_LEVEL, BARGE_SPEECH_LEVEL, RESUME_MAX_MS, RESUME_MS, initialTurn, overHer, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import { SHIFT_WINDOW_MS } from "@/stage/settleGuard";
 import ctx from "../fixtures/context_session.json";
 
 /**
@@ -208,6 +209,8 @@ describe("#443: her voice stops within 300 ms", () => {
 
   it("when the patient taps an option (the answer is sent)", async () => {
     const { answers } = await open(SINGLE);
+    // The tap settle guard voids a tap on tiles that have just appeared, and such a press does not cut her line.
+    await act(() => vi.advanceTimersByTimeAsync(SHIFT_WINDOW_MS + 100));
     await stopsWithin(300, () => {
       const yanma = screen.getByRole("button", { name: /Yanma/ });
       fireEvent.pointerDown(yanma);
@@ -218,6 +221,7 @@ describe("#443: her voice stops within 300 ms", () => {
 
   it("on the touch itself, before a tick of a multi-choice answer (nothing is sent yet)", async () => {
     const { answers } = await open(MULTI);
+    await act(() => vi.advanceTimersByTimeAsync(SHIFT_WINDOW_MS + 100));
     await stopsWithin(300, () => {
       fireEvent.pointerDown(screen.getByRole("button", { name: /Terleme/ }));
     });

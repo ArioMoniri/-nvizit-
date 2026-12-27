@@ -233,9 +233,13 @@ def _red(extras: Mapping[str, Any]) -> str:
 
 def _attention(extras: Mapping[str, Any]) -> str:
     """Owner decision 148: each red flag the story told and the patient then denied, in its signed staff
-    line, right after the severity (the red band, or its place on a non-red card). Absent when none."""
+    line, right after the severity (the red band, or its place on a non-red card). C-MED re-ask ruling:
+    the approved line of each item the patient answered «Hayır» then described (``retold_*``) is shown
+    here too, after them. Absent when none."""
     lines = [
-        x for x in _entries(extras, "staff_lines") if str(x.get("rule_id") or "").startswith("told_denied_")
+        x
+        for x in _entries(extras, "staff_lines")
+        if str(x.get("rule_id") or "").startswith(("told_denied_", "retold_"))
     ]
     if not lines:
         return ""

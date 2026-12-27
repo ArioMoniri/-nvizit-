@@ -78,6 +78,13 @@ class Fact(BaseModel):
     #: rest (``cp_rest_20min``). Wording only: the told check states that part and asks the other
     #: (``text_told_duration_tr``). The value, the answers and triage are unchanged. Older logs have none.
     told_part: Literal["duration", "restated"] | None = None
+    #: C-MED re-ask ruling (owner-approved for v1.0.1): a red flag or complaint gate the patient answered
+    #: «Hayır» earlier that the words of a later reply state plainly (read by a booth rule with the
+    #: department's signed alert rows or the story's rules reader, never the model), with ``flag_check``.
+    #: Once per item, in the question phase, the «Hayır» is taken back and the item is asked again, as a
+    #: pending told "yes" is (P6, P9); otherwise the words are kept for staff. Never triage by itself (P2).
+    #: Older logs have none.
+    retold: StrictBool = False
 
 
 class SessionStarted(_Base):
@@ -239,6 +246,10 @@ class AnswerRecorded(_Base):
     #: value stays as confirmed, the hedge is kept for audit and the answer also waits in the end check
     #: (``check``). Older logs have none.
     uncertain: StrictBool = False
+    #: Sim review r16 M4: the list item whose free-text reply denied having anything ("benim hastalığım
+    #: yok ki"), which set this yes/no parent to "no". Read by the C-MED re-ask ruling only (a list's denial
+    #: is not the patient's answer to this question). Older logs have none.
+    list_denied: StrictStr | None = None
 
 
 class ItemCovered(_Base):

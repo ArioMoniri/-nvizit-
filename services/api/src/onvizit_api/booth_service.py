@@ -47,7 +47,7 @@ from onvizit_protocols.edit_reading import (
     read_choice_edit,
     read_yes_no_edit,
 )
-from onvizit_protocols.engine import premise_skip_allowed
+from onvizit_protocols.engine import premise_skip_allowed, retold_candidate
 from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
 from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
 from onvizit_protocols.item_mentions import tokens as mention_tokens
@@ -674,6 +674,8 @@ class BoothService:
             n = r["fact"]
             if not 0 <= n < len(facts):
                 continue
+            if isinstance(facts[n], dict) and facts[n].get("retold"):
+                continue  # C-MED re-ask ruling: words not asked again are still kept, for staff (the engine)
             related = r.get("related")
             if isinstance(related, list) and isinstance(facts[n], dict):
                 drop = {k for k in related if isinstance(k, int)}
@@ -852,7 +854,14 @@ class BoothService:
         dept = department_code(state)
         if loaded.closed or get(state, "red") is not None or not dept:
             return
-        pending = [f for f in to_plain(get(state, "pending_confirmations")) or [] if isinstance(f, Mapping)]
+        told = [f for f in to_plain(get(state, "pending_confirmations")) or [] if isinstance(f, Mapping)]
+        # C-MED re-ask ruling: words that described a red flag answered «Hayır» alert the staff when they are
+        # read, whether or not the flag can be asked again (a re-ask waits as a pending fact above).
+        pending = told + [
+            {"item_id": r.get("item_id"), "value": "yes", "fact_id": (r.get("said") or {}).get("fact_id")}
+            for r in to_plain(get(state, "retold_flags")) or []
+            if isinstance(r, Mapping) and r.get("status") != "reasked"
+        ]
         if not pending:
             return
         try:
@@ -886,7 +895,7 @@ class BoothService:
                 target_id=str(loaded.session_id),
                 details={"item_id": item_id, "seq": event.seq, "severity": "story_red_flag"},
             )
-        await self._story_red_rule_alert(db, loaded, pack, pending, done)
+        await self._story_red_rule_alert(db, loaded, pack, told, done)
 
     async def _story_red_rule_alert(
         self, db: AsyncSession, loaded: Loaded, pack: Any, pending: list[Mapping[str, Any]], done: set[Any]
@@ -5178,12 +5187,18 @@ class BoothService:
             return  # an engine without reply facts
         if get(loaded.state, "screen") not in {"question", "confirm"} or not text.strip():
             return
-        if get(loaded.state, "final_check"):
-            return  # the end check has begun: no new facts, so the flow ends after one extra pass
         dept = department_code(loaded.state)
         if not dept:
             return
         answers = to_plain(get(loaded.state, "answers")) or {}
+        if get(loaded.state, "final_check"):
+            # The end check has begun: no new facts, so the flow ends after one extra pass. C-MED re-ask
+            # ruling: words that describe an item answered «Hayır» are still kept for staff (nothing asked).
+            retold = await self._reply_retold(db, loaded, dept, answered, text, answers)
+            if retold:
+                ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+                await self._append_retold(db, loaded, answered, text, mode, retold, ref)
+            return
         skipped = set(to_plain(get(loaded.state, "skipped")) or [])
         waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
         active = set(to_plain(get(loaded.state, "active_items")) or eligible_ids(loaded.state))
@@ -5204,7 +5219,12 @@ class BoothService:
             and c["item_id"] not in waiting
             and c["item_id"] not in {answered, outstanding}
         ]
+        retold = await self._reply_retold(db, loaded, dept, answered, text, answers)
         if not specs:
+            if retold:
+                # C-MED re-ask ruling: the words of a denied item are read even with no other item open.
+                ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+                await self._append_retold(db, loaded, answered, text, mode, retold, ref)
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
@@ -5254,6 +5274,7 @@ class BoothService:
                 by_id = {c["item_id"]: c for c in specs}
                 facts += await self._reply_rules(db, loaded, dept, answered, text, more, facts, ref)
         facts += self._reply_red_flags(loaded, dept, answered, text, answers, waiting, ref)
+        facts += self._retold_facts(text, retold, ref)
         site_facts, site_note = self._site_fill(loaded, dept, text, specs, facts, ref, "reply_text")
         facts += [f for f in site_facts if validate(loaded.state, f["item_id"], f["value"])]
         # Sim review r9 M5: the number the answered item took is never another item's ("6 kilo,
@@ -5544,6 +5565,124 @@ class BoothService:
                 }
             )
         return out
+
+    async def _reply_retold(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        dept: str,
+        answered: str,
+        text: str,
+        answers: Mapping[str, Any],
+    ) -> list[tuple[str, int, int]]:
+        """C-MED re-ask ruling (owner-approved for v1.0.1): the red flags and red-flag gates (an item whose
+        «yes» opens a red flag, ``retold_candidate``; a history gate's words are kept as data only) answered
+        «Hayır» that this reply's words describe, as ``(item_id, start, end)`` of the clause that says it. A
+        red flag is read with the department's signed alert rows (:meth:`_reply_retold_flags`); a gate with
+        the story's own rules reader (``reply_facts_from_text``, its signed cues), never the model. Once per
+        item (``retold_flags``), never the item this reply answers, never at the close. Every such reading
+        goes to the engine, which asks the item again only in the question phase over the patient's own
+        «Hayır» and otherwise keeps the words for staff (``SessionEngine._flag_retold``); with no such words
+        nothing changes."""
+        if loaded.closed or not text.strip():
+            return []
+        try:
+            pack = self.s.registry.pack(dept)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return []
+        done = {
+            str(r.get("item_id"))
+            for r in to_plain(get(loaded.state, "retold_flags")) or []
+            if isinstance(r, Mapping)
+        }
+
+        def denied(item_id: str) -> bool:
+            # The engine's own check (one function for both): a fact written here is one it takes.
+            return item_id != answered and retold_candidate(pack, item_id, answers.get(item_id), done)
+
+        out = self._reply_retold_flags(loaded, dept, text, pack, denied)
+        gates = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if c["item_id"] in pack.items and not pack.items[c["item_id"]].red_flag and denied(c["item_id"])
+        ]
+        if gates:
+            story = await self.narrative_text(db, loaded)
+            pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
+            for item_id, value, spans in reply_facts_from_text(
+                text, gates, pediatric, story, self.lexicons, answered, None
+            ):
+                if value == "yes" and spans and item_id not in {i for i, _, _ in out}:
+                    out.append((item_id, int(spans[0][0]), int(spans[-1][1])))
+        return out
+
+    def _reply_retold_flags(
+        self, loaded: Loaded, dept: str, text: str, pack: Any, denied: Any
+    ) -> list[tuple[str, int, int]]:
+        """The red flags of :meth:`_reply_retold` read with the department's signed alert rows only
+        (``match_alerts`` and ``alert_fact_from_narrative``, as the story and the RED-core reply are read; a
+        cue said in a denied clause tells nothing); breathlessness at rest said only of the night is no rest
+        symptom now (as :meth:`red_flag_items`)."""
+        entry = self.s.decision.get(dept)
+        if entry is None:
+            return []
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(text)
+        awake: list[str] | None = None
+        out: list[tuple[str, int, int]] = []
+        for item_id in match_alerts(entry[0], text):
+            item = pack.items.get(item_id)
+            if item is None or not item.red_flag or item.kind != "yes_no" or not denied(item_id):
+                continue
+            if item_id in AT_REST_NOW_ITEMS:
+                awake = awake_clauses(text) if awake is None else awake
+                if not any(item_id in match_alerts(entry[0], c) for c in awake):
+                    continue
+            cues, rows = alert_cues(entry[0], item_id), alert_rows(entry[0], item_id)
+            found = alert_fact_from_narrative(text, item_id, cues, pediatric, rows=rows)
+            if found is not None:
+                out.append((item_id, found[2], found[3]))
+        return out
+
+    @staticmethod
+    def _retold_facts(text: str, retold: list[tuple[str, int, int]], ref: str) -> list[dict[str, Any]]:
+        """The reply facts of :meth:`_reply_retold_flags`: a told "yes" with ``flag_check`` and ``retold``."""
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": "yes",
+                "spans": [{"start": max(0, start), "end": min(len(text), end)}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "reply_text",
+                "flag_check": True,
+                "retold": True,
+            }
+            for item_id, start, end in retold
+        ]
+
+    async def _append_retold(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        answered: str,
+        text: str,
+        mode: str,
+        retold: list[tuple[str, int, int]],
+        ref: str,
+    ) -> None:
+        """The ``facts_extracted`` event of a reply whose only facts are re-told items."""
+        payload: dict[str, Any] = {
+            "run_id": None,
+            "facts": self._retold_facts(text, retold, ref),
+            "yellow_review": [],
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": answered,
+            "text_ref": ref,
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
 
     def _opened_by_reply(
         self, loaded: Loaded, dept: str, facts: list[dict[str, Any]], have: set[str]
@@ -9084,6 +9223,9 @@ class BoothService:
             "answerer_log": to_plain(get(loaded.state, "answerer_log")) or [],
             "child_reported": child_rows,
             "child_reported_tr": answerer_view.note_line(child_rows),
+            # C-MED re-ask ruling: each red flag re-asked after its «Hayır» (the «Hayır», the words, the
+            # answer since), also on the flag's own row (``retold``).
+            **({"retold_flags": summary["retold_flags"]} if summary.get("retold_flags") else {}),
         }
 
     async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:

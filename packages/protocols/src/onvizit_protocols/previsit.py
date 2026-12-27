@@ -18,6 +18,7 @@ The steps, in order:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -32,6 +33,8 @@ from .staff_lines import staff_line_entries
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
 from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
+
+_log = logging.getLogger(__name__)
 
 __all__ = [
     "OWN_LANGUAGE_TR",
@@ -240,6 +243,101 @@ TOLD_DENIED = "told_denied"
 #: ``_onvizit.told_denied_gate[].kind``: a red-flag gate (the chest pain) the story told and the patient
 #: then denied. Owner decision 161: no staff line, no change to severity; a note in the doctor's öykü.
 TOLD_DENIED_GATE = "told_denied_gate"
+
+
+#: C-MED re-ask ruling (v1.0.1): the staff lines of a red flag or complaint gate the patient answered «Hayır»
+#: and later described in their own words. ALL wording below is owner-approved, relayed by the C-MED medical
+#: gate (2026-12-27), and used character for character; the guillemets around whole lines in the rulings are
+#: their quoting, not part of the text. ``{sözler}`` is the patient's words; ``{yanıt}`` the re-ask's answer
+#: in the item's signed answer label (``render_value``), or :data:`RETOLD_UNANSWERED_TR` with its reason.
+RETOLD_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». Yeniden soruldu; yanıt: {yanıt}."  # noqa: E501
+#: The line of words kept with no re-ask (``status: not_reasked``), ``{neden}`` from
+#: :data:`RETOLD_NOT_REASKED_REASON_TR`.
+RETOLD_NOT_REASKED_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». Yeniden sorulmadı ({neden})."  # noqa: E501
+#: The two lines of an entry whose words cannot be read back from the vault now (``words`` null: a vault
+#: read or decrypt failure at the row write). Owner-approved (C-MED medical gate, 2026-12-27), character
+#: for character; ``{yanıt}`` and ``{neden}`` take the same approved values as the two lines above. The
+#: next row write with the vault readable has the line with the words again.
+RETOLD_UNREADABLE_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı; sözleri şu anda kayıttan okunamıyor. Yeniden soruldu; yanıt: {yanıt}."  # noqa: E501
+RETOLD_UNREADABLE_NOT_REASKED_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı; sözleri şu anda kayıttan okunamıyor. Yeniden sorulmadı ({neden})."  # noqa: E501
+#: The ``{yanıt}`` of a re-ask left unanswered (``status: unanswered``), ``{neden}`` from
+#: :data:`RETOLD_UNANSWERED_REASON_TR`.
+RETOLD_UNANSWERED_TR = "yanıt alınamadı ({neden})"
+RETOLD_UNANSWERED_REASON_TR: Mapping[str, str] = {
+    "finished_early": "hasta erken bitirdi",
+    "left": "hasta ayrıldı",
+    "timeout": "hasta ayrıldı",  # owner ruling: a timeout maps to "left"
+    "card_rejected": "soru reddedildi",
+    "safety_only": "hasta yanıtlamak istemedi",
+    "end_check": "son kontrol başladı",
+    "red": "bu sırada durum KIRMIZI oldu",
+    "not_answered": "yanıt kaydedilemedi",
+}
+RETOLD_NOT_REASKED_REASON_TR: Mapping[str, str] = {
+    "red": "durum zaten KIRMIZI idi",
+    "end_check": "son kontrol başlamıştı",
+    "not_question_phase": "soru aşaması bitmişti",
+    "not_own_answer": "«Hayır» yanıtı hastadan gelmedi",
+    "on_screen": "soru o anda ekrandaydı",
+    "waiting": "aynı bilgi zaten onay bekliyordu",
+}
+#: The one reason with no line: ``history`` by ruling (a history item's words are data only).
+RETOLD_NO_LINE = frozenset({"history"})
+#: Gate ruling (no new wording): an item the re-ask waited on that got its answer elsewhere has the re-asked
+#: line with that answer's signed label when the answer is the patient's own (their list's «hiçbiri»: «Hayır»;
+#: a told card they confirmed: «Evet»), else ``{yanıt}`` is the catch-all «yanıt alınamadı (yanıt
+#: kaydedilemedi)» (the reason ``not_answered``'s words).
+RETOLD_ANSWERED_OTHERWISE = "answered_otherwise"
+#: ``_onvizit.retold[].kind`` and the prefix of the line's own id (``retold_<item_id>``).
+RETOLD = "retold"
+
+
+def retold_line(words: str | None, answer_tr: str) -> str:
+    """The staff line of a re-asked item, in the approved words, the patient's words and the answer label;
+    the words-unreadable line when there are no words (:data:`RETOLD_UNREADABLE_LINE_TR`)."""
+    if not words:
+        return RETOLD_UNREADABLE_LINE_TR.replace("{yanıt}", answer_tr)
+    return RETOLD_LINE_TR.replace("{sözler}", words).replace("{yanıt}", answer_tr)
+
+
+def retold_not_reasked_line(words: str | None, reason_tr: str) -> str:
+    """The staff line of words kept with no re-ask; the words-unreadable one when there are no words."""
+    if not words:
+        return RETOLD_UNREADABLE_NOT_REASKED_LINE_TR.replace("{neden}", reason_tr)
+    return RETOLD_NOT_REASKED_LINE_TR.replace("{sözler}", words).replace("{neden}", reason_tr)
+
+
+def retold_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The staff lines of ``_onvizit.retold``: one per entry, in the approved wording of its status and
+    reason; none for a reason of :data:`RETOLD_NO_LINE` (the data entry stays). An entry with no words (the
+    vault could not be read at the write) has the approved words-unreadable form of the same line. Never
+    raises (a row write never fails on a line): a reason with no approved words (``test_the_mapping_is_total``
+    keeps the mapping total) is logged; an unanswered one takes the approved catch-all («yanıt alınamadı
+    (yanıt kaydedilemedi)»), a not-re-asked one has no line."""
+    out = []
+    for e in entries:
+        status, reason = e.get("status"), e.get("reason")
+        words = str(e["words"]) if e.get("words") else None
+        if status == "reasked" or reason in RETOLD_NO_LINE:
+            continue
+        if status == "answered":
+            text = retold_line(words, str(e["answer"]))
+        elif status == "unanswered" and reason == RETOLD_ANSWERED_OTHERWISE and e.get("answer"):
+            text = retold_line(words, str(e["answer"]))
+        elif status == "unanswered":
+            why = "not_answered" if reason == RETOLD_ANSWERED_OTHERWISE else str(reason)
+            if why not in RETOLD_UNANSWERED_REASON_TR:
+                _log.warning("retold_reason_unmapped status=unanswered reason=%s", why)
+                why = "not_answered"
+            answer = RETOLD_UNANSWERED_TR.replace("{neden}", RETOLD_UNANSWERED_REASON_TR[why])
+            text = retold_line(words, answer)
+        elif str(reason) in RETOLD_NOT_REASKED_REASON_TR:
+            text = retold_not_reasked_line(words, RETOLD_NOT_REASKED_REASON_TR[str(reason)])
+        else:
+            _log.warning("retold_reason_unmapped status=%s reason=%s", status, reason)
+            continue
+        out.append({"rule_id": f"{RETOLD}_{e['item_id']}", "item_ids": [str(e["item_id"])], "text_tr": text})
+    return out
 
 
 def told_denied_line(label_tr: str) -> str:
@@ -616,6 +714,7 @@ def content(
     staff_lines: Sequence[Mapping[str, Any]] = (),
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    retold_entries: Sequence[Mapping[str, Any]] = (),
     degraded: Mapping[str, Any] | None = None,
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
@@ -671,10 +770,19 @@ def content(
         # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`) and the
         # signed "Doktor dikkatine" lines (:func:`attention_lines`, K3E-STAFFLINES), present only when any.
         **(
-            {"staff_lines": [*told_denied_lines(told_denied_entries), *(dict(x) for x in staff_lines)]}
-            if staff_lines or told_denied_entries
+            {
+                "staff_lines": [
+                    *told_denied_lines(told_denied_entries),
+                    *retold_lines(retold_entries),
+                    *(dict(x) for x in staff_lines),
+                ]
+            }
+            if staff_lines or told_denied_entries or retold_lines(retold_entries)
             else {}
         ),
+        # C-MED re-ask ruling: every red flag or gate answered «Hayır» that the patient's own words later
+        # described, with the words, whether it was asked again and its answer (present only when any).
+        **({"retold": [dict(e) for e in retold_entries]} if retold_entries else {}),
         # The told red flags the patient denied (owner: non-red), for audit; present only when any.
         **({"told_denied": [dict(e) for e in told_denied_entries]} if told_denied_entries else {}),
         # Owner decision 161: the told red-flag gates the patient denied (the chest pain), for audit only:
