@@ -633,14 +633,18 @@ async def test_a_red_flag_told_in_the_story_is_asked_at_once_and_red_on_yes(
 # ── v4 of the site retest: the first option of every choice, and the planner's additions ─────────────────
 
 
-def first_option(seen: list[str], yes: frozenset[str] = frozenset()) -> acceptance.Answer:
+def first_option(
+    seen: list[str], yes: frozenset[str] = frozenset(), picks: dict[str, Any] | None = None
+) -> acceptance.Answer:
     """The retest's answer policy: "no" to every yes/no (``yes`` excepted), the first option of every
-    choice, the lowest number."""
+    choice, the lowest number; ``picks`` gives an item's answer instead."""
 
     def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
         seen.append(q["item_id"])
         if skip:
             return {**body_of(q, None), "skipped": True}
+        if picks and q["item_id"] in picks:
+            return body_of(q, picks[q["item_id"]])
         if q["kind"] == "yes_no":
             return body_of(q, "yes" if q["item_id"] in yes else "no")
         if q["kind"] in ("single_choice", "multi_choice"):
@@ -699,7 +703,8 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         (unknown_case, policy(unknown=t0), acceptance.COMPLAINT, "non_red"),
         (
             choice_case,
-            first_option([], yes=frozenset({"chest_pain_present"})),
+            # Decision 218: exertional chest pain begun today is RED; a months onset keeps this the YELLOW case.
+            first_option([], yes=frozenset({"chest_pain_present"}), picks={"onset": "months"}),
             "Göğsümde ağrı var.",
             "non_red",
         ),
