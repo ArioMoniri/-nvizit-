@@ -703,7 +703,8 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         (unknown_case, policy(unknown=t0), acceptance.COMPLAINT, "non_red"),
         (
             choice_case,
-            # Decision 218: exertional chest pain begun today is RED; a months onset keeps this the YELLOW case.
+            # Decision 218: exertional chest pain begun today is RED; a months onset keeps this the non-red
+            # case.
             first_option([], yes=frozenset({"chest_pain_present"}), picks={"onset": "months"}),
             "Göğsümde ağrı var.",
             "non_red",
