@@ -3228,7 +3228,10 @@ class SessionEngine:
             if acc.follow_open in acc.follow_asked:
                 return None
             return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1])
-        told, urgent = self._follow_told(acc), self.urgent_items(pack)
+        # C-MED ruling on CI 51944787337 (finding 6): a value-gated RED-rule input (the onset, decision 218)
+        # is urgent only by its told value, which is still checked inline where it can complete a RED rule;
+        # so it never takes away the prompt that invites it (prompt 1, owner decision 111).
+        told, urgent = self._follow_told(acc), self.urgent_items(pack) - VALUE_GATED_URGENT
         alerted = self._story_red_flag_told(acc, pack)
         for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
             entry = entries[n - 1]
