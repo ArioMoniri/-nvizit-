@@ -198,9 +198,10 @@ def test_never_after_red() -> None:
     assert state.answers[SPEECH]["value"] == "no" and state.retold_flags == []
 
 
-def test_not_a_red_flag_chest_pain_is_not_taken_back() -> None:
-    """kardiyoloji: «göğsüm sıkışıyor» is ``chest_pain_present``, no red flag (a red-flag gate): the ruling
-    does not reach it; a fact for it over the «Hayır» is dropped as before."""
+def test_gate_item_retold_is_not_yet_reasked_known_gap_kardiyoloji() -> None:
+    """KNOWN GAP (the owner has not ruled on gate items). kardiyoloji: «göğsüm sıkışıyor» is
+    ``chest_pain_present``, no red flag (a red-flag gate): the ruling does not reach it yet; a fact for it
+    over the «Hayır» is dropped as before."""
     item = REG.pack("kardiyoloji").items["chest_pain_present"]
     assert not item.red_flag
     log = _to("kardiyoloji", "chest_pain_present")

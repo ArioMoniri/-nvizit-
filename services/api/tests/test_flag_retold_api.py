@@ -159,10 +159,11 @@ async def test_no_words_nothing_is_re_asked(make_app, staff_headers, inference):
 
 
 @pytest.mark.parametrize("dept", ["kardiyoloji", "dahiliye"])
-async def test_chest_tightness_after_a_no_is_not_a_red_flag_re_ask(make_app, staff_headers, inference, dept):
-    """«göğsüm sıkışıyor» names ``chest_pain_present``, no red flag in either pack (kardiyoloji asks it
-    always, as the gate of its chest-pain red flags; dahiliye only once a cough is told). The ruling covers
-    red flags only, so nothing is re-asked, no retold fact is written (a medical decision for the owner)."""
+async def test_gate_item_retold_is_not_yet_reasked_known_gap(make_app, staff_headers, inference, dept):
+    """KNOWN GAP (the owner has not ruled on gate items). «göğsüm sıkışıyor» names ``chest_pain_present``,
+    no red flag in either pack (kardiyoloji asks it always, as the gate of its chest-pain red flags; dahiliye
+    only once a cough is told). The ruling covers red flags only, so nothing is re-asked yet and no retold
+    fact is written (a medical decision for the owner)."""
     app = make_app()
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, dept)
