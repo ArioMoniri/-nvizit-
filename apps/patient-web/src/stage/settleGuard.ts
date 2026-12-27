@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, type MutableRefObject, type RefObject } from "react";
 
 /**
  * Patient safety (C-MED, owner decision 2026-12-26, v1.0.0): a tap on an answer tile while the tiles are still
@@ -134,9 +134,14 @@ export function createShiftTracker(root: () => Element | null, now: () => number
  * Installs the guard for the answer tray held by `host`. The listeners sit on the document (capture), ahead of
  * React's own, so they hold whether or not the tray is mounted yet; a swallowed click never reaches React.
  */
-export function useSettledTaps(host: RefObject<HTMLElement | null>): void {
+export function useSettledTaps(host: RefObject<HTMLElement | null>, voidedTap?: MutableRefObject<boolean>): void {
   useEffect(() => {
     let voided = false;
+    // `voidedTap` (barge-in): whether the pointer press now going down is one this guard will void.
+    const mark = (v: boolean) => {
+      voided = v;
+      if (voidedTap) voidedTap.current = v;
+    };
     const shifts = createShiftTracker(() => host.current);
     const rafOk = typeof requestAnimationFrame === "function";
     let raf = 0;
@@ -151,11 +156,11 @@ export function useSettledTaps(host: RefObject<HTMLElement | null>): void {
     };
     const down = (e: PointerEvent) => {
       const tile = tileIn(e);
-      voided = !!tile && (tileMoving(tile) || shifts.shifted(tile));
+      mark(!!tile && (tileMoving(tile) || shifts.shifted(tile)));
     };
     const click = (e: MouseEvent) => {
       if (!voided) return;
-      voided = false;
+      mark(false);
       if (e.detail === 0 || !tileIn(e)) return; // the keyboard, or not a tile
       e.stopPropagation();
       e.preventDefault();
@@ -163,14 +168,16 @@ export function useSettledTaps(host: RefObject<HTMLElement | null>): void {
     const scroll = (e: Event) => {
       if (e.target instanceof Node && host.current?.contains(e.target)) shifts.scrolled();
     };
-    document.addEventListener("pointerdown", down, true);
+    // On the window: its capture phase runs before React's own listeners on the document, so `voidedTap` is set
+    // before the dock's onPointerDownCapture reads it (barge-in).
+    window.addEventListener("pointerdown", down, true);
     document.addEventListener("click", click, true);
     document.addEventListener("scroll", scroll, true);
     return () => {
       if (rafOk) cancelAnimationFrame(raf);
-      document.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerdown", down, true);
       document.removeEventListener("click", click, true);
       document.removeEventListener("scroll", scroll, true);
     };
-  }, [host]);
+  }, [host, voidedTap]);
 }
