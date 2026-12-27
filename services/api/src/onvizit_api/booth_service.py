@@ -4653,6 +4653,73 @@ class BoothService:
             }
         ]
 
+    async def _male_pregnancy_earlier(self, db: AsyncSession, loaded: Loaded, mode: str) -> None:
+        """C-MED (gate of 0d1ff075e), owner rule F-b: «hamileyim» typed (or told in the story) before the sex
+        was known was read as a woman's told pregnancy, with no staff words; once he answers «erkek» the
+        engine drops that pending "yes" (:mod:`sex_gate`) and his words were lost. Here, as he answers, the
+        words of every earlier statement of his own (``pregnancy_stated_now``, never "eşim hamile"; a
+        relative's reply speaks of the patient) go to ``pregnancy_stated_outside``, joined as the reply path
+        joins them, in one reply fact the engine records as the staff line only (``_sex_gate_drop``). The
+        told-fact contract is unchanged; nothing is asked or triaged. Once only: never over a line he has."""
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        dept = department_code(loaded.state) or ""
+        try:
+            items = self.s.registry.pack(dept).items
+        except KeyError:
+            return
+        if _STATED_OUTSIDE_ITEM not in items or not is_male(answers) or _STATED_OUTSIDE_ITEM in answers:
+            return
+        if get(loaded.state, "final_check") or get(loaded.state, "red") is not None:
+            return
+        refs: list[str] = []
+        for e in loaded.events:
+            if e.type != "facts_extracted":
+                continue
+            for f in e.payload.get("facts") or []:
+                related = {r.get("item_id") for r in f.get("related") or [] if isinstance(r, dict)}
+                ref = f.get("source_text_ref") or e.payload.get("text_ref")
+                if (
+                    f.get("item_id") == _PREGNANCY_ITEM
+                    and f.get("value") == "yes"
+                    and _STATED_OUTSIDE_ITEM not in related
+                    and isinstance(ref, str)
+                    and ref not in refs
+                ):
+                    refs.append(ref)
+        proxy = get(loaded.state, "informant") == "proxy"
+        said: list[str] = []
+        for ref in refs:
+            text = await self.s.vault.resolve_refs(db, ref)
+            if isinstance(text, str) and text.strip() and pregnancy_stated_now(text, proxy=proxy):
+                said.append(text.strip())
+        if not said:
+            return
+        joined = said[0] if len(said) == 1 else "; ".join(f'{n}. kez: "{t}"' for n, t in enumerate(said, 1))
+        words = await self.s.vault.put_text(db, loaded.session_id, "answer_text", joined)
+        payload: dict[str, Any] = {
+            "run_id": None,
+            "facts": [
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": _PREGNANCY_ITEM,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(said[-1])}],
+                    "source_text_ref": refs[-1],
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                    "told_part": "restated",
+                    "related": [{"item_id": _STATED_OUTSIDE_ITEM, "value": words}],
+                }
+            ],
+            "yellow_review": [],
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": SEX_ITEM,
+            "text_ref": refs[-1],
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
+
     def _child_sex_fill(
         self,
         loaded: Loaded,
@@ -6613,6 +6680,12 @@ class BoothService:
             # her aksam"); a new exact name beside them is added to the list.
             await self._confirm_told_list(db, loaded, str(checked["told_list_gate"]), text)
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
+        if item_id == SEX_ITEM and not skipped:
+            # C-MED (gate of 0d1ff075e), owner rule F-b: his own pregnancy words told before the sex was known
+            # reach his staff line once he answers «erkek» (the engine has dropped their pending "yes").
+            await self.optional(
+                db, loaded, "male_pregnancy_earlier", None, self._male_pregnancy_earlier, db, loaded, mode
+            )
         if item_id == "allergy_more" and not skipped and isinstance(text, str):
             await self._allergy_more_append(db, loaded, text, mode)
         said = text if text is not None else verbatim if question.get("kind") == "free_text" else None

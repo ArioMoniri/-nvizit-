@@ -319,3 +319,47 @@ async def test_a_first_statement_after_red_keeps_red_and_its_staff_line(make_app
         services = app.state.services
         async with services.sessionmaker() as db:
             assert await services.vault.resolve_refs(db, lines[0]["value"]) == SAID
+
+
+@pytest.mark.parametrize(("said", "line"), [("hamileyim", True), ("Eşim hamile, ona da bakılsın", False)])
+async def test_a_pregnancy_told_before_the_sex_then_erkek_writes_his_staff_line_only(
+    make_app, staff_headers, inference, said: str, line: bool
+):
+    """C-MED (first run of this file on d69d20c81), owner rule F-b: «hamileyim» typed before the sex is known,
+    then «erkek»: the pending pregnancy «yes» goes, no pregnancy question follows, and his own words reach the
+    staff line «Gebelikten söz etti…» (``pregnancy_stated_outside``)."""
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")
+        inference.extract_facts = []
+        state = await say(client, sid, text="adet gecikmesi", done=True)
+        q = state["question"]
+        assert q["item_id"] not in ("sex",), q["item_id"]
+        state = await reply(client, sid, q["item_id"], safe_value(q), said, "early")
+        state = await _past_sex_and_age(client, sid, state, {**WOMAN, "sex": "erkek"})
+        asked: list[str] = []
+        n = 0
+        while state["screen"] == "question" and n < 80:
+            n += 1
+            q = state["question"]
+            asked.append(q["item_id"])
+            body = {"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"y{n}"}
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+        assert not set(PREGNANCY_QUESTIONS) & set(asked), asked
+        pending = state.get("pending_confirmations") or []
+        assert not [f for f in pending if f["item_id"] in PREGNANCY_QUESTIONS]
+        log = await events(app, sid)
+        lines = [
+            f["related"][0]
+            for e in log
+            if e.type == "facts_extracted"
+            for f in e.payload.get("facts", [])
+            if f.get("told_part") == "restated"
+        ]
+        assert [r["item_id"] for r in lines] == (["pregnancy_stated_outside"] if line else []), lines
+        if line:
+            services = app.state.services
+            async with services.sessionmaker() as db:
+                assert await services.vault.resolve_refs(db, lines[0]["value"]) == said
