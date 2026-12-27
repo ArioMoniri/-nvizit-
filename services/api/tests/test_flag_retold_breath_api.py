@@ -9,10 +9,14 @@ told text, and «Evet» give RED as in gogus_hastaliklari."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
+from onvizit_devtools.identities import IdentityGenerator
 
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
+from tests.pod import PodInference, case
 from tests.test_answer_integrity import reply
 from tests.test_confirm_redflag import at_narrative, safe_value, say
 from tests.test_medicine_capture import events
@@ -22,6 +26,7 @@ make_app = redflag.make_app
 
 FLAG = "breathless_at_rest"
 WORDS = "Hayır. nefes alamıyorum"
+STORY = "Çarpıntım var, nefes alamıyorum."
 
 
 async def _reply_hit_never_opened(make_app, staff_headers, inference, dept: str, story: str) -> None:
@@ -74,3 +79,41 @@ async def test_kardiyoloji_breathless_reply_hit_not_asked_known_gap(
 
 async def test_noroloji_breathless_reply_hit_not_asked_known_gap(make_app, staff_headers, inference) -> None:
     await _reply_hit_never_opened(make_app, staff_headers, inference, "noroloji", "Başım dönüyor.")
+
+
+async def test_kardiyoloji_story_hit_is_asked_at_once_on_the_pod_and_evet_gives_red(pod_factory) -> None:
+    """FOR THE SIGNING NOTE, flow 2 (the pod), pinned as it behaves: in kardiyoloji with no heart-failure
+    trigger, a story saying «nefes alamıyorum» does NOT wait for the end-check card (as the engine-only pin
+    with a bare told fact does): the story closes on the red flag and the flag is the first question, with
+    its signed told text («... söylediniz. Doğru anladım mı?»). The told card shows the signed label and
+    «Evet», not the patient's words (the fact's span points at them in the story). «Evet»: the signed RED
+    rule ``r_breathless_at_rest`` latches the row red (the pod by owner decision: no RED screen, no core)."""
+    one = case(IdentityGenerator(seed=27280), "kardiyoloji", age=52, sex="M")
+    pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid, STORY)
+    assert state["screen"] == "question" and state["narrative"]["closed_reason"] == "red_flag"
+    q = state["question"]
+    assert q["item_id"] == FLAG and q["told"]["value"] == "yes" and q["told"]["origin"] == "narrative"
+    assert (
+        q["confirm_tr"]
+        == "Şu anda otururken bile nefes almakta çok zorlandığınızı söylediniz. Doğru anladım mı?"
+    )
+    (card,) = [f for f in state["pending_confirmations"] if f["item_id"] == FLAG]
+    assert (card["label_tr"], card["value_tr"]) == ("Dinlenirken ağır nefes darlığı", "Evet")
+    assert "nefes alamıyorum" not in json.dumps(card, ensure_ascii=False)  # the words are not on the card
+    (span,) = card["spans"]
+    assert STORY[span["start"] : span["end"]] == "nefes alamıyorum"
+    state = await pod.answer(sid, FLAG, "yes", 1)
+    # The pod (owner decision): a RED rule only latches the row's red value; the interview goes on.
+    assert state["screen"] == "question" and state["red"] is None
+    state = await pod.drive(sid, state)
+    row = await pod.row(one.person.tc)
+    # The row is red from the signed RED rule over the confirmed «Evet».
+    assert state["screen"] == "story" and state["red"] is None
+    assert row["red"] is True
+    red = json.loads(row["content_json"])["_onvizit"]["red"]
+    assert red["value"] is True
+    assert [(x["rule_id"], x["item_id"], x["answer"]) for x in red["sources"]] == [
+        ("r_breathless_at_rest", FLAG, "Evet")
+    ]
