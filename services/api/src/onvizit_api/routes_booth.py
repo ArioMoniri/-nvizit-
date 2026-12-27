@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, Query, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
 from onvizit_api import answerer as answerer_view
@@ -112,8 +112,21 @@ async def list_languages(request: Request) -> list[dict[str, Any]]:
     return languages.listing(svc.registry, svc.settings)
 
 
-@router.get("/booth/phrases", response_model=Phrases)
-async def booth_phrases(request: Request, lang: str = "tr") -> dict[str, Any]:
+#: ``lang`` of the booth text endpoints: the four patient languages, declared in the schema only. The check
+#: stays the endpoint's own, so a code that is not offered right now (or not a code) keeps answering 422
+#: ``language_unavailable``, which the booth falls back to Turkish on.
+BoothLang = Annotated[str, Query(json_schema_extra={"enum": list(languages.ORDER)})]
+LANG_ERRORS: dict[int | str, dict[str, Any]] = {
+    422: {"description": "language_unavailable: the language is not offered on this booth right now"},
+}
+
+
+@router.get(
+    "/booth/phrases",
+    response_model=Phrases,
+    responses={**LANG_ERRORS, 503: {"description": "phrases_unavailable: the texts could not be read"}},
+)
+async def booth_phrases(request: Request, lang: BoothLang = "tr") -> dict[str, Any]:
     """Assistant phrases for the chat-style booth, ``{id: text}`` in ``lang`` (spoken via POST /tts)."""
     svc = services(request)
     if lang not in languages.enabled(svc.registry, svc.settings):
@@ -125,8 +138,14 @@ async def booth_phrases(request: Request, lang: str = "tr") -> dict[str, Any]:
     return {"lang": lang, "phrases": found}
 
 
-@router.get("/booth/consent-texts")
-async def booth_consent_texts(request: Request, lang: str = "tr") -> dict[str, Any]:
+@router.get(
+    "/booth/consent-texts",
+    responses={
+        **LANG_ERRORS,
+        503: {"description": "consent_texts_unavailable: the consent texts are missing or unreadable"},
+    },
+)
+async def booth_consent_texts(request: Request, lang: BoothLang = "tr") -> dict[str, Any]:
     """The consent texts this booth shows in ``lang``, by sha256 (``{"terms_version", "text_sha256":
     {scope: sha256}}``): the only hashes ``POST /sessions/{id}/consent`` accepts. Scripted clients (the
     go-live check) consent with these, never a placeholder of their own."""

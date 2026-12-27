@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import shutil
+import signal
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -49,6 +53,36 @@ def api_schema(db_url, tmp_path):
 
 schema = schemathesis.pytest.from_fixture("api_schema")
 
+#: Seconds one fuzzed request may take. A request that never returns would be a booth that hangs; without
+#: this bound it used the whole CI shard (90 min) and named nothing.
+CASE_DEADLINE_S = 60
+
+
+class CaseHung(AssertionError):
+    pass
+
+
+@contextlib.contextmanager
+def deadline(case) -> Iterator[None]:
+    """Fail this case by name (method, path, query, body) when it is still running after CASE_DEADLINE_S."""
+
+    def _hung(signum, frame):
+        what = (
+            f"{case.method} {case.formatted_path} did not answer in {CASE_DEADLINE_S} s: "
+            f"query={case.query!r} body={case.body!r}"
+        )
+        # Printed at once: in the log even if the teardown after the raise hangs too.
+        print(f"\ntest_schemathesis: {what}", file=sys.stderr, flush=True)
+        raise CaseHung(what)
+
+    previous = signal.signal(signal.SIGALRM, _hung)
+    signal.alarm(CASE_DEADLINE_S)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
 
 @schema.parametrize()
 @settings(max_examples=8, deadline=None, suppress_health_check=list(HealthCheck))
@@ -67,4 +101,5 @@ def test_no_server_errors(case):
     ):
         ops_token = ISSUER.token("ops", "ops-a", ["platform_operator"], acr="webauthn", amr=["pwd", "hwk"])
         headers["Authorization"] = f"Bearer {ops_token}"
-    case.call_and_validate(headers=headers, checks=[not_a_server_error])
+    with deadline(case):
+        case.call_and_validate(headers=headers, checks=[not_a_server_error])
