@@ -24,7 +24,7 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 #: A typical session per department: the story, the yes/no items answered "yes", the list answers typed.
 SESSIONS: dict[str, dict[str, Any]] = {
     "kardiyoloji": {
-        "story": "İki gündür merdiven çıkarken göğsümde baskı oluyor, nefesim daralıyor. "
+        "story": "İki aydır merdiven çıkarken göğsümde baskı oluyor, nefesim daralıyor. "
         "Tansiyon hastasıyım, sigara içiyorum.",
         "yes": {"current_medicines", "allergies"},
         "lists": {"medicine_list": "Beloc 50 mg günde bir, Coraspin 100", "allergy_list": "penisilin"},
@@ -127,7 +127,10 @@ async def test_told_facts_are_checked_inline_only_where_they_feed_a_red_flag(
     # Sim review r15 M8: a told pain site at the place the orthopaedic "where" answered ("Diz" checked
     # inline, "Sağ diz" told) is the same question: it waits for the end check, never asked twice.
     same_place = {"pain_sites"} if "pain_location" in inline else set()
-    assert not {f["item_id"] for f in end_checks[0]} & (urgent - same_place)
+    # The onset is urgent only by a value that can complete a RED rule (VALUE_GATED_URGENT); a told months
+    # onset completes none (decision 218), so it waits for the end check too.
+    gated = {f["item_id"] for f in end_checks[0] if f["item_id"] == "onset" and f.get("value") == "months"}
+    assert not {f["item_id"] for f in end_checks[0]} & (urgent - same_place - gated)
     # A told fact checked inline is not asked again at the end.
     assert not {f["item_id"] for f in end_checks[0]} & set(inline)
 

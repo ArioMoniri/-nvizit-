@@ -52,20 +52,24 @@ cases:
     expect:
       mode: mixed
       yakinma_origin: model
+      # Decision 218: chest_pain_present and cp_trigger are RED-rule inputs, so template-only: their signed
+      # sentences stand in for the model's.
       kept:
-        - "Hasta göğüs ağrısı tarif ediyor."
+        - "Göğüs ağrısı olduğunu belirtiyor."
         - "Göğüs ağrısı dinlenince geçiyor."
         - "Ağrı baskı veya sıkışma şeklinde."
         - "Ağrı sol kola yayılıyor."
-        - "Ağrı yürürken ya da merdiven çıkarken başlıyor."
+        - "Göğüs ağrısının daha çok ne zaman geldiğini şöyle belirtiyor: yürürken ya da merdiven çıkarken."
         - "Sigara içiyor."
         - "Çarpıntı olmadığını belirtiyor."
         - "Dinlenirken 20 dakikadan uzun göğüs ağrısı olmadığını belirtiyor."
         - "Toplam 20 yıl, günde yaklaşık 10 sigara içtiğini söylüyor."
       dropped:
+        - "Hasta göğüs ağrısı tarif ediyor."
+        - "Ağrı yürürken ya da merdiven çıkarken başlıyor."
         - "Çarpıntı tarif ediyor."
         - "Göğüs ağrısı için aspirin kullanıyor."
-      rejected: {term_not_in_facts: 1, polarity: 1, template_only: 1}
+      rejected: {term_not_in_facts: 1, polarity: 1, template_only: 4}
   - id: note-kar-02
     story: sb-kar-01
     model:
