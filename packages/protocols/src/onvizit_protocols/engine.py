@@ -833,6 +833,9 @@ class SessionEngine:
             evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s.start}-{s.end}"} for s in f.spans]
             for item_id, value in staff:
                 self._record(acc, item_id, value, evidence, "narrative")
+            # Not refused (C-MED, pregnancy API tests on d69d20c81): the API stores only the facts the engine
+            # does not refuse, so a refusal lost his staff line at the booth. The fact opens nothing.
+            return True
         self._drop_fact(acc, e, index, "male_patient")
         return True
 
@@ -1911,10 +1914,12 @@ class SessionEngine:
             "restated_once" if f.item_id in acc.restated else "after_red" if acc.red is not None else None
         )
         if reason is not None:
-            # The staff line only (the API's value holds every statement so far): never asked again.
+            # The staff line only (the API's value holds every statement so far): never asked again. The fact
+            # is no pending told fact, but it is not refused either (C-MED, pregnancy API tests on d69d20c81):
+            # the API leaves refused facts out of the event it stores (``BoothService._admitted_facts``), so a
+            # refusal here lost the staff line at the booth; kept, the stored event records it on replay.
             for item_id, value in related:
                 self._record(acc, item_id, value, evidence, "narrative")
-            self._drop_fact(acc, e, n, reason)
             return
         acc.restated.add(f.item_id)
         # The follow-ups of the "no" stay until the check is answered (never asked twice on a second "no");

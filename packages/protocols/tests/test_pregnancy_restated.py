@@ -343,3 +343,69 @@ def test_cmed_a3_without_a_statement_no_pregnancy_question_outside_the_gate(
             break
         state = engine.replay(log.events)
     assert "pregnancy" not in asked, asked
+
+
+@pytest.mark.parametrize("kind", ["again", "after"])
+def test_a_staff_line_only_statement_is_never_refused(
+    engine: SessionEngine, repo: PackRegistry, kind: str
+) -> None:
+    """C-MED (pregnancy API tests on d69d20c81): a later statement (``restated_once``) and one after RED
+    (``after_red``) keep their staff line and are never a refused fact, since the API stores only the facts
+    the engine keeps (``_admitted_facts``); no question is put again, and the triage is the visit's without
+    it."""
+    asked, state = _visit(engine, repo, "yes", **{kind: True})
+    _, plain = _visit(engine, repo, "yes")
+    assert state.answers["pregnancy_stated_later"]["value"] == JOINED
+    assert not [r for r in state.rejected_events if r.get("reason") in {"restated_once", "after_red"}]
+    assert sum(1 for item_id, c in asked if item_id == "pregnancy" and c) == 1  # the one re-ask only
+    assert state.triage["level"] == plain.triage["level"]
+    assert (state.question or {}).get("item_id") == (plain.question or {}).get("item_id")
+    assert not [f for f in state.pending_confirmations if f["item_id"] == "pregnancy"]
+
+
+def test_a_first_statement_after_red_takes_the_after_red_branch(
+    engine: SessionEngine, repo: PackRegistry
+) -> None:
+    """C-MED (pregnancy API tests on d69d20c81, the ``after_red`` branch on its own): «Hayır» to the
+    pregnancy, RED from the end-check edit of a red flag (kadin_dogum asks its headache flags before the
+    pregnancy), then the first statement. The line is kept, nothing is refused, nothing is asked, RED stays
+    the same RED, and no pregnancy fact waits for the end check."""
+    log = Log()
+    log.add("session_started", department_booked="kadin_dogum", language="tr", flow=1)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kadin_dogum")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    log.add(
+        "facts_extracted",
+        text_ref="t1",
+        source="typed",
+        facts=[
+            {
+                "fact_id": "s1",
+                "item_id": "headache_present",
+                "value": "yes",
+                "spans": [{"start": 0, "end": 4}],
+            }
+        ],
+    )
+    log.answer("sex", "kadin")
+    log.answer("age_years", 29)
+    state = engine.replay(log.events)
+    for _ in range(90):
+        q = state.question
+        if state.screen != "question" or q is None:
+            break
+        log.answer(q["item_id"], "no" if q["item_id"] == "pregnancy" else _default(repo, q["item_id"]))
+        state = engine.replay(log.events)
+    assert state.answers["pregnancy"]["value"] == "no" and state.red is None
+    log.add("summary_edited", item_id="ha_thunderclap", value="yes")
+    state = engine.replay(log.events)
+    assert state.red is not None
+    before = (state.red, state.triage["level"], state.screen, (state.question or {}).get("item_id"))
+    _stated(log, 1, None, "pregnancy_stated_later", SAID)
+    after = engine.replay(log.events)
+    assert after.answers["pregnancy_stated_later"]["value"] == SAID
+    assert after.answers["pregnancy"]["value"] == "no"  # not taken back after RED
+    assert not after.rejected_events[len(state.rejected_events) :]
+    assert (after.red, after.triage["level"], after.screen, (after.question or {}).get("item_id")) == before
+    assert not [f for f in after.pending_confirmations if f["item_id"] == "pregnancy"]
