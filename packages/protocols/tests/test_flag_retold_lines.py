@@ -1,8 +1,8 @@
 """C-MED re-ask ruling: the owner-approved staff lines of ``_onvizit.retold`` (``previsit.retold_lines``),
 one per reason, word for word, and their place on the Records card (the told-denied «Dikkat» block). The
 mapping is total: every reason the engine (or the row's stop write) can give has exactly one approved
-string, or is one of the two left with no line (``history`` by ruling; ``answered_otherwise`` awaiting
-wording)."""
+string (``answered_otherwise``: the re-asked line with the answer the item got, or the catch-all), or is
+``history``, data only by ruling."""
 
 from __future__ import annotations
 
@@ -69,11 +69,26 @@ def test_the_mapping_is_total() -> None:
     assert unanswered | {"timeout"} == {*UNANSWERED, "answered_otherwise"}  # timeout: the row's stop write
     for reason in not_reasked - previsit.RETOLD_NO_LINE:
         assert reason in previsit.RETOLD_NOT_REASKED_REASON_TR, reason
-    for reason in (unanswered | {"timeout", "left"}) - previsit.RETOLD_NO_LINE:
+    for reason in (unanswered | {"timeout", "left"}) - previsit.RETOLD_NO_LINE - {"answered_otherwise"}:
         assert reason in previsit.RETOLD_UNANSWERED_REASON_TR, reason
-    assert previsit.RETOLD_NO_LINE == {"history", "answered_otherwise"}
-    with pytest.raises(KeyError):
-        previsit.retold_lines([_entry("unanswered", "new_reason")])
+    assert previsit.RETOLD_NO_LINE == {"history"}
+    assert previsit.RETOLD_ANSWERED_OTHERWISE == "answered_otherwise"  # the answer's label, or the catch-all
+
+
+def test_an_unmapped_reason_never_fails_the_row() -> None:
+    """Verifier pass 3: the row write never fails on a line. A reason with no approved words (the test
+    above fails CI for any the engine gives) takes the approved catch-all when unanswered, and has no line
+    (the data entry stays) when not re-asked."""
+    [line] = previsit.retold_lines([_entry("unanswered", "power_cut")])
+    assert line["text_tr"] == f"{HEAD} Yeniden soruldu; yanıt: yanıt alınamadı (yanıt kaydedilemedi)."
+    assert previsit.retold_lines([_entry("not_reasked", "new_reason")]) == []
+
+
+@pytest.mark.parametrize("words", [None, ""])
+def test_no_words_no_line(words: str | None) -> None:
+    """Current behaviour, pinned as is (the gate decides on any wording): the reply's words could not be
+    read back (``words`` null): no line; the row's data entry stays."""
+    assert previsit.retold_lines([{**_entry("answered", None, "Evet"), "words": words}]) == []
 
 
 def test_answered_line() -> None:
@@ -95,8 +110,17 @@ def test_not_reasked_line(reason: str, neden: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("status", "reason"), [("not_reasked", "history"), ("unanswered", "answered_otherwise")]
+    ("answer", "yanit"),
+    [("Hayır", "Hayır"), ("Evet", "Evet"), (None, "yanıt alınamadı (yanıt kaydedilemedi)")],
 )
+def test_answered_otherwise_line(answer: str | None, yanit: str) -> None:
+    """Gate ruling: the re-asked line with the answer the item got (the patient's own list «hiçbiri» or a
+    told card they confirmed), else the catch-all; no new wording."""
+    [line] = previsit.retold_lines([_entry("unanswered", "answered_otherwise", answer)])
+    assert line["text_tr"] == f"{HEAD} Yeniden soruldu; yanıt: {yanit}."
+
+
+@pytest.mark.parametrize(("status", "reason"), [("not_reasked", "history")])
 def test_no_line(status: str, reason: str) -> None:
     assert previsit.retold_lines([_entry(status, reason)]) == []
     assert previsit.retold_lines([_entry("reasked", None)]) == []  # still waiting: no line yet

@@ -20,14 +20,16 @@ the words of a later reply state plainly is asked again once (``Fact.retold``,
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from eventlog import Log
 from test_r9_reader import REG
 
-from onvizit_protocols import SessionEngine
+from onvizit_protocols import SessionEngine, previsit
 
 ENGINE = SessionEngine(REG)
 SPEECH = "sudden_speech_difficulty"
@@ -358,7 +360,8 @@ def test_a_list_denial_during_the_re_ask_is_not_its_answer() -> None:
     state = ENGINE.replay(log.events)
     entry = _entry(state)
     assert state.answers[SPEECH]["value"] == "no"
-    assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", None)
+    assert (entry["status"], entry["reason"]) == ("unanswered", "answered_otherwise")
+    assert entry["answer"]["value"] == "no"  # gate ruling: the patient's own answer, for the staff line
 
 
 def test_a_confirmed_told_fact_is_not_the_re_asks_answer() -> None:
@@ -366,6 +369,18 @@ def test_a_confirmed_told_fact_is_not_the_re_asks_answer() -> None:
     log.add("fact_decided", fact_id="r1", decision="confirm")
     state = ENGINE.replay(log.events)
     entry = _entry(state)
+    assert (entry["status"], entry["reason"]) == ("unanswered", "answered_otherwise")
+    assert entry["answer"]["value"] == "yes" and state.red is not None  # today's RED path
+
+
+def test_an_answer_not_the_patients_own_gives_no_answer_for_the_line() -> None:
+    """Gate ruling: the item got its answer from a source that is not the patient's own (here a card edit,
+    ``narrative_edit``): no answer is kept, so the staff line has the catch-all."""
+    log = _retold(_noroloji())
+    log.add("fact_decided", fact_id="r1", decision="edit", value="no")
+    state = ENGINE.replay(log.events)
+    entry = _entry(state)
+    assert state.answers[SPEECH]["source"] not in ("answer", "narrative")
     assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", None)
 
 
@@ -524,3 +539,99 @@ def test_history_items_are_never_asked_again_even_with_words() -> None:
         )
         reached.add(item_id)
     assert {"pregnancy", "diabetes", "sickle_cell"} <= reached
+
+
+@pytest.mark.parametrize("gate", ["child_belly_pain", "child_fever"])
+def test_pediatri_gates_are_re_asked_on_a_parents_visit(gate: str) -> None:
+    """Gate ruling (proxy = patient): pediatri's complaint gates, answered «Hayır» by the parent (the normal
+    case there), then described in the parent's words: taken back and asked again."""
+    log = Log()
+    log.add("session_started", department_booked="pediatri", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="pediatri")
+    log.add("answerer_set", answerer="parent", reason="start")
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    log.add("facts_extracted", facts=[], yellow_review=[])
+    log.answer(gate, "no")
+    assert ENGINE.replay(log.events).answers[gate]["by"] == "parent"
+    state = ENGINE.replay(_retold(log, gate).events)
+    assert gate in retold_gates_of("pediatri")
+    assert gate not in state.answers and state.question["item_id"] == gate
+    assert _entry(state, gate)["status"] == "reasked"
+
+
+def retold_gates_of(dept: str) -> frozenset[str]:
+    from onvizit_protocols.engine import retold_gates
+
+    return frozenset(retold_gates(REG.pack(dept)))
+
+
+def test_a_gate_confirmed_on_its_told_card_gives_evet_for_the_line() -> None:
+    """Verifier pass 3: a re-asked gate (not a red flag) confirmed on its told card instead of answered:
+    ``answered_otherwise`` with the patient's «Evet» kept for the line; the red flags it opens come next."""
+    gate = "chest_pain_present"
+    log = _retold(_to("kardiyoloji", gate), gate)
+    log.add("fact_decided", fact_id="r1", decision="confirm")
+    state = ENGINE.replay(log.events)
+    entry = _entry(state, gate)
+    assert (entry["status"], entry["reason"], entry["answer"]["value"]) == (
+        "unanswered",
+        "answered_otherwise",
+        "yes",
+    )
+    assert REG.pack("kardiyoloji").items[state.question["item_id"]].red_flag
+
+
+def _derived_speech_pack() -> Any:
+    """noroloji with the speech flag made derived from the allergies answer (no signed pack has a derived
+    item that is a red flag or a gate: this is the only way to reach the rule)."""
+    pack = REG.pack("noroloji")
+    fake = copy.copy(pack)
+    items = dict(pack.items)
+    items[SPEECH] = items[SPEECH].model_copy(update={"derived_from": "allergies"})
+    object.__setattr__(fake, "items", items)
+    return fake
+
+
+def test_a_derived_no_is_own_only_when_every_input_is_the_patients() -> None:
+    """Medical gate ruling: a «Hayır» derived from answers may be taken back only when every input answer
+    is the patient's own; any staff, appointment or edit input makes it ``not_own_answer`` (not asked
+    again; the line «"Hayır" yanıtı hastadan gelmedi»)."""
+    from onvizit_protocols.engine import _Acc
+
+    fake = _derived_speech_pack()
+    acc = _Acc()
+    acc.extraction_done = True
+    own = {"value": "no", "source": "answer", "evidence": []}
+    acc.answers = {SPEECH: own, "allergies": own}
+    assert SessionEngine._retold_open(acc, SPEECH, fake) is None  # own inputs: re-askable
+    acc.answers["allergies"] = {"value": "no", "source": "edit", "evidence": []}
+    assert SessionEngine._retold_open(acc, SPEECH, fake) == "not_own_answer"
+    [line] = previsit.retold_lines(
+        [
+            {
+                "item_id": SPEECH,
+                "words": "w",
+                "status": "not_reasked",
+                "reason": "not_own_answer",
+                "answer": None,
+            }
+        ]
+    )
+    assert line["text_tr"].endswith("Yeniden sorulmadı («Hayır» yanıtı hastadan gelmedi).")
+
+
+def test_a_derived_items_words_are_dropped_before_the_re_ask() -> None:
+    """Why no derived «Hayır» is re-asked today: a reply fact for a derived item is dropped
+    (``derived_item``) before the re-ask path, in every pack."""
+
+    class Reg:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(REG, name)
+
+        def pack(self, dept: str) -> Any:
+            return _derived_speech_pack() if dept == "noroloji" else REG.pack(dept)
+
+    state = SessionEngine(Reg()).replay(_retold(_noroloji()).events)
+    assert [r["reason"] for r in state.rejected_events][-1:] == ["derived_item"]
+    assert state.retold_flags == []

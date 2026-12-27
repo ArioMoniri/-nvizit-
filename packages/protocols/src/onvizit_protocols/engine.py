@@ -298,6 +298,10 @@ def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
 #: warning-sign background questions (a pregnancy, diabetes, dialysis, sickle cell, a recent chemotherapy)
 #: are the patient's background, not a symptom they denied.
 COMPLAINT_SECTIONS = frozenset({"complaint", "details"})
+#: C-MED gate ruling: the answer sources that are the patient's own when an item a re-ask waits on gets an
+#: answer elsewhere (``answered_otherwise``): their own answer (a list's «hiçbiri» included) and a told card
+#: they confirmed. Any other source (a card edit, staff entry, the appointment) is not.
+RETOLD_OWN_SOURCES = frozenset({"answer", "narrative"})
 
 
 def retold_gates(pack: CompiledPack) -> frozenset[str]:
@@ -1837,7 +1841,7 @@ class SessionEngine:
                 )
 
     @staticmethod
-    def _retold_open(acc: _Acc, item_id: str) -> str | None:
+    def _retold_open(acc: _Acc, item_id: str, pack: CompiledPack | None = None) -> str | None:
         """C-MED re-ask ruling: why a «Hayır» restated in a reply's words may NOT be taken back now, or None
         when it may. Only in the question phase (never at RED, a flow-2 red mark included; never once the
         end check began, on the told facts' screen, after finishing early or the safety-only path, or at
@@ -1853,6 +1857,13 @@ class SessionEngine:
         if old.get("source") != "answer":
             # Medical gate ruling: a companion's or parent's «Hayır» and a list denial («hiçbiri») are the
             # patient's own (proxy = patient); an edit or an appointment's value is not.
+            return "not_own_answer"
+        item = pack.items.get(item_id) if pack is not None else None
+        if item is not None and any(
+            (acc.answers.get(src) or {}).get("source", "answer") != "answer" for src in derived_sources(item)
+        ):
+            # Medical gate ruling: a «Hayır» derived from answers is the patient's own only when every input
+            # answer is (staff entry, the appointment or someone else's edit in any input: not own).
             return "not_own_answer"
         if item_id == acc.open_presentation:
             return "on_screen"
@@ -1871,10 +1882,10 @@ class SessionEngine:
         answer path, a second «Hayır» stands and is never asked a third time. A re-ask left unanswered (the
         card rejected, finished early, the safety-only path, left) gives the original «Hayır» back
         (:meth:`_settle_retold`). The told "yes" is never triage by itself (P2); only raises. True when the
-        fact was taken (a re-ask, or the words kept with no re-ask: never a rejection, so the API keeps the
-        event); False when it is no such fact (not answered «Hayır», or the item's words were kept before),
-        and it goes the old way (dropped, ``item_covered``). The original ``answer_recorded`` stays in the
-        log. From the log only (P15)."""
+        fact was taken (a re-ask, or the words kept with no re-ask); False when it is no such fact (not
+        answered «Hayır», or the item's words were kept before). Either way the fact is never refused (the
+        caller ignores the result: the booth's turn never fails on a retold fact); a fact not taken is let
+        go. The original ``answer_recorded`` stays in the log. From the log only (P15)."""
         item = pack.items.get(f.item_id)
         old = acc.answers.get(f.item_id)
         if (
@@ -1889,7 +1900,7 @@ class SessionEngine:
         spans = [{"start": s.start, "end": s.end} for s in f.spans]
         # Medical gate: a history gate (the pregnancy above all) is never asked again; its words are data.
         asked_again = item.red_flag or f.item_id in retold_gates(pack)
-        why = self._retold_open(acc, f.item_id) if asked_again else "history"
+        why = self._retold_open(acc, f.item_id, pack) if asked_again else "history"
         acc.retold[f.item_id] = {
             "item_id": f.item_id,
             "gate": not item.red_flag,
@@ -1926,10 +1937,13 @@ class SessionEngine:
                 continue
             if now is not None:
                 # An answer the re-ask did not get (a list's denial, a confirmed told fact): it stands; the
-                # re-ask was never answered.
+                # re-ask was never answered. Gate ruling: the staff line gives the answer the item got when
+                # it is the patient's own (``RETOLD_OWN_SOURCES``), kept as it was; otherwise none.
                 if pending:
                     fact.status = "superseded"
                 entry["status"], entry["reason"] = "unanswered", "answered_otherwise"
+                if now.get("source") in RETOLD_OWN_SOURCES:
+                    entry["answer"] = copy.deepcopy(now)
                 continue
             if fact is not None and fact.status == "rejected":
                 reason = "card_rejected"

@@ -175,3 +175,52 @@ async def test_kardiyoloji_chest_pain_gate_is_asked_again_with_its_signed_questi
     assert "göğsüm sıkışıyor" in entry["words"]
     (line,) = retold_lines(found)
     assert line["text_tr"] == LINE.replace("{sözler}", entry["words"]).replace("{yanıt}", "Evet")
+
+
+@pytest.mark.parametrize(
+    ("gate", "words", "seed"), [("child_fever", "Hayır, ama dün akşam ateşi çıktı", 27105)]
+)
+async def test_pediatri_gate_is_asked_again_on_a_parents_visit(
+    pod_factory, gate: str, words: str, seed: int
+) -> None:
+    """Gate ruling (proxy = patient): in pediatri the parent is always the informant (the API's
+    ``proxy_informant``: "there the parent is always the informant"; the questions are signed to the
+    parent, "Çocuğunuzun ..."), the normal case there. A complaint gate the parent answered «Hayır» and
+    whose words later say it is asked again, with its signed question; the row carries the approved line.
+    child_belly_pain is pinned in the engine (``test_pediatri_gates_are_re_asked_on_a_parents_visit``):
+    this visit's story does not reach it."""
+    one = case(IdentityGenerator(seed=seed), "pediatri", age=6, sex="F")
+    pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
+    texts: dict[str, str] = {}
+    state = {"gate": 0, "words": False}
+
+    def policy(booth: Any, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        item_id = q["item_id"]
+        if skip:
+            return {**body_of(q, None), "skipped": True}
+        if item_id == gate:
+            state["gate"] += 1
+            texts[gate] = q["text_tr"]
+            return body_of(q, "no" if not state["words"] else "yes")
+        if state["gate"] and not state["words"] and q["kind"] == "yes_no":
+            state["words"] = True
+            return body_of(q, "no", words)
+        value = safe_value(q)
+        return body_of(q, value, value if q["kind"] == "free_text" else None)
+
+    sid, code = await visit(pod, one.person.tc, policy, "Kızım iki gündür halsiz.")
+    assert code == "done" and sid is not None, code
+    log = await log_of(pod, sid)
+    shown = presented(log)
+    assert shown.count(gate) == 2, shown
+    assert texts[gate] == REGISTRY.pack("pediatri").items[gate].text_tr
+    found = extras(await pod.row(one.person.tc))
+    (entry,) = found["retold"]
+    assert (entry["item_id"], entry["gate"], entry["status"], entry["answer"]) == (
+        gate,
+        True,
+        "answered",
+        "Evet",
+    )
+    (line,) = retold_lines(found)
+    assert line["text_tr"] == LINE.replace("{sözler}", entry["words"]).replace("{yanıt}", "Evet")

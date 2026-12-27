@@ -54,6 +54,9 @@ def expected(words: str, status: str, reason: str | None, answer: str | None = N
     head = HEAD.replace("{sözler}", words)
     if status == "answered":
         return f"{head}Yeniden soruldu; yanıt: {answer}."
+    if status == "unanswered" and reason == "answered_otherwise":
+        # Gate ruling: the answer the item got (the patient's own), else the catch-all; no new wording.
+        return f"{head}Yeniden soruldu; yanıt: {answer or 'yanıt alınamadı (yanıt kaydedilemedi)'}."
     if status == "unanswered":
         return f"{head}Yeniden soruldu; yanıt: yanıt alınamadı ({UNANSWERED[str(reason)]})."
     return f"{head}Yeniden sorulmadı ({NOT_REASKED[str(reason)]})."
@@ -139,6 +142,7 @@ CASES = (
     [("answered", None, "Evet")]
     + [("unanswered", r, None) for r in sorted(UNANSWERED)]
     + [("not_reasked", r, None) for r in sorted(NOT_REASKED)]
+    + [("unanswered", "answered_otherwise", a) for a in ("Hayır", "Evet", None)]
 )
 
 
@@ -178,3 +182,103 @@ async def test_history_words_have_no_line(pod_factory, monkeypatch: pytest.Monke
     entry, lines = on_row(row)
     assert (entry["status"], entry["reason"]) == ("not_reasked", "history")
     assert "konuşamıyorum" in entry["words"] and lines == []  # the words in the row's data, no staff line
+
+
+async def _decide_told_card(pod_factory: Any, seed: int, decision: dict[str, Any]) -> tuple[Any, dict, list]:
+    """At the re-ask, the told card of the speech flag decided on the confirmations endpoint instead of
+    answering the question; the visit then runs to its end."""
+    pod, one = _pod(pod_factory, seed)
+    sid, state = await at_re_ask(pod, one.person.tc)
+    told = state["question"]["told"]
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/confirmations",
+        json={"decisions": [{"fact_id": told["fact_id"], **decision}]},
+    )
+    assert r.status_code == 200, r.text
+    state = await pod.drive(sid, r.json())
+    assert state["screen"] == "story", state["screen"]
+    row = await pod.row(one.person.tc)
+    entry, lines = on_row(row)
+    return row, entry, lines
+
+
+async def test_a_confirmed_told_card_at_the_re_ask_gives_evet_and_red(pod_factory) -> None:
+    """Gate ruling (answered_otherwise): the patient confirmed the told card rather than answering the
+    re-ask: the re-asked line with «Evet», and the row is red (today's RED path)."""
+    row, entry, lines = await _decide_told_card(pod_factory, 27250, {"decision": "confirm"})
+    assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", "Evet")
+    assert lines == [expected(entry["words"], "unanswered", "answered_otherwise", "Evet")]
+    assert in_dikkat(row, lines[0]) and row["red"] is True
+
+
+async def test_an_edited_told_card_at_the_re_ask_gives_the_catch_all(pod_factory) -> None:
+    """Gate ruling: an answer that is not the patient's own (a card edit, ``narrative_edit``): the
+    re-asked line with the catch-all «yanıt alınamadı (yanıt kaydedilemedi)»."""
+    row, entry, lines = await _decide_told_card(
+        pod_factory, 27251, {"decision": "edit", "value": {"text": "Hayır"}}
+    )
+    assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", None)
+    assert lines == [expected(entry["words"], "unanswered", "answered_otherwise", None)]
+    assert lines[0].endswith("yanıt: yanıt alınamadı (yanıt kaydedilemedi).") and in_dikkat(row, lines[0])
+
+
+async def test_an_unknown_stop_reason_still_writes_the_row_with_the_catch_all(
+    pod_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifier pass 3: a row write never fails on a retold line. A stop whose reason has no approved
+    words (here the idle sweep's, mapped to an unknown one) writes the row with the approved catch-all."""
+    monkeypatch.setattr(staff_view, "_STOP_REASON", {"abandoned": "left", "timeout": "power_cut"})
+    pod, one = _pod(pod_factory, 27260)
+    await save_incomplete(pod)
+    await at_re_ask(pod, one.person.tc)
+    later = utcnow() + dt.timedelta(minutes=pod.services.settings.idle_minutes + 1)
+    assert await pod.services.previsit.sweep_idle(now=later) == 1
+    row = await pod.row(one.person.tc)
+    entry, lines = on_row(row)
+    assert (entry["status"], entry["reason"]) == ("unanswered", "power_cut")
+    assert lines == [
+        HEAD.replace("{sözler}", entry["words"])
+        + "Yeniden soruldu; yanıt: yanıt alınamadı (yanıt kaydedilemedi)."
+    ]
+    assert in_dikkat(row, lines[0])
+
+
+async def test_words_that_cannot_be_read_back_keep_the_entry_without_a_line(
+    pod_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Current behaviour, pinned as is (the gate decides on any wording): the reply's stored text cannot
+    be read back (the vault read of that reply fails): the row is still written; the entry stays with
+    ``words`` null and has no line."""
+    import uuid
+
+    from onvizit_api import eventstore
+    from onvizit_api.vault import parse_text_ref
+
+    pod, one = _pod(pod_factory, 27261)
+    sid, state = await at_re_ask(pod, one.person.tc)
+    async with pod.services.sessionmaker() as db:
+        log = await eventstore.load(db, uuid.UUID(sid))
+    (said,) = [
+        f["source_text_ref"]
+        for e in log
+        if e.type == "facts_extracted"
+        for f in e.payload.get("facts") or []
+        if f.get("retold")
+    ]
+    lost = parse_text_ref(said)
+    vault = pod.services.vault
+    real_get = vault.get
+
+    async def get(db: Any, ref: Any) -> Any:
+        if ref == lost:
+            raise RuntimeError("vault read failed")
+        return await real_get(db, ref)
+
+    monkeypatch.setattr(vault, "get", get)
+    state = await pod.drive(sid, state)
+    assert state["screen"] == "story", state["screen"]
+    row = await pod.row(one.person.tc)
+    found = json.loads(row["content_json"])["_onvizit"]
+    (entry,) = found["retold"]
+    assert entry["item_id"] == SPEECH and entry["words"] is None and entry["status"] == "answered"
+    assert not [x for x in found.get("staff_lines") or [] if str(x.get("rule_id")).startswith("retold_")]

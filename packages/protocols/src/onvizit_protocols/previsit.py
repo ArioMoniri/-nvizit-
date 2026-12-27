@@ -18,6 +18,7 @@ The steps, in order:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -32,6 +33,8 @@ from .staff_lines import staff_line_entries
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
 from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
+
+_log = logging.getLogger(__name__)
 
 __all__ = [
     "OWN_LANGUAGE_TR",
@@ -272,9 +275,13 @@ RETOLD_NOT_REASKED_REASON_TR: Mapping[str, str] = {
     "on_screen": "soru o anda ekrandaydı",
     "waiting": "aynı bilgi zaten onay bekliyordu",
 }
-#: Reasons with no line: ``history`` by ruling (a history item's words are data only); ``answered_otherwise``
-#: (an answer the re-ask did not get: a list's denial, a confirmed told fact) has no approved wording yet.
-RETOLD_NO_LINE = frozenset({"history", "answered_otherwise"})
+#: The one reason with no line: ``history`` by ruling (a history item's words are data only).
+RETOLD_NO_LINE = frozenset({"history"})
+#: Gate ruling (no new wording): an item the re-ask waited on that got its answer elsewhere has the re-asked
+#: line with that answer's signed label when the answer is the patient's own (their list's «hiçbiri»: «Hayır»;
+#: a told card they confirmed: «Evet»), else ``{yanıt}`` is the catch-all «yanıt alınamadı (yanıt
+#: kaydedilemedi)» (the reason ``not_answered``'s words).
+RETOLD_ANSWERED_OTHERWISE = "answered_otherwise"
 #: ``_onvizit.retold[].kind`` and the prefix of the line's own id (``retold_<item_id>``).
 RETOLD = "retold"
 
@@ -286,8 +293,10 @@ def retold_line(words: str, answer_tr: str) -> str:
 
 def retold_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The staff lines of ``_onvizit.retold``: one per entry with words, in the approved wording of its
-    status and reason; none for a reason of :data:`RETOLD_NO_LINE`. Raises ``KeyError`` on a reason with no
-    approved words (the mapping is total; a new reason never falls through silently)."""
+    status and reason; none for a reason of :data:`RETOLD_NO_LINE`, nor for an entry with no words (the
+    data entry stays). Never raises (a row write never fails on a line): a reason with no approved words
+    (``test_the_mapping_is_total`` keeps the mapping total) is logged; an unanswered one takes the approved
+    catch-all («yanıt alınamadı (yanıt kaydedilemedi)»), a not-re-asked one has no line."""
     out = []
     for e in entries:
         status, reason, words = e.get("status"), e.get("reason"), e.get("words")
@@ -295,13 +304,22 @@ def retold_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
             continue
         if status == "answered":
             text = retold_line(str(words), str(e["answer"]))
+        elif status == "unanswered" and reason == RETOLD_ANSWERED_OTHERWISE and e.get("answer"):
+            text = retold_line(str(words), str(e["answer"]))
         elif status == "unanswered":
-            answer = RETOLD_UNANSWERED_TR.replace("{neden}", RETOLD_UNANSWERED_REASON_TR[str(reason)])
+            why = "not_answered" if reason == RETOLD_ANSWERED_OTHERWISE else str(reason)
+            if why not in RETOLD_UNANSWERED_REASON_TR:
+                _log.warning("retold_reason_unmapped status=unanswered reason=%s", why)
+                why = "not_answered"
+            answer = RETOLD_UNANSWERED_TR.replace("{neden}", RETOLD_UNANSWERED_REASON_TR[why])
             text = retold_line(str(words), answer)
-        else:
+        elif str(reason) in RETOLD_NOT_REASKED_REASON_TR:
             text = RETOLD_NOT_REASKED_LINE_TR.replace("{sözler}", str(words)).replace(
                 "{neden}", RETOLD_NOT_REASKED_REASON_TR[str(reason)]
             )
+        else:
+            _log.warning("retold_reason_unmapped status=%s reason=%s", status, reason)
+            continue
         out.append({"rule_id": f"{RETOLD}_{e['item_id']}", "item_ids": [str(e["item_id"])], "text_tr": text})
     return out
 
