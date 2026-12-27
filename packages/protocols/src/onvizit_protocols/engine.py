@@ -299,9 +299,12 @@ def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
 #: are the patient's background, not a symptom they denied.
 COMPLAINT_SECTIONS = frozenset({"complaint", "details"})
 #: C-MED gate ruling: the answer sources that are the patient's own when an item a re-ask waits on gets an
-#: answer elsewhere (``answered_otherwise``): their own answer (a list's «hiçbiri» included) and a told card
-#: they confirmed. Any other source (a card edit, staff entry, the appointment) is not.
-RETOLD_OWN_SOURCES = frozenset({"answer", "narrative"})
+#: answer elsewhere (``answered_otherwise``): their own answer (a list's «hiçbiri» included), a told card
+#: they confirmed, and a told card they edited on the confirm screen (``narrative_edit``: owner ruling, the
+#: patient's own edit is their own answer; ``fact_decided`` is written only from the booth, by the patient's
+#: confirmations or the list check, never by staff). Any other source (a summary edit or correction
+#: ``summary_edited``, the appointment) is not.
+RETOLD_OWN_SOURCES = frozenset({"answer", "narrative", "narrative_edit"})
 
 
 def retold_gates(pack: CompiledPack) -> frozenset[str]:

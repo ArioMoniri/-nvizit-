@@ -373,14 +373,28 @@ def test_a_confirmed_told_fact_is_not_the_re_asks_answer() -> None:
     assert entry["answer"]["value"] == "yes" and state.red is not None  # today's RED path
 
 
-def test_an_answer_not_the_patients_own_gives_no_answer_for_the_line() -> None:
-    """Gate ruling: the item got its answer from a source that is not the patient's own (here a card edit,
-    ``narrative_edit``): no answer is kept, so the staff line has the catch-all."""
+@pytest.mark.parametrize(("value", "red"), [("no", False), ("yes", True)])
+def test_the_patients_own_edit_of_the_told_card_is_their_answer_for_the_line(value: str, red: bool) -> None:
+    """Owner ruling: the patient editing the told card on the confirm screen (``fact_decided`` edit, source
+    ``narrative_edit``) is their own answer: the line takes it («Hayır»; «Evet» → the RED path)."""
     log = _retold(_noroloji())
-    log.add("fact_decided", fact_id="r1", decision="edit", value="no")
+    log.add("fact_decided", fact_id="r1", decision="edit", value=value)
     state = ENGINE.replay(log.events)
     entry = _entry(state)
-    assert state.answers[SPEECH]["source"] not in ("answer", "narrative")
+    assert state.answers[SPEECH]["source"] == "narrative_edit"
+    assert (entry["status"], entry["reason"]) == ("unanswered", "answered_otherwise")
+    assert entry["answer"]["value"] == value and entry["answer"]["source"] == "narrative_edit"
+    assert (state.red is not None) is red
+
+
+def test_a_summary_edit_is_not_the_patients_own_answer_for_the_line() -> None:
+    """Gate ruling, unchanged: an answer from a source that is not own (``summary_edited``: the summary's
+    edit or correction, source ``edit``) keeps no answer, so the staff line has the catch-all."""
+    log = _retold(_noroloji())
+    log.add("summary_edited", item_id=SPEECH, value="no")
+    state = ENGINE.replay(log.events)
+    entry = _entry(state)
+    assert state.answers[SPEECH]["source"] == "edit"
     assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", None)
 
 

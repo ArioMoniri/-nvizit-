@@ -211,15 +211,20 @@ async def test_a_confirmed_told_card_at_the_re_ask_gives_evet_and_red(pod_factor
     assert in_dikkat(row, lines[0]) and row["red"] is True
 
 
-async def test_an_edited_told_card_at_the_re_ask_gives_the_catch_all(pod_factory) -> None:
-    """Gate ruling: an answer that is not the patient's own (a card edit, ``narrative_edit``): the
-    re-asked line with the catch-all «yanıt alınamadı (yanıt kaydedilemedi)»."""
+@pytest.mark.parametrize(
+    ("seed", "said", "label", "red"), [(27270, "Hayır", "Hayır", False), (27271, "Evet", "Evet", True)]
+)
+async def test_the_patients_own_edit_of_the_told_card_at_the_re_ask_is_their_answer(
+    pod_factory, seed: int, said: str, label: str, red: bool
+) -> None:
+    """Owner ruling: the patient editing the told card on the confirm screen (``narrative_edit``, from the
+    booth's confirmations endpoint) is their own answer: the re-asked line with it; «Evet» → the RED path."""
     row, entry, lines = await _decide_told_card(
-        pod_factory, 27251, {"decision": "edit", "value": {"text": "Hayır"}}
+        pod_factory, seed, {"decision": "edit", "value": {"text": said}}
     )
-    assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", None)
-    assert lines == [expected(entry["words"], "unanswered", "answered_otherwise", None)]
-    assert lines[0].endswith("yanıt: yanıt alınamadı (yanıt kaydedilemedi).") and in_dikkat(row, lines[0])
+    assert (entry["status"], entry["reason"], entry["answer"]) == ("unanswered", "answered_otherwise", label)
+    assert lines == [expected(entry["words"], "unanswered", "answered_otherwise", label)]
+    assert in_dikkat(row, lines[0]) and row["red"] is red
 
 
 async def test_an_unknown_stop_reason_still_writes_the_row_with_the_catch_all(
@@ -243,15 +248,17 @@ async def test_an_unknown_stop_reason_still_writes_the_row_with_the_catch_all(
     assert in_dikkat(row, lines[0])
 
 
-async def test_words_that_cannot_be_read_back_keep_the_entry_without_a_line(
+async def test_words_unreadable_at_the_write_then_the_words_line_once_readable(
     pod_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Current behaviour, pinned as is (the gate decides on any wording): the reply's stored text cannot
-    be read back (the vault read of that reply fails): the row is still written; the entry stays with
-    ``words`` null and has no line."""
+    """Owner ruling: the reply's stored text cannot be read back at the write (the vault read of that reply
+    fails): the row is still written, ``words`` null, with the owner-approved words-unreadable line on the
+    row and in the «Dikkat» block. The next write with the vault readable (here a background write of the
+    finished visit, as the late ICD or model note make) has the normal line with the words."""
     import uuid
 
     from onvizit_api import eventstore
+    from onvizit_api.booth_service import BoothService
     from onvizit_api.vault import parse_text_ref
 
     pod, one = _pod(pod_factory, 27261)
@@ -278,7 +285,21 @@ async def test_words_that_cannot_be_read_back_keep_the_entry_without_a_line(
     state = await pod.drive(sid, state)
     assert state["screen"] == "story", state["screen"]
     row = await pod.row(one.person.tc)
-    found = json.loads(row["content_json"])["_onvizit"]
-    (entry,) = found["retold"]
+    entry, lines = on_row(row)
     assert entry["item_id"] == SPEECH and entry["words"] is None and entry["status"] == "answered"
-    assert not [x for x in found.get("staff_lines") or [] if str(x.get("rule_id")).startswith("retold_")]
+    unreadable = (
+        "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı; sözleri şu anda "
+        f"kayıttan okunamıyor. Yeniden soruldu; yanıt: {entry['answer']}."
+    )
+    assert lines == [unreadable] and in_dikkat(row, unreadable)
+    before = len(await pod.revisions(one.person.tc))
+
+    monkeypatch.setattr(vault, "get", real_get)  # the vault reads again
+    flow, svc = pod.services.previsit, BoothService(pod.services)
+    async with pod.services.sessionmaker() as db, db.begin():
+        assert await flow.checkpoint(svc, db, await svc.load(db, uuid.UUID(sid))) is True
+    row = await pod.row(one.person.tc)
+    entry, lines = on_row(row)
+    assert entry["words"] and lines == [expected(entry["words"], "answered", None, entry["answer"])]
+    assert in_dikkat(row, lines[0]) and not in_dikkat(row, unreadable)
+    assert len(await pod.revisions(one.person.tc)) == before + 1

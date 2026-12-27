@@ -254,6 +254,12 @@ RETOLD_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kend
 #: The line of words kept with no re-ask (``status: not_reasked``), ``{neden}`` from
 #: :data:`RETOLD_NOT_REASKED_REASON_TR`.
 RETOLD_NOT_REASKED_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». Yeniden sorulmadı ({neden})."  # noqa: E501
+#: The two lines of an entry whose words cannot be read back from the vault now (``words`` null: a vault
+#: read or decrypt failure at the row write). Owner-approved (C-MED medical gate, 2026-12-27), character
+#: for character; ``{yanıt}`` and ``{neden}`` take the same approved values as the two lines above. The
+#: next row write with the vault readable has the line with the words again.
+RETOLD_UNREADABLE_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı; sözleri şu anda kayıttan okunamıyor. Yeniden soruldu; yanıt: {yanıt}."  # noqa: E501
+RETOLD_UNREADABLE_NOT_REASKED_LINE_TR = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı; sözleri şu anda kayıttan okunamıyor. Yeniden sorulmadı ({neden})."  # noqa: E501
 #: The ``{yanıt}`` of a re-ask left unanswered (``status: unanswered``), ``{neden}`` from
 #: :data:`RETOLD_UNANSWERED_REASON_TR`.
 RETOLD_UNANSWERED_TR = "yanıt alınamadı ({neden})"
@@ -286,37 +292,47 @@ RETOLD_ANSWERED_OTHERWISE = "answered_otherwise"
 RETOLD = "retold"
 
 
-def retold_line(words: str, answer_tr: str) -> str:
-    """The staff line of a re-asked item, in the approved words, the patient's words and the answer label."""
+def retold_line(words: str | None, answer_tr: str) -> str:
+    """The staff line of a re-asked item, in the approved words, the patient's words and the answer label;
+    the words-unreadable line when there are no words (:data:`RETOLD_UNREADABLE_LINE_TR`)."""
+    if not words:
+        return RETOLD_UNREADABLE_LINE_TR.replace("{yanıt}", answer_tr)
     return RETOLD_LINE_TR.replace("{sözler}", words).replace("{yanıt}", answer_tr)
 
 
+def retold_not_reasked_line(words: str | None, reason_tr: str) -> str:
+    """The staff line of words kept with no re-ask; the words-unreadable one when there are no words."""
+    if not words:
+        return RETOLD_UNREADABLE_NOT_REASKED_LINE_TR.replace("{neden}", reason_tr)
+    return RETOLD_NOT_REASKED_LINE_TR.replace("{sözler}", words).replace("{neden}", reason_tr)
+
+
 def retold_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """The staff lines of ``_onvizit.retold``: one per entry with words, in the approved wording of its
-    status and reason; none for a reason of :data:`RETOLD_NO_LINE`, nor for an entry with no words (the
-    data entry stays). Never raises (a row write never fails on a line): a reason with no approved words
-    (``test_the_mapping_is_total`` keeps the mapping total) is logged; an unanswered one takes the approved
-    catch-all («yanıt alınamadı (yanıt kaydedilemedi)»), a not-re-asked one has no line."""
+    """The staff lines of ``_onvizit.retold``: one per entry, in the approved wording of its status and
+    reason; none for a reason of :data:`RETOLD_NO_LINE` (the data entry stays). An entry with no words (the
+    vault could not be read at the write) has the approved words-unreadable form of the same line. Never
+    raises (a row write never fails on a line): a reason with no approved words (``test_the_mapping_is_total``
+    keeps the mapping total) is logged; an unanswered one takes the approved catch-all («yanıt alınamadı
+    (yanıt kaydedilemedi)»), a not-re-asked one has no line."""
     out = []
     for e in entries:
-        status, reason, words = e.get("status"), e.get("reason"), e.get("words")
-        if not words or status == "reasked" or reason in RETOLD_NO_LINE:
+        status, reason = e.get("status"), e.get("reason")
+        words = str(e["words"]) if e.get("words") else None
+        if status == "reasked" or reason in RETOLD_NO_LINE:
             continue
         if status == "answered":
-            text = retold_line(str(words), str(e["answer"]))
+            text = retold_line(words, str(e["answer"]))
         elif status == "unanswered" and reason == RETOLD_ANSWERED_OTHERWISE and e.get("answer"):
-            text = retold_line(str(words), str(e["answer"]))
+            text = retold_line(words, str(e["answer"]))
         elif status == "unanswered":
             why = "not_answered" if reason == RETOLD_ANSWERED_OTHERWISE else str(reason)
             if why not in RETOLD_UNANSWERED_REASON_TR:
                 _log.warning("retold_reason_unmapped status=unanswered reason=%s", why)
                 why = "not_answered"
             answer = RETOLD_UNANSWERED_TR.replace("{neden}", RETOLD_UNANSWERED_REASON_TR[why])
-            text = retold_line(str(words), answer)
+            text = retold_line(words, answer)
         elif str(reason) in RETOLD_NOT_REASKED_REASON_TR:
-            text = RETOLD_NOT_REASKED_LINE_TR.replace("{sözler}", str(words)).replace(
-                "{neden}", RETOLD_NOT_REASKED_REASON_TR[str(reason)]
-            )
+            text = retold_not_reasked_line(words, RETOLD_NOT_REASKED_REASON_TR[str(reason)])
         else:
             _log.warning("retold_reason_unmapped status=%s reason=%s", status, reason)
             continue

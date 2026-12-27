@@ -342,7 +342,7 @@ async def _retold_words(svc: BoothService, db: AsyncSession, said: Mapping[str, 
     ref = parse_text_ref(str(said.get("text_ref") or ""))
     try:
         text = await svc.s.vault.get(db, ref) if ref is not None else None
-    except Exception as exc:  # noqa: BLE001 - the row is written without the words (the entry stays)
+    except Exception as exc:  # noqa: BLE001 - the row is written with the words-unreadable line
         logger.warning("retold_words_unreadable code=%s", type(exc).__name__)
         text = None
     if not isinstance(text, str):
@@ -416,7 +416,9 @@ async def retold_row_entries(
 ) -> list[dict[str, Any]]:
     """The pod row's ``_onvizit.retold`` (flow 2, read by the admin panel's records): the entries of
     :func:`retold_entries` in the row's shape (``previsit-content.schema.json``); the approved staff line
-    is written for each entry with words (``previsit.retold_lines``; history words are data only).
+    is written for each entry (``previsit.retold_lines``; history words are data only), in its
+    words-unreadable form when the vault cannot give the words back now (``words`` null; the next write with
+    the vault readable has the words' line: ``PrevisitFlow._write``'s basis).
     ``stop``: the session is written before its end (RB-63); a re-ask still pending is unanswered, for the
     stop's reason."""
     out = []

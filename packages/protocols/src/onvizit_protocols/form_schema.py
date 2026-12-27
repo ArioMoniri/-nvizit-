@@ -358,9 +358,9 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             },
         },
         # C-MED re-ask ruling (owner-approved for v1.0.1): each red flag or red-flag gate answered «Hayır»
-        # that the patient's own words later described, with ``status`` and ``reason``; each entry with words
-        # carries its owner-approved staff line (``retold_<item_id>``, ``previsit.retold_lines``), except the
-        # history items' words (``reason`` ``history``), data only by ruling.
+        # that the patient's own words later described, with ``status`` and ``reason``; each entry carries its
+        # owner-approved staff line (``retold_<item_id>``, ``previsit.retold_lines``; ``words`` null: the
+        # words-unreadable form), except the history items' words (``reason`` ``history``): data only.
         "retold": {
             "type": "array",
             "minItems": 1,

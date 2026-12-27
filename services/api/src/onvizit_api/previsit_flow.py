@@ -733,6 +733,14 @@ class PrevisitFlow:
                 **({"model_note": m.model_note.get("oyku_sha256")} if m.model_note else {}),
                 # C-MED re-ask ruling: the re-told items (left out when none: earlier bases unchanged).
                 **({"retold": [[e["item_id"], e["status"], e["answer"]] for e in retold]} if retold else {}),
+                # Owner ruling: words the vault could not give back at this write (the words-unreadable line)
+                # make the next write with the vault readable a new revision, with the words' line (left out
+                # when every entry has its words: the basis of every other row is unchanged).
+                **(
+                    {"retold_unread": unread}
+                    if (unread := [e["item_id"] for e in retold if not e["words"]])
+                    else {}
+                ),
                 # Late story readings after the end check, for the staff lines (left out when none).
                 **(
                     {"late_alerts": [a["item_id"] for a in alerts]} if (alerts := late_alerts(loaded)) else {}
