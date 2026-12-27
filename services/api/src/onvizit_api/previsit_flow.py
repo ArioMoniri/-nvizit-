@@ -715,7 +715,10 @@ class PrevisitFlow:
 
         # Kit 3e.1: the staff summary's signed medicine checks, for the row's staff lines.
         medicine_checks = await staff_view.row_medicine_checks(svc, db, loaded)
-        retold = await staff_view.retold_row_entries(svc, db, loaded, stop)
+        # Verifier pass 4: the words the row already holds for this session stay when the vault cannot give
+        # them back at this write (the basis below then has no ``retold_unread``: no rewrite loop).
+        previous = m.row.content_json if m.row.session_id == loaded.session_id else None
+        retold = await staff_view.retold_row_entries(svc, db, loaded, stop, previous)
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),

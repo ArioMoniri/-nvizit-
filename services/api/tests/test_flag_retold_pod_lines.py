@@ -332,3 +332,135 @@ async def test_a_corrected_no_is_re_asked_with_the_approved_line(pod_factory) ->
     assert (entry["status"], entry["answer"]) == ("answered", "Evet")
     assert lines == [expected(entry["words"], "answered", None, "Evet")]
     assert in_dikkat(row, lines[0]) and row["red"] is True
+
+
+def _dikkat(row: Any) -> str:
+    """The card's told-denied «Dikkat» block, as written."""
+    page = str(row["html"])
+    start = page.find('<section class="att" data-block="told_denied"><h2>Dikkat</h2>')
+    return page[start : page.index("</section>", start)] if start >= 0 else ""
+
+
+async def _break_reply_reads(pod: Pod, sid: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """From now on the vault read of the retold reply's stored text fails (a transient outage)."""
+    import uuid
+
+    from onvizit_api import eventstore
+    from onvizit_api.vault import parse_text_ref
+
+    async with pod.services.sessionmaker() as db:
+        log = await eventstore.load(db, uuid.UUID(sid))
+    (said,) = [
+        f["source_text_ref"]
+        for e in log
+        if e.type == "facts_extracted"
+        for f in e.payload.get("facts") or []
+        if f.get("retold")
+    ]
+    lost = parse_text_ref(said)
+    vault = pod.services.vault
+    real_get = vault.get
+
+    async def get(db: Any, ref: Any) -> Any:
+        if ref == lost:
+            raise RuntimeError("vault read failed")
+        return await real_get(db, ref)
+
+    monkeypatch.setattr(vault, "get", get)
+
+
+async def test_words_already_on_the_row_survive_a_read_failure_on_the_stop_write(
+    pod_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifier pass 4 (gate ruling): the row already holds the words (an earlier stop write, the idle
+    sweep); the vault read fails on the last write (the close's stop write): the final row keeps the words
+    and the normal line, and the «Dikkat» block is unchanged."""
+    pod, one = _pod(pod_factory, 27275)
+    await save_incomplete(pod)
+    sid, state = await at_re_ask(pod, one.person.tc)
+    state = await pod.answer(sid, SPEECH, "no", 901)  # the re-ask answered: «Hayır» again
+    later = utcnow() + dt.timedelta(minutes=pod.services.settings.idle_minutes + 1)
+    assert await pod.services.previsit.sweep_idle(now=later) == 1
+    first = await pod.row(one.person.tc)
+    entry, lines = on_row(first)
+    assert (
+        entry["words"]
+        and entry["status"] == "answered"
+        and lines == [expected(entry["words"], "answered", None, "Hayır")]
+    )
+    revisions = len(await pod.revisions(one.person.tc))
+    q = state["question"]
+    from tests.pod import safe_value
+
+    await pod.answer(sid, q["item_id"], safe_value(q), 902)  # answered since: the close writes again
+    await _break_reply_reads(pod, sid, monkeypatch)
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200
+    row = await pod.row(one.person.tc)
+    assert len(await pod.revisions(one.person.tc)) == revisions + 1  # the stop write did happen
+    again, kept = on_row(row)
+    assert again["words"] == entry["words"] and kept == lines
+    assert _dikkat(row) == _dikkat(first) and in_dikkat(row, lines[0])
+
+
+async def test_no_earlier_words_and_a_read_failure_on_the_stop_write_gives_the_unreadable_line(
+    pod_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifier pass 4: with no earlier revision holding the words, a read failure on the stop write gives
+    the owner-approved words-unreadable line, as before."""
+    pod, one = _pod(pod_factory, 27276)
+    await save_incomplete(pod)
+    sid, _ = await at_re_ask(pod, one.person.tc)
+    await _break_reply_reads(pod, sid, monkeypatch)
+    later = utcnow() + dt.timedelta(minutes=pod.services.settings.idle_minutes + 1)
+    assert await pod.services.previsit.sweep_idle(now=later) == 1
+    row = await pod.row(one.person.tc)
+    entry, lines = on_row(row)
+    assert entry["words"] is None and (entry["status"], entry["reason"]) == ("unanswered", "timeout")
+    assert lines == [
+        "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı; sözleri şu anda "
+        "kayıttan okunamıyor. Yeniden soruldu; yanıt: yanıt alınamadı (hasta ayrıldı)."
+    ]
+    assert in_dikkat(row, lines[0])
+
+
+async def test_a_story_screen_edit_no_then_words_after_the_end_check_gives_the_not_reasked_line(
+    pod_factory,
+) -> None:
+    """Gate ruling: a «Hayır» set by an edit after the questions (``summary_edited``, source ``edit``, the
+    flow-2 story screen's correction), then words describing it in a reply after the end check began (an
+    allergy list the corrected allergies opened): the words are kept, nothing is asked again
+    (``not_reasked`` / ``end_check``), with the approved line «… Yeniden sorulmadı (son kontrol başlamıştı).»
+    on the row and in «Dikkat»."""
+    pod, one = _pod(pod_factory, 27277)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid, "Başım dönüyor.")
+    state = await pod.drive(sid, state)
+    assert state["screen"] == "story", state["screen"]
+    for item, value, ts in ((SPEECH, "no", "e1"), ("allergies", "yes", "e2")):
+        r = await pod.client.put(
+            f"/api/v1/sessions/{sid}/answers/{item}", json={"value": value, "mode": "typed", "client_ts": ts}
+        )
+        assert r.status_code == 200, r.text
+        state = r.json()
+    q = state["question"]
+    assert state["screen"] == "question" and q["item_id"] == "allergy_list", (state["screen"], q)
+    from tests.pod import safe_value
+
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/answers",
+        json={
+            "item_id": q["item_id"],
+            "value": safe_value(q),
+            "text": WORDS,
+            "mode": "typed",
+            "client_ts": "w9",
+        },
+    )
+    assert r.status_code == 200, r.text
+    state = await pod.drive(sid, r.json())
+    assert state["screen"] == "story", state["screen"]
+    row = await pod.row(one.person.tc)
+    entry, lines = on_row(row)
+    assert (entry["item_id"], entry["status"], entry["reason"]) == (SPEECH, "not_reasked", "end_check")
+    assert lines == [expected(entry["words"], "not_reasked", "end_check")]
+    assert lines[0].endswith("Yeniden sorulmadı (son kontrol başlamıştı).") and in_dikkat(row, lines[0])

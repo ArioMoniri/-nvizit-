@@ -412,7 +412,11 @@ _STOP_REASON = {"abandoned": "left", "timeout": "timeout"}
 
 
 async def retold_row_entries(
-    svc: BoothService, db: AsyncSession, loaded: Loaded, stop: str | None = None
+    svc: BoothService,
+    db: AsyncSession,
+    loaded: Loaded,
+    stop: str | None = None,
+    previous: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """The pod row's ``_onvizit.retold`` (flow 2, read by the admin panel's records): the entries of
     :func:`retold_entries` in the row's shape (``previsit-content.schema.json``); the approved staff line
@@ -420,7 +424,11 @@ async def retold_row_entries(
     words-unreadable form when the vault cannot give the words back now (``words`` null; the next write with
     the vault readable has the words' line: ``PrevisitFlow._write``'s basis).
     ``stop``: the session is written before its end (RB-63); a re-ask still pending is unanswered, for the
-    stop's reason."""
+    stop's reason. ``previous``: the row's content as last written for this session. Verifier pass 4 (gate
+    ruling): words it already holds are kept when the vault cannot give them back now (a transient read
+    failure on a later write, the stop write above all, never takes words staff already had); the
+    words-unreadable line is written only when no earlier revision had them."""
+    kept = _kept_words(previous)
     out = []
     for e in await retold_entries(svc, db, loaded):
         status, reason = str(e["status"]), e["reason"]
@@ -433,13 +441,23 @@ async def retold_row_entries(
                 "label": e["label_tr"],
                 "gate": e["gate"],
                 "denied": e["denied_tr"],
-                "words": e["words_tr"],
+                "words": e["words_tr"] or kept.get(str(e["item_id"])),
                 "status": status,
                 "reason": reason,
                 "answer": e["answer_tr"],
             }
         )
     return out
+
+
+def _kept_words(previous: Mapping[str, Any] | None) -> dict[str, str]:
+    """``{item: words}`` of the retold entries a previous revision of the row holds with their words."""
+    found = ((previous or {}).get("_onvizit") or {}).get("retold") if isinstance(previous, Mapping) else None
+    return {
+        str(x["item_id"]): str(x["words"])
+        for x in found or []
+        if isinstance(x, Mapping) and x.get("item_id") and isinstance(x.get("words"), str) and x["words"]
+    }
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:
