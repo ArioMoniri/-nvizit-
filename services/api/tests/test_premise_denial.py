@@ -127,32 +127,60 @@ async def test_an_ordinary_item_is_passed_over_as_not_applicable_and_the_other_c
         assert recorded["value"] is None  # never a "no" (P9)
 
 
-async def test_a_chest_pain_the_patient_confirmed_keeps_its_red_flag(app_and_inference, staff_headers):
+async def _to_end(client, sid: str, state: dict[str, Any], picks: dict[str, Any]) -> dict[str, Any]:
+    n = 0
+    while state["screen"] == "question" and n < 80:
+        n += 1
+        q = state["question"]
+        state = (await answer(client, sid, q, picks.get(q["item_id"], safe_value(q)), 100 + n)).json()
+    return state
+
+
+#: The same visit with and without the denial: the chest pain «Evet», then the first option everywhere
+#: (cp_trigger exertion), the onset ``onset`` (today: RED by r_cp_exertion_new; months: nothing fires).
+@pytest.mark.parametrize(
+    ("item", "onset"),
+    [("cp_cold_sweat", "today"), ("cp_onset_speed", "months")],
+    ids=["red_flag", "ordinary_follow_up"],
+)
+async def test_a_denied_chest_pain_keeps_its_yes_and_no_premise_check_under_218(
+    app_and_inference, staff_headers, item, onset
+):
+    """Owner final on the 218 side effects (C-MED ruling, CI 51944787337 finding 3): decision 218 makes the
+    chest pain a RED-rule input, and the premise check stays OFF for it. After «göğsüm değil midem ağrıyor»
+    no check is offered; the chest-pain «Evet» is never undone (no edit, no retraction); a red flag is asked
+    again (its answer buttons offered); the RED outcome is the one of the same visit without the denial."""
     app, _ = app_and_inference
+    picks = {"chest_pain_present": "yes", "onset": onset}
     async with client_for(app) as client:
-        sid, _ = await to_item(
-            client,
-            staff_headers,
-            "kardiyoloji",
-            "cp_cold_sweat",
-            "göğsüm ağrıyor",
-            {"chest_pain_present": "yes"},
-        )
-        body = await interpret(client, sid, "cp_cold_sweat", "göğsüm değil midem ağrıyor")
-        assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
-        state = (await correct(client, sid, "cp_cold_sweat", "göğsüm değil midem ağrıyor")).json()
-        # Sim review r26 D1: the denial contradicts the confirmed chest pain, so Vela checks at once (owner
-        # decision 105); on a red-flag question the earlier yes stays whatever the reply, and the red flag
-        # is asked again (P6).
-        check = state["question"]["item_id"]
-        assert check.startswith("pc-")
-        r = await client.post(
-            f"/api/v1/sessions/{sid}/answers",
-            json={"item_id": check, "value": "yes", "mode": "typed", "client_ts": "pc1"},
-        )
-        assert r.status_code == 200, r.text
-        assert r.json()["question"]["item_id"] == "cp_cold_sweat"
+        plain, state = await to_item(client, staff_headers, "kardiyoloji", item, "göğsüm ağrıyor", picks)
+        plain_end = await _to_end(client, plain, state, picks)
+        sid, _ = await to_item(client, staff_headers, "kardiyoloji", item, "göğsüm ağrıyor", picks)
+        body = await interpret(client, sid, item, "göğsüm değil midem ağrıyor")
+        assert body["intent"] == "premise_denied"
+        assert body["premise"]["confirm"] is False  # 1: no premise check offered
+        state = (await correct(client, sid, item, "göğsüm değil midem ağrıyor")).json()
+        asked = [state["question"]["item_id"]] if state["screen"] == "question" else []
+        if item == "cp_cold_sweat":  # 3: the red flag is asked again, its answer buttons offered
+            assert state["question"]["item_id"] == item and state["question"].get("offer_answers") is True
+        end = await _to_end(client, sid, state, picks)
+        assert not any(i.startswith("pc-") for i in asked)
+        assert not await events_of(app, sid, "premise_check_asked")
+        # 2: the chest-pain «Evet» stays: never edited, never retracted
         assert not await events_of(app, sid, "summary_edited")
+        retracted = await events_of(app, sid, "answers_retracted")
+        assert not any("chest_pain_present" in str(e) for e in retracted), retracted
+        chest = [
+            a for a in await events_of(app, sid, "answer_recorded") if a["item_id"] == "chest_pain_present"
+        ]
+        assert [a["value"] for a in chest] == ["yes"]
+        # 4: the RED outcome is unchanged against the same visit without the denial
+        assert (end["screen"], (end.get("red") or {}).get("script_id")) == (
+            plain_end["screen"],
+            (plain_end.get("red") or {}).get("script_id"),
+        )
+        if onset == "today":
+            assert (end.get("red") or {}).get("script_id") == "s_red_cardiac"
 
 
 async def test_a_real_yes_is_still_read_as_yes(app_and_inference, staff_headers):
