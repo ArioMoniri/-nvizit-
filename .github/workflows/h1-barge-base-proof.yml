@@ -1,0 +1,35 @@
+# Proof only (never merged): BASELINE on H1.1 (no H1.2 src) barge-in e2e at --repeat-each 20 on the static export, as CI's e2e job builds it.
+name: h1-barge-base-proof
+on:
+  push:
+    branches: [claude/v100-h1-barge-base-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  FORCE_COLOR: "1"
+jobs:
+  barge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
+      - run: pnpm -r build
+      - run: scripts/bundle/build_static.sh
+      - name: barge-in static e2e x20 (traces off)
+        working-directory: apps/patient-web
+        env: { BARGE_VIDEO: "1" }
+        run: npx playwright test -c playwright.static.config.ts --trace off --repeat-each 20 --reporter=list tests/static/bargeIn.spec.ts
