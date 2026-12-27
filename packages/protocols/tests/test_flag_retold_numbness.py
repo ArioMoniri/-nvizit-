@@ -67,3 +67,37 @@ def test_one_sided_numbness_is_read(dept: str, text: str) -> None:
 )
 def test_not_read(dept: str, text: str) -> None:
     assert not said(dept, text)
+
+
+@pytest.mark.parametrize("dept", ["noroloji", "beyin_cerrahisi"])
+def test_the_weakness_flag_is_always_in_the_path_and_a_story_hit_is_asked_first(dept: str) -> None:
+    """Gate check (item 6): ``sudden_one_side_weakness`` is a direct item of the pack (no module, no
+    trigger), so it is asked on every path and a told hit is never left with nothing to do. The story's
+    told "yes" puts it first, with its signed told text (``item:<id>:told``); only the «Evet» makes RED."""
+    from eventlog import Log
+
+    from onvizit_protocols.engine import SessionEngine
+
+    pack = REG.pack(dept)
+    item = pack.items[FLAG]
+    assert item.red_flag and item.module is None
+    assert f"item:{FLAG}:told" in pack.clips
+    log = Log()
+    log.add("session_started", department_booked=dept, language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code=dept)
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    fact = {
+        "fact_id": "s1",
+        "item_id": FLAG,
+        "value": "yes",
+        "spans": [{"start": 0, "end": 5}],
+        "flag_check": True,
+    }
+    log.add("facts_extracted", facts=[fact], yellow_review=[])
+    engine = SessionEngine(REG)
+    state = engine.replay(log.events)
+    assert state.question["item_id"] == FLAG and state.question["told"]["value"] == "yes"
+    assert state.red is None  # P2: the told "yes" alone is no triage
+    log.answer(FLAG, "yes")
+    assert engine.replay(log.events).red is not None
