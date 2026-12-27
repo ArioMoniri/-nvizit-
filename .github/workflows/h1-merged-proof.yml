@@ -1,0 +1,40 @@
+# Proof only (never merged): merged head H1 + H1.1 + H1.2. tapSettle (C) phone x10 (dev e2e, as CI runs it)
+# and the barge-in settle-guard target test x10 (static export, as CI runs it).
+name: h1-merged-proof
+on:
+  push:
+    branches: [claude/v100-h1-merged-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  FORCE_COLOR: "1"
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
+      - run: pnpm -r build
+      - name: tapSettle (C) phone x10 (traces off)
+        working-directory: apps/patient-web
+        run: npx playwright test -c playwright.config.ts --trace off --repeat-each 10 --reporter=list --grep "\(C\).*phone" tests/e2e/tapSettle.spec.ts
+      - run: scripts/bundle/build_static.sh
+        if: always()
+      - name: barge-in settle-guard target x10 (traces off)
+        if: always()
+        working-directory: apps/patient-web
+        run: npx playwright test -c playwright.static.config.ts --trace off --repeat-each 10 --reporter=list --grep "a tap the settle guard ignores" tests/static/bargeIn.spec.ts
