@@ -1,0 +1,33 @@
+# PROOF ONLY (C-UI, C-MED): walkthrough (d) red on onset218 4153359fe; x5 on head and x5 on base d69d20c81 src. Never merged.
+name: onset-wt-x5
+on:
+  push:
+    branches: [claude/v101-onset-wt-x5]
+permissions:
+  contents: read
+jobs:
+  x5:
+    strategy:
+      fail-fast: false
+      matrix: { side: [head, base] }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: base side - d69d20c81's source
+        if: matrix.side == 'base'
+        run: git checkout d69d20c81 -- apps/patient-web/src
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: walkthrough (d) x5
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/walkthrough.spec.ts -g "owner screenshot \(d\)" --project=booth --repeat-each=5 --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT wt-${{ matrix.side }}=$?"
+      - name: widths
+        if: always()
+        working-directory: apps/patient-web
+        run: grep -rh "Received" test-results 2>/dev/null | head -20 || true
