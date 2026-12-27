@@ -8,6 +8,7 @@ nothing, and breathlessness said only of the night no rest symptom now (``AT_RES
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from test_r9_reader import REG
@@ -75,3 +76,66 @@ def test_story_path_reads_the_flag_as_the_signed_department_does(dept: str) -> N
 
     assert story("iki gündür nefes alamıyorum")
     assert story("geceleri nefes alamıyorum, uyanıyorum") is False
+
+
+def _story_told(dept: str) -> Any:
+    from eventlog import Log
+
+    log = Log()
+    log.add("session_started", department_booked=dept, language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code=dept)
+    log.add("narrative_submitted", text_ref="narr-1", source="typed")
+    fact = {
+        "fact_id": "s1",
+        "item_id": FLAG,
+        "value": "yes",
+        "spans": [{"start": 0, "end": 5}],
+        "flag_check": True,
+    }
+    log.add("facts_extracted", facts=[fact], yellow_review=[])
+    return log
+
+
+@pytest.mark.parametrize("dept", DEPTS)
+def test_story_hit_waits_for_the_end_check_card_and_confirming_gives_red(dept: str) -> None:
+    """FOR THE SIGNING NOTE: in dahiliye (no cough), kardiyoloji (no heart-failure trigger) and noroloji (no
+    allergy clash) ``breathless_at_rest`` is not opened, so the story's told "yes" is never asked as a
+    question: it waits as a pending told fact, is shown on the end-check confirm card, and confirming it
+    gives RED (the signed allergy-reaction RED script). Not triage before the confirm (P2)."""
+    from onvizit_protocols.engine import SessionEngine
+
+    engine = SessionEngine(REG)
+    pack = REG.pack(dept)
+    log = _story_told(dept)
+    asked = []
+    for _ in range(120):
+        state = engine.replay(log.events)
+        if state.screen != "question" or state.question is None:
+            break
+        item_id = state.question["item_id"]
+        asked.append(item_id)
+        item = pack.items[item_id]
+        if item.kind == "yes_no":
+            value: Any = "no"
+        elif item.kind in ("single_choice", "multi_choice"):
+            first = item.options[0].code
+            value = first if item.kind == "single_choice" else [first]
+        elif item.kind in ("number", "scale"):
+            value = 3
+        else:
+            value = "a"
+        log.answer(item_id, value)
+    assert FLAG not in asked and state.red is None
+    assert state.screen == "confirm" and FLAG in [f["item_id"] for f in state.pending_confirmations]
+    log.add("fact_decided", fact_id="s1", decision="confirm")
+    state = engine.replay(log.events)
+    assert state.red is not None and state.answers[FLAG]["value"] == "yes"
+
+
+def test_story_hit_is_asked_directly_in_the_signed_department() -> None:
+    """gogus_hastaliklari (signed): the item is in the path; the story's told "yes" is asked first."""
+    from onvizit_protocols.engine import SessionEngine
+
+    state = SessionEngine(REG).replay(_story_told(SIGNED).events)
+    assert state.question["item_id"] == FLAG and state.question["told"]["value"] == "yes"
