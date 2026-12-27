@@ -79,6 +79,10 @@ alerts:
   # words, the cues of the signed gogus_hastaliklari row for the same common item, reused as they are.
   - cues: ["nefes alamiyor", "nefesim kesil"]
     items: [breathless_at_rest]
+  # PROPOSAL (C-FLOW v1.0.1, held for the medical gate; NOT signed): one-sided numbness said in plain words
+  # ("kolum uyuştu", "bacağım uyuşuyor", "yüzümde uyuşma"), for the signed weakness-or-numbness flag.
+  - cues: ["kolum uyustu", "kolum uyusuyor", "kolum uyusuyo", "kolum uyusmus", "kolum uyusuk", "kolumda uyusma", "bacagim uyustu", "bacagim uyusuyor", "bacagim uyusuyo", "bacagim uyusmus", "bacagim uyusuk", "bacagimda uyusma", "yuzum uyustu", "yuzum uyusuyor", "yuzum uyusuyo", "yuzum uyusmus", "yuzum uyusuk", "yuzumde uyusma"]
+    items: [sudden_one_side_weakness]
 # R7-1 (pack revision 9): the recurrent pattern said beside a "no" to `worst_headache`, with A2's
 # semantics. Stricter rule 3: any finding below, negated or not, still makes the reply abstain.
 deny_cues:

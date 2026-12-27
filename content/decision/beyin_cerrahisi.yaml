@@ -56,6 +56,10 @@ alerts:
     items: [bladder_bowel_change]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # PROPOSAL (C-FLOW v1.0.1, held for the medical gate; NOT signed): one-sided numbness said in plain words
+  # ("kolum uyuştu", "bacağım uyuşuyor", "yüzümde uyuşma"), for the signed weakness-or-numbness flag.
+  - cues: ["kolum uyustu", "kolum uyusuyor", "kolum uyusuyo", "kolum uyusmus", "kolum uyusuk", "kolumda uyusma", "bacagim uyustu", "bacagim uyusuyor", "bacagim uyusuyo", "bacagim uyusmus", "bacagim uyusuk", "bacagimda uyusma", "yuzum uyustu", "yuzum uyusuyor", "yuzum uyusuyo", "yuzum uyusmus", "yuzum uyusuk", "yuzumde uyusma"]
+    items: [sudden_one_side_weakness]
 # Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).
 deny_cues:
   # Pack revision 16 (sign-off item 18, sim review r18 M6): a gradual onset said beside a "no" to the

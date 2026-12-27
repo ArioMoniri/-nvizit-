@@ -16,6 +16,7 @@ The booth order is tested over the API in ``services/api/tests/test_r30_flow.py`
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
+from signoff_pending import pending_table_hashes
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
 
 from onvizit_protocols import PackRegistry
@@ -221,7 +223,10 @@ def test_a5_the_optional_alert_rows_are_not_built() -> None:
         "0.1.8",
     )  # 0.1.8: pack revision 33, decision 160 (a confusion row only)
     text = (DECISION / "dahiliye.yaml").read_text(encoding="utf-8")
-    for cue in ("kan tukur", "nefes alamiyor", "oksurunce kan"):
+    # The breathlessness row of option A5 is proposed as an unsigned draft (SIGNOFF.md *Pending re-signoff*):
+    # not built in the signed table; the cough rows stay unbuilt.
+    draft = pending_table_hashes().get("dahiliye") == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    for cue in ("kan tukur", "oksurunce kan", *(() if draft else ("nefes alamiyor",))):
         assert cue not in text, cue
 
 

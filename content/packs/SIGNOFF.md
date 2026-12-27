@@ -750,7 +750,19 @@ second-person marker in those strings.
 
 ## Pending re-signoff
 
-None.
+**UNSIGNED DRAFT (C-FLOW v1.0.1 proposal; NOT signed, awaiting the clinical owner).** Proposed alert rows,
+held for the medical gate on branch `claude/flow-v101-reask-lexicon-proposal`; no signature is recorded
+here and none may be added on the owner's behalf. Until the owner signs, each table's last signed hash
+above is its signed state.
+
+- `content/decision/beyin_cerrahisi.yaml` v0.1.2 (sha256 `8e3d38da34a64eb64d3b36d3356b3de082eb321b4be8cec3300def57e65c0e1f`): one-sided
+  numbness rows for `sudden_one_side_weakness`.
+- `content/decision/dahiliye.yaml` v0.1.7 (sha256 `8caac1182724812b06b369365d3f365a3ef98e674e1eca53424634b550e9f872`): the signed gogus_hastaliklari
+  cues for `breathless_at_rest` (revision 30 option A5's row, unbuilt until now).
+- `content/decision/kardiyoloji.yaml` v0.1.6 (sha256 `045699979f7f3759da330347e874253ec2ec1388e248435cf2f04a26a7bca318`): the same
+  `breathless_at_rest` cues.
+- `content/decision/noroloji.yaml` v0.1.5 (sha256 `8d265857af8dc03b812b0cea450cd71bc389596d2d54b322c484922821e90384`): the same `breathless_at_rest`
+  cues and the one-sided numbness rows for `sudden_one_side_weakness`.
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to

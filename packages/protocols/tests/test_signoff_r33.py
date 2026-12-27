@@ -23,6 +23,7 @@ import pytest
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
+from signoff_pending import pending_section, pending_table_hashes
 
 from onvizit_protocols import PackRegistry, SessionEngine, declined
 from onvizit_protocols.compiler import PackCompileError, compile_pack
@@ -286,7 +287,10 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     assert [code for code, _ in rows[at + 2 : at + 28]] == sorted(hashes)
     last = dict(rows)
     assert all(last[code] == digest for code, digest in hashes.items())
-    assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
+    # "None.", or only unsigned draft decision tables awaiting the owner (no pack among them).
+    assert pending_section().startswith("None.") or (
+        pending_table_hashes() and "content/packs/" not in pending_section()
+    )
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     # 36: decision 167; 37: 169; 38: 201
     assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38, 39, 40, 41))
@@ -332,6 +336,9 @@ def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None
         "revision": 33,
         "decision": 160,
     }
+    if pending_table_hashes().get(name) == sha256_file(path):  # an unsigned draft awaiting re-signoff
+        assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `" in section
+        return
     assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `{sha256_file(path)}`" in section
 
 

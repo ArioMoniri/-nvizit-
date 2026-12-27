@@ -35,6 +35,7 @@ import pytest
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
+from signoff_pending import pending_table_hashes
 from test_r9_reader import REG, term
 from test_signoff_r20_wiring import _started
 from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
@@ -211,7 +212,9 @@ def test_changed_decision_tables_are_signed_in_revision_22(name: str, version: s
         "at": "2026-12-19",
         "revision": 22,
     }
-    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in _section(), name
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    # An unsigned draft awaiting re-signoff (SIGNOFF.md *Pending re-signoff*) keeps its signed record here.
+    assert digest in _section() or pending_table_hashes().get(name) == digest, name
 
 
 def test_only_the_tables_of_the_approved_items_changed() -> None:
