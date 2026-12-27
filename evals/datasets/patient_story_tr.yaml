@@ -57,14 +57,16 @@ cases:
         - {text: "Merak etmeyin, ağrım geçecektir.", fact_ids: [chest_pain_present]}
     expect:
       mode: mixed
+      # Decision 218: chest_pain_present is a RED-rule input, so template-only.
       kept:
-        - "Göğsümde ağrı var."
+        - "Göğüs ağrısı var."
         - "Dinlenince göğüs ağrım geçiyor."
         - "Ağrım sol koluma yayılıyor."
         - "Şeker hastalığım ve yüksek tansiyonum var."
         - "Sigara içiyorum."
         - "Çarpıntı yok."
       dropped:
+        - "Göğsümde ağrı var."
         - "Çok sık göğüs ağrım oluyor."
         - "Merak etmeyin, ağrım geçecektir."
   - id: ps-kar-02

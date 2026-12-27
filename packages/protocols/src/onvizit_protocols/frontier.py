@@ -216,6 +216,18 @@ def told_armed_gates(pack: CompiledPack, inp: FrontierInput) -> frozenset[str]:
     return frozenset(out)
 
 
+def _gates_first(seq: tuple[str, ...], inp: FrontierInput) -> tuple[str, ...]:
+    """Each unanswered :data:`TOLD_ARMED_GATES` gate in ``seq`` moved just before the first of its own listed
+    inputs that ``seq`` puts ahead of it; everything else keeps its place. Ordering only."""
+    for gate, inputs in TOLD_ARMED_GATES.items():
+        if gate in seq and gate not in inp.answers:
+            before = [seq.index(i) for i in inputs if i in seq and seq.index(i) < seq.index(gate)]
+            if before:
+                rest = tuple(i for i in seq if i != gate)
+                seq = rest[: min(before)] + (gate,) + rest[min(before) :]
+    return seq
+
+
 def _told_opens_flag(pack: CompiledPack, inp: FrontierInput, item_id: str) -> bool:
     """Sim review r24 S8: does ``item_id``'s told value (none told: True, as before) make a trigger hold
     that opens a red flag ("Göğüs ağrısı: Evet" opens the chest-pain flags; the hip opens none)?"""
@@ -878,6 +890,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     reads = red_rule_inputs(pack)
     reds = tuple(i for i in first if items[i].red_flag or i in reads or _told_opens_flag(pack, inp, i))
     first = reds + tuple(i for i in first if i not in reds)
+    # C-MED ruling P2 on decision 218, applied to every told input: an unanswered TOLD_ARMED_GATES gate (the
+    # told chest pain) comes before its own told inputs (the told onset of a few days), never after them in
+    # pack order (P6/P9: the chest pain's story fact is asked directly, first). Ordering only.
+    first, reds = _gates_first(first, inp), _gates_first(reds, inp)
     if kept:
         # C-MED 8023113519: with a told-then-denied gate, a red-flag sign the story told "yes" (a red flag or
         # a RED-rule input: the pre-eclampsia sign) is asked first of all (decision 161), then the other

@@ -98,7 +98,8 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert state["question"]["confirm_tr"] == (
             "Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz, şu anda olmasa bile. Doğru anladım mı?"
         )
-        values = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0}
+        # Decision 218: an exertional chest pain begun today is RED; months keeps this story to the pain questions.
+        values = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0, "onset": "months"}
         checks: list[str] = []
         state, asked = await answer_through(client, sid, state, values, "a", checks)
         assert "severity" in asked
