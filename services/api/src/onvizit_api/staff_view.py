@@ -29,7 +29,7 @@ from onvizit_protocols.previsit import own_language_row
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
-from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, told_from_pending
+from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, render_value, told_from_pending
 from onvizit_protocols.triage import matched_items
 from onvizit_protocols.understand import yes_no_reply
 
@@ -217,6 +217,17 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # answer ("kaşıntı var" with "Ağrı: Hayır"), verbatim, under the signed label.
                 item["residue_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
+    retold = await retold_entries(svc, db, loaded)
+    if retold:
+        # C-MED re-ask ruling (draft, held for the owner): each red flag re-asked after its «Hayır», with
+        # that original answer, the reply's words and the answer since, beside the flag's own row.
+        out["retold_flags"] = retold
+        by_item = {e["item_id"]: e for e in retold}
+        for section in out["sections"]:
+            for item in section.get("items") or []:
+                found = by_item.get(str(item.get("item_id")))
+                if found is not None:
+                    item["retold"] = found
     words = await site_words(svc, db, loaded)
     for section in out["sections"]:
         for item in section.get("items") or []:
@@ -320,6 +331,62 @@ async def answer_residues(svc: BoothService, db: AsyncSession, loaded: Loaded) -
             if text.strip() not in said:
                 said.append(text.strip())
     return {item: "; ".join(parts) for item, parts in found.items()}
+
+
+async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """C-MED re-ask ruling (draft, held for the owner): the engine's ``retold_flags`` for staff, one entry
+    per red flag answered «Hayır» that a later reply's words stated, so it was asked again once:
+    ``item_id``, the signed ``label_tr``; ``denied_tr``, the original answer ("Hayır") and ``denied_ref``
+    its ``answer_recorded`` event (kept in the log); ``words_tr``, the reply's words verbatim (the clause
+    that said it; staff only, never logged); ``answer_tr``, the answer since (None while the re-ask is
+    open) and ``answer_ref``. Coded values in their signed wording; no new staff sentence."""
+    marks = [r for r in to_plain(get(loaded.state, "retold_flags")) or [] if isinstance(r, Mapping)]
+    dept = department_code(loaded.state)
+    pack_fn = getattr(svc.s.registry, "pack", None)
+    if not marks or not dept or not callable(pack_fn):
+        return []
+    try:
+        items = pack_fn(dept).items
+    except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+        return []
+    out: list[dict[str, Any]] = []
+    for mark in marks:
+        item = items.get(str(mark.get("item_id")))
+        if item is None:
+            continue
+        denied = mark.get("denied") if isinstance(mark.get("denied"), Mapping) else {}
+        answer = mark.get("answer") if isinstance(mark.get("answer"), Mapping) else None
+        said = mark.get("said") if isinstance(mark.get("said"), Mapping) else {}
+        ref = parse_text_ref(str(said.get("text_ref") or ""))
+        text = await svc.s.vault.get(db, ref) if ref is not None else None
+        words: str | None = None
+        if isinstance(text, str):
+            parts = [
+                text[int(sp["start"]) : int(sp["end"])].strip()
+                for sp in said.get("spans") or []
+                if isinstance(sp, Mapping)
+                and isinstance(sp.get("start"), int)
+                and isinstance(sp.get("end"), int)
+            ]
+            words = "; ".join(p for p in parts if p) or text.strip() or None
+        out.append(
+            {
+                "item_id": item.id,
+                "label_tr": item.label_tr,
+                "denied_tr": render_value(item, denied.get("value", "no")),
+                "denied_ref": next(
+                    (str(e.get("ref")) for e in denied.get("evidence") or [] if isinstance(e, Mapping)), None
+                ),
+                "words_tr": words,
+                "answer_tr": render_value(item, answer["value"]) if answer is not None else None,
+                "answer_ref": next(
+                    (str(e.get("ref")) for e in answer.get("evidence") or [] if isinstance(e, Mapping)), None
+                )
+                if answer is not None
+                else None,
+            }
+        )
+    return out
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:

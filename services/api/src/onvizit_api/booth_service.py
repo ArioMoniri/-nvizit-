@@ -5115,7 +5115,12 @@ class BoothService:
             and c["item_id"] not in waiting
             and c["item_id"] not in {answered, outstanding}
         ]
+        retold = self._reply_retold_flags(loaded, dept, answered, text, answers, waiting)
         if not specs:
+            if retold:
+                # C-MED re-ask ruling: the words of a denied red flag are read even with no other item open.
+                ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+                await self._append_retold(db, loaded, answered, text, mode, retold, ref)
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
@@ -5165,6 +5170,7 @@ class BoothService:
                 by_id = {c["item_id"]: c for c in specs}
                 facts += await self._reply_rules(db, loaded, dept, answered, text, more, facts, ref)
         facts += self._reply_red_flags(loaded, dept, answered, text, answers, waiting, ref)
+        facts += self._retold_facts(text, retold, ref)
         site_facts, site_note = self._site_fill(loaded, dept, text, specs, facts, ref, "reply_text")
         facts += [f for f in site_facts if validate(loaded.state, f["item_id"], f["value"])]
         # Sim review r9 M5: the number the answered item took is never another item's ("6 kilo,
@@ -5455,6 +5461,108 @@ class BoothService:
                 }
             )
         return out
+
+    def _reply_retold_flags(
+        self,
+        loaded: Loaded,
+        dept: str,
+        answered: str,
+        text: str,
+        answers: Mapping[str, Any],
+        waiting: set[str],
+    ) -> list[tuple[str, int, int]]:
+        """C-MED re-ask ruling (draft, held for the owner): the red flags the patient answered «Hayır» that
+        this reply's words state plainly ("kolum uyuştu, konuşamıyorum" typed with the "Hayır" to the
+        allergy question, after the speech flag's "Hayır"), as ``(item_id, start, end)`` of the clause that
+        says it. Read with the department's signed alert rows only (``match_alerts`` and
+        ``alert_fact_from_narrative``, as the story and the RED-core reply are read; a cue said in a denied
+        clause tells nothing), never the model; breathlessness at rest said only of the night is no rest
+        symptom now (as :meth:`red_flag_items`). Once per flag (``retold_flags``), never the item answered,
+        a flag with a told fact waiting, after RED or once the end check began. The engine takes the
+        «Hayır» back and asks the flag again (``Fact.retold``); with no such words nothing changes."""
+        state = loaded.state
+        if get(state, "red") is not None or get(state, "final_check") or loaded.closed:
+            return []
+        entry = self.s.decision.get(dept)
+        if entry is None or not text.strip():
+            return []
+        try:
+            items = self.s.registry.pack(dept).items
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return []
+        done = {
+            str(r.get("item_id"))
+            for r in to_plain(get(state, "retold_flags")) or []
+            if isinstance(r, Mapping)
+        }
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(text)
+        awake: list[str] | None = None
+        out: list[tuple[str, int, int]] = []
+        for item_id in match_alerts(entry[0], text):
+            item = items.get(item_id)
+            answer = answers.get(item_id)
+            if (
+                item is None
+                or not item.red_flag
+                or item.kind != "yes_no"
+                or item_id == answered
+                or item_id in waiting
+                or item_id in done
+                or not isinstance(answer, Mapping)
+                or answer.get("value") != "no"
+                or answer.get("source") != "answer"
+            ):
+                continue
+            if item_id in AT_REST_NOW_ITEMS:
+                awake = awake_clauses(text) if awake is None else awake
+                if not any(item_id in match_alerts(entry[0], c) for c in awake):
+                    continue
+            cues, rows = alert_cues(entry[0], item_id), alert_rows(entry[0], item_id)
+            found = alert_fact_from_narrative(text, item_id, cues, pediatric, rows=rows)
+            if found is not None:
+                out.append((item_id, found[2], found[3]))
+        return out
+
+    @staticmethod
+    def _retold_facts(text: str, retold: list[tuple[str, int, int]], ref: str) -> list[dict[str, Any]]:
+        """The reply facts of :meth:`_reply_retold_flags`: a told "yes" with ``flag_check`` and ``retold``."""
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": "yes",
+                "spans": [{"start": max(0, start), "end": min(len(text), end)}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "reply_text",
+                "flag_check": True,
+                "retold": True,
+            }
+            for item_id, start, end in retold
+        ]
+
+    async def _append_retold(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        answered: str,
+        text: str,
+        mode: str,
+        retold: list[tuple[str, int, int]],
+        ref: str,
+    ) -> None:
+        """The ``facts_extracted`` event of a reply whose only facts are re-told red flags."""
+        payload: dict[str, Any] = {
+            "run_id": None,
+            "facts": self._retold_facts(text, retold, ref),
+            "yellow_review": [],
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": answered,
+            "text_ref": ref,
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
 
     def _opened_by_reply(
         self, loaded: Loaded, dept: str, facts: list[dict[str, Any]], have: set[str]
@@ -8894,6 +9002,9 @@ class BoothService:
             "answerer_log": to_plain(get(loaded.state, "answerer_log")) or [],
             "child_reported": child_rows,
             "child_reported_tr": answerer_view.note_line(child_rows),
+            # C-MED re-ask ruling: each red flag re-asked after its «Hayır» (the «Hayır», the words, the
+            # answer since), also on the flag's own row (``retold``).
+            "retold_flags": summary.get("retold_flags") or [],
         }
 
     async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:

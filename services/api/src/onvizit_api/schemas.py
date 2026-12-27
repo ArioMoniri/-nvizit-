@@ -1050,6 +1050,9 @@ class StaffSummary(BaseModel):
     answerer_log: list[dict[str, Any]] = []
     child_reported: list[dict[str, Any]] = []
     child_reported_tr: str | None = None
+    #: C-MED re-ask ruling: each red flag answered «Hayır» that a later reply's words stated, so it was asked
+    #: again once: the signed label, the original answer and its event, the words, the answer since.
+    retold_flags: list[dict[str, Any]] = []
 
 
 class ConsentEntry(BaseModel):

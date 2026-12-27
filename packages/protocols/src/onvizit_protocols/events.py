@@ -73,6 +73,11 @@ class Fact(BaseModel):
     #: retention question is the low urine output flag. Pending and urgent: asked next, directly, with its
     #: signed text (P6, P9); never covers the item and never reaches triage (P2). Older logs have none.
     flag_check: StrictBool = False
+    #: C-MED re-ask ruling (draft, held for the owner): a red flag the patient answered «Hayır» earlier that
+    #: the words of a later reply state plainly (read by a booth rule with the department's signed alert
+    #: rows, never the model), with ``flag_check``. Once per flag the «Hayır» is taken back and the flag is
+    #: asked again, as a pending told "yes" is (P6, P9); never triage by itself (P2). Older logs have none.
+    retold: StrictBool = False
 
 
 class SessionStarted(_Base):
