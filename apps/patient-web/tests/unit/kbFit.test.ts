@@ -7,9 +7,10 @@ import { KB_GIVE, kbInitial, kbStep } from "../../src/stage/kbFit";
  * (KB_GIVE px at 1), her words are as tall as their size makes them (rounded, as the browser reads scrollHeight), and
  * the size is applied as stage.css gets it (--say-fit to three decimals).
  */
-type Sim = { fits: number[]; sizes: number[]; changes: number; reversals: number; settledAt: number };
+type Sim = { fits: number[]; sizes: number[]; changes: number; reversals: number; settledAt: number; grows: number };
 
-function simulate(room0: number, full: number, every: number, passes = 400): Sim {
+/** room0 may move with time (ms): the end of a slide, read every pass as a float, as the layout reads it. */
+function simulate(room0: number | ((ms: number) => number), full: number, every: number, passes = 400): Sim {
   const s = kbInitial();
   const underL = 40;
   const fits: number[] = [];
@@ -18,9 +19,11 @@ function simulate(room0: number, full: number, every: number, passes = 400): Sim
   let reversals = 0;
   let dir = 0;
   let settledAt = 0;
+  let grows = 0;
   for (let i = 0; i < passes; i++) {
     const applied = Number(s.sayFit.toFixed(3));
-    const bare = room0 + Number(s.kbf.toFixed(3)) * KB_GIVE + underL;
+    const r0 = typeof room0 === "number" ? room0 : room0(i * 16.7);
+    const bare = r0 + Number(s.kbf.toFixed(3)) * KB_GIVE + underL;
     // Arabic lines measure a pixel apart between passes (KB_AIM's note): one pass in `every` reads one more
     const need = Math.round(full * applied) + (every && i % every === every - 1 ? 1 : 0);
     kbStep(s, { bare, underL, need, w: 900, now: i * 16.7 });
@@ -28,6 +31,7 @@ function simulate(room0: number, full: number, every: number, passes = 400): Sim
     if (next !== applied) {
       const d = Math.sign(next - applied);
       if (dir && d !== dir) reversals++;
+      if (d > 0) grows++;
       dir = d;
       changes++;
       settledAt = i + 1;
@@ -35,7 +39,7 @@ function simulate(room0: number, full: number, every: number, passes = 400): Sim
     fits.push(bare - underL - Math.round(full * next));
     sizes.push(next);
   }
-  return { fits, sizes, changes, reversals, settledAt };
+  return { fits, sizes, changes, reversals, settledAt, grows };
 }
 
 /** The largest size, to three decimals, at which her words fit the room with the sheet fully given way. */
@@ -62,15 +66,18 @@ describe("HF2 her words' size at about a pixel to spare", () => {
         const end = tail[0] ?? 0;
         // it stands still: the last 200 passes hold one size
         expect(new Set(tail).size, `room ${room0}`).toBe(1);
-        // no flip-flop: at most one turn from shrinking to growing back (a shrink read a pixel short, then the fit)
+        // no flip-flop, and no dip (C-MED gate): in a room that stands still her words only ever shrink, never grow back
         expect(r.reversals, `room ${room0}`).toBe(0);
-        expect(r.changes, `room ${room0}`).toBeLessThanOrEqual(4);
+        expect(r.grows, `room ${room0}`).toBe(0);
+        expect(r.changes, `room ${room0}`).toBeLessThanOrEqual(8);
         // whole above the sheet, and not smaller than needed: within half a percent of the largest size that fits
         const room = room0 + KB_GIVE;
         expect(Math.round(FULL * end), `room ${room0}`).toBeLessThanOrEqual(room);
-        expect(end, `room ${room0}`).toBeGreaterThanOrEqual(best(room - (jitter ? 1 : 0) - 1, FULL) - 0.005);
-        // it settles within 40 passes of the tap
-        expect(r.settledAt, `room ${room0}`).toBeLessThanOrEqual(20);
+        // (run 52149168410: aimed a pixel under, Arabic stopped at 0.991 where 0.998 fits): with a steady measure it
+        // stops at the largest size that fits, to the thousandth; with a pixel of jitter, at the largest that fits it
+        expect(end, `room ${room0}`).toBeGreaterThanOrEqual(best(room - (jitter ? 1 : 0), FULL));
+        // it walks down a thousandth at a time from just over the largest size that can fit: settled within 40 passes
+        expect(r.settledAt, `room ${room0}`).toBeLessThanOrEqual(40);
       }
       console.log(`KBFIT every=${every} worst reversals ${worst}`);
     });
@@ -94,6 +101,30 @@ describe("HF2 her words' size at about a pixel to spare", () => {
     expect(last).toBeGreaterThanOrEqual(0.894);
     expect(last).toBeLessThan(0.9);
     expect(changes).toBeLessThanOrEqual(6);
+  });
+
+  it("Arabic at 1280x800 as run 52149168410 read it: 174 px at size 1 in a 173 px room stops at 0.998 or over, down only", () => {
+    // its height at size 1 is 173.6 px (174 read; at 0.998, 173.25: 173 read, and before's 36.407 px font)
+    const r = simulate(173 - KB_GIVE, 173.6, 0);
+    expect(r.sizes.at(-1)).toBeGreaterThanOrEqual(0.998);
+    expect(r.grows).toBe(0);
+    expect(r.fits.at(-1)).toBeGreaterThanOrEqual(0);
+    // and if it reads a hair taller (173.8 px at size 1), still the largest size that fits
+    const t = simulate(173 - KB_GIVE, 173.8, 0);
+    expect(t.sizes.at(-1)).toBe(best(173, 173.8));
+    expect(t.grows).toBe(0);
+  });
+
+  it("a room still growing its last pixel at the end of a slide is not fitted until it stands still: no dip", () => {
+    // the end of a 340 ms slide: the room grows by 0.9 px in ever smaller steps, less than a pixel a frame (three
+    // whole-pixel reads agreed at 9 ms in run 52149168410 and shrank Arabic to 0.987; the room was whole at 278 ms)
+    for (const full of [173.4, 173.6, 173.8]) {
+      const room = (ms: number) => 173 - KB_GIVE - 0.9 * Math.pow(Math.max(0, 1 - ms / 340), 3);
+      const r = simulate(room, full, 0);
+      expect(r.grows, `full ${full}`).toBe(0);
+      expect(r.reversals, `full ${full}`).toBe(0);
+      expect(r.sizes.at(-1), `full ${full}`).toBe(best(173, full));
+    }
   });
 
   it("right at a pixel to spare it never moves at all", () => {
