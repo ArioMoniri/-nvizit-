@@ -218,20 +218,24 @@ describe("HF2 her words' size at about a pixel to spare", () => {
 
 describe("bmShort: the body map's question whole above its tray", () => {
   it("PIN C-MED designRegression 1280x800: tray at 137, words from 112, a 23 px line: gives up what it lacks", () => {
-    // room 137 - 112 - 8 = 17 for 23 px: 6 px short
-    const s = bmShort(0, { trayTop: 137, wordsTop: 112, need: 23 });
+    // room 137 - 112 - 8 = 17 for 23 px: 6 px short; read again (from the same first tray top): no change
+    const s = bmShort(0, { trayTop0: 137, wordsTop: 112, need: 23 });
     expect(s).toBe(6);
-    // read again with it given up (the tray now 6 px lower): no change, no back and forth
-    expect(bmShort(s, { trayTop: 143, wordsTop: 112, need: 23 })).toBe(6);
+    expect(bmShort(s, { trayTop0: 137, wordsTop: 112, need: 23 })).toBe(6);
+  });
+  it("PIN map proof 52370675483: read pass after pass it never runs away (was 96 px, an 84 px gap)", () => {
+    let s = 0;
+    for (let n = 0; n < 200; n++) s = bmShort(s, { trayTop0: 137, wordsTop: 112, need: 23 });
+    expect(s).toBe(6);
   });
   it("the TR resume line and the question (two lines): more; words coming in never take it back", () => {
-    let s = bmShort(0, { trayTop: 137, wordsTop: 112, need: 23 });
-    s = bmShort(s, { trayTop: 137 + s, wordsTop: 112, need: 50 });
+    let s = bmShort(0, { trayTop0: 137, wordsTop: 112, need: 23 });
+    s = bmShort(s, { trayTop0: 137, wordsTop: 112, need: 50 });
     expect(s).toBe(33);
-    expect(bmShort(s, { trayTop: 137 + s, wordsTop: 112, need: 0 })).toBe(33);
+    expect(bmShort(s, { trayTop0: 137, wordsTop: 112, need: 0 })).toBe(33);
   });
   it("room to spare: nothing; never past BM_MAX", () => {
-    expect(bmShort(0, { trayTop: 300, wordsTop: 112, need: 50 })).toBe(0);
-    expect(bmShort(0, { trayTop: 137, wordsTop: 112, need: 500 })).toBe(BM_MAX);
+    expect(bmShort(0, { trayTop0: 300, wordsTop: 112, need: 50 })).toBe(0);
+    expect(bmShort(0, { trayTop0: 137, wordsTop: 112, need: 500 })).toBe(BM_MAX);
   });
 });
