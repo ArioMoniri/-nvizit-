@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { bmShort, kbInitial, kbStep } from "./kbFit";
+import { bmShort, KB_STILL, kbInitial, kbStep } from "./kbFit";
 import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
@@ -34,6 +34,9 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const kb = useRef(kbInitial());
   // px the body map gives up so its question is whole above it (kbFit.ts bmShort): only grows while the map is up
   const bm = useRef(0);
+  // the map's tray top as first read with nothing given up (bmShort measures from it, never from a moved tray)
+  const bmTop = useRef<number | null>(null);
+  const bmAt = useRef(0);
 
   useEffect(() => {
     const el = root.current;
@@ -145,14 +148,26 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         // so it never moves back and forth as the words come in.
         const map = dock?.querySelector<HTMLElement>(".sg-bm") ?? null;
         if (map && covers.length) {
-          const short = bmShort(bm.current, { trayTop: covers[0]!.top, wordsTop: s0.top + echoH, need });
-          if (short !== bm.current) {
+          // nothing given up yet: the tray's top must stand still for KB_STILL ms (a tray still morphing in is not its
+          // place; passes within one frame read one layout, kbFit.ts)
+          const top = covers[0]!.top;
+          const now = performance.now();
+          if (bm.current === 0 && (bmTop.current === null || Math.abs(top - bmTop.current) >= 0.5)) {
+            bmTop.current = top;
+            bmAt.current = now;
+          }
+          const steady = bm.current > 0 || now - bmAt.current >= KB_STILL;
+          const short = steady ? bmShort(bm.current, { trayTop0: bmTop.current!, wordsTop: s0.top + echoH, need }) : bm.current;
+          if (!steady) schedule();
+          else if (short !== bm.current) {
             bm.current = short;
             el.style.setProperty("--bm-short", `${short}px`);
             schedule();
           }
-        } else if (bm.current) {
+        } else if (bm.current || bmTop.current !== null) {
           bm.current = 0;
+          bmTop.current = null;
+          bmAt.current = 0;
           el.style.removeProperty("--bm-short");
         }
         const s1 = box(say);
