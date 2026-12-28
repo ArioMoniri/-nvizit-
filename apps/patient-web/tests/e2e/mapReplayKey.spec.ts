@@ -122,6 +122,7 @@ for (const size of SIZES) {
     console.log(`MAPQ-SIZES ${size.name} ${JSON.stringify(Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, Math.round(v.s)])))}`);
     const missed: string[] = [];
     const how: string[] = [];
+    const how2: string[] = [];
     const regions = codes;
     for (const code of codes) {
       await expect(page.locator(".sg-dock .sg-bm")).toHaveAttribute("data-view", "whole");
@@ -138,9 +139,33 @@ for (const size of SIZES) {
       how.push(`${code}:${t ? (t.zoom ? `zoom ${t.zoom}` : t.code) : "none"}${picked ? " picked" : ""}${asked ? " asked" : ""}`);
       if (!ok) missed.push(code);
       if (asked) await page.locator(".sg-dock .bm-pick button.is-near").click();
-      if (t?.zoom) await page.locator(".sg-dock .bm-back").click();
+      if (t?.zoom) {
+        // C-MED: a zoom counts only if the patient can then pick the part in the zoomed view (a second tap, once the
+        // repeat guard after the zoom (1.6 s) has passed): picked, or asked which one; else it is a miss
+        await page.waitForTimeout(2200);
+        const side = code.endsWith("_sag") || code.startsWith("sag_") ? "sag" : code.endsWith("_sol") || code.startsWith("sol_") ? "sol" : "";
+        const zt = await page.locator(".sg-dock .sg-bm-r").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { c: el.getAttribute("data-code") ?? "", x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }).filter((r) => r.w > 0));
+        const pick = zt.find((z) => z.c === code) ?? zt.find((z) => side && z.c.includes(side)) ?? zt[0];
+        let res = "no target";
+        let ok2 = false;
+        if (pick) {
+          await page.evaluate(() => { (window as unknown as { __bodyMap: BM }).__bodyMap.lastTap = null; });
+          await page.touchscreen.tap(pick.x, pick.y);
+          await page.waitForTimeout(400);
+          const t2 = await page.evaluate(() => (window as unknown as { __bodyMap: BM }).__bodyMap.lastTap);
+          const picked2 = await page.locator(`.sg-dock .bm-chip[data-code="${pick.c}"]`).count();
+          const asked2 = await page.locator(".sg-dock .bm-pick").count();
+          ok2 = !!t2 && !t2.zoom && t2.code === pick.c && (picked2 > 0 || asked2 > 0);
+          res = `${pick.c}:${t2 ? (t2.zoom ? `zoom ${t2.zoom}` : t2.code) : "none"}${picked2 ? " picked" : ""}${asked2 ? " asked" : ""}`;
+          if (asked2) await page.locator(".sg-dock .bm-pick button.is-near").click();
+        }
+        how2.push(`${code} -> ${res}`);
+        if (!ok2) missed.push(`${code} (zoom, not picked)`);
+        await page.locator(".sg-dock .bm-back").click();
+      }
     }
     console.log(`MAPQ-HOW ${size.name} ${JSON.stringify(how)}`);
+    console.log(`MAPQ-HOW-2 ${size.name} ${JSON.stringify(how2)}`);
     console.log(`MAPQ-TAPS ${size.name} regions ${regions.length} missed ${JSON.stringify(missed)}`);
     // C-MED (the map's cap): what it may give up and still have every region hit; logged only, the hook's own
     // value is put back after
