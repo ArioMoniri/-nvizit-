@@ -114,20 +114,33 @@ for (const size of SIZES) {
     expect(m.bmH, "the map under its 15rem floor").toBeGreaterThanOrEqual(m.floor - 1);
     const axe = await new AxeBuilder({ page }).include(".sg-dock").withRules(["target-size"]).analyze();
     expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), "target-size on the map").toEqual([]);
-    const regions = await page.locator(".sg-dock .sg-bm-r").evaluateAll((els) =>
-      els.map((el) => { const r = el.getBoundingClientRect(); return { code: el.getAttribute("data-code") ?? "", x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }).filter((r) => r.w > 0),
-    );
+    // a tap lands when the map takes it for that region (the map's own record of the last tap, as bodyMapCoverage
+    // reads it): picked, asked "which one?", or zoomed in on it first (a hand or a foot on a small figure)
+    type BM = { lastTap: { leaf: string; code: string | null; zoom: string | null } | null; regionSizes: () => Record<string, { s: number }> };
+    const codes = await page.locator(".sg-dock .sg-bm-r").evaluateAll((els) => els.map((el) => el.getAttribute("data-code") ?? ""));
+    const sizes = await page.evaluate(() => (window as unknown as { __bodyMap: BM }).__bodyMap.regionSizes());
+    console.log(`MAPQ-SIZES ${size.name} ${JSON.stringify(Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, Math.round(v.s)])))}`);
     const missed: string[] = [];
-    for (const r of regions) {
-      await page.touchscreen.tap(r.x, r.y);
-      await page.waitForTimeout(250);
-      const landed = await page.evaluate((code) => {
-        const on = document.querySelector(`.sg-dock .sg-bm-r[data-code="${code}"]`)?.getAttribute("aria-checked") === "true";
-        return on || !!document.querySelector(".sg-dock .bm-picker, .sg-dock [role='dialog']") || !!document.querySelector(`.sg-dock .bm-chip[data-code="${code}"]`);
-      }, r.code);
-      if (!landed) missed.push(r.code);
-      await page.keyboard.press("Escape");
+    const how: string[] = [];
+    const regions = codes;
+    for (const code of codes) {
+      await expect(page.locator(".sg-dock .sg-bm")).toHaveAttribute("data-view", "whole");
+      await page.waitForTimeout(700);
+      const r = await page.locator(`.sg-dock .sg-bm-r[data-code="${code}"]`).boundingBox();
+      if (!r) { missed.push(code); continue; }
+      await page.evaluate(() => { (window as unknown as { __bodyMap: BM }).__bodyMap.lastTap = null; });
+      await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+      await page.waitForTimeout(300);
+      const t = await page.evaluate(() => (window as unknown as { __bodyMap: BM }).__bodyMap.lastTap);
+      const picked = await page.locator(`.sg-dock .bm-chip[data-code="${code}"]`).count();
+      const asked = await page.locator(".sg-dock .bm-pick").count();
+      const ok = !!t && (t.code === code || !!t.zoom);
+      how.push(`${code}:${t ? (t.zoom ? `zoom ${t.zoom}` : t.code) : "none"}${picked ? " picked" : ""}${asked ? " asked" : ""}`);
+      if (!ok) missed.push(code);
+      if (asked) await page.locator(".sg-dock .bm-pick button.is-near").click();
+      if (t?.zoom) await page.locator(".sg-dock .bm-back").click();
     }
+    console.log(`MAPQ-HOW ${size.name} ${JSON.stringify(how)}`);
     console.log(`MAPQ-TAPS ${size.name} regions ${regions.length} missed ${JSON.stringify(missed)}`);
     // C-MED (the map's cap): what it may give up and still have every region hit; logged only, the hook's own
     // value is put back after
@@ -140,7 +153,8 @@ for (const size of SIZES) {
       );
       const hit = await page.evaluate((rs) => rs.filter((r) => { const t = document.elementFromPoint(r.x, r.y); return !t || !(t as HTMLElement).closest(`.sg-bm-r[data-code="${r.code}"]`); }).map((r) => `${r.code}:${r.w}x${r.h}@${Math.round(r.x)},${Math.round(r.y)}`), sw);
       const bmH = await page.evaluate(() => Math.round(document.querySelector(".sg-dock .sg-bm")?.getBoundingClientRect().height ?? 0));
-      console.log(`MAPQ-SWEEP ${size.name} short ${px} bmH ${bmH} regions ${sw.length} notOnTop ${JSON.stringify(hit)}`);
+      const sz = await page.evaluate(() => Object.fromEntries(Object.entries((window as unknown as { __bodyMap: { regionSizes: () => Record<string, { s: number }> } }).__bodyMap.regionSizes()).map(([k, v]) => [k, Math.round(v.s)])));
+      console.log(`MAPQ-SWEEP ${size.name} short ${px} bmH ${bmH} regions ${sw.length} notOnTop ${JSON.stringify(hit)} sizes ${JSON.stringify(sz)}`);
     }
     await page.evaluate((v) => { const s = document.querySelector<HTMLElement>(".stg"); if (v) s?.style.setProperty("--bm-short", v); else s?.style.removeProperty("--bm-short"); }, own);
     expect(missed, "a region a tap does not reach").toEqual([]);
