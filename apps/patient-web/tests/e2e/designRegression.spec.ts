@@ -245,6 +245,7 @@ for (const size of SIZES)
             const tray = document.querySelector<HTMLElement>(".sg-dock > .sg-in");
             return {
               bmShort: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--bm-short") || "0",
+              bmIn: document.querySelector<HTMLElement>(".stg")?.dataset.bm ?? "",
               need: turn ? turn.scrollHeight : -1,
               hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
               gap: turn && tray ? Math.round(tray.getBoundingClientRect().top - turn.getBoundingClientRect().bottom) : 999,
