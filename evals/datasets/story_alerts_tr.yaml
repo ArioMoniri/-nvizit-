@@ -570,24 +570,26 @@ cases:
 - {cue: bobrek nakli, ascii: "bobrek nakli oldum", dialect: "bobrek nakli olmustum"}
 - {cue: nakilli bobrek, ascii: "nakilli bobrek ile yasiyorum", dialect: "nakilli bobrekle yasiyom"}
 # C-FLOW v1.0.1 PROPOSAL (not signed): the one-sided numbness rows of noroloji and beyin_cerrahisi.
+# A cue is consecutive words: "birden" said between them ("sol kolum birden uyuştu") is a known gap,
+# pinned under told_with below; the forms here keep the cue's words together.
 - {cue: kolum uyustu, ascii: "sol kolum uyustu birden", dialect: "sol kolum uyustu bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: kolum uyusuyor, ascii: "sol kolum uyusuyor birden", dialect: "sol kolum uyusuyor bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: kolum uyusuyo, ascii: "sol kolum uyusuyo birden", dialect: "sol kolum uyusuyo bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: kolum uyusmus, ascii: "sol kolum uyusmus birden", dialect: "sol kolum uyusmus bi anda", alerted: [sudden_one_side_weakness]}
-- {cue: kolum uyusuk, ascii: "sol kolum uyusuk birden", dialect: "sol kolum uyusuk bi anda", alerted: [sudden_one_side_weakness]}
-- {cue: kolumda uyusma, ascii: "sol kolumda uyusma birden", dialect: "sol kolumda uyusma bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: kolum uyusuk, ascii: "sol kolum uyusuk duruyor", dialect: "sol kolum uyusuk gibi oldu", alerted: [sudden_one_side_weakness]}
+- {cue: kolumda uyusma, ascii: "sol kolumda uyusma var", dialect: "sol kolumda uyusma oldu bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: bacagim uyustu, ascii: "sol bacagim uyustu birden", dialect: "sol bacagim uyustu bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: bacagim uyusuyor, ascii: "sol bacagim uyusuyor birden", dialect: "sol bacagim uyusuyor bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: bacagim uyusuyo, ascii: "sol bacagim uyusuyo birden", dialect: "sol bacagim uyusuyo bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: bacagim uyusmus, ascii: "sol bacagim uyusmus birden", dialect: "sol bacagim uyusmus bi anda", alerted: [sudden_one_side_weakness]}
-- {cue: bacagim uyusuk, ascii: "sol bacagim uyusuk birden", dialect: "sol bacagim uyusuk bi anda", alerted: [sudden_one_side_weakness]}
-- {cue: bacagimda uyusma, ascii: "sol bacagimda uyusma birden", dialect: "sol bacagimda uyusma bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagim uyusuk, ascii: "sol bacagim uyusuk duruyor", dialect: "sol bacagim uyusuk gibi oldu", alerted: [sudden_one_side_weakness]}
+- {cue: bacagimda uyusma, ascii: "sol bacagimda uyusma var", dialect: "sol bacagimda uyusma oldu bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: yuzum uyustu, ascii: "sol yuzum uyustu birden", dialect: "sol yuzum uyustu bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: yuzum uyusuyor, ascii: "sol yuzum uyusuyor birden", dialect: "sol yuzum uyusuyor bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: yuzum uyusuyo, ascii: "sol yuzum uyusuyo birden", dialect: "sol yuzum uyusuyo bi anda", alerted: [sudden_one_side_weakness]}
 - {cue: yuzum uyusmus, ascii: "sol yuzum uyusmus birden", dialect: "sol yuzum uyusmus bi anda", alerted: [sudden_one_side_weakness]}
-- {cue: yuzum uyusuk, ascii: "sol yuzum uyusuk birden", dialect: "sol yuzum uyusuk bi anda", alerted: [sudden_one_side_weakness]}
-- {cue: yuzumde uyusma, ascii: "sol yuzumde uyusma birden", dialect: "sol yuzumde uyusma bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzum uyusuk, ascii: "sol yuzum uyusuk duruyor", dialect: "sol yuzum uyusuk gibi oldu", alerted: [sudden_one_side_weakness]}
+- {cue: yuzumde uyusma, ascii: "sol yuzumde uyusma var", dialect: "sol yuzumde uyusma oldu bi anda", alerted: [sudden_one_side_weakness]}
 # Sim review r24 (S1, S2): a red-flag cue said with a fear tail after it ("… çok korkuyorum") or a vocative to
 # the listener at the clause's edge ("kızım", "oğlum") still tells the flag (`tells`); a fear of what may come
 # tells nothing (`tells: false`). Pinned by evals/tests/test_story_alerts.py.
@@ -604,3 +606,46 @@ told_with:
 - {department: uroloji, item: urinary_retention, text: "idrar yapamiyorum kizim", tells: true}
 - {department: noroloji, item: sudden_speech_difficulty, text: "dilim dolasti kizim", tells: true}
 - {department: gogus_hastaliklari, item: breathless_at_rest, text: "kizim nefes alamiyo", tells: false}
+# C-FLOW v1.0.1 PROPOSAL (not signed), one-sided numbness (C-MED review): Turkish letters, «sağ» and the bare
+# form tell the flag; a word between the cue's words ("birden", "bi anda", "sol tarafı") is a KNOWN GAP
+# (tells: false): the signed T0 question sudden_one_side_weakness still asks every such patient.
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol kolum uyuştu birden", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol bacağım uyuşmuş birden", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol yüzüm uyuştu birden", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sağ kolum uyuştu birden", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sağ bacağım uyuştu birden", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sağ yüzüm uyuştu birden", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "kolum uyuştu", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "bacağım uyuştu", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "yüzüm uyuştu", tells: true}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol kolum birden uyuştu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol bacağım bi anda uyuştu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "yüzümün sol tarafı birden uyuştu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol kolumda birden uyuşma başladı", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sağ kolum birden uyuştu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol kolumda birden uyuşma oldu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol bacağımda birden uyuşma oldu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol yüzümde birden uyuşma oldu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol kolum birden uyuşuk gibi oldu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol bacağım birden uyuşuk gibi oldu", tells: false}
+- {department: noroloji, item: sudden_one_side_weakness, text: "sol yüzüm birden uyuşuk gibi oldu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol kolum uyuştu birden", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol bacağım uyuşmuş birden", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol yüzüm uyuştu birden", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sağ kolum uyuştu birden", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sağ bacağım uyuştu birden", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sağ yüzüm uyuştu birden", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "kolum uyuştu", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "bacağım uyuştu", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "yüzüm uyuştu", tells: true}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol kolum birden uyuştu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol bacağım bi anda uyuştu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "yüzümün sol tarafı birden uyuştu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol kolumda birden uyuşma başladı", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sağ kolum birden uyuştu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol kolumda birden uyuşma oldu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol bacağımda birden uyuşma oldu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol yüzümde birden uyuşma oldu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol kolum birden uyuşuk gibi oldu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol bacağım birden uyuşuk gibi oldu", tells: false}
+- {department: beyin_cerrahisi, item: sudden_one_side_weakness, text: "sol yüzüm birden uyuşuk gibi oldu", tells: false}
