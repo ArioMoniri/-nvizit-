@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KB_GIVE, kbInitial, kbStep } from "../../src/stage/kbFit";
+import { KB_GIVE, KB_LEND, kbInitial, kbStep } from "../../src/stage/kbFit";
 
 /**
  * HF2 (C-MED, c6dde59cd): her words' size settles and holds when the room leaves only about a pixel to spare: it never
@@ -176,6 +176,25 @@ describe("HF2 her words' size at about a pixel to spare", () => {
     }
     for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeLessThanOrEqual(sizes[i - 1] ?? 1);
     expect(sizes.at(-1)).toBe(best(173, full));
+  });
+
+  it("while it waits and walks down, no line is cut: the box is lent what it lacks (at most KB_LEND), nothing once they fit", () => {
+    // run 52197382896, Arabic at 1280x800: 2 px out of sight for two frames while the room still moved
+    const s = kbInitial();
+    s.kbf = 1;
+    const full = 173.6;
+    for (let f = 0; f < 120; f++) {
+      const ms = f * 16.7;
+      const room = 173 - 4 * Math.pow(Math.max(0, 1 - ms / 340), 2);
+      const applied = Number(s.sayFit.toFixed(3));
+      const need = Math.round(full * applied);
+      kbStep(s, { bare: room + 40, underL: 40, need, w: 900, now: ms });
+      // what this pass sets as the box (--cap less the «Dinle») holds her words as read
+      expect(Math.round(room) + s.lend + 0.02, `frame ${f}`).toBeGreaterThanOrEqual(need);
+      expect(s.lend, `frame ${f}`).toBeLessThanOrEqual(KB_LEND);
+    }
+    expect(s.lend).toBe(0);
+    expect(Number(s.sayFit.toFixed(3))).toBe(best(173, full));
   });
 
   it("right at a pixel to spare it never moves at all", () => {

@@ -25,6 +25,10 @@ export const KB_SAME = 3;
 /** ... over at least this long (ms): passes called by the observers within one frame read the same layout, so three
  *  of them agreed 9 ms after the tap and shrank Arabic at 1920x1080 to 0.944 mid-move (run 52195655090). */
 export const KB_STILL = 50;
+/** While the fit waits for the room to stand still, her words' box may reach this many px into the 8 px kept above the
+ *  sheet (place.ts captionRoom), so no line is cut while they keep their size (C-MED, run 52197382896: Arabic at
+ *  1280x800, 2 px out of sight for two frames while the room still moved). */
+export const KB_LEND = 6;
 
 export type KbState = {
   kbf: number;
@@ -53,9 +57,11 @@ export type KbState = {
   // (a fall of more than 3%) starts it afresh.
   tall: number;
   tallW: number;
+  // px her words' box is lent past the room (--cap) while they lack room with the sheet given way: 0 once they fit.
+  lend: number;
 };
 
-export const kbInitial = (): KbState => ({ kbf: 0, sayFit: 1, fail: null, last: "", same: 0, sameAt: 0, short: 0, peak: 0, peakAt: "", peakN: 0, peakT: 0, tall: 0, tallW: -1 });
+export const kbInitial = (): KbState => ({ kbf: 0, sayFit: 1, fail: null, last: "", same: 0, sameAt: 0, short: 0, peak: 0, peakAt: "", peakN: 0, peakT: 0, tall: 0, tallW: -1, lend: 0 });
 
 /** What one pass read: her words' room without her (bare), the line under them (underL), their height (need), the
  *  column's width (w) and the time (now, ms). */
@@ -101,6 +107,9 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   // grow back in that room, to just under the size seen not to fit.
   const same = fail && fail.w === r.w && r.bare <= fail.bare + 0.01;
   const ceil = !fail || !same ? 1 : per < fail.per * 0.97 ? fail.fit - 0.001 : s.sayFit;
+  // while it waits for the room to stand and while it walks down (lacking room, the sheet given way): lend the box what
+  // it lacks, a pixel over for scrollHeight's rounding, never past KB_LEND; nothing once her words fit
+  s.lend = spare < 0 && s.kbf >= 1 ? Math.min(KB_LEND, Math.ceil(-spare) + 1) : 0;
   if (spare < 0) {
     if (s.kbf < 1) s.kbf = Math.min(1, s.kbf + (KB_AIM - spare) / KB_GIVE);
     else if (still) {

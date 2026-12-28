@@ -127,6 +127,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           const w = turn ? turn.clientWidth : 0;
           // kbFit.ts: the sheet gives way first, then her words' own size, once the layout stands still.
           if (kbStep(kb.current, { bare, underL, need, w, now: performance.now() })) schedule();
+          // while the fit waits for the room to stand still, no line is cut: the box reaches into the margin over the sheet
+          if (kb.current.lend) el.style.setProperty("--cap", `${bare + kb.current.lend}px`);
           el.style.setProperty("--kbf", kb.current.kbf.toFixed(3));
           el.style.setProperty("--say-fit", kb.current.sayFit.toFixed(3));
         } else if (kb.current.kbf !== 0 || kb.current.sayFit !== 1 || kb.current.last) {
