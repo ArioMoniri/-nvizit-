@@ -3,9 +3,9 @@ model stubbed (rules only): a red flag answered «Hayır» that the words of a l
 asked again once with its signed wording; «Evet» is RED through the normal answer path; a second «Hayır»
 stands and is never asked a third time; staff see the original «Hayır», the words and the new answer.
 
-* noroloji: «kolum uyuştu, konuşamıyorum» typed with the «Hayır» to the allergy question. The signed alert
-  rows read the speech flag ("konusamiyor"); "uyuştu" is no signed cue of the weakness flag, so that flag
-  is not re-asked (a lexicon decision for the owner).
+* noroloji: «kitap okuyordum, konuşamıyorum» typed with the «Hayır» to the allergy question. The signed
+  alert rows read the speech flag ("konusamiyor"); the filler tells nothing (the two-flag reply
+  «kolum uyuştu, konuşamıyorum» of the lexicon proposal is pinned in test_flag_retold_numbness_api.py).
 * kardiyoloji: «göğsüm sıkışıyor» after «Hayır» to the chest pain (a red-flag gate, owner ruling): asked
   again with its signed question; dahiliye asks the chest pain only after a told cough.
 """
@@ -26,7 +26,10 @@ pytestmark = pytest.mark.integration
 make_app = redflag.make_app  # the same app fixture (real engine, content/packs)
 
 SPEECH = "sudden_speech_difficulty"
-WORDS = "Hayır. kolum uyuştu, konuşamıyorum"
+#: Neutral filler beside the speech flag (C-MED ruling on the lexicon proposal: «kolum uyuştu» now tells the
+#: one-sided numbness flag too). "kitap okuyordum" hits no alert, hypothesis or deny cue of any table and
+#: no story rule of any department.
+WORDS = "Hayır. kitap okuyordum, konuşamıyorum"
 
 
 async def to_question(client, sid: str, state: dict[str, Any], target: str, tag: str) -> dict[str, Any]:

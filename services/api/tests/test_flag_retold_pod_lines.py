@@ -2,7 +2,7 @@
 panel's Records show, in ``_onvizit.staff_lines`` and in the told-denied «Dikkat» block of the card
 (``row.html``), word for word; ``history`` stays data only (no line).
 
-* Driven through the pod's API (noroloji, «Hayır» to the allergies with "kolum uyuştu, konuşamıyorum", the
+* Driven through the pod's API (noroloji, «Hayır» to the allergies with "kitap okuyordum, konuşamıyorum", the
   speech flag asked again): the patient leaves at the re-ask (``left``), the session goes quiet (the idle
   sweep, ``timeout``, «hasta ayrıldı» by owner ruling), the patient finishes early (``finished_early``).
 * Every reason the engine gives, through the pod's own row writer: a real visit whose retold entry carries
@@ -27,7 +27,7 @@ from tests.test_previsit_partial import save_incomplete
 pytestmark = pytest.mark.integration
 
 SPEECH = "sudden_speech_difficulty"
-WORDS = "Hayır. kolum uyuştu, konuşamıyorum"
+WORDS = "Hayır. kitap okuyordum, konuşamıyorum"  # neutral filler (C-MED ruling R1, lexicon proposal)
 HEAD = "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». "
 #: The owner-approved wording (C-MED gate, 2026-12-27), written out here so a change to the constants fails.
 UNANSWERED = {

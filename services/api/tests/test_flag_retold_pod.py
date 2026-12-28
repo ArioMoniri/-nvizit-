@@ -3,9 +3,9 @@ or red-flag gate answered «Hayır» that the patient's words later describe is 
 admin panel's records show carries the owner-approved staff line (``previsit.RETOLD_LINE_TR``) and the entry
 (``_onvizit.retold``: the original «Hayır», the words, the re-ask's status and answer).
 
-* noroloji: «Hayır. kolum uyuştu, konuşamıyorum» with the «Hayır» to the allergy question; the speech flag is
-  asked again; «Evet» (the row is red by the signed rule) or «Hayır» (stands; non-red), line pinned word for
-  word.
+* noroloji: «Hayır. kitap okuyordum, konuşamıyorum» with the «Hayır» to the allergy question; the speech
+  flag is asked again; «Evet» (the row is red by the signed rule) or «Hayır» (stands; non-red), line pinned
+  word for word.
 * A flow-2 red mark first (the weakness flag «Evet»): the words are kept, nothing is asked again; the
   approved not-re-asked line («durum zaten KIRMIZI idi»).
 * kardiyoloji: «Hayır» to the chest pain, then «göğsüm sıkışıyor»: asked again with its signed question;
@@ -31,7 +31,7 @@ pytestmark = pytest.mark.integration
 
 REGISTRY = PackRegistry.load(PACKS)
 SPEECH = "sudden_speech_difficulty"
-WORDS = "Hayır. kolum uyuştu, konuşamıyorum"
+WORDS = "Hayır. kitap okuyordum, konuşamıyorum"  # neutral filler (C-MED ruling R1, lexicon proposal)
 #: The owner-approved line (C-MED, 2026-12-27), written out here so a change to the constant fails.
 LINE = (
     "Hasta önce «Hayır» dediği alarm belirtisini sonradan kendi sözleriyle anlattı: «{sözler}». "
