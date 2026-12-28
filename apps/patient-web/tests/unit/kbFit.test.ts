@@ -157,6 +157,27 @@ describe("HF2 her words' size at about a pixel to spare", () => {
     }
   });
 
+  it("passes called within one frame are one read: a slide with three passes a frame is not fitted until it stands", () => {
+    // run 52195655090, Arabic at 1920x1080: three passes 9 ms after the tap read the same layout (the observers call
+    // the pass more than once a frame) and shrank to 0.944 mid-slide, then grew back to 1 (a dip). Here the room grows
+    // 30 px over 340 ms, three passes a frame; it must not shrink before it stands, and never grow.
+    const s = kbInitial();
+    s.kbf = 1;
+    const full = 173.6;
+    const sizes: number[] = [];
+    for (let f = 0; f < 120; f++) {
+      const ms = f * 16.7;
+      const room = 173 - 30 * Math.pow(Math.max(0, 1 - ms / 340), 2);
+      for (let k = 0; k < 3; k++) {
+        const applied = Number(s.sayFit.toFixed(3));
+        kbStep(s, { bare: room + 40, underL: 40, need: Math.round(full * applied), w: 900, now: ms + k * 0.2 });
+      }
+      sizes.push(Number(s.sayFit.toFixed(3)));
+    }
+    for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeLessThanOrEqual(sizes[i - 1] ?? 1);
+    expect(sizes.at(-1)).toBe(best(173, full));
+  });
+
   it("right at a pixel to spare it never moves at all", () => {
     // the room leaves exactly 1 px under full size: no shrink, no grow, size 1 throughout
     const r = simulate(Math.round(FULL) + 1 - KB_GIVE, FULL, 0);
