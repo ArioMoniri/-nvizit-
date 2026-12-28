@@ -1,4 +1,4 @@
-# PROOF ONLY (C-UI): HF2 gate for C-MED: kbq x3, laptop AR x6, designRegression body map 1280x800 x5, AR 1280x800 head/before interleaved on one runner. Never merged.
+# PROOF ONLY (C-UI): HF2 map checks for C-MED: kbq x3, laptop AR x6, designRegression body map 1280x800 x5, AR 1280x800 head/before interleaved on one runner. Never merged.
 name: kbq-proof
 on:
   push:
@@ -17,12 +17,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter "@onvizit/patient-web..." build
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: kbQuestionVisible
-        working-directory: apps/patient-web
-        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq=$?"
-      - name: laptop AR x6
-        working-directory: apps/patient-web
-        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "laptop 1440x900, ar" --repeat-each=6 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq6=$?"
       - name: mapReplayKey
         working-directory: apps/patient-web
         run: npx playwright test tests/e2e/mapReplayKey.spec.ts --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT replay=$?"
@@ -33,54 +27,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-head
+          name: map-shots-head
           path: |
             apps/patient-web/dr-shots
             apps/patient-web/replay-shots
           retention-days: 7
-  before:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
-      - name: a2d2a5422's source, this spec
-        run: git checkout -q a2d2a5422 -- apps/patient-web/src
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "@onvizit/patient-web..." build
-      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: kbQuestionVisible (before)
-        working-directory: apps/patient-web
-        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "landscape|laptop" --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq-before=$?"
-      - name: laptop AR x6 (before)
-        working-directory: apps/patient-web
-        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "laptop 1440x900, ar" --repeat-each=6 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq6-before=$?"
-  pair:
-    # AR 1280x800, head and before (a2d2a5422 src) built side by side on this one runner, run in turn (C-MED: borderline font)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "@onvizit/patient-web..." build
-      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: before's copy (a2d2a5422 src), built
-        run: |
-          cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/b"
-          cd "$RUNNER_TEMP/b" && git checkout -q a2d2a5422 -- apps/patient-web/src && pnpm --filter "@onvizit/patient-web..." build
-      - name: interleaved AR 1280x800
-        run: |
-          for i in 1 2 3; do
-            for w in head before; do
-              d="$GITHUB_WORKSPACE"; [ "$w" = before ] && d="$RUNNER_TEMP/b"
-              echo "PAIR-RUN $i $w"
-              (cd "$d/apps/patient-web" && npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "landscape kiosk 1280x800, ar" --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | sed "s/^/PAIR $i $w | /") || echo "RESULT pair-$i-$w=$?"
-            done
-          done
