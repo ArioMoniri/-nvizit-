@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { FixtureApi, type Scenario } from "./fixtureApi";
@@ -88,6 +89,47 @@ for (const size of SIZES) {
     await page.touchscreen.tap(ob!.x + ob!.width / 2, ob!.y + ob!.height / 2);
     await expect(page.locator('.sg-dock .bm-chip[data-code="diger"]')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/replay-diger-${size.width}x${size.height}.png` });
+    // C-MED (2b784c508, the map gives up room for its question): the question whole above the tray, the map's
+    // drawn height against its 15rem floor, every control of the map passing axe target-size, every region a tap reaches
+    const m = await page.evaluate(() => {
+      const stg = document.querySelector<HTMLElement>(".stg");
+      const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+      const tray = document.querySelector<HTMLElement>(".sg-dock > .sg-in");
+      const map = document.querySelector<HTMLElement>(".sg-dock .bm-map");
+      const bm = document.querySelector<HTMLElement>(".sg-dock .sg-bm");
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      return {
+        bmShort: stg?.style.getPropertyValue("--bm-short") || "0",
+        mapH: map ? Math.round(map.getBoundingClientRect().height) : 0,
+        bmH: bm ? Math.round(bm.getBoundingClientRect().height) : 0,
+        floor: Math.round(15 * rem),
+        hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
+        gap: turn && tray ? Math.round(tray.getBoundingClientRect().top - turn.getBoundingClientRect().bottom) : 999,
+      };
+    });
+    console.log(`MAPQ ${size.name} ${JSON.stringify(m)}`);
+    expect(m.hidden, "her words cut in their box").toBeLessThanOrEqual(1);
+    expect(m.gap, "the tray over her words").toBeGreaterThanOrEqual(0);
+    expect(m.bmH, "the map under its 15rem floor").toBeGreaterThanOrEqual(m.floor - 1);
+    const axe = await new AxeBuilder({ page }).include(".sg-dock").withRules(["target-size"]).analyze();
+    expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), "target-size on the map").toEqual([]);
+    const regions = await page.locator(".sg-dock .sg-bm-r").evaluateAll((els) =>
+      els.map((el) => { const r = el.getBoundingClientRect(); return { code: el.getAttribute("data-code") ?? "", x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }).filter((r) => r.w > 0),
+    );
+    const missed: string[] = [];
+    for (const r of regions) {
+      await page.touchscreen.tap(r.x, r.y);
+      await page.waitForTimeout(250);
+      const landed = await page.evaluate((code) => {
+        const on = document.querySelector(`.sg-dock .sg-bm-r[data-code="${code}"]`)?.getAttribute("aria-checked") === "true";
+        return on || !!document.querySelector(".sg-dock .bm-picker, .sg-dock [role='dialog']") || !!document.querySelector(`.sg-dock .bm-chip[data-code="${code}"]`);
+      }, r.code);
+      if (!landed) missed.push(r.code);
+      await page.keyboard.press("Escape");
+    }
+    console.log(`MAPQ-TAPS ${size.name} regions ${regions.length} missed ${JSON.stringify(missed)}`);
+    expect(missed, "a region a tap does not reach").toEqual([]);
+    await page.screenshot({ path: `${SHOTS}/replay-end-${size.width}x${size.height}.png` });
     await ctx.close();
   });
 }
