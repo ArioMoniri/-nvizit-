@@ -76,8 +76,9 @@ alerts:
   - cues: ["idrar kacir", "idrarimi tutam", "idrar yapam", "diskimi tutam", "tuvaletimi tutam", "eyer"]
     items: [bladder_bowel_change]
   # PROPOSAL (C-FLOW v1.0.1, held for the medical gate; NOT signed): breathlessness at rest said in plain
-  # words, the cues of the signed gogus_hastaliklari row for the same common item, reused as they are.
-  - cues: ["nefes alamiyor", "nefesim kesil"]
+  # words, the signed gogus_hastaliklari cue "nefes alamiyor" for the same common item, reused as it is.
+  # Not "nefesim kesil" (C-MED ruling): it also says breathlessness on exertion ("merdiven çıkarken").
+  - cues: ["nefes alamiyor"]
     items: [breathless_at_rest]
   # PROPOSAL (C-FLOW v1.0.1, held for the medical gate; NOT signed): one-sided numbness said in plain words
   # ("kolum uyuştu", "bacağım uyuşuyor", "yüzümde uyuşma"), for the signed weakness-or-numbness flag.

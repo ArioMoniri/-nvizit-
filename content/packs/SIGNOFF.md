@@ -757,12 +757,12 @@ above is its signed state.
 
 - `content/decision/beyin_cerrahisi.yaml` v0.1.2 (sha256 `8e3d38da34a64eb64d3b36d3356b3de082eb321b4be8cec3300def57e65c0e1f`): one-sided
   numbness rows for `sudden_one_side_weakness`.
-- `content/decision/dahiliye.yaml` v0.1.7 (sha256 `8caac1182724812b06b369365d3f365a3ef98e674e1eca53424634b550e9f872`): the signed gogus_hastaliklari
-  cues for `breathless_at_rest` (revision 30 option A5's row, unbuilt until now).
-- `content/decision/kardiyoloji.yaml` v0.1.6 (sha256 `045699979f7f3759da330347e874253ec2ec1388e248435cf2f04a26a7bca318`): the same
-  `breathless_at_rest` cues.
-- `content/decision/noroloji.yaml` v0.1.5 (sha256 `8d265857af8dc03b812b0cea450cd71bc389596d2d54b322c484922821e90384`): the same `breathless_at_rest`
-  cues and the one-sided numbness rows for `sudden_one_side_weakness`.
+- `content/decision/dahiliye.yaml` v0.1.7 (sha256 `3bebbb91d3c622d1701c732f134e96c15a18e65408cdea3b5f84125c98b6891c`): the signed gogus_hastaliklari
+  cue "nefes alamiyor" for `breathless_at_rest` (revision 30 option A5's row, unbuilt until now).
+- `content/decision/kardiyoloji.yaml` v0.1.6 (sha256 `d70672931020e41aa8ab7dac78a184a3057eaccbab54e4bbf36dd8ab2197b0c9`): the same
+  `breathless_at_rest` cue.
+- `content/decision/noroloji.yaml` v0.1.5 (sha256 `0c8cf4a85185ab439bca052519f906522b8ad1d8d81a4667128e9031c059bf5d`): the same `breathless_at_rest`
+  cue and the one-sided numbness rows for `sudden_one_side_weakness`.
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to

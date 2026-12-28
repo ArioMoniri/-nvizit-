@@ -81,8 +81,9 @@ alerts:
   - cues: ["cok kan", "kanama durmuyor", "kan kaybi"]
     items: [severe_bleeding]
   # PROPOSAL (C-FLOW v1.0.1, held for the medical gate; NOT signed): breathlessness at rest said in plain
-  # words, the cues of the signed gogus_hastaliklari row for the same common item, reused as they are.
-  - cues: ["nefes alamiyor", "nefesim kesil"]
+  # words, the signed gogus_hastaliklari cue "nefes alamiyor" for the same common item, reused as it is.
+  # Not "nefesim kesil" (C-MED ruling): it also says breathlessness on exertion ("merdiven çıkarken").
+  - cues: ["nefes alamiyor"]
     items: [breathless_at_rest]
 # A2 (pack revision 9): words of the stable pattern that support a "no" to `cp_rest_20min` said beside
 # other content. Semantics (owner-approved): a cue only supports a "no" the reader already found; a cue

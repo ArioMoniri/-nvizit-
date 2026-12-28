@@ -1,9 +1,10 @@
 """PROPOSAL (C-FLOW v1.0.1, held for the medical gate; not signed): «nefes alamıyorum» was read by no
 signed alert row of dahiliye, kardiyoloji or noroloji, so a denied ``breathless_at_rest`` stated in a later
-reply was lost. The proposed rows reuse the signed gogus_hastaliklari cues ("nefes alamiyor", "nefesim
-kesil") for the same common red flag. This pins what the booth's re-ask reader
-(``BoothService._reply_retold_flags``) reads: the signed alert rows, a cue in a denied clause telling
-nothing, and breathlessness said only of the night no rest symptom now (``AT_REST_NOW_ITEMS``)."""
+reply was lost. The proposed rows reuse the signed gogus_hastaliklari cue "nefes alamiyor" for the same
+common red flag; not its "nefesim kesil" (C-MED ruling: it also says breathlessness on exertion). This
+pins what the booth's re-ask reader (``BoothService._reply_retold_flags``) reads: the signed alert rows,
+a cue in a denied clause telling nothing, and breathlessness said only of the night no rest symptom now
+(``AT_REST_NOW_ITEMS``)."""
 
 from __future__ import annotations
 
@@ -36,9 +37,7 @@ def said(dept: str, text: str) -> bool:
 
 
 @pytest.mark.parametrize("dept", [*DEPTS, SIGNED])
-@pytest.mark.parametrize(
-    "text", ["nefes alamıyorum", "Hayır. nefes alamıyorum", "nefes alamıyor", "nefesim kesiliyor"]
-)
+@pytest.mark.parametrize("text", ["nefes alamıyorum", "Hayır. nefes alamıyorum", "nefes alamıyor"])
 def test_breathlessness_at_rest_is_read(dept: str, text: str) -> None:
     assert REG.pack(dept).items[FLAG].red_flag
     assert not validate_table(TABLES[dept], REG.pack(dept))
@@ -53,13 +52,21 @@ def test_not_read(dept: str, text: str) -> None:
     assert not said(dept, text)
 
 
-@pytest.mark.parametrize("dept", [*DEPTS, SIGNED])
-def test_breathless_on_the_stairs_is_read_as_the_signed_row_reads_it(dept: str) -> None:
-    """FOR THE MEDICAL GATE: «merdiven çıkınca nefesim kesiliyor» (breathless on exertion) is read as
-    ``breathless_at_rest`` by the signed gogus_hastaliklari cue "nefesim kesil", and so by the proposed rows
-    too (the awake-clause guard reads it as a symptom now). Nothing is decided from it: the flag is only
-    asked, with its signed question (re-ask, or the story's red-flag question); triage needs the «Evet»."""
-    assert said(dept, "merdiven çıkınca nefesim kesiliyor")
+@pytest.mark.parametrize("dept", DEPTS)
+@pytest.mark.parametrize("text", ["nefesim kesiliyor", "merdiven çıkınca nefesim kesiliyor"])
+def test_nefesim_kesil_tells_nothing_in_the_proposed_rows(dept: str, text: str) -> None:
+    """C-MED ruling: «merdiven çıkarken nefesim kesiliyo» is breathlessness on exertion (kardiyoloji's signed
+    design keeps cp_breathless apart from cp_breathless_rest), so "nefesim kesil" never tells
+    ``breathless_at_rest`` in the proposed rows. No alert row can ask without telling, so the cue is left
+    out."""
+    assert not said(dept, text)
+
+
+@pytest.mark.parametrize("text", ["nefesim kesiliyor", "merdiven çıkınca nefesim kesiliyor"])
+def test_the_signed_row_still_reads_breathless_on_the_stairs_owner_item(text: str) -> None:
+    """OWNER ITEM, unchanged in this unit: the signed gogus_hastaliklari cue "nefesim kesil" reads
+    breathlessness on exertion as ``breathless_at_rest`` (an over-match). Only the owner can change it."""
+    assert said(SIGNED, text)
 
 
 @pytest.mark.parametrize("dept", [*DEPTS, SIGNED])
