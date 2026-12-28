@@ -28,7 +28,11 @@ export const KB_STILL = 50;
 /** While the fit waits for the room to stand still, her words' box may reach this many px into the 8 px kept above the
  *  sheet (place.ts captionRoom), so no line is cut while they keep their size (C-MED, run 52197382896: Arabic at
  *  1280x800, 2 px out of sight for two frames while the room still moved). */
-export const KB_LEND = 6;
+export const KB_LEND = 3;
+/** A shortfall past this many px is a room still on its way (her words' column entering, the sheet rising), not a
+ *  hair: nothing is lent then, since the box would reach the sheet while the column still moves (C-MED, run
+ *  52199784890: laptop 1440x900 Arabic, a first frame 9 px under the sheet with 6 px lent). */
+export const KB_LEND_MAX_SHORT = 2;
 
 export type KbState = {
   kbf: number;
@@ -108,8 +112,9 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   const same = fail && fail.w === r.w && r.bare <= fail.bare + 0.01;
   const ceil = !fail || !same ? 1 : per < fail.per * 0.97 ? fail.fit - 0.001 : s.sayFit;
   // while it waits for the room to stand and while it walks down (lacking room, the sheet given way): lend the box what
-  // it lacks, a pixel over for scrollHeight's rounding, never past KB_LEND; nothing once her words fit
-  s.lend = spare < 0 && s.kbf >= 1 ? Math.min(KB_LEND, Math.ceil(-spare) + 1) : 0;
+  // it lacks, a pixel over for scrollHeight's rounding, never past KB_LEND; nothing once her words fit,
+  // and nothing for a shortfall past KB_LEND_MAX_SHORT (a room still on its way)
+  s.lend = spare < 0 && s.kbf >= 1 && -spare <= KB_LEND_MAX_SHORT ? Math.min(KB_LEND, Math.ceil(-spare) + 1) : 0;
   if (spare < 0) {
     if (s.kbf < 1) s.kbf = Math.min(1, s.kbf + (KB_AIM - spare) / KB_GIVE);
     else if (still) {

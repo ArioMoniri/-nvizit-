@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KB_GIVE, KB_LEND, kbInitial, kbStep } from "../../src/stage/kbFit";
+import { KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
 
 /**
  * HF2 (C-MED, c6dde59cd): her words' size settles and holds when the room leaves only about a pixel to spare: it never
@@ -189,12 +189,23 @@ describe("HF2 her words' size at about a pixel to spare", () => {
       const applied = Number(s.sayFit.toFixed(3));
       const need = Math.round(full * applied);
       kbStep(s, { bare: room + 40, underL: 40, need, w: 900, now: ms });
-      // what this pass sets as the box (--cap less the «Dinle») holds her words as read
-      expect(Math.round(room) + s.lend + 0.02, `frame ${f}`).toBeGreaterThanOrEqual(need);
+      // a hair short: what this pass sets as the box (--cap less the «Dinle») holds her words as read;
+      // further short (the room still on its way): nothing lent
+      if (need - room <= KB_LEND_MAX_SHORT) expect(Math.round(room) + s.lend + 0.02, `frame ${f}`).toBeGreaterThanOrEqual(need);
+      else expect(s.lend, `frame ${f}`).toBe(0);
       expect(s.lend, `frame ${f}`).toBeLessThanOrEqual(KB_LEND);
     }
     expect(s.lend).toBe(0);
     expect(Number(s.sayFit.toFixed(3))).toBe(best(173, full));
+  });
+
+  it("PIN C-MED laptop 1440x900 AR (run 52199784890): a first pass 5 px short lends nothing; 1 px short lends 2", () => {
+    const s = kbInitial();
+    s.kbf = 1;
+    kbStep(s, { bare: 165 + 40, underL: 40, need: 170, w: 1000, now: 9 });
+    expect(s.lend).toBe(0);
+    kbStep(s, { bare: 169 + 40, underL: 40, need: 170, w: 1000, now: 24 });
+    expect(s.lend).toBe(2);
   });
 
   it("right at a pixel to spare it never moves at all", () => {
