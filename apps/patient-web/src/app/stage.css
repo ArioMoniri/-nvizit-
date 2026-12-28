@@ -2747,7 +2747,8 @@ vsc-controller,
   color: #1d1d1f;
 }
 .sg-bm {
-  height: clamp(15rem, calc(100dvh - 17.75rem - var(--bm-host, 0rem)), 64dvh);
+  /* less what its question lacks above the tray (--bm-short, useStageLayout: the question is never cut by the map) */
+  height: clamp(15rem, calc(min(100dvh - 17.75rem - var(--bm-host, 0rem), 64dvh) - var(--bm-short, 0px)), 64dvh);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 /* Owner decision 135: the map needs the screen. Where the screen is tall (the kiosk) the host stands whole between her

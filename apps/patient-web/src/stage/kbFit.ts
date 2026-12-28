@@ -142,3 +142,18 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   }
   return false;
 }
+
+/** The body map's question is whole above the map's tray (C-MED, designRegression 1280x800: the tray 10 px over it).
+ *  The gap kept between the question's foot and the tray, as captionRoom keeps above a control. */
+export const BM_GAP = 8;
+/** The most the map gives up (its drawing keeps well over its 15rem floor at 1280x800). */
+export const BM_MAX = 96;
+
+/** px the body map gives up (--bm-short) so `need` (the words' scrollHeight) fits between `wordsTop` and the tray's
+ *  top, read with `was` already given up (the tray's top already lower by it). It only grows while the map is up: words coming in never move it back. */
+export function bmShort(was: number, r: { trayTop: number; wordsTop: number; need: number }): number {
+  // the tray's top as read already stands `was` lower: what is still lacking is added to it
+  const room = r.trayTop - r.wordsTop - BM_GAP;
+  const lack = Math.ceil(r.need - room - KB_HAIR);
+  return Math.min(BM_MAX, Math.max(was, was + lack));
+}
