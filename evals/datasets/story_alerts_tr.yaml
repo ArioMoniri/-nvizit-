@@ -569,6 +569,25 @@ cases:
 - {cue: tek bobregim, ascii: "tek bobregim var", dialect: "tek bobregim var bi"}
 - {cue: bobrek nakli, ascii: "bobrek nakli oldum", dialect: "bobrek nakli olmustum"}
 - {cue: nakilli bobrek, ascii: "nakilli bobrek ile yasiyorum", dialect: "nakilli bobrekle yasiyom"}
+# C-FLOW v1.0.1 PROPOSAL (not signed): the one-sided numbness rows of noroloji and beyin_cerrahisi.
+- {cue: kolum uyustu, ascii: "sol kolum uyustu birden", dialect: "sol kolum uyustu bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: kolum uyusuyor, ascii: "sol kolum uyusuyor birden", dialect: "sol kolum uyusuyor bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: kolum uyusuyo, ascii: "sol kolum uyusuyo birden", dialect: "sol kolum uyusuyo bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: kolum uyusmus, ascii: "sol kolum uyusmus birden", dialect: "sol kolum uyusmus bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: kolum uyusuk, ascii: "sol kolum uyusuk birden", dialect: "sol kolum uyusuk bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: kolumda uyusma, ascii: "sol kolumda uyusma birden", dialect: "sol kolumda uyusma bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagim uyustu, ascii: "sol bacagim uyustu birden", dialect: "sol bacagim uyustu bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagim uyusuyor, ascii: "sol bacagim uyusuyor birden", dialect: "sol bacagim uyusuyor bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagim uyusuyo, ascii: "sol bacagim uyusuyo birden", dialect: "sol bacagim uyusuyo bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagim uyusmus, ascii: "sol bacagim uyusmus birden", dialect: "sol bacagim uyusmus bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagim uyusuk, ascii: "sol bacagim uyusuk birden", dialect: "sol bacagim uyusuk bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: bacagimda uyusma, ascii: "sol bacagimda uyusma birden", dialect: "sol bacagimda uyusma bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzum uyustu, ascii: "sol yuzum uyustu birden", dialect: "sol yuzum uyustu bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzum uyusuyor, ascii: "sol yuzum uyusuyor birden", dialect: "sol yuzum uyusuyor bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzum uyusuyo, ascii: "sol yuzum uyusuyo birden", dialect: "sol yuzum uyusuyo bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzum uyusmus, ascii: "sol yuzum uyusmus birden", dialect: "sol yuzum uyusmus bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzum uyusuk, ascii: "sol yuzum uyusuk birden", dialect: "sol yuzum uyusuk bi anda", alerted: [sudden_one_side_weakness]}
+- {cue: yuzumde uyusma, ascii: "sol yuzumde uyusma birden", dialect: "sol yuzumde uyusma bi anda", alerted: [sudden_one_side_weakness]}
 # Sim review r24 (S1, S2): a red-flag cue said with a fear tail after it ("… çok korkuyorum") or a vocative to
 # the listener at the clause's edge ("kızım", "oğlum") still tells the flag (`tells`); a fear of what may come
 # tells nothing (`tells: false`). Pinned by evals/tests/test_story_alerts.py.
