@@ -11,10 +11,14 @@
 # changed only; no translated text changed.
 # Re-pinned to pack revision 37 (owner decision 169, 2026-12-23): the Turkish pack's back-pain trigger
 # changed only; no translated text changed.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` and `told_proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: a314b4224bd9019ebfd7cec492b5e340bc39e1732dd731e3f6b067eaca77c8f5
+source_sha256: 03e402d3c0f0dc940c478fc1944591bf6d2a1f0db0d67bd25543cffbb1eeea39
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Neurology
@@ -33,17 +37,20 @@ items:
   sudden_one_side_weakness:
     label: Sudden weakness or numbness on one side
     text: Have you suddenly had weakness or numbness on one side of your face, arm or leg?
+    proxy: "Has the patient suddenly had weakness or numbness on one side of the face, arm or leg?"
     told: "You said you suddenly had weakness or numbness on one side of your face, arm or leg. Is that right?"
     told_proxy: "You said the patient suddenly had weakness or numbness on one side of the face, arm or leg. Is that right?"
     clarify: On one side of your body, for example in one arm, did you suddenly lose strength or feeling?
   sudden_speech_difficulty:
     label: Sudden trouble speaking
     text: Have you suddenly had trouble speaking or understanding what people say to you?
+    proxy: "Has the patient suddenly had trouble speaking or understanding what is said to them?"
     told: "You said you suddenly had trouble speaking or understanding what was said to you. Is that right?"
     told_proxy: "You said the patient suddenly had trouble speaking or understanding what was said to them. Is that right?"
   worst_headache:
     label: "Worst headache of their life"
     text: "Is this headache the worst headache you have ever had?"
+    proxy: "Does the patient say this headache is the worst headache they have ever had?"
     clarify: "Is this the worst headache you have had so far?"
   headache_frequency:
     label: How often the headache comes
@@ -110,16 +117,21 @@ items:
   bladder_bowel_change:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?
+    proxy: "Along with the back pain, has the patient started having new trouble holding in urine or stool?"
     told: "You said that, with your back pain, a new problem holding your urine or stool has started. Is that right?"
     told_proxy: "You said that, with the patient's back pain, a new problem holding urine or stool has started. Is that right?"
     simple: Together with your back pain, has a new problem started with holding in your wee or your poo?
   saddle_anaesthesia:
     label: Numbness in the saddle area
     text: Is there new numbness between your legs or in the area you sit on?
+    proxy: "Does the patient mention new numbness between the legs or in the area they sit on?"
     told: "You said you have new numbness between your legs or in the area you sit on. Is that right?"
+    told_proxy: "You said the patient has new numbness between the legs or in the area they sit on. Is that right?"
   weakness_progressive:
     label: Leg weakness getting worse
     text: Is the weakness in your leg getting worse?
+    proxy: "Is the weakness in the patient's leg getting worse?"
     told: "You said the weakness in your leg is getting worse. Is that right?"
+    told_proxy: "You said the weakness in the patient's leg is getting worse. Is that right?"
 red_scripts:
   s_red_neuro: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

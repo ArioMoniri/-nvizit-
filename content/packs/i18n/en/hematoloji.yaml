@@ -4,10 +4,14 @@
 # block is asked only where the department needs it (decision 151); no translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` and `told_proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: hematoloji
 language: en
-source_sha256: d18427523316eb5accf4db37500ffb1bab4d9eb4c477342e519a2edc757069cd
+source_sha256: eed72c1c4192548d437a7a5996864bcebfbb95181d3ea9727231fdde72f7cb24
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Haematology (Blood)
@@ -36,6 +40,8 @@ items:
   fever_after_chemo:
     label: Fever or shivering after chemotherapy
     text: Do you have a fever right now, or are you shivering with cold?
+    proxy: "Does the patient have a fever right now, or are they shivering with cold?"
     told: "You said you have a fever right now, or are shivering with cold. Is that right?"
+    told_proxy: "You said the patient has a fever right now, or is shivering with cold. Is that right?"
 red_scripts:
   s_red_hematoloji: "A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime."

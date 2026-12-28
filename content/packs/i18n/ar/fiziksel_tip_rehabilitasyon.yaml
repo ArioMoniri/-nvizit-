@@ -8,10 +8,14 @@
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled as their union
 # (one module `back_pain_screen`, one RED script `s_red_fiziksel_tip_rehabilitasyon`, the same signed text as
 # revision 31's `s_red_ftr`); every line is a signed line of revision 31 or 33, none is new.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` and `told_proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: fiziksel_tip_rehabilitasyon
 language: ar
-source_sha256: 726cc7b3b7565531b519b5ccda977c07647da14ab78f56235a58ce7dd812b639
+source_sha256: 7db1f15c31645265a4570762134277a50f1340dcc6a9bab9a8d881e33804b927
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: "الطب الفيزيائي وإعادة التأهيل"
@@ -23,6 +27,7 @@ items:
   bladder_bowel_change:
     label: "مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر"
     text: "مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟"
+    proxy: "مع ألم الظهر، هل بدأت لدى المريض مشكلة جديدة في التحكم بالبول أو البراز؟"
     told: "ذكرتم أنه مع ألم أسفل الظهر بدأت لديكم مشكلة جديدة في التحكم في البول أو البراز. هل هذا صحيح؟"
     told_proxy: "ذكرتم أنه مع ألم أسفل الظهر بدأت لدى المريض مشكلة جديدة في التحكم في البول أو البراز. هل هذا صحيح؟"
     simple: "مع ألم الظهر، هل بدأت مشكلة جديدة في حبس البول أو البراز؟"
@@ -30,11 +35,15 @@ items:
   saddle_anaesthesia:
     label: "خدر في منطقة العجان"
     text: "هل يوجد خدر جديد بين الفخذين أو في المنطقة التي تجلسون عليها؟"
+    proxy: "هل يذكر المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها؟"
     told: "ذكرتم أن لديكم خدرًا جديدًا بين الفخذين أو في المنطقة التي تجلسون عليها. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها. هل هذا صحيح؟"
   weakness_progressive:
     label: "ضعف متزايد في الساق"
     text: "هل يزداد الضعف في ساقكم سوءًا؟"
+    proxy: "هل يزداد الضعف في ساق المريض سوءًا؟"
     told: "ذكرتم أن الضعف في ساقكم يزداد تدريجيًا. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن الضعف في ساق المريض يزداد تدريجيًا. هل هذا صحيح؟"
   leg_weakness:
     label: "ضعف في الساق"
     text: "هل تشعرون بضعف في ساقيكم؟"

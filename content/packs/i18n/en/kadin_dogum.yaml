@@ -14,10 +14,14 @@
 # Re-pinned to the combined pack on the hospital line (revisions 33, 34 and 35); no translated text changed.
 # Re-pinned to pack revision 45 (C-SIM verify-5 finding 10; SIGNOFF.md row 45): ordering only (precedence of the
 # pre-eclampsia signs and the week question); no translated text changed.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: kadin_dogum
 language: en
-source_sha256: 7d776b1c210714be9554913daa0aa14360dbcc5bb0b1e1436bc09b286ace68a8
+source_sha256: eeada197440bb5054b44d9037925c42d637cc44ea88cf768aa579d7aefd94222
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Obstetrics and Gynaecology
@@ -31,20 +35,24 @@ items:
   preg_vaginal_bleeding:
     label: Vaginal bleeding in pregnancy
     text: Do you have any bleeding from the vagina right now?
+    proxy: "Is there any bleeding from the patient's vagina right now?"
     told: "You said you are bleeding from your vagina right now. Is that right?"
     told_proxy: "You said the patient is bleeding from the vagina right now. Is that right?"
   preg_severe_abdominal_pain:
     label: Severe tummy pain in pregnancy
     text: Do you have very strong pain in your tummy?
+    proxy: "Does the patient say they have very strong pain in the tummy?"
   preg_reduced_movements:
     label: Baby moving less
     text: Is your baby moving clearly less than usual?
+    proxy: "Does the patient say her baby is moving clearly less than usual?"
     told: "You said your baby is moving clearly less than usual. Is that right?"
     told_proxy: "You said the patient's baby is moving clearly less than usual. Is that right?"
     help: If you cannot feel your baby move yet, you can answer I don't know.
   preg_fluid_leak:
     label: Fluid leaking in pregnancy
     text: Is a watery fluid coming from your vagina?
+    proxy: "Is a watery fluid coming from the patient's vagina?"
     told: "You said a watery fluid is coming from your vagina. Is that right?"
     told_proxy: "You said a watery fluid is coming from the patient's vagina. Is that right?"
   shoulder_tip_pain:

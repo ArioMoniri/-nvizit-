@@ -12,10 +12,14 @@
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
+source_sha256: b33e5ade3707ea7d84f1ea70a793f26a5cc8d7e66862bacb218b80eb0c3d959a
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -129,6 +133,7 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your body that will not stop?
+    proxy: "Right now, is there bleeding anywhere on the patient's body that will not stop?"
     told: "You said that right now you are bleeding somewhere on your body and it will not stop. Is that right?"
     told_proxy: "You said that right now the patient is bleeding somewhere on their body and it will not stop. Is that right?"
     why: We ask because what you have told us may raise the risk of bleeding, so that we do not miss anything urgent.
@@ -433,20 +438,24 @@ items:
   allergy_hives:
     label: Hives right now
     text: Right now, do you have hives on your body, that is, itchy raised patches?
+    proxy: "Right now, does the patient have hives on the body, that is, itchy raised patches?"
   sudden_face_swelling:
     label: Sudden swelling of the face, lips or tongue
     text: Do you have swelling of your face, lips or tongue that started suddenly?
+    proxy: "Does the patient have swelling of the face, lips or tongue that started suddenly?"
     told: "You said you have swelling of your face, lips or tongue that started suddenly. Is that right?"
     told_proxy: "You said the patient has swelling of the face, lips or tongue that started suddenly. Is that right?"
   breathless_at_rest:
     label: Severe breathlessness at rest
     text: Right now, is it very hard to breathe even while sitting?
+    proxy: "Right now, is it very hard for the patient to breathe even while sitting?"
     told: "You said that right now you find it very hard to breathe, even sitting still. Is that right?"
     told_proxy: "You said that right now the patient finds it very hard to breathe, even sitting still. Is that right?"
     clarify: Even when you sit completely still, is breathing very hard for you?
   coughing_blood:
     label: Coughing up blood
     text: Have you coughed up blood?
+    proxy: "Has blood come from the patient's mouth when coughing?"
     told: "You said blood came out of your mouth when you coughed. Is that right?"
     told_proxy: "You said blood came out of the patient's mouth when they coughed. Is that right?"
   allergy_drug_reaction:

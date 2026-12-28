@@ -8,10 +8,14 @@
 # role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
 # speaker); no other translated text changed.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: 1135ef4ca99bb3d68f52bde80be7b548fff32eeab73e8056a56c7be5dcf4f5f1
+source_sha256: 10c9fad15e0518690404beb237736c5807102f6dfedebf0778b9148cfffb5d79
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Infectious Diseases
@@ -29,9 +33,11 @@ items:
   fever_stiff_neck:
     label: Fever with a stiff neck
     text: Along with the fever, is your neck stiff, so that bending your head forward is hard?
+    proxy: "Along with the fever, is the patient's neck stiff, so that bending the head forward is hard?"
   fever_non_fading_rash:
     label: Fever with a purple rash that does not fade
     text: Along with the fever, is there a purplish rash that does not fade when you press on it?
+    proxy: "Along with the fever, does the patient have a purplish rash that does not fade when pressed?"
   uro_confused:
     label: "Confusion or great sleepiness with the fever"
     text: "Along with the fever, have you been confused or very sleepy?"

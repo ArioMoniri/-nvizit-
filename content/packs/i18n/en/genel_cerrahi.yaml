@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: genel_cerrahi
 language: en
-source_sha256: 6e8d860b0ddb84301cf346b5cf60e8f538122d325e95de00630669f41dbb588a
+source_sha256: 83a24493b0e6076a84c34715328efdcb443c1107c4b0bae38bcc1ec6fb219147
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: General Surgery
@@ -22,16 +26,19 @@ items:
   severe_pain_rigid_abdomen:
     label: "Very strong tummy pain"
     text: "Do you have very strong pain in your tummy?"
+    proxy: "Does the patient say they have very strong pain in the tummy?"
     told: "You said you have very severe pain in your tummy. Is that right?"
     told_proxy: "You said the patient has very severe pain in their tummy. Is that right?"
   vomiting_blood:
     label: Vomiting blood
     text: Have you vomited blood, or did your vomit look dark like coffee grounds?
+    proxy: "Has the patient vomited blood, or was the vomit dark like coffee grounds?"
     told: "You said you vomited blood, or your vomit was dark like coffee grounds. Is that right?"
     told_proxy: "You said the patient vomited blood, or their vomit was dark like coffee grounds. Is that right?"
   rigid_abdomen:
     label: "Tummy hard like a board"
     text: "Does your tummy feel hard like a board?"
+    proxy: "Is the patient's tummy hard like a board?"
   hernia_incarcerated:
     label: "Painful hernia or one that will not go back"
     text: "Is there new, severe pain where your hernia is, or does the hernia no longer go back in?"
@@ -41,6 +48,7 @@ items:
   blood_vomit_stool:
     label: Blood in vomit / blood in stool or pitch-black (black) stool
     text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
+    proxy: "Has blood been seen in the patient's vomit, or blood or a pitch-black colour in their stool?"
     told: "You said you have seen blood in your vomit, or blood or a pitch-black colour in your stool. Is that right?"
     told_proxy: "You said blood was seen in the patient's vomit, or blood or a pitch-black colour in their stool. Is that right?"
     clarify: When you vomited, was there blood, or have you seen blood or jet-black stool in the toilet?

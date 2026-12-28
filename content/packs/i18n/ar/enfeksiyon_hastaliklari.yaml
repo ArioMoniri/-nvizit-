@@ -8,10 +8,14 @@
 # role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
 # speaker); no other translated text changed.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: ar
-source_sha256: 1135ef4ca99bb3d68f52bde80be7b548fff32eeab73e8056a56c7be5dcf4f5f1
+source_sha256: 10c9fad15e0518690404beb237736c5807102f6dfedebf0778b9148cfffb5d79
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: الأمراض المعدية
@@ -29,9 +33,11 @@ items:
   fever_stiff_neck:
     label: حمّى مع تيبّس الرقبة
     text: مع الحمّى، هل رقبتكم متيبّسة بحيث يصعب عليكم ثني الرأس إلى الأمام؟
+    proxy: "مع الحمّى، هل رقبة المريض متيبّسة بحيث يصعب عليه ثني الرأس إلى الأمام؟"
   fever_non_fading_rash:
     label: حمّى مع طفح أرجواني لا يختفي
     text: مع الحمّى، هل يوجد طفح أرجواني لا يختفي عند الضغط عليه؟
+    proxy: "مع الحمّى، هل لدى المريض طفح أرجواني لا يختفي عند الضغط عليه؟"
   uro_confused:
     label: "تشوّش أو نعاس شديد مع الحمى"
     text: "هل أصابكم تشوّش أو نعاس شديد مع الحمى؟"

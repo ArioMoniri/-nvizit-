@@ -6,10 +6,14 @@
 # block is asked only where the department needs it (decision 151); no translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` and `told_proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: tibbi_onkoloji
 language: en
-source_sha256: 8650606601f8557ae397c19f69ee65aa65fff3ac70e7b3738418f5990617e3cb
+source_sha256: c962a1721d84b3ec7a385561a688b9fb678c445bd0fe0a1feaa15b9eb932a34e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Medical Oncology
@@ -26,7 +30,9 @@ items:
   fever_after_chemo:
     label: Fever or shivering after chemotherapy
     text: Do you have a fever right now, or are you shivering with cold?
+    proxy: "Does the patient have a fever right now, or are they shivering with cold?"
     told: "You said you have a fever right now, or are shivering with cold. Is that right?"
+    told_proxy: "You said the patient has a fever right now, or is shivering with cold. Is that right?"
   mscc_symptoms:
     label: "Back pain with new leg weakness, numbness or loss of control"
     text: "With back pain, do you have new weakness or numbness in your legs, or trouble holding urine or stool?"

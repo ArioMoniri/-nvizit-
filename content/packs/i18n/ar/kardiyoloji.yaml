@@ -8,10 +8,14 @@
 # Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner signed 2026-12-26 via the orchestrator):
 # the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
 # decision 144 (to be reviewed by a native speaker); no other translated text changed.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 18b2bccfd6f3a0dbf911deac4bcf9f3a31f8d8c9398284f19cfca76c6ec0cf23
+source_sha256: b8e9a3dbf485df639ec535c378319dafc7a009acafebeef831a9e90de3582690
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: أمراض القلب
@@ -38,6 +42,7 @@ items:
   cp_rest_20min:
     label: ألم صدر أثناء الراحة لأكثر من عشرين دقيقة
     text: هل بدأ ألم الصدر وأنتم في راحة واستمر أكثر من عشرين دقيقة؟
+    proxy: "هل بدأ ألم الصدر لدى المريض وهو في راحة واستمر أكثر من عشرين دقيقة؟"
     told: "ذكرتم أن ألم الصدر بدأ وأنتم في راحة واستمر أكثر من عشرين دقيقة. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن ألم الصدر لدى المريض بدأ وهو في راحة واستمر أكثر من عشرين دقيقة. هل هذا صحيح؟"
     told_duration: "ذكرتم أن ألم الصدر استمر أكثر من عشرين دقيقة. هل بدأ وأنتم في راحة؟"
@@ -47,6 +52,7 @@ items:
   cp_cold_sweat:
     label: عرق بارد مع ألم الصدر
     text: هل تصبّب منكم عرق بارد مع ألم الصدر؟
+    proxy: "هل تصبّب من المريض عرق بارد مع ألم الصدر؟"
     told: "ذكرتم أنكم تصببتم عرقًا باردًا مع ألم الصدر. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن المريض تصبب عرقًا باردًا مع ألم الصدر. هل هذا صحيح؟"
     clarify: هل جاء هذا التعرق مع الألم، عرقًا باردًا لم يتوقف عندما استرحتم؟
@@ -57,12 +63,15 @@ items:
   cp_breathless_rest:
     label: ضيق نفس لا يزول بالراحة
     text: هل استمر ضيق النفس هذا حتى بعد أن توقفتم واسترحتم؟
+    proxy: "هل استمر ضيق النفس لدى المريض حتى بعد أن توقف واستراح؟"
   cp_crescendo:
     label: ألم صدر يزداد في الأسابيع الأخيرة
     text: في الأسابيع الأخيرة، هل صار ألم صدركم يأتي أكثر من قبل، أو مع جهد أقل من قبل؟
+    proxy: "هل يقول المريض إن ألم صدره صار في الأسابيع الأخيرة يأتي أكثر من قبل، أو مع جهد أقل من قبل؟"
   syncope:
     label: الإغماء
     text: هل أُغمي عليكم أو فقدتم الوعي لفترة قصيرة في الأيام الأخيرة؟
+    proxy: "هل أُغمي على المريض أو فقد الوعي لفترة قصيرة في الأيام الأخيرة؟"
     told: "ذكرتم أنكم أُغمي عليكم في الأيام الأخيرة أو فقدتم الوعي لفترة قصيرة. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن المريض أُغمي عليه في الأيام الأخيرة أو فقد الوعي لفترة قصيرة. هل هذا صحيح؟"
     clarify: هل حدث في الأيام الأخيرة أن سقطتم فجأة وفقدتم الوعي؟

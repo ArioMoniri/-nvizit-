@@ -16,10 +16,14 @@
 # urine screen `urine_change_screen` and the module titles `urine_detail` and `nocturia_detail` (the
 # titles reuse the signed labels), signed by the owner in the clinician role on the AI-draft basis of decision 144 (AI
 # translation, to be reviewed by a native speaker); no other translated text changed.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: fe5ea0ad86511e1ababcfb51a0814eba938b87bf29443fb29770e8bb062cfe78
+source_sha256: ddcd73b004bcbef76c00260eec3e6da0b35abe5d2840fd16d36407dd3cb0e445
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: الأمراض الباطنية
@@ -42,6 +46,7 @@ items:
   blood_vomit_stool:
     label: دم في القيء / دم في البراز أو براز أسود قاتم (أسود)
     text: هل رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز؟
+    proxy: "هل شوهد دم في قيء المريض، أو دم أو لون أسود قاتم في برازه؟"
     told: "ذكرتم أنكم رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز. هل هذا صحيح؟"
     told_proxy: "ذكرتم أنه شوهد دم في قيء المريض، أو دم أو لون أسود قاتم في برازه. هل هذا صحيح؟"
     clarify: هل خرج دم عندما تقيأتم، أو رأيتم في المرحاض دمًا أو برازًا أسود تمامًا؟
@@ -70,6 +75,7 @@ items:
   abd_sudden_severe:
     label: ألم بطن مفاجئ وشديد جدًا
     text: هل بدأ ألم البطن فجأة وهو شديد جدًا؟
+    proxy: "هل بدأ ألم البطن لدى المريض فجأة وهو شديد جدًا؟"
     told: "ذكرتم أن ألم البطن لديكم بدأ فجأة وأنه شديد جدًا. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن ألم البطن لدى المريض بدأ فجأة وأنه شديد جدًا. هل هذا صحيح؟"
     clarify: هل بدأ ألم البطن فجأة، وهل هو قوي جدًا؟
@@ -108,6 +114,7 @@ items:
   rapid_breathing:
     label: تنفس سريع أو عميق
     text: هل كنتم تتنفسون بسرعة أو بعمق شديد في الأيام الأخيرة؟
+    proxy: "هل كان المريض يتنفس بسرعة أو بعمق شديد في الأيام الأخيرة؟"
   drowsy_confused:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟

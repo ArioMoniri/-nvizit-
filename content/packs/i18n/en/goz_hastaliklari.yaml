@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: goz_hastaliklari
 language: en
-source_sha256: 73bdc5dba4e00b47d2b5be5693e9f68c66c59a8b759866acc07828e40f9b7acd
+source_sha256: 94f9f9d92a59c15c9ecdc9d913b9cf22d523d66c98f3e2ed84d068e90de11461
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Eye Clinic (Ophthalmology)
@@ -22,16 +26,19 @@ items:
   sudden_vision_loss:
     label: Sudden loss of sight
     text: Have you suddenly lost sight in one or both eyes?
+    proxy: "Does the patient say they suddenly lost sight in one or both eyes?"
     told: "You said you suddenly lost vision in one or both eyes. Is that right?"
     told_proxy: "You said the patient suddenly lost vision in one or both eyes. Is that right?"
   painful_red_eye_vision:
     label: Painful red eye with a change in sight
     text: Along with pain and redness in your eye, has your sight changed?
+    proxy: "Along with pain and redness in the patient's eye, has their sight changed?"
     told: "You said you have pain and redness in your eye with a change in your vision. Is that right?"
     told_proxy: "You said the patient has pain and redness in the eye with a change in their vision. Is that right?"
   chemical_eye_injury:
     label: Chemical in the eye
     text: Has a chemical, for example bleach or a limescale remover, got into your eye?
+    proxy: "Has a chemical, for example bleach or a limescale remover, got into the patient's eye?"
     told: "You said a chemical got into your eye. Is that right?"
     told_proxy: "You said a chemical got into the patient's eye. Is that right?"
   retinal_detachment_signs:

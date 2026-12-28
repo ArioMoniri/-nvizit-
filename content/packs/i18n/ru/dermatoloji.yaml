@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: dermatoloji
 language: ru
-source_sha256: fc9fa31b2f429e395c01dd3ffe825135d7e8b5f82a6b3ab8aa3b3d8d8683fb46
+source_sha256: cc2020c7fe782df7ca45eaeeb1326b88a82a26577fc67bf2729c54470a9da10e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Дерматология
@@ -22,11 +26,13 @@ items:
   rash_with_mouth_eye_sores:
     label: Сыпь с язвочками во рту или глазах
     text: Вместе с сыпью на коже есть ли у Вас язвочки или пузыри во рту, в глазах или в интимной области?
+    proxy: "Вместе с сыпью на коже есть ли у пациента язвочки или пузыри во рту, в глазах или в интимной области?"
     told: "Вы сказали, что вместе с сыпью на коже у Вас есть язвочки или пузыри во рту, на глазах или в области половых органов. Это так?"
     told_proxy: "Вы сказали, что вместе с сыпью на коже у пациента есть язвочки или пузыри во рту, на глазах или в области половых органов. Это так?"
   rash_fever_widespread:
     label: Температура и сыпь по всему телу
     text: Есть ли у Вас температура вместе с сыпью, которая распространилась по многим частям тела?
+    proxy: "Есть ли у пациента температура вместе с сыпью, которая распространилась по многим частям тела?"
     clarify: Есть ли у Вас одновременно сыпь во многих местах на теле и температура?
   skin_sites:
     label: Где проблема с кожей

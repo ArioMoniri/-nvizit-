@@ -12,10 +12,14 @@
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: uroloji
 language: ru
-source_sha256: 6bf81c138f42d7ae3304f02b81b408322ca633564506d57e1d80c49089fef82e
+source_sha256: c844bc19f2e3495be67161592a896ea290297145f45a12accf374546b33bdbf6
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Урология
@@ -31,11 +35,13 @@ items:
   urinary_retention:
     label: Не получается помочиться
     text: Вам сейчас нужно помочиться, но совсем не получается?
+    proxy: "Пациенту сейчас нужно помочиться, но совсем не получается?"
     told: "Вы сказали, что сейчас совсем не можете помочиться, хотя хотите. Это так?"
     told_proxy: "Вы сказали, что пациент сейчас совсем не может помочиться, хотя хочет. Это так?"
   sudden_testicular_pain:
     label: Внезапная боль в яичке
     text: Есть ли у Вас сильная боль в одном из яичек, которая началась внезапно?
+    proxy: "Говорит ли пациент, что у него сильная боль в одном из яичек, которая началась внезапно?"
     told: "Вы сказали, что у Вас внезапно началась сильная боль в одном яичке. Это так?"
     told_proxy: "Вы сказали, что у пациента внезапно началась сильная боль в одном яичке. Это так?"
   fever_present:
@@ -63,12 +69,15 @@ items:
   uro_faint_standing:
     label: "Обморок или головокружение при вставании"
     text: "Когда Вы встаёте, Вы теряете сознание или у Вас кружится голова?"
+    proxy: "Когда пациент встаёт, он теряет сознание или у него кружится голова?"
   uro_no_fluids:
     label: "Не удерживает жидкость"
     text: "Когда Вы пьёте воду или другую жидкость, у Вас всё выходит со рвотой?"
+    proxy: "Когда пациент пьёт воду или другую жидкость, у него всё выходит со рвотой?"
   uro_low_urine:
     label: "Очень мало мочи"
     text: "За последние сутки Вы мочитесь намного меньше обычного?"
+    proxy: "За последние сутки пациент мочится намного меньше обычного?"
   priapism:
     label: "Болезненная эрекция, которая не проходит"
     text: "Есть ли у Вас болезненная эрекция, которая длится больше четырёх часов и не проходит?"

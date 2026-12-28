@@ -5,10 +5,14 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: ddx_headache
 language: en
-source_sha256: c155b367a49f950e5db7307561db3853ef7314628e45d8d57b14a595a4d8b9eb
+source_sha256: c0e3a38c636a8fc4051c637fe15ddc9567d62580d8f2984735c5eafb83248db3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 modules:
@@ -24,11 +28,13 @@ items:
   ha_thunderclap:
     label: Headache at its worst within a minute
     text: Did your headache reach its worst in less than a minute?
+    proxy: "Does the patient say the headache reached its worst in less than a minute?"
     help: For example, a pain that starts all at once, as if something had hit you hard on the head.
     clarify: Did the pain become its worst all at once, within a few seconds?
   ha_fever_stiff_neck:
     label: Headache with fever and a stiff neck
     text: With your headache, do you have a fever, and is your neck stiff or very painful when you bend your head forward?
+    proxy: "With the headache, does the patient have a fever, and is the neck stiff or very painful when bending the head forward?"
     clarify: With the fever, is it hard or very painful to touch your chin to your chest?
     variants:
     - "When you bend your head forward, is the back of your neck stiff or very painful?"

@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: endokrinoloji
 language: ar
-source_sha256: 815e6754bf81352115a64b8d7e984bc1ae84172f2f7a652e8564201bbffec8d3
+source_sha256: da14ccc75f4b3e865a15cb17d834d706fbf769c1ec830a8feca65a1ae86fc259
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: الغدد الصماء والاستقلاب
@@ -31,6 +35,7 @@ items:
   rapid_breathing:
     label: تنفس سريع أو عميق
     text: هل كنتم تتنفسون بسرعة أو بعمق شديد في الأيام الأخيرة؟
+    proxy: "هل كان المريض يتنفس بسرعة أو بعمق شديد في الأيام الأخيرة؟"
   drowsy_confused:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟

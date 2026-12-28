@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: en
-source_sha256: da500257745b2bf6d3757fbaa097dd05bcbd1449775991be50843338a6e39952
+source_sha256: ac494541a1e9b0fc4f28841b1b676f42baeab111803f0e507c8015321da8b252
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Ear, Nose and Throat
@@ -22,11 +26,13 @@ items:
   breathing_difficulty_noisy:
     label: Trouble breathing or noisy breathing
     text: Are you having trouble breathing, or is there a whistling sound when you breathe in?
+    proxy: "Is the patient having trouble breathing, or is there a whistling sound when they breathe in?"
     told: "You said you have trouble breathing, or a whistling sound when you breathe in. Is that right?"
     told_proxy: "You said the patient has trouble breathing, or a whistling sound when breathing in. Is that right?"
   cannot_swallow_saliva:
     label: Cannot swallow saliva
     text: Are you finding it hard to swallow your own saliva, or is it dribbling from your mouth?
+    proxy: "Is the patient finding it hard to swallow their saliva, or is it dribbling from the mouth?"
     told: "You said you have trouble swallowing your saliva, or it runs out of your mouth. Is that right?"
     told_proxy: "You said the patient has trouble swallowing their saliva, or it runs out of their mouth. Is that right?"
   voice_change:

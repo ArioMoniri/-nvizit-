@@ -773,8 +773,10 @@ patient), and the relative's confirmation (`text_told_proxy_tr`) of `saddle_anae
 `fever_after_chemo` in every pack that has them. The owner signed every text "Sign as drafted", relayed by C-MED on
 2026-12-29 (drafts 1, 2 and 4; the drafts' own headers still read UNSIGNED). Recorded here on that instruction, not
 signed by C-FLOW. `common` changed, so every pack built on it moves (`pediatri` is not); the hashes below include
-revisions 44 to 47. No rule, order, option or patient text changed. The en/ar/ru translations of the new lines are
-not drafted yet: until they are, those languages read as stale for these packs.
+revisions 44 to 47. No rule, order, option or patient text changed. The en/ar/ru lines of the 49 relative questions and
+3 relative confirmations are AI drafts on the basis of decision 144 (AI translation, to be reviewed by a native
+speaker), not yet signed: they wait for the owner's sign-off with these hashes (listed for review in the shared
+note c-flow-proxy-i18n-DRAFT.md).
 
 | Pack | sha256 | Status |
 | --- | --- | --- |

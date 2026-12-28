@@ -12,10 +12,14 @@
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
+# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
+# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
+# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 1770e5eba0465a10fa35fad54e41e4b4972b4c2824adb9394017734aefd1eee3
+source_sha256: b33e5ade3707ea7d84f1ea70a793f26a5cc8d7e66862bacb218b80eb0c3d959a
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -129,6 +133,7 @@ items:
   severe_bleeding:
     label: Кровотечение, которое не останавливается
     text: Есть ли у Вас сейчас где-нибудь на теле кровотечение, которое не останавливается?
+    proxy: "Есть ли у пациента сейчас где-нибудь на теле кровотечение, которое не останавливается?"
     told: "Вы сказали, что сейчас у Вас где-то на теле кровотечение, которое не останавливается. Это так?"
     told_proxy: "Вы сказали, что сейчас у пациента где-то на теле кровотечение, которое не останавливается. Это так?"
     why: Мы спрашиваем, потому что то, что вы рассказали, может повышать риск кровотечения, чтобы не пропустить ничего срочного.
@@ -433,20 +438,24 @@ items:
   allergy_hives:
     label: Крапивница сейчас
     text: Есть ли у Вас сейчас на теле крапивница, то есть зудящие волдыри?
+    proxy: "Есть ли у пациента сейчас на теле крапивница, то есть зудящие волдыри?"
   sudden_face_swelling:
     label: Внезапный отёк лица, губ или языка
     text: Есть ли у Вас внезапно появившийся отёк лица, губ или языка?
+    proxy: "Есть ли у пациента внезапно появившийся отёк лица, губ или языка?"
     told: "Вы сказали, что у Вас внезапно отекли лицо, губы или язык. Это так?"
     told_proxy: "Вы сказали, что у пациента внезапно отекли лицо, губы или язык. Это так?"
   breathless_at_rest:
     label: Сильная одышка в покое
     text: Вам сейчас очень трудно дышать, даже когда Вы сидите?
+    proxy: "Пациенту сейчас очень трудно дышать, даже когда он сидит?"
     told: "Вы сказали, что сейчас Вам очень трудно дышать, даже когда Вы сидите. Это так?"
     told_proxy: "Вы сказали, что сейчас пациенту очень трудно дышать, даже когда он сидит. Это так?"
     clarify: Даже когда Вы сидите совсем неподвижно, Вам очень тяжело дышать?
   coughing_blood:
     label: Кровь при кашле
     text: Была ли у Вас кровь изо рта при кашле?
+    proxy: "Была ли у пациента кровь изо рта при кашле?"
     told: "Вы сказали, что при кашле у Вас изо рта шла кровь. Это так?"
     told_proxy: "Вы сказали, что при кашле у пациента изо рта шла кровь. Это так?"
   allergy_drug_reaction:
