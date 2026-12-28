@@ -73,10 +73,12 @@ class Fact(BaseModel):
     #: retention question is the low urine output flag. Pending and urgent: asked next, directly, with its
     #: signed text (P6, P9); never covers the item and never reaches triage (P2). Older logs have none.
     flag_check: StrictBool = False
-    #: C-MED re-ask ruling (draft, held for the owner): a red flag the patient answered «Hayır» earlier that
-    #: the words of a later reply state plainly (read by a booth rule with the department's signed alert
-    #: rows, never the model), with ``flag_check``. Once per flag the «Hayır» is taken back and the flag is
-    #: asked again, as a pending told "yes" is (P6, P9); never triage by itself (P2). Older logs have none.
+    #: C-MED re-ask ruling (owner-approved for v1.0.1): a red flag or complaint gate the patient answered
+    #: «Hayır» earlier that the words of a later reply state plainly (read by a booth rule with the
+    #: department's signed alert rows or the story's rules reader, never the model), with ``flag_check``.
+    #: Once per item, in the question phase, the «Hayır» is taken back and the item is asked again, as a
+    #: pending told "yes" is (P6, P9); otherwise the words are kept for staff. Never triage by itself (P2).
+    #: Older logs have none.
     retold: StrictBool = False
 
 
@@ -239,6 +241,10 @@ class AnswerRecorded(_Base):
     #: value stays as confirmed, the hedge is kept for audit and the answer also waits in the end check
     #: (``check``). Older logs have none.
     uncertain: StrictBool = False
+    #: Sim review r16 M4: the list item whose free-text reply denied having anything ("benim hastalığım
+    #: yok ki"), which set this yes/no parent to "no". Read by the C-MED re-ask ruling only (a list's denial
+    #: is not the patient's answer to this question). Older logs have none.
+    list_denied: StrictStr | None = None
 
 
 class ItemCovered(_Base):

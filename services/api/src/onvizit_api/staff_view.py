@@ -9,6 +9,7 @@ read Turkish. Nothing here is logged.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
 
     from onvizit_api.booth_service import BoothService, Loaded
     from onvizit_api.eventstore import StoredEvent
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "condition_once",
@@ -219,8 +222,9 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
     retold = await retold_entries(svc, db, loaded)
     if retold:
-        # C-MED re-ask ruling (draft, held for the owner): each red flag re-asked after its «Hayır», with
-        # that original answer, the reply's words and the answer since, beside the flag's own row.
+        # C-MED re-ask ruling (owner-approved for v1.0.1): each red flag or complaint gate whose «Hayır» the
+        # patient's words later described, with that original answer, the reply's words, the status and
+        # the answer since, beside the item's own row.
         out["retold_flags"] = retold
         by_item = {e["item_id"]: e for e in retold}
         for section in out["sections"]:
@@ -333,13 +337,25 @@ async def answer_residues(svc: BoothService, db: AsyncSession, loaded: Loaded) -
     return {item: "; ".join(parts) for item, parts in found.items()}
 
 
-async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
-    """C-MED re-ask ruling (draft, held for the owner): the engine's ``retold_flags`` for staff, one entry
-    per red flag answered «Hayır» that a later reply's words stated, so it was asked again once:
-    ``item_id``, the signed ``label_tr``; ``denied_tr``, the original answer ("Hayır") and ``denied_ref``
-    its ``answer_recorded`` event (kept in the log); ``words_tr``, the reply's words verbatim (the clause
-    that said it; staff only, never logged); ``answer_tr``, the answer since (None while the re-ask is
-    open) and ``answer_ref``. Coded values in their signed wording; no new staff sentence."""
+async def _retold_words(svc: BoothService, db: AsyncSession, said: Mapping[str, Any]) -> str | None:
+    """The patient's words of a re-told item: the clause(s) of its spans in the vaulted reply, verbatim."""
+    ref = parse_text_ref(str(said.get("text_ref") or ""))
+    try:
+        text = await svc.s.vault.get(db, ref) if ref is not None else None
+    except Exception as exc:  # noqa: BLE001 - the row is written with the words-unreadable line
+        logger.warning("retold_words_unreadable code=%s", type(exc).__name__)
+        text = None
+    if not isinstance(text, str):
+        return None
+    parts = [
+        text[int(sp["start"]) : int(sp["end"])].strip()
+        for sp in said.get("spans") or []
+        if isinstance(sp, Mapping) and isinstance(sp.get("start"), int) and isinstance(sp.get("end"), int)
+    ]
+    return "; ".join(p for p in parts if p) or text.strip() or None
+
+
+def _retold_marks(svc: BoothService, loaded: Loaded) -> list[tuple[Any, Mapping[str, Any]]]:
     marks = [r for r in to_plain(get(loaded.state, "retold_flags")) or [] if isinstance(r, Mapping)]
     dept = department_code(loaded.state)
     pack_fn = getattr(svc.s.registry, "pack", None)
@@ -349,44 +365,99 @@ async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) ->
         items = pack_fn(dept).items
     except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
         return []
+    return [(items[str(m.get("item_id"))], m) for m in marks if str(m.get("item_id")) in items]
+
+
+def _ref(answer: Mapping[str, Any] | None) -> str | None:
+    if not isinstance(answer, Mapping):
+        return None
+    return next((str(e.get("ref")) for e in answer.get("evidence") or [] if isinstance(e, Mapping)), None)
+
+
+async def retold_entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """C-MED re-ask ruling (owner-approved for v1.0.1): the engine's ``retold_flags`` for staff, one entry
+    per red flag or red-flag gate answered «Hayır» that a later reply's words described: ``item_id``, the
+    signed ``label_tr``; ``denied_tr``, the original answer ("Hayır") and ``denied_ref`` its
+    ``answer_recorded`` event (kept in the log); ``words_tr``, the reply's words verbatim (the clause that
+    said it; staff only, never logged); ``status`` and ``reason`` (asked again, answered, left unanswered
+    or not asked again, and why); ``answer_tr``, the re-ask's own answer, or (``answered_otherwise``) the
+    patient's own answer the item got elsewhere (None otherwise), and ``answer_ref``. Coded values in their
+    signed wording."""
     out: list[dict[str, Any]] = []
-    for mark in marks:
-        item = items.get(str(mark.get("item_id")))
-        if item is None:
-            continue
+    for item, mark in _retold_marks(svc, loaded):
         denied = mark.get("denied") if isinstance(mark.get("denied"), Mapping) else {}
         answer = mark.get("answer") if isinstance(mark.get("answer"), Mapping) else None
         said = mark.get("said") if isinstance(mark.get("said"), Mapping) else {}
-        ref = parse_text_ref(str(said.get("text_ref") or ""))
-        text = await svc.s.vault.get(db, ref) if ref is not None else None
-        words: str | None = None
-        if isinstance(text, str):
-            parts = [
-                text[int(sp["start"]) : int(sp["end"])].strip()
-                for sp in said.get("spans") or []
-                if isinstance(sp, Mapping)
-                and isinstance(sp.get("start"), int)
-                and isinstance(sp.get("end"), int)
-            ]
-            words = "; ".join(p for p in parts if p) or text.strip() or None
         out.append(
             {
                 "item_id": item.id,
                 "label_tr": item.label_tr,
+                "gate": bool(mark.get("gate")),
                 "denied_tr": render_value(item, denied.get("value", "no")),
-                "denied_ref": next(
-                    (str(e.get("ref")) for e in denied.get("evidence") or [] if isinstance(e, Mapping)), None
-                ),
-                "words_tr": words,
+                "denied_ref": _ref(denied),
+                "words_tr": await _retold_words(svc, db, said),
+                "status": mark.get("status"),
+                "reason": mark.get("reason"),
                 "answer_tr": render_value(item, answer["value"]) if answer is not None else None,
-                "answer_ref": next(
-                    (str(e.get("ref")) for e in answer.get("evidence") or [] if isinstance(e, Mapping)), None
-                )
-                if answer is not None
-                else None,
+                "answer_ref": _ref(answer),
             }
         )
     return out
+
+
+#: RB-63 stop of a session written before its end (``PrevisitFlow.stop``) -> the reason of a re-ask it left
+#: pending. The abandonment write runs before ``session_closed`` is appended, so the engine still says
+#: ``reasked``; the row says why it was never answered. ``timeout`` (the idle sweep) is its own reason.
+_STOP_REASON = {"abandoned": "left", "timeout": "timeout"}
+
+
+async def retold_row_entries(
+    svc: BoothService,
+    db: AsyncSession,
+    loaded: Loaded,
+    stop: str | None = None,
+    previous: Mapping[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """The pod row's ``_onvizit.retold`` (flow 2, read by the admin panel's records): the entries of
+    :func:`retold_entries` in the row's shape (``previsit-content.schema.json``); the approved staff line
+    is written for each entry (``previsit.retold_lines``; history words are data only), in its
+    words-unreadable form when the vault cannot give the words back now (``words`` null; the next write with
+    the vault readable has the words' line: ``PrevisitFlow._write``'s basis).
+    ``stop``: the session is written before its end (RB-63); a re-ask still pending is unanswered, for the
+    stop's reason. ``previous``: the row's content as last written for this session. Verifier pass 4 (gate
+    ruling): words it already holds are kept when the vault cannot give them back now (a transient read
+    failure on a later write, the stop write above all, never takes words staff already had); the
+    words-unreadable line is written only when no earlier revision had them."""
+    kept = _kept_words(previous)
+    out = []
+    for e in await retold_entries(svc, db, loaded):
+        status, reason = str(e["status"]), e["reason"]
+        if stop is not None and status == "reasked":
+            status, reason = "unanswered", _STOP_REASON.get(stop, stop)
+        out.append(
+            {
+                "kind": "retold",
+                "item_id": e["item_id"],
+                "label": e["label_tr"],
+                "gate": e["gate"],
+                "denied": e["denied_tr"],
+                "words": e["words_tr"] or kept.get(str(e["item_id"])),
+                "status": status,
+                "reason": reason,
+                "answer": e["answer_tr"],
+            }
+        )
+    return out
+
+
+def _kept_words(previous: Mapping[str, Any] | None) -> dict[str, str]:
+    """``{item: words}`` of the retold entries a previous revision of the row holds with their words."""
+    found = ((previous or {}).get("_onvizit") or {}).get("retold") if isinstance(previous, Mapping) else None
+    return {
+        str(x["item_id"]): str(x["words"])
+        for x in found or []
+        if isinstance(x, Mapping) and x.get("item_id") and isinstance(x.get("words"), str) and x["words"]
+    }
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:

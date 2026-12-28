@@ -11,12 +11,12 @@ import hashlib
 import json
 import math
 from collections import OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
 from . import events as ev
 from .answer_support import guards_red_flag
@@ -222,13 +222,26 @@ class EngineState(BaseModel):
     answerer: str | None = None
     #: RB-47: every change of answerer, in order (``{"answerer", "reason", "seq"}``).
     answerer_log: list[dict[str, Any]] = []
-    #: C-MED re-ask ruling (draft, held for the owner): every red flag answered «Hayır» that a later reply's
-    #: words then stated plainly, so it was asked again once (:meth:`SessionEngine._flag_retold`), in order:
-    #: ``item_id``; ``denied``, the original answer as recorded (``value`` "no", ``source``, ``evidence``:
-    #: its ``answer_recorded`` event, which stays in the log); ``said``, the reply's words (``seq`` of the
-    #: ``facts_extracted`` event, ``fact_id``, ``text_ref`` and ``spans``); ``answer``, the answer recorded
-    #: since (None while the re-ask is still open). Staff only; never triage, never shown to the patient.
+    #: C-MED re-ask ruling (owner-approved for v1.0.1): every red flag or red-flag gate answered «Hayır»
+    #: that a later reply's words then stated plainly (:meth:`SessionEngine._flag_retold`), once per item,
+    #: in order:
+    #: ``item_id``; ``gate`` (a red-flag gate, not itself a red flag); ``denied``, the original answer as
+    #: recorded (its ``answer_recorded`` event stays in the log); ``said``, the reply's words (``seq`` of the
+    #: ``facts_extracted`` event, ``fact_id``, ``text_ref``, ``spans``); ``status``: ``reasked`` (asked again,
+    #: not answered yet), ``answered`` (``answer``: the re-ask's own answer, kept as given), ``unanswered``
+    #: (the «Hayır» stands; ``reason``: ``card_rejected``, ``finished_early``, ``safety_only``, ``left``,
+    #: ``red``, ``end_check``, ``not_answered``, ``answered_otherwise``) or ``not_reasked`` (``reason``:
+    #: ``red``, ``end_check``, ``not_question_phase``, ``not_own_answer``, ``on_screen``, ``waiting``,
+    #: ``history``); ``current``, the answer now. Staff only; never triage, never shown to the patient.
+    #: Left out of the serialised state when empty (a visit with no such words is serialised as before).
     retold_flags: list[dict[str, Any]] = []
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_retold(self, handler: SerializerFunctionWrapHandler) -> Any:
+        out = handler(self)
+        if isinstance(out, dict) and not out.get("retold_flags"):
+            out.pop("retold_flags", None)
+        return out
 
 
 _GATES: dict[str, frozenset[str]] = {}
@@ -279,6 +292,49 @@ def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
     found = frozenset(gates)
     _GATES[pack.hash] = found
     return found
+
+
+#: The pack sections of the patient's current complaint (``Item.section``). History, medicines and the
+#: warning-sign background questions (a pregnancy, diabetes, dialysis, sickle cell, a recent chemotherapy)
+#: are the patient's background, not a symptom they denied.
+COMPLAINT_SECTIONS = frozenset({"complaint", "details"})
+#: C-MED gate rulings: the answer sources that are the patient's own, for re-asking (``_retold_open``) and
+#: for the staff line (``answered_otherwise``) alike, one set so the two always agree. Every source the booth
+#: writes is own (patient or companion; proxy = patient): their answer (a list's «hiçbiri» included), a told
+#: card they confirmed or edited on the confirm screen (``narrative_edit``), and a summary edit
+#: (``summary_edited``: the summary screen, a correction, the parent check, the premise check). Not own
+#: (``not_own_answer``): any source not written from the booth, today only the appointment's value
+#: (``IdentityVerified``, flow 2).
+RETOLD_OWN_SOURCES = frozenset({"answer", "narrative", "narrative_edit", "edit"})
+
+
+def retold_gates(pack: CompiledPack) -> frozenset[str]:
+    """C-MED re-ask ruling (medical gate): the red-flag gates (:func:`red_flag_gates`) that are re-asked when
+    the patient's words state them after a «Hayır»: complaint gates only, by the pack's own section
+    classification (:data:`COMPLAINT_SECTIONS`). A history item (the pregnancy above all) keeps its own path
+    and is never asked again from words."""
+    return frozenset(i for i in red_flag_gates(pack) if pack.items[i].section in COMPLAINT_SECTIONS)
+
+
+def retold_target(pack: CompiledPack, item_id: str) -> bool:
+    """C-MED re-ask ruling: may this item's «Hayır» be retold at all: a yes/no red flag or red-flag gate
+    (:func:`red_flag_gates`). Only a red flag or a complaint gate (:func:`retold_gates`) is asked again; a
+    history gate's words are kept as data (reason ``history``). One rule for the booth's reader and the
+    engine (:func:`retold_candidate`)."""
+    item = pack.items.get(item_id)
+    return item is not None and item.kind == "yes_no" and (item.red_flag or item_id in red_flag_gates(pack))
+
+
+def retold_candidate(pack: CompiledPack, item_id: str, answer: Any, kept: Collection[str]) -> bool:
+    """C-MED re-ask ruling: the booth reads a reply's words for this item, and the engine keeps them, only
+    when it is a :func:`retold_target` answered «Hayır» whose words were not kept before (``kept``, the
+    items of ``retold_flags``). The one shared check: a fact the booth writes is one the engine takes."""
+    return (
+        retold_target(pack, item_id)
+        and item_id not in kept
+        and isinstance(answer, Mapping)
+        and answer.get("value") == "no"
+    )
 
 
 #: The slot of a signed staff line naming the answers left unknown ("Yanıtlanmadı: {yanitlar}").
@@ -442,6 +498,9 @@ class _Acc:
     #: C-MED re-ask ruling (draft, held for the owner): red flag → its taken-back «Hayır» and the reply
     #: words that told it (``EngineState.retold_flags``). Once per flag.
     retold: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: C-MED re-ask ruling: items whose current answer is a list's denial (``AnswerRecorded.list_denied``),
+    #: not the patient's answer to the item's own question. Never projected.
+    list_denied: set[str] = field(default_factory=set)
     story_decision: tuple[str, str] | None = None
 
 
@@ -811,6 +870,7 @@ class SessionEngine:
             for derived in self.registry.pack(acc.department).derived_items(item_id):
                 acc.answers.pop(derived, None)
         acc.answers[item_id] = {"value": value, "source": source, "evidence": evidence}
+        acc.list_denied.discard(item_id)
         if acc.answerer is not None:
             # RB-47: an answer keeps who gave it (absent in every session with no answerer chosen).
             acc.answers[item_id]["by"] = acc.answerer
@@ -1224,6 +1284,19 @@ class SessionEngine:
         if item is None:
             self._reject(acc, e, "unknown_item")
             return
+        retold = acc.retold.get(e.item_id)
+        if (
+            retold is not None
+            and retold["status"] == "reasked"
+            and acc.open_presentation == e.item_id
+            and e.value != "not_understood"
+            and not e.skipped
+            and e.list_denied is None
+        ):
+            # C-MED re-ask ruling: the patient answered the re-ask itself, put on screen after the take-back
+            # (no other answer that reappears for the item: a list's denial of its parent, a confirmed told
+            # fact, counts as the re-ask's answer).
+            retold["answered_seq"] = e.seq
         if acc.open_presentation == e.item_id and e.value != "not_understood":
             # Fatigue counts questions actually asked: an answer to the open presentation. Items
             # filled from the narrative or a reply never count. "not_understood" is no answer: the
@@ -1268,6 +1341,8 @@ class SessionEngine:
             # question put as the told check, "Evet"; or a told red flag asked again as itself).
             told = self._told_same(acc, e.item_id, e.value)
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if e.list_denied is not None:
+                acc.list_denied.add(e.item_id)  # C-MED re-ask ruling: a list's denial, not this question's
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:
@@ -1728,7 +1803,12 @@ class SessionEngine:
             self._reject(acc, e, "not_in_questions")
             return
         if acc.final_check:
-            self._reject(acc, e, "final_check_started")  # no new check after the end check
+            # C-MED re-ask ruling: the words of an item answered «Hayır» are kept for staff; nothing is asked.
+            if e.facts and all(f.retold for f in e.facts):
+                for f in e.facts:
+                    self._flag_retold(acc, pack, e, f, e.text_ref or "reply")
+            else:
+                self._reject(acc, e, "final_check_started")  # no new check after the end check
             return
         acc.review.extend(e.yellow_review)
         ref = e.text_ref or "reply"
@@ -1741,8 +1821,10 @@ class SessionEngine:
             elif f.item_id in RED_CORE_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
                 self._drop_fact(acc, e, n, "fact_dropped")
-            elif f.retold and self._flag_retold(acc, item, e, f, ref):
-                continue  # C-MED re-ask ruling: the «Hayır» is taken back; the flag is asked again
+            elif f.retold:
+                # C-MED re-ask ruling: asked again, or the words kept for staff; a retold fact is never
+                # refused (the booth's turn never fails on it): one the engine does not take is let go.
+                self._flag_retold(acc, pack, e, f, ref)
             elif item.red_flag and not (f.flag_check and f.value == "yes"):
                 self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
@@ -1763,48 +1845,133 @@ class SessionEngine:
                 )
 
     @staticmethod
-    def _flag_retold(acc: _Acc, item: Any, e: ev.FactsExtracted, f: ev.Fact, ref: str) -> bool:
-        """C-MED re-ask ruling (draft, held for the owner): a red flag the patient answered «Hayır» that the
-        words of a later reply state plainly (``Fact.retold``: "kolum uyuştu, konuşamıyorum" typed with the
-        "Hayır" to the allergy question, after the speech flag's "Hayır"). Once per flag, the «Hayır» is
-        taken back and the reply's "yes" waits as a pending told fact, so the flag is asked next exactly as a
-        told red flag is (urgent, with its signed wording, P6/P9). Its answer is then recorded as any answer:
-        "Evet" through the normal answer path (RED where a rule reads it), a second «Hayır» stands and is
-        never asked a third time. The told "yes" is never triage by itself (P2). Only raises: never after RED,
-        once the end check began, at the close, over a pending fact or the question on screen, for a «Hayır»
-        that is not the patient's own answer, or a second time for the same flag; then False, and the fact
-        is dropped as before (``item_covered``). The original ``answer_recorded`` stays in the log and its
-        answer in ``retold`` (``EngineState.retold_flags``), so staff see it beside the words and the new
-        answer. Self-contained (the pregnancy path is not touched). From the log only (P15)."""
+    def _retold_open(acc: _Acc, item_id: str, pack: CompiledPack | None = None) -> str | None:
+        """C-MED re-ask ruling: why a «Hayır» restated in a reply's words may NOT be taken back now, or None
+        when it may. Only in the question phase (never at RED, a flow-2 red mark included; never once the
+        end check began, on the told facts' screen, after finishing early or the safety-only path, or at
+        the close), only over the patient's own answer (a source of ``RETOLD_OWN_SOURCES``: every source the
+        booth writes, the patient's or a companion's), never over the question on screen or a fact already
+        waiting."""
+        old = acc.answers.get(item_id) or {}
+        if acc.red is not None or acc.red_marks:
+            return "red"
+        if acc.final_check:
+            return "end_check"
+        if acc.closed or acc.finish_early or acc.frontier_stop or not acc.extraction_done:
+            return "not_question_phase"
+        if old.get("source") not in RETOLD_OWN_SOURCES:
+            # Medical gate rulings: every booth source is the patient's own (a companion's or parent's
+            # «Hayır», a list denial, their card edit, a summary edit; proxy = patient); a non-booth one
+            # (the appointment's value) is not.
+            return "not_own_answer"
+        item = pack.items.get(item_id) if pack is not None else None
+        if item is not None and any(
+            (acc.answers.get(src) or {}).get("source", "answer") not in RETOLD_OWN_SOURCES
+            for src in derived_sources(item)
+        ):
+            # Medical gate ruling: a «Hayır» derived from answers is the patient's own only when every input
+            # answer is (a non-booth source in any input: not own).
+            return "not_own_answer"
+        if item_id == acc.open_presentation:
+            return "on_screen"
+        if any(x.item_id == item_id and x.status == "pending" for x in acc.facts.values()):
+            return "waiting"
+        return None
+
+    def _flag_retold(self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, f: ev.Fact, ref: str) -> bool:
+        """C-MED re-ask ruling (owner-approved for v1.0.1): a red flag, or a red-flag gate (an item whose
+        «yes» opens a red flag; complaint gates only, :func:`retold_gates`: kardiyoloji's chest pain), the
+        patient answered «Hayır» that the words of a later reply state plainly (``Fact.retold``). Once per
+        item the words are kept for staff (``EngineState.retold_flags``) whatever happens next. In the
+        question phase, over the patient's own «Hayır» (:meth:`_retold_open`), the «Hayır» is taken back and
+        the reply's "yes" waits as a pending told fact, so the item is asked next exactly as a told one is
+        (urgent, its signed wording). Its answer is then recorded as any answer: "Evet" through the normal
+        answer path, a second «Hayır» stands and is never asked a third time. A re-ask left unanswered (the
+        card rejected, finished early, the safety-only path, left) gives the original «Hayır» back
+        (:meth:`_settle_retold`). The told "yes" is never triage by itself (P2); only raises. True when the
+        fact was taken (a re-ask, or the words kept with no re-ask); False when it is no such fact (not
+        answered «Hayır», or the item's words were kept before). Either way the fact is never refused (the
+        caller ignores the result: the booth's turn never fails on a retold fact); a fact not taken is let
+        go. The original ``answer_recorded`` stays in the log. From the log only (P15)."""
+        item = pack.items.get(f.item_id)
         old = acc.answers.get(f.item_id)
         if (
-            not item.red_flag
-            or item.kind != "yes_no"
+            item is None
+            or old is None
+            or not retold_candidate(pack, f.item_id, old, acc.retold)
             or not f.flag_check
             or f.value != "yes"
-            or acc.red is not None
-            or acc.final_check
-            or acc.closed
-            or f.item_id in acc.retold
-            or old is None
-            or old.get("value") != "no"
-            or old.get("source") != "answer"
-            or f.item_id == acc.open_presentation
             or f.fact_id in acc.facts
-            or any(x.item_id == f.item_id and x.status == "pending" for x in acc.facts.values())
         ):
             return False
         spans = [{"start": s.start, "end": s.end} for s in f.spans]
+        # Medical gate: a history gate (the pregnancy above all) is never asked again; its words are data.
+        asked_again = item.red_flag or f.item_id in retold_gates(pack)
+        why = self._retold_open(acc, f.item_id, pack) if asked_again else "history"
+        acc.retold[f.item_id] = {
+            "item_id": f.item_id,
+            "gate": not item.red_flag,
+            "denied": copy.deepcopy(old),
+            "said": {"seq": e.seq, "fact_id": f.fact_id, "text_ref": ref, "spans": spans},
+            "status": "reasked" if why is None else "not_reasked",
+            "reason": why,
+            "answer": None,
+        }
+        if why is not None:
+            return True  # kept for staff, nothing asked; the «Hayır» stands
         del acc.answers[f.item_id]
         acc.facts[f.fact_id] = _Fact(
             f.item_id, "yes", spans, ref, e.source == "voice", origin="reply", retold=True
         )
-        acc.retold[f.item_id] = {
-            "item_id": f.item_id,
-            "denied": copy.deepcopy(old),
-            "said": {"seq": e.seq, "fact_id": f.fact_id, "text_ref": ref, "spans": spans},
-        }
         return True
+
+    @staticmethod
+    def _settle_retold(acc: _Acc) -> None:
+        """C-MED re-ask ruling: a re-ask's own answer is kept as it was given (a later edit or retraction
+        changes the current answer, never this one). A re-ask that can no longer be answered (its card
+        rejected, the visit finished early or on the safety-only path, closed, or the end check began
+        with it still waiting) gives the original «Hayır» back, so the item always keeps an answer and is
+        never asked a third time; the entry says why (``status: unanswered``, ``reason``). The told "yes"
+        steps aside; nothing is deleted from the log (P15)."""
+        for item_id, entry in acc.retold.items():
+            if entry["status"] != "reasked":
+                continue
+            fact = acc.facts.get(entry["said"]["fact_id"])
+            now = acc.answers.get(item_id)
+            pending = fact is not None and fact.status == "pending"
+            if now is not None and entry.get("answered_seq") is not None:
+                entry["status"], entry["answer"] = "answered", copy.deepcopy(now)
+                continue
+            if now is not None:
+                # An answer the re-ask did not get (a list's denial, a confirmed told fact): it stands; the
+                # re-ask was never answered. Gate ruling: the staff line gives the answer the item got when
+                # it is the patient's own (``RETOLD_OWN_SOURCES``), kept as it was; otherwise none.
+                if pending:
+                    fact.status = "superseded"
+                entry["status"], entry["reason"] = "unanswered", "answered_otherwise"
+                if now.get("source") in RETOLD_OWN_SOURCES:
+                    entry["answer"] = copy.deepcopy(now)
+                continue
+            if fact is not None and fact.status == "rejected":
+                reason = "card_rejected"
+            elif pending and acc.red is not None:
+                reason = "red"  # RED arose while the re-ask waited (flow 1): the RED core goes first
+            elif pending and acc.closed:
+                reason = "left"
+            elif pending and acc.safety_only:
+                reason = "safety_only"
+            elif pending and acc.finish_early:
+                reason = "finished_early"
+            elif pending and (acc.final_check or acc.frontier_stop):
+                reason = "end_check"
+            elif not pending:
+                reason = "not_answered"
+            else:
+                continue  # still waiting to be asked
+            if pending:
+                fact.status = "superseded"
+            acc.answers[item_id] = copy.deepcopy(entry["denied"])
+            entry["status"], entry["reason"] = "unanswered", reason
 
     @staticmethod
     def _supersede(acc: _Acc, item_id: str) -> None:
@@ -2303,6 +2470,8 @@ class SessionEngine:
             return None
         pack = self.registry.pack(acc.department)
         self._settle_restated(acc, pack, acc.last_seq)
+        if acc.retold:
+            self._settle_retold(acc)
         result = self._triage(acc, pack)
         told_red = self._told_red(acc, pack)
         for rule_id, items in told_red.items():
@@ -2378,6 +2547,8 @@ class SessionEngine:
         elif acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
             acc.red_at, acc.red_seq = acc.last_at, acc.last_seq  # the event that decided RED
+        if acc.retold and acc.red is not None:
+            self._settle_retold(acc)  # C-MED: a re-ask still waiting when RED arose (reason ``red``)
         frontier = self._frontier(acc, pack)
         acc.frontier_stop = frontier.stop
         questioning_done = self._questioning_done(acc, frontier)
@@ -2960,7 +3131,7 @@ class SessionEngine:
                 for item_id, mark in sorted(acc.told_denied_gate_marks.items(), key=lambda kv: kv[1]["seq"])
             ],
             retold_flags=[
-                {**copy.deepcopy(entry), "answer": copy.deepcopy(acc.answers.get(item_id))}
+                {**copy.deepcopy(entry), "current": copy.deepcopy(acc.answers.get(item_id))}
                 for item_id, entry in sorted(acc.retold.items(), key=lambda kv: kv[1]["said"]["seq"])
             ],
             staff_triage=staff_triage,

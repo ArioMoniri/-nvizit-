@@ -145,6 +145,7 @@ def build(
     completion: Mapping[str, Any] | None = None,
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    retold_entries: Sequence[Mapping[str, Any]] = (),
     degraded: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
     regions: Mapping[str, Sequence[str]] | None = None,
@@ -231,6 +232,11 @@ def build(
         ),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
+        # C-MED re-ask ruling: the patient's words masked like the other words of the row.
+        retold_entries=[
+            {**e, "words": scrub_for_record(e["words"], identifiers) if e.get("words") else e.get("words")}
+            for e in retold_entries
+        ],
         facts=[
             {
                 **fact,
