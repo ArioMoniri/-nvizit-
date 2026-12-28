@@ -616,8 +616,12 @@ export default function StageScreen({
    * stops at once, before the control even answers. With `voice.barge_in` off she finishes her line; an answer
    * itself still silences her (`tapAnswer`).
    */
-  const patientActs = () => {
+  // A press the tap settle guard will void (settleGuard.ts): it is not an answer, so it does not cut her line
+  // either. Otherwise her voice would stop and the cut would wait for an answer that never comes (C-BARGEIN).
+  const voidedTap = useRef(false);
+  const patientActs = (e?: { type?: string }) => {
     if (!settings.bargeIn) return;
+    if (e?.type === "pointerdown" && voidedTap.current) return;
     hush();
     send({ type: "tap", settings });
   };
@@ -1985,7 +1989,7 @@ export default function StageScreen({
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   // Safety (C-MED, v1.0.0): a tap on an answer tile is ignored while the tiles are still moving into place.
-  useSettledTaps(dockRef);
+  useSettledTaps(dockRef, voidedTap);
   const barRef = useRef<HTMLDivElement>(null);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
 

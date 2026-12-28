@@ -105,6 +105,41 @@ describe("useSettledTaps", () => {
   });
 });
 
+/** The stage's barge-in on a press in the dock (StageScreen `patientActs`): her line is cut unless the guard voids it. */
+function CuttingTray({ onPick, onCut }: { onPick: (v: string) => void; onCut: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const voidedTap = useRef(false);
+  useSettledTaps(ref, voidedTap);
+  return (
+    <div ref={ref} data-testid="host" onPointerDownCapture={() => voidedTap.current || onCut()}>
+      <div className="sg-glass sg-dock" data-testid="dock">
+        <button type="button" className="sg-opt" onClick={() => onPick("baski")}>
+          Baskı
+        </button>
+      </div>
+    </div>
+  );
+}
+
+describe("useSettledTaps with barge-in (C-BARGEIN)", () => {
+  it("a press the guard voids does not cut her line; the tap once settled cuts it and answers", async () => {
+    const onPick = vi.fn();
+    const onCut = vi.fn();
+    render(<CuttingTray onPick={onPick} onCut={onCut} />);
+    const dock = screen.getByTestId("dock");
+    const opt = screen.getByText("Baskı");
+    stub(dock, [transition("inset-inline-start")]);
+    tap(opt);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onCut).not.toHaveBeenCalled(); // her voice goes on: nothing was answered
+    stub(dock, []);
+    await new Promise((r) => setTimeout(r, SHIFT_WINDOW_MS + 100));
+    tap(opt);
+    expect(onCut).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith("baski");
+  });
+});
+
 describe("createShiftTracker (an instant reflow: the microphone card arriving above settled tiles)", () => {
   const setup = () => {
     let t = 0;
