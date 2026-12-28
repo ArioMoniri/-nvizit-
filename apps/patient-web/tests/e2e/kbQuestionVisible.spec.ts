@@ -65,8 +65,14 @@ for (const size of LANDSCAPE) {
       // on her way, from the tap on: her figure box (manifest, as below) never meets the question's box while she shows.
       const trace = page.evaluate(
         (a) =>
-          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number }>((done) => {
+          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number; waitHidden: number; waitGap: number; wait: string }>((done) => {
             const t0 = performance.now();
+            // C-MED (fc7218577, the fit waits for the room to stand still): every frame of the first 0.8 s, how much of
+            // her words is out of sight (scrollHeight over clientHeight: a cut line) and how far the column's foot (her
+            // words, the «Dinle») stands above the keyboard sheet (negative: under it). Logged, side by side with before.
+            let waitHidden = 0;
+            let waitGap = 1e9;
+            const wait: string[] = [];
             let minFit = 1;
             let lateScroll = 0;
             let overlap = 0;
@@ -98,10 +104,20 @@ for (const size of LANDSCAPE) {
                 }
               }
               if (t > 800 && turn) lateScroll = Math.max(lateScroll, turn.scrollHeight - turn.clientHeight);
+              const sheet = document.querySelector<HTMLElement>(".sg-dock.is-kb");
+              if (t <= 800 && turn) {
+                const hidden = turn.scrollHeight - turn.clientHeight;
+                const listen = document.querySelector<HTMLElement>(".sg-say .sg-listen");
+                const foot = Math.max(turn.getBoundingClientRect().bottom, listen ? listen.getBoundingClientRect().bottom : 0);
+                const gap = sheet && sheet.getBoundingClientRect().height > 0 ? sheet.getBoundingClientRect().top - foot : 999;
+                waitHidden = Math.max(waitHidden, hidden);
+                waitGap = Math.min(waitGap, gap);
+                wait.push(`${Math.round(t)}:${fit}:${hidden}:${Math.round(gap)}`);
+              }
               const tag = `${Math.round(t)}:${fit}`;
               if (seen.length < 12 && !seen.some((x) => x.endsWith(`:${fit}`))) seen.push(tag);
               if (t < 2500) requestAnimationFrame(f);
-              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" "), overlap: Math.round(overlap), overlapAt });
+              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" "), overlap: Math.round(overlap), overlapAt, waitHidden, waitGap: Math.round(waitGap), wait: wait.join(" ") });
             };
             requestAnimationFrame(f);
           }),
@@ -111,7 +127,9 @@ for (const size of LANDSCAPE) {
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
       if (lang === "tr") for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
       const tr = await trace; // the sheet's slide, her step aside, the layout's passes
-      console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(tr)}`);
+      const { wait, ...rest } = tr;
+      console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(rest)}`);
+      console.log(`KBQ-WAIT ${size.name} ${lang} t:fit:hidden:gap ${wait}`);
       expect(tr.minFit, "her words dipped smaller than where they settle (a jump)").toBeGreaterThanOrEqual(tr.endFit - 0.02);
       expect(tr.lateScroll, "her words scrolled after the sheet was up").toBeLessThanOrEqual(1);
       expect(tr.overlap, `her figure over the question (${tr.overlap} px² at ${tr.overlapAt} ms after the tap)`).toBe(0);
