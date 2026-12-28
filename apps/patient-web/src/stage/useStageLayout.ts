@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { kbInitial, kbStep } from "./kbFit";
+import { bmShort, kbInitial, kbStep } from "./kbFit";
 import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
@@ -32,6 +32,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   // HF2-grid (owner 2026-12-26): with the keyboard sheet up on a landscape screen, how far the sheet has given way
   // (0..1, stage.css --kbf) and how far her words have shrunk (--say-fit), so the question is always whole above it.
   const kb = useRef(kbInitial());
+  // px the body map gives up so its question is whole above it (kbFit.ts bmShort): only grows while the map is up
+  const bm = useRef(0);
 
   useEffect(() => {
     const el = root.current;
@@ -137,6 +139,21 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           el.style.removeProperty("--kbf");
           el.style.removeProperty("--say-fit");
           el.style.removeProperty("--kb-lend");
+        }
+        // The body map on a shorter screen (C-MED, designRegression 1280x800): its question is never cut by the map's
+        // tray. The map gives up what the question lacks above the tray (--bm-short), and keeps it while the map is up,
+        // so it never moves back and forth as the words come in.
+        const map = dock?.querySelector<HTMLElement>(".sg-bm") ?? null;
+        if (map && covers.length) {
+          const short = bmShort(bm.current, { trayTop: covers[0]!.top, wordsTop: s0.top + echoH, need });
+          if (short !== bm.current) {
+            bm.current = short;
+            el.style.setProperty("--bm-short", `${short}px`);
+            schedule();
+          }
+        } else if (bm.current) {
+          bm.current = 0;
+          el.style.removeProperty("--bm-short");
         }
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);

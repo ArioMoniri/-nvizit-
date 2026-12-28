@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
+import { BM_MAX, bmShort, KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
 
 /**
  * HF2 (C-MED, c6dde59cd): her words' size settles and holds when the room leaves only about a pixel to spare: it never
@@ -213,5 +213,25 @@ describe("HF2 her words' size at about a pixel to spare", () => {
     const r = simulate(Math.round(FULL) + 1 - KB_GIVE, FULL, 0);
     expect(r.changes).toBe(0);
     expect(r.sizes.at(-1)).toBe(1);
+  });
+});
+
+describe("bmShort: the body map's question whole above its tray", () => {
+  it("PIN C-MED designRegression 1280x800: tray at 137, words from 112, a 23 px line: gives up what it lacks", () => {
+    // room 137 - 112 - 8 = 17 for 23 px: 6 px short
+    const s = bmShort(0, { trayTop: 137, wordsTop: 112, need: 23 });
+    expect(s).toBe(6);
+    // read again with it given up (the tray now 6 px lower): no change, no back and forth
+    expect(bmShort(s, { trayTop: 143, wordsTop: 112, need: 23 })).toBe(6);
+  });
+  it("the TR resume line and the question (two lines): more; words coming in never take it back", () => {
+    let s = bmShort(0, { trayTop: 137, wordsTop: 112, need: 23 });
+    s = bmShort(s, { trayTop: 137 + s, wordsTop: 112, need: 50 });
+    expect(s).toBe(33);
+    expect(bmShort(s, { trayTop: 137 + s, wordsTop: 112, need: 0 })).toBe(33);
+  });
+  it("room to spare: nothing; never past BM_MAX", () => {
+    expect(bmShort(0, { trayTop: 300, wordsTop: 112, need: 50 })).toBe(0);
+    expect(bmShort(0, { trayTop: 137, wordsTop: 112, need: 500 })).toBe(BM_MAX);
   });
 });
