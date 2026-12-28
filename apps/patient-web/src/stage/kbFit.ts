@@ -16,8 +16,10 @@ export const KB_SLACK = 10;
 export const KB_WAIT = 500;
 /** The most her words shrink in one pass (of --say-fit). */
 export const KB_STEP = 0.05;
-/** Her words' own size aims at KB_FIT_AIM px to spare (not KB_AIM: run 52062082174 settled Arabic 3% under the size that fits). */
-export const KB_FIT_AIM = 1;
+/** Her words' own size is grown back only to a size sure to fit with this many px to spare (KB_AIM is the sheet's). */
+export const KB_FIT_AIM = 0;
+/** Less than this short of a pixel is taken as the pixel (Chrome lays out in 1/64 px). */
+export const KB_HAIR = 0.02;
 /** Passes in a row that must read the same room and width before her words shrink. */
 export const KB_SAME = 3;
 
@@ -26,8 +28,8 @@ export type KbState = {
   sayFit: number;
   // The last size of her words seen not to fit once the layout stood still, with the room and width it was read in:
   // the fit never grows back to it in that same or a smaller room (so a pixel of text measure cannot swing it), and
-  // forgets it when the room grows by a pixel or the width changes.
-  fail: { fit: number; bare: number; w: number } | null;
+  // forgets it when the room grows or the width changes; with how tall they were per unit of size then (per).
+  fail: { fit: number; bare: number; w: number; per: number } | null;
   // The room and width the previous pass read, and how many passes in a row read it: her words shrink only when
   // KB_SAME passes agree (the layout stands still; two agreeing mid-move shrank Arabic early in run 52101498158).
   last: string;
@@ -39,9 +41,11 @@ export type KbState = {
   peak: number;
   peakAt: string;
   peakN: number;
-  // The tallest her words were ever read per unit of size at this column width (their height over --say-fit as
-  // applied): sizes are aimed from it, so a pixel of measure seen once is never forgotten (one pass in five read a
-  // pixel more and swung the fit three times, kbFit.test.ts). A line fewer starts it afresh.
+  // The least her words can be per unit of size at this column width, from every read (their height less the half
+  // pixel scrollHeight rounds off, over --say-fit as applied): no size above (room + ½) / tall can fit, so a shrink aims
+  // just under it and walks down from there, never past the largest size that fits (run 52149168410: aimed a pixel
+  // under, Arabic stopped at 0.991 where 0.998 fits). A pixel of measure seen once is never forgotten; a line fewer
+  // (a fall of more than 3%) starts it afresh.
   tall: number;
   tallW: number;
 };
@@ -57,14 +61,16 @@ export type KbRead = { bare: number; underL: number; need: number; w: number; no
  * given back once there is room to spare. Returns true when the pass must be read again next frame.
  */
 export function kbStep(s: KbState, r: KbRead): boolean {
-  const fits = r.bare - r.underL;
+  // a hair under a whole pixel is layout's own rounding (1/64 px units), not a pixel lacking
+  const fits = r.bare - r.underL + KB_HAIR;
   const spare = fits - r.need;
-  const read = `${Math.round(r.bare)}:${r.w}`;
   // The moment after the tap her words' column, the sheet and she are still on their way: what is read then
-  // is not where they stand (run 52025530251: her Arabic words shrank to 0.88 in the first frames, then the
-  // dead band kept them at 0.93-0.97 where 1.0 fits). Her words shrink only once KB_SAME passes read the same
-  // room and width; until then only the sheet gives way, and the pass is read again next frame.
+  // is not where they stand (run 52025530251: her Arabic words shrank to 0.88 in the first frames). Her words shrink
+  // only once KB_SAME passes read the same room and width, to the hundredth of a pixel: the end of a slide moves less
+  // than a pixel a frame, and three whole-pixel reads agreed there and shrank Arabic before the room had grown its
+  // last pixel (run 52149168410, 0.987 at 9 ms, the room whole at 278 ms). Until then only the sheet gives way.
   // A room that never settles still gets fitted: past KB_WAIT ms of lacking room it is taken as it is read.
+  const read = `${r.bare.toFixed(2)}:${r.w}`;
   if (spare >= 0 || s.kbf < 1) s.short = 0;
   else if (!s.short) s.short = r.now;
   s.same = read === s.last ? s.same + 1 : 1;
@@ -73,32 +79,43 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   s.peak = at === s.peakAt ? Math.max(s.peak, r.need) : r.need;
   s.peakN = at === s.peakAt ? s.peakN + 1 : 1;
   s.peakAt = at;
-  const applied = Number(s.sayFit.toFixed(3));
-  const per = r.need / Math.max(0.01, applied);
-  // a fall of more than 3% is a line fewer (a pixel of measure is 0.6% of Arabic's 173 px): it starts afresh
+  const applied = Math.max(0.01, Number(s.sayFit.toFixed(3)));
+  const per = (r.need - 0.5) / applied;
   s.tall = r.w === s.tallW && per > s.tall * 0.97 ? Math.max(s.tall, per) : per;
   s.tallW = r.w;
-  // grown only once KB_SAME passes have read her words at this size in this room
+  // scrollHeight is whole: her words fit while their true height stays under the room's last whole pixel and a half
+  const top = Math.floor(fits) + 0.5;
   const held = s.peakN >= KB_SAME;
   const still = s.same >= KB_SAME || (s.short > 0 && r.now - s.short >= KB_WAIT);
   const fail = s.fail;
-  const ceil = fail && fail.w === r.w && r.bare <= fail.bare ? fail.fit - 0.005 : 1;
+  // In the room of the last shrink, or a smaller one, her words never grow back: a shrink then a growth is the dip
+  // the patient sees. A room grown since, or another width, lets them grow (only to a size sure to fit).
+  // Only a line fewer since (a fall of more than 3% per unit of size: the shrink crossed where they wrap) lets them
+  // grow back in that room, to just under the size seen not to fit.
+  const same = fail && fail.w === r.w && r.bare <= fail.bare + 0.01;
+  const ceil = !fail || !same ? 1 : per < fail.per * 0.97 ? fail.fit - 0.001 : s.sayFit;
   if (spare < 0) {
     if (s.kbf < 1) s.kbf = Math.min(1, s.kbf + (KB_AIM - spare) / KB_GIVE);
     else if (still) {
-      s.fail = { fit: s.sayFit, bare: r.bare, w: r.w };
-      // never more than KB_STEP a pass: what one odd measure says never shrinks her words at once
-      s.sayFit = Math.max(0.6, s.sayFit - KB_STEP, Math.min(s.sayFit * ((fits - KB_FIT_AIM) / r.need), (fits - KB_FIT_AIM) / s.tall));
+      s.fail = { fit: s.sayFit, bare: r.bare, w: r.w, per };
+      // Down only: just under the largest size that can fit (from the least her words can be per unit), at least a
+      // thousandth, at most KB_STEP a pass (what one odd measure says never shrinks her words at once). Read again
+      // next frame; it walks down a thousandth at a time until they fit, so it stops at the largest size that does.
+      // (A thousandth may not change their box, capped at the room, so nothing else would call the next pass.)
+      const most = Math.floor((top / s.tall) * 1000 - 1e-6) / 1000;
+      const was = s.sayFit;
+      s.sayFit = Math.max(0.6, Number((s.sayFit - KB_STEP).toFixed(3)), Math.min(Number((s.sayFit - 0.001).toFixed(3)), most));
+      if (s.sayFit !== was) return true;
     }
     return !still || s.kbf < 1;
   }
-  // room to grow back before this size is read KB_SAME times: read it again next frame
-  if (s.sayFit < 1 && !held && fits - s.peak > KB_FIT_AIM) return true;
-  if (s.sayFit < 1 && held && fits - s.peak > KB_FIT_AIM) {
-    // back up to the size that fits with KB_FIT_AIM px to spare, once the layout stands still and from the tallest
-    // read at this size, never to a size seen not to fit in this room
-    const to = Math.min(1, ceil, s.sayFit * ((fits - KB_FIT_AIM) / Math.max(1, s.peak)), (fits - KB_FIT_AIM) / s.tall);
-    if (to > s.sayFit + 0.001) s.sayFit = to;
+  // Grown back only to a size sure to fit (from the tallest read at this size, half a pixel up), once KB_SAME passes
+  // have read it in this room: it never overshoots, so it never shrinks again after.
+  const sure = s.peak > 0 ? Math.floor(applied * ((top - KB_FIT_AIM) / (s.peak + 0.5)) * 1000 + 1e-6) / 1000 : 1;
+  const to = Math.min(1, ceil, sure);
+  if (s.sayFit < 1 && to > s.sayFit + 0.0005) {
+    if (!held) return true;
+    s.sayFit = to;
   } else if (s.sayFit >= 1 && spare > KB_SLACK && s.kbf > 0) {
     s.kbf = Math.max(0, s.kbf - (spare - KB_AIM) / KB_GIVE);
   }
