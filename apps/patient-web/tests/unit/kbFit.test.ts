@@ -103,16 +103,46 @@ describe("HF2 her words' size at about a pixel to spare", () => {
     expect(changes).toBeLessThanOrEqual(6);
   });
 
-  it("Arabic at 1280x800 as run 52149168410 read it: 174 px at size 1 in a 173 px room stops at 0.998 or over, down only", () => {
-    // its height at size 1 is 173.6 px (174 read; at 0.998, 173.25: 173 read, and before's 36.407 px font)
+  it("PIN C-MED AR 1280x800 (run 52149168410): 173 px room, 174 px at size 1: the first shrink leaves no spare pixel, ends 0.998 or over, never grows", () => {
+    // its height at size 1 is 173.6 px (174 read; at 0.998, 173.25: 173 read, and before's 36.407 px font). 12c6d213b
+    // aimed a pixel under and held 0.991 with a 172 px question in the 173 px room; here it walks down from 0.999
     const r = simulate(173 - KB_GIVE, 173.6, 0);
     expect(r.sizes.at(-1)).toBeGreaterThanOrEqual(0.998);
     expect(r.grows).toBe(0);
+    expect(r.reversals).toBe(0);
+    // whole, and less than a pixel to spare: no pixel left that a later growth would take back (the dip)
     expect(r.fits.at(-1)).toBeGreaterThanOrEqual(0);
+    expect(r.fits.at(-1)).toBeLessThan(1);
+    expect(Math.min(...r.sizes)).toBe(r.sizes.at(-1));
     // and if it reads a hair taller (173.8 px at size 1), still the largest size that fits
     const t = simulate(173 - KB_GIVE, 173.8, 0);
     expect(t.sizes.at(-1)).toBe(best(173, 173.8));
     expect(t.grows).toBe(0);
+  });
+
+  it("PIN C-MED AR 1280x800, 12c6d213b's held state: 0.991 with a 172 px question in a 173 px room grows, and never shrinks after", () => {
+    // 12c6d213b shrank in a room read mid-slide and held 0.991 (a 172 px question) once the room was 173 px. Seeded
+    // there (the sheet given way, that shrink made in the smaller room), the step must grow, only to a size sure to
+    // fit, so no shrink follows. (Reaching that state is itself the dip: the stillness read to the hundredth of a
+    // pixel, pinned below, keeps a shrink from being made before the room stands.)
+    const s = kbInitial();
+    s.kbf = 1;
+    s.sayFit = 0.991;
+    s.fail = { fit: 1, bare: 172.3 + 40, w: 900, per: 173.5 };
+    const sizes: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      const applied = Number(s.sayFit.toFixed(3));
+      const need = Math.round(173.6 * applied);
+      if (i === 0) expect(need).toBe(172);
+      kbStep(s, { bare: 173 + 40, underL: 40, need, w: 900, now: i * 16.7 });
+      sizes.push(Number(s.sayFit.toFixed(3)));
+    }
+    const end = sizes.at(-1) ?? 0;
+    expect(end).toBeGreaterThan(0.991);
+    expect(Math.round(173.6 * end)).toBeLessThanOrEqual(173);
+    // it grows and never shrinks after
+    for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeGreaterThanOrEqual(sizes[i - 1] ?? 0);
+    console.log(`KBFIT pin held-state: 0.991 -> ${end} (${new Set(sizes).size - 1} change)`);
   });
 
   it("a room still growing its last pixel at the end of a slide is not fitted until it stands still: no dip", () => {
