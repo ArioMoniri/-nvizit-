@@ -1,6 +1,9 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: gastroenteroloji
@@ -33,6 +36,7 @@ items:
     # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
     label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    text_proxy_tr: "Hastanın kusmuğunda kan veya dışkısında kan ya da kapkara renk görüldü mü?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"
@@ -44,6 +48,7 @@ items:
     section: warning_signs
     label_tr: "Ani ve çok şiddetli karın ağrısı"
     text_tr: "Karnınızda birden başlayan çok şiddetli bir ağrı var mı?"
+    text_proxy_tr: "Hastanın karnında birden başlayan çok şiddetli bir ağrı var mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karnınızda birden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karnında birden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"

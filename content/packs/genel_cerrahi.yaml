@@ -5,6 +5,9 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: genel_cerrahi
@@ -39,6 +42,7 @@ items:
     # lowered.
     label_tr: "Çok şiddetli karın ağrısı"
     text_tr: "Karnınızda çok şiddetli bir ağrı var mı?"
+    text_proxy_tr: "Hasta, karnında çok şiddetli bir ağrı olduğunu söylüyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karnınızda çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karnında çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
@@ -49,6 +53,7 @@ items:
     section: warning_signs
     label_tr: "Tahta gibi sert karın"
     text_tr: "Karnınız tahta gibi sert mi?"
+    text_proxy_tr: "Hastanın karnı tahta gibi sert mi?"
   - id: vomiting_blood
     kind: yes_no
     tier: T0
@@ -56,6 +61,7 @@ items:
     section: warning_signs
     label_tr: "Kan kusma"
     text_tr: "Kan kustunuz mu, ya da kusmuğunuz kahve telvesi gibi koyu muydu?"
+    text_proxy_tr: "Hasta kan kustu mu, ya da kusmuğu kahve telvesi gibi koyu muydu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Kan kustuğunuzu ya da kusmuğunuzun kahve telvesi gibi koyu olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın kan kustuğunu ya da kusmuğunun kahve telvesi gibi koyu olduğunu söylediniz. Doğru anladım mı?"
@@ -81,6 +87,7 @@ items:
     # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
     label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    text_proxy_tr: "Hastanın kusmuğunda kan veya dışkısında kan ya da kapkara renk görüldü mü?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"

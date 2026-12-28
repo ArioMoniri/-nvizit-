@@ -8,6 +8,9 @@
 # Pack revision 45 (C-SIM verify-5 finding 10; SIGNOFF.md row 45, awaiting the owner): in a pregnancy the pre-eclampsia
 # warning signs and the week question come after the obstetric red flags and before the severity, the allergies,
 # the medicines and the history block (precedence rows; tiers unchanged). Ordering only.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
@@ -45,6 +48,7 @@ items:
     section: warning_signs
     label_tr: "Gebelikte vajinal kanama"
     text_tr: "Şu anda vajinanızdan kanama var mı?"
+    text_proxy_tr: "Şu anda hastanın vajinasından kanama var mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Şu anda vajinanızdan kanama olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın şu anda vajinasından kanaması olduğunu söylediniz. Doğru anladım mı?"
@@ -56,6 +60,7 @@ items:
     section: warning_signs
     label_tr: "Gebelikte şiddetli karın ağrısı"
     text_tr: "Karnınızda çok şiddetli bir ağrı var mı?"
+    text_proxy_tr: "Hasta, karnında çok şiddetli bir ağrı olduğunu söylüyor mu?"
   - id: preg_reduced_movements
     kind: yes_no
     tier: T0
@@ -64,6 +69,7 @@ items:
     section: warning_signs
     label_tr: "Bebek hareketlerinde azalma"
     text_tr: "Bebeğinizin hareketleri her zamankinden belirgin şekilde azaldı mı?"
+    text_proxy_tr: "Hasta, bebeğinin hareketlerinin her zamankinden belirgin şekilde azaldığını söylüyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bebeğinizin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın bebeğinin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
@@ -76,6 +82,7 @@ items:
     section: warning_signs
     label_tr: "Gebelikte su gelmesi"
     text_tr: "Vajinanızdan su gibi bir sıvı geliyor mu?"
+    text_proxy_tr: "Hastanın vajinasından su gibi bir sıvı geliyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Vajinanızdan su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın vajinasından su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"

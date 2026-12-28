@@ -5,6 +5,9 @@
 # a relative's session (item 7; comments only, the pack and its version are unchanged).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: endokrinoloji
@@ -55,6 +58,7 @@ items:
     section: warning_signs
     label_tr: "Hızlı ya da derin nefes alma"
     text_tr: "Son günlerde hızlı hızlı ya da derin derin nefes aldığınız oldu mu?"
+    text_proxy_tr: "Son günlerde hastanın hızlı hızlı ya da derin derin nefes aldığı oldu mu?"
   - id: drowsy_confused
     kind: yes_no
     tier: T0

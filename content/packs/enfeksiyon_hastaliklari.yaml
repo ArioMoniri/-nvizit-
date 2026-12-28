@@ -7,6 +7,9 @@
 # items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 # Pack revision 38 (signed, owner decision 201, 2026-12-23, clinician role; docs/review/signoff-r38.md): revisions 31 and 33 merged
 # without a clash here (the version is one step on); no wording or rule changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: enfeksiyon_hastaliklari
@@ -48,6 +51,7 @@ items:
     section: warning_signs
     label_tr: "Ateşle ense sertliği"
     text_tr: "Ateşinizle birlikte ense sertliği, yani başınızı öne eğerken zorlanma var mı?"
+    text_proxy_tr: "Hastanın ateşiyle birlikte ense sertliği, yani başını öne eğerken zorlanma var mı?"
   - id: fever_non_fading_rash
     kind: yes_no
     tier: T0
@@ -56,6 +60,7 @@ items:
     section: warning_signs
     label_tr: "Ateşle solmayan morumsu döküntü"
     text_tr: "Ateşinizle birlikte, üzerine bastırınca solmayan morumsu bir döküntü var mı?"
+    text_proxy_tr: "Hastanın ateşiyle birlikte, üzerine bastırınca solmayan morumsu bir döküntüsü var mı?"
   # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed uroloji item, reused here.
   - id: uro_confused
     kind: yes_no

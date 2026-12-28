@@ -3,6 +3,9 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (2026-12-22; signed, owner decision 160): the red flag `retinal_detachment_signs` with its
 # RED rule (on-site sim item 2) and the told-flag confirmations (decision 152).
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: goz_hastaliklari
@@ -33,6 +36,7 @@ items:
     section: warning_signs
     label_tr: "Ani görme kaybı"
     text_tr: "Bir ya da iki gözünüzde aniden görme kaybı oldu mu?"
+    text_proxy_tr: "Hasta, bir ya da iki gözünde aniden görme kaybı olduğunu söylüyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bir ya da iki gözünüzde aniden görme kaybı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın bir ya da iki gözünde aniden görme kaybı olduğunu söylediniz. Doğru anladım mı?"
@@ -43,6 +47,7 @@ items:
     section: warning_signs
     label_tr: "Ağrılı kızarık gözle görme değişikliği"
     text_tr: "Gözünüzde ağrı ve kızarıklıkla birlikte görmenizde bir değişiklik var mı?"
+    text_proxy_tr: "Hastanın gözünde ağrı ve kızarıklıkla birlikte görmesinde bir değişiklik var mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Gözünüzde ağrı ve kızarıklıkla birlikte görmenizde bir değişiklik olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın gözünde ağrı ve kızarıklıkla birlikte görmesinde bir değişiklik olduğunu söylediniz. Doğru anladım mı?"
@@ -53,6 +58,7 @@ items:
     section: warning_signs
     label_tr: "Göze kimyasal madde kaçması"
     text_tr: "Gözünüze kimyasal bir madde, örneğin çamaşır suyu ya da kireç çözücü kaçtı mı?"
+    text_proxy_tr: "Hastanın gözüne kimyasal bir madde, örneğin çamaşır suyu ya da kireç çözücü kaçtı mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Gözünüze kimyasal bir madde kaçtığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın gözüne kimyasal bir madde kaçtığını söylediniz. Doğru anladım mı?"

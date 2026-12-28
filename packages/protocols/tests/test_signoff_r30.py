@@ -116,7 +116,13 @@ def test_a2_coughing_blood_and_its_rule_moved_to_common_unchanged() -> None:
     # Pack revision 33 (decision 152, signed in decision 160): the told confirmation beside the signed fields
     # (test_signoff_r33).
     item = {k: v for k, v in item.items() if k not in ("text_told_tr", "text_told_proxy_tr")}
-    assert item == {"id": "coughing_blood", "module": "cough_red_flags", **SIGNED_BLOOD}
+    # C-FLOW v1.0.1 (C-MED draft 2 row 2, owner 2026-12-29): the relative's wording, nothing else changed.
+    assert item == {
+        "id": "coughing_blood",
+        "module": "cough_red_flags",
+        **SIGNED_BLOOD,
+        "text_proxy_tr": "Hastanın öksürürken ağzından kan geldi mi?",
+    }
     # No common trigger opens the module, and no common trigger asks the item.
     for trigger in raw["triggers"]:
         assert "cough_red_flags" not in (trigger.get("activate_modules") or ()), trigger["id"]
@@ -208,10 +214,11 @@ def test_a4_no_new_translated_text(lang: str) -> None:
     assert common["red_scripts"]["s_red_cough"] == gogus["red_scripts"]["s_red_chest"]
     assert common["red_scripts"]["s_red_cough"] == common["red_scripts"]["s_red_allergy"]
     # The coughing-blood text is unchanged from the last signed gogus translation (git history pin).
-    assert set(common["items"]["coughing_blood"]) - {"told", "told_proxy"} == {
+    # + rev 33 (decision 160); + C-FLOW v1.0.1 `proxy` (AI draft awaiting the owner's sign-off).
+    assert set(common["items"]["coughing_blood"]) - {"told", "told_proxy", "proxy"} == {
         "label",
         "text",
-    }  # + rev 33 (decision 160)
+    }
 
 
 def test_a5_the_optional_alert_rows_are_not_built() -> None:

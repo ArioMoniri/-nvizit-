@@ -8,6 +8,9 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
@@ -38,6 +41,7 @@ items:
     section: warning_signs
     label_tr: "Döküntüyle ağızda veya gözde yara"
     text_tr: "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması var mı?"
+    text_proxy_tr: "Hastanın derisindeki döküntüyle birlikte ağzında, gözlerinde ya da cinsel bölgesinde yara veya su toplaması var mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın derisindeki döküntüyle birlikte ağzında, gözlerinde ya da cinsel bölgesinde yara veya su toplaması olduğunu söylediniz. Doğru anladım mı?"
@@ -52,6 +56,7 @@ items:
     section: warning_signs
     label_tr: "Yaygın döküntüyle birlikte ateş"
     text_tr: "Vücudunuzun birçok yerine yayılan bir döküntüyle birlikte ateşiniz var mı?"
+    text_proxy_tr: "Hastanın vücudunun birçok yerine yayılan bir döküntüyle birlikte ateşi var mı?"
   # Pack revision 12 (sim review r11b M6): the skin history. Optional (T2): asked inside the question
   # budget; never read by a triage rule.
   - id: skin_sites

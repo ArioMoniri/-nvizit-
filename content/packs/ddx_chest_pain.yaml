@@ -8,6 +8,9 @@
 # the YELLOW rule `y_cp_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: common
 pack_id: ddx_chest_pain
@@ -52,6 +55,7 @@ items:
     section: warning_signs
     label_tr: "Birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı"
     text_tr: "Ağrınız birden ve çok şiddetli başladı, yırtılır ya da parçalanır gibi mi hissettiriyor?"
+    text_proxy_tr: "Hasta, ağrısının birden ve çok şiddetli başladığını, yırtılır ya da parçalanır gibi hissettirdiğini söylüyor mu?"
   - id: cp_pleuritic
     kind: yes_no
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.

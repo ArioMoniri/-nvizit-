@@ -23,6 +23,9 @@
 # the YELLOW rule `y_ha_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
@@ -55,6 +58,7 @@ items:
     section: warning_signs
     label_tr: "Bir dakika içinde en şiddetli hâline ulaşan baş ağrısı"
     text_tr: "Baş ağrınız bir dakikadan kısa sürede en şiddetli hâline ulaştı mı?"
+    text_proxy_tr: "Hasta, baş ağrısının bir dakikadan kısa sürede en şiddetli hâline ulaştığını söylüyor mu?"
     help_tr: "Örneğin bir anda, başınıza sert bir şey vurulmuş gibi başlayan bir ağrı."
   - id: ha_fever_stiff_neck
     kind: yes_no
@@ -64,6 +68,7 @@ items:
     section: warning_signs
     label_tr: "Baş ağrısıyla ateş ve ense sertliği"
     text_tr: "Baş ağrınızla birlikte ateşiniz var ve başınızı öne eğerken enseniz sert ya da çok ağrılı mı?"
+    text_proxy_tr: "Hastanın baş ağrısıyla birlikte ateşi var ve başını öne eğerken ensesi sert ya da çok ağrılı mı?"
     # Pack revision 16 (sign-off item 8, sim review r17 m6): once the patient has said there is no fever,
     # only the neck half is asked (wording only; a yes is still RED, never less escalation).
     text_variants:

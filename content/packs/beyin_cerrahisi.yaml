@@ -3,6 +3,10 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none, and the relative's
+# confirmation (`text_told_proxy_tr`) of saddle_anaesthesia, weakness_progressive and fever_after_chemo where
+# the pack has them. No rule, order, option or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: beyin_cerrahisi
@@ -40,6 +44,7 @@ items:
     section: warning_signs
     label_tr: "Tek tarafta ani güçsüzlük veya uyuşma"
     text_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
+    text_proxy_tr: "Hastanın yüzünün, kolunun ya da bacağının bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yüzünün, kolunun ya da bacağının bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
@@ -51,6 +56,7 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    text_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladı mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
@@ -65,8 +71,10 @@ items:
     section: warning_signs
     label_tr: "Apış arasında uyuşma"
     text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
+    text_proxy_tr: "Hasta, apış arasında ya da oturduğu bölgede yeni başlayan bir uyuşmadan söz ediyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın apış arasında ya da oturduğu bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
   # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
   - id: weakness_progressive
     kind: yes_no
@@ -76,8 +84,10 @@ items:
     section: warning_signs
     label_tr: "Artan bacak güçsüzlüğü"
     text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
+    text_proxy_tr: "Hastanın bacağındaki güçsüzlük gittikçe artıyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın bacağındaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
   # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
   - id: fall_head_strike
     kind: yes_no

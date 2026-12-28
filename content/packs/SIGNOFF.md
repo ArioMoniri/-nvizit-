@@ -767,33 +767,42 @@ Revision 47 (exertional chest pain, SIGNOFF row 47) is on top of revision 44 in 
 approved the wording exactly as drafted on 2026-12-26 (relayed by the orchestrator in chat); it waits for C-MED's
 medical gate.
 
+C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4): the relative's question (`text_proxy_tr`) for the 64 adult
+first-tier red-flag entries that had none (`self_harm_thoughts` and `harm_to_others` get none: they are asked of the
+patient), and the relative's confirmation (`text_told_proxy_tr`) of `saddle_anaesthesia`, `weakness_progressive` and
+`fever_after_chemo` in every pack that has them. The owner signed every text "Sign as drafted", relayed by C-MED on
+2026-12-29 (drafts 1, 2 and 4; the drafts' own headers still read UNSIGNED). Recorded here on that instruction, not
+signed by C-FLOW. `common` changed, so every pack built on it moves (`pediatri` is not); the hashes below include
+revisions 44 to 47. No rule, order, option or patient text changed. The en/ar/ru translations of the new lines are
+not drafted yet: until they are, those languages read as stale for these packs.
+
 | Pack | sha256 | Status |
 | --- | --- | --- |
-| `beyin_cerrahisi` | `5f789d6a27666bad6ffe3cd4a53b675a89388dc73a617e5a412e92058d6716c7` | pending |
-| `dahiliye` | `f3a31506318aa9131f7f6eeed7018a5fccd2f93aedda9bb653a20578cf3c6719` | pending |
-| `dermatoloji` | `41730e7941414eba0d6369510ec244b4ab95cfb48995a2931c777f3a6d24765b` | pending |
-| `dis_hekimligi` | `6f38c1c58e022c885d16929c5d3e500eb0df57850fd1e605ff94662152e35091` | pending |
-| `endokrinoloji` | `bdca56e6d5e49d0c81c441e4d5c95ddd996d701f8f1ea1b3906585a753d8165c` | pending |
-| `enfeksiyon_hastaliklari` | `a7c90b360459902b26632be7493f4b9c353ee3b2836f3077656f9537304d79c2` | pending |
-| `fiziksel_tip_rehabilitasyon` | `86a2a271fdb3bf2082403db9415956b671318b562a2489d165aa8a3f8bc5a50a` | pending |
-| `gastroenteroloji` | `d6257114a396124ced42a7ddba3fbd58329c5df8f3a95523199a9a4dde50eb58` | pending |
-| `genel` | `1e986700e57fe24cdb46b8f2cc662619a4a75def1c3e063f6830cdbdbe24808d` | pending |
-| `genel_cerrahi` | `94f521c72bc39e72ecbb8c65e9756db3452c130e6c2128f2e72683645f75480a` | pending |
-| `gogus_hastaliklari` | `092383134c93927162543d352cc3898120b208fc3e8e0d9d3128ec690ae7fb74` | pending |
-| `goz_hastaliklari` | `8481e2f845b75bf3883c90470acaaa80569433ce851f9cbfdfd3d2b7a6f8ebd0` | pending |
-| `hematoloji` | `3685b8bc2c6c79b4a4426fc5ab4af7ff669c2b3c1bc4ef18952009bea1540205` | pending |
-| `kadin_dogum` | `71e65680f1cd1a9e174f0354b7bd2febd202d3fad584467fe1922b40f3e73462` | pending |
-| `kalp_damar_cerrahisi` | `dbfe0abb47de691fee22a17a25c2cf7794a71b2dd7c20dc8b5b188a2263b8455` | pending |
-| `kardiyoloji` | `98d6b81152fd76618094743f625fccfd2f23a2ad4fa9f5adc72823f986be723b` | pending |
-| `kulak_burun_bogaz` | `b57d73525e35eaed4a0c2900ef2f18c41c8931edfc2879e7d86710502d37f895` | pending |
-| `nefroloji` | `5ebc2df5548eaf2c22c9378404f9584a743230bf4535623d3c23e01842266422` | pending |
-| `noroloji` | `1d40f7bd8776b77dae41d097ab3e502387b47152156b12a6c2ff72df62b7848c` | pending |
-| `ortopedi` | `e3391134eaa27836af2cf0c70869b644270c7d25ff67514acb4f82cab5ae3e6b` | pending |
-| `plastik_cerrahi` | `3381dce80e3570bb4b7a5a2342f25cd3b3198c27ca93607a6d0bfd996ba7c991` | pending |
-| `psikiyatri` | `30bbfe4202d3aa1a0ad155110b012f466325e565612a4f110cc346231ceff248` | pending |
-| `romatoloji` | `1ba7e594bb997c8e534f034588e367057ce448d1897f9b9c85582d923c94419c` | pending |
-| `tibbi_onkoloji` | `d1c343c7c8818e314a4c58eaf571058d13bf0d55726b9a643b988842dc58e3ae` | pending |
-| `uroloji` | `49cd985a3fdbe9bb877a2a4d3bcf01b540473fbc4755a6663593f4492ef279ae` | pending |
+| `beyin_cerrahisi` | `aa7002e2fa56696fec9183bb1e926192575615eb2d0ffca604abf9785796c2fc` | pending |
+| `dahiliye` | `8857722b8b7d9f70b9886f56a186eed7315221e7c5ad3e94c412840744bc0c81` | pending |
+| `dermatoloji` | `7802c5d23a350d839071b077082542c0b06616320dd61e36c0cf2ec1f4b73c02` | pending |
+| `dis_hekimligi` | `c2b929c94691dac8fae5a2bd89b354260f571c784954afb50078f37b74ed5505` | pending |
+| `endokrinoloji` | `3def4b831f388066db2e85c99d00d7d266f3257139f3756307a7fac6ab713eba` | pending |
+| `enfeksiyon_hastaliklari` | `6d68cb6554d2a050db2260f2f126631b6c494d593e7810bc660b59273cf004bd` | pending |
+| `fiziksel_tip_rehabilitasyon` | `b47700d638b43bb248d314c7ecc719b91e13c432c6bd7193548c47a71ff3230e` | pending |
+| `gastroenteroloji` | `d491af6d48c9580ccbcb8ca558a73537997a1717b98cfbea8de5ec283648e056` | pending |
+| `genel` | `68b3ed5dcd5dad3b846665583459d21482e21a794f19cc888bd2dc3c6d5f01ec` | pending |
+| `genel_cerrahi` | `7eafe807ccd621a45d74cc4e0edaba6fa5c7ca70bd8770ff1e73991805aeaf0e` | pending |
+| `gogus_hastaliklari` | `4637a3216b0c2ad7745b4f6c4718b44f4bcc1cc078afbf3a1c9ab836b13aae9a` | pending |
+| `goz_hastaliklari` | `0769e47ef3a5cbb691bfd068f1890abd65b12dbd09952d385b1547211f877d07` | pending |
+| `hematoloji` | `66f91740b8f208d17017a6d36878f99427659264fa6c6ba72b3feaef71f5f778` | pending |
+| `kadin_dogum` | `a0eeb6894363b54e6b651c6897673f3e4ffd304c650544d8dba19beb79bc4e9c` | pending |
+| `kalp_damar_cerrahisi` | `12f09e4320fb648f1811e0a38089c4bf57d5fe73677bc92378beaa952033332f` | pending |
+| `kardiyoloji` | `4e4ddc827d400c64306c97e808104a1f2f0983facc8ae7957674323d7f7e6522` | pending |
+| `kulak_burun_bogaz` | `d9cdf7504e592f26b6e76ec9f3cc4d66c0d12b0f3f8b2f67f8d115a5bd11156d` | pending |
+| `nefroloji` | `4bc84b6e3969c7e5bcccc4aa783f55d00e08cd2f5f3523d44ab2d4c1c07b678b` | pending |
+| `noroloji` | `1fc8410881a9ea4f71f97abd5295edd159d8dcfa5342d3309fa2406a416ffedf` | pending |
+| `ortopedi` | `8188d3682c598f615fd4687ae3a26acdd1e8560f11c17557351a78cca6a47bd5` | pending |
+| `plastik_cerrahi` | `c16d05d3159653d24fde24e50f33c927e32be01c29a9e9a980229747d8a87246` | pending |
+| `psikiyatri` | `71240d80917ef1a6e4f62dbf3f308a85ddac7ccbc31267b1a3e766d8b41099f9` | pending |
+| `romatoloji` | `57b08885366e1b2f9f7632f42885eb2ba19d5bf3ed3abb306c861198bb4bf525` | pending |
+| `tibbi_onkoloji` | `5ce527c9aac77a19dc3d1575928501102a4d480a4e012a80a8d33d0cb8e1b919` | pending |
+| `uroloji` | `d137c547773de7fc38bb982fad5dcda3b56d353f14051d342e3a183b1ba5dd72` | pending |
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
