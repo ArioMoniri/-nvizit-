@@ -806,6 +806,15 @@ note c-flow-proxy-i18n-DRAFT.md).
 | `tibbi_onkoloji` | `5ce527c9aac77a19dc3d1575928501102a4d480a4e012a80a8d33d0cb8e1b919` | pending |
 | `uroloji` | `d137c547773de7fc38bb982fad5dcda3b56d353f14051d342e3a183b1ba5dd72` | pending |
 
+C-FLOW v1.0.1 relative's self-harm and harm-to-others words: the table
+`content/decision/harm_words/proxy_selfharm.yaml` (sha256 `06a8c3a8e22a1d633cce1195a5af5a43753fb3af44ba4eb4f256b2505fd17ef3`) carries C-FLOW draft 2
+"third-person phrases for self-harm and harm to others (proxy visits)" (note sha256
+`5b9ed52516828ab205b00084e0a0010dd8df797bd8cf9ea0783b09fb7d3ae9fb`: the cues, the negation rule and the accepted
+false REDs, equal to the draft's prototype on its 52 cases). The owner signed it "Sign as drafted" on 2026-12-29,
+relayed by the orchestrator; recorded here on that instruction, not signed by C-FLOW. A match latches the item's
+signed red rule, script and staff text (`r_self_harm_thoughts`/`s_red_self_harm`, `r_harm_to_others`/
+`s_red_harm_others`); no pack hash changes.
+
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
 the signed table and add a revision row in the same PR. Never add a signature on someone's behalf.

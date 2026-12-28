@@ -233,8 +233,16 @@ def _red(extras: Mapping[str, Any]) -> str:
 
 #: The ``rule_id`` prefixes of the staff lines «Dikkat» shows: decision 148's told-then-denied lines, the
 #: C-MED re-ask lines and (C-FLOW v1.0.1, ``onvizit_protocols.handover``) a proxy visit's unasked and
-#: unknown lines.
-ATTENTION_PREFIXES: tuple[str, ...] = ("told_denied_", "retold_", "proxy_unasked_", "proxy_unknown_")
+#: unknown lines, and the words a harm-words table read.
+ATTENTION_PREFIXES: tuple[str, ...] = (
+    "told_denied_",
+    "retold_",
+    "proxy_unasked_",
+    "proxy_unknown_",
+    # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the words a signed harm-words table read, verbatim.
+    "proxy_said_",
+    "patient_said_",
+)
 
 
 def _attention(extras: Mapping[str, Any]) -> str:

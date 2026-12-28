@@ -34,7 +34,7 @@ from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, re
 from onvizit_protocols.triage import matched_items
 from onvizit_protocols.understand import yes_no_reply
 
-from onvizit_api import list_capture
+from onvizit_api import harm_view, list_capture
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
 from onvizit_api.vault import parse_text_ref
 
@@ -1315,6 +1315,8 @@ async def handoff(
         # C-FLOW v1.0.1 (onvizit_protocols.handover): a proxy visit's «Dikkat» lines, beside the existing
         # notes and right after the told-then-denied prompts (the same lines as the pod's row).
         proxy_lines = [
+            # C-FLOW v1.0.1 (harm_view): the words a signed harm-words table read, verbatim, first.
+            *await harm_view.said_lines(svc, db, state),
             *handover.unasked_lines(pack, (to_plain(get(state, "handover")) or {}).get("unasked") or []),
             *handover.unknown_lines(pack, answers, get(state, "informant")),
         ]

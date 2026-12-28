@@ -67,6 +67,7 @@ from onvizit_api import (
     eventstore,
     followups,
     forms_admin,
+    harm_view,
     languages,
     localise_booth,
     previsit_output,
@@ -811,7 +812,7 @@ class PrevisitFlow:
             # K3E-STAFFLINES: the told, unconfirmed facts a red row's signed "Doktor dikkatine" line may read.
             told=told_for_lines(to_plain(get(state, "pending_confirmations")) or []),
             medicine_checks=medicine_checks,
-            attention_lines=attention_lines(m.pack, state),
+            attention_lines=[*await harm_view.said_lines(svc, db, state), *attention_lines(m.pack, state)],
         )
         texts = m.texts
         try:
@@ -1877,6 +1878,10 @@ def _red_sources(
         kind = str(mark.get("kind") or "rule")
         items = [i for i in mark.get("items") or [] if i in pack.items]
         source: dict[str, Any] = {"kind": kind, "rule_id": str(mark["rule_id"]), "at": at.isoformat()}
+        if mark.get("label_tr") and not items:
+            # C-FLOW v1.0.1 (harm_words): a RED from words for an item this pack lacks: its own signed label.
+            label = str(mark["label_tr"])
+            source |= {"item_id": str((mark.get("items") or [""])[0]), "label": label, "label_tr": label}
         if kind == previsit.TOLD_DENIED and items:
             label = pack.items[items[0]].label_tr
             source |= {"item_id": items[0], "label": label, "label_tr": label}

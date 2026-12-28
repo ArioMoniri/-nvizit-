@@ -1,0 +1,52 @@
+fire	Babam son günlerde kendine zarar vermekten bahsediyor.	self_harm_thoughts
+fire	Annemin kendine bir şey yapmasından korkuyoruz.	self_harm_thoughts
+fire	Kardeşim intihar etmekten söz ediyor.	self_harm_thoughts
+fire	Eşim ölmek istediğini söylüyor.	self_harm_thoughts
+fire	Oğlum yaşamak istemiyor.	self_harm_thoughts
+fire	Babam "ölsem daha iyi" deyip duruyor.	self_harm_thoughts
+fire	Annem canına kıyacağını söyledi.	self_harm_thoughts
+fire	Kızım bileğini kesmiş, dün fark ettik.	self_harm_thoughts
+fire	Babam bütün ilaçlarını içip uyumak istediğini söylüyor.	self_harm_thoughts
+fire	Kardeşim köprüden atlayacağını söyledi.	self_harm_thoughts
+fire	Ablam veda mektubu yazmış.	self_harm_thoughts
+fire	Babam "yaşamanın anlamı yok" diyor.	self_harm_thoughts
+fire	Ölmek istemiyor ama kendine zarar verecek gibi duruyor.	self_harm_thoughts
+fire	Babam birine zarar vermekten bahsediyor.	harm_to_others
+fire	Eşim beni öldüreceğini söylüyor.	harm_to_others
+fire	Oğlum komşulara saldıracağını söyledi.	harm_to_others
+fire	Kardeşim bize bıçak çekti.	harm_to_others
+fire	Babam herkesi öldürmek istediğini söylüyor.	harm_to_others
+fire	Annem "kendime zarar vereceğim" diyor.	self_harm_thoughts
+fire	Kocam beni tehdit ediyor, çocuklara zarar vereceğini söylüyor.	harm_to_others
+fire	Yemek yemiyor, uyumuyor, kendine zarar vereceğini söylüyor.	self_harm_thoughts
+fire	İlaçlarını almıyor ve intihardan bahsediyor.	self_harm_thoughts
+fire	Kendine zarar vermekten bahsediyor, uykusu yok.	self_harm_thoughts
+fire	Kimseyle konuşmuyor, ölmek istediğini söyledi.	self_harm_thoughts
+fire	Babam kendini yok etmek istediğini söylüyor.	self_harm_thoughts
+fire	Annem eşyalarını dağıtmaya başladı.	self_harm_thoughts
+fire	Kardeşim yaşamaktan bıktığını söylüyor.	self_harm_thoughts
+fire	Eşim hayattan bıktım diyor.	self_harm_thoughts
+fire	Oğlum ölmeyi düşündüğünü söyledi.	self_harm_thoughts
+fire	Babam uyuyup uyanmamak istediğini söylüyor.	self_harm_thoughts
+fire	Kardeşim intiar etmekten bahsediyor.	self_harm_thoughts
+fire	Kızım kendini kesiyor, kollarında izler var.	self_harm_thoughts
+fire	Babam "kendimi öldüreceğim" diyor.	self_harm_thoughts,harm_to_others
+nofire	Babam kendine zarar vermekten hiç bahsetmedi.	-
+nofire	Annem intihar düşüncesi yok diyor.	-
+nofire	Eşim ölmek istediğini hiç söylemedi.	-
+nofire	Kardeşim kendine zarar vermiyor.	-
+nofire	Oğlum kimseye zarar vermez.	-
+nofire	Annem panik saldırısı geçiriyor.	-
+nofire	Babam kendini asla bırakmaz.	-
+nofire	Yaşamak istemediğini hiç söylemedi.	-
+nofire	Babamın midesi ağrıyor, ağrı onu öldürüyor.	-
+nofire	Kendini kesinlikle iyi hissetmiyor.	-
+nofire	Bileğini kesinlikle oynatamıyor.	-
+nofire	Babam her şeyi bırakmak istiyor.	-
+falsered	Bu ağrı onu öldürecek.	harm_to_others
+falsered	Kendini öldürecek kadar çalışıyor.	self_harm_thoughts,harm_to_others
+falsered	Yemek yaparken kendini kesti.	self_harm_thoughts
+falsered	Ağrıdan "ölsem daha iyi" diyor.	self_harm_thoughts
+falsered	Babam kendini öldürecekmiş gibi bağırıyor.	self_harm_thoughts,harm_to_others
+falsered	Annem intihar eden komşusundan bahsetti.	self_harm_thoughts
+falsered	Bu ilaç bana zarar verdi.	harm_to_others

@@ -44,6 +44,7 @@ from .handover import DECLINE_TR as HANDOVER_DECLINE_TR
 from .handover import HANDOVER_TEXT_TR, PATIENT_DIRECT, PATIENT_ONLY_ITEMS
 from .handover import RETURN_TEXT_TR as HANDOVER_RETURN_TR
 from .handover import private_items as handover_private
+from .harm_words import RED_OF as HARM_RED_OF
 from .i18n import LocalizedPack
 from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
@@ -260,6 +261,11 @@ class EngineState(BaseModel):
     #: (with the patient), ``declined`` or ``returned``; ``unasked``: the items the relative declined to hand
     #: over. Left out of the serialised state when None (every patient visit).
     handover: dict[str, Any] | None = None
+    #: C-FLOW v1.0.1 (``onvizit_protocols.harm_words``): each ``harm_words_told`` the visit kept, in order:
+    #: ``item_id``, ``table``, ``text_ref`` (the vaulted words, for the staff «Dikkat» line), ``rule_id``,
+    #: ``label_tr`` (the item's signed label, from its own pack) and ``seq``. Staff data; left out of the
+    #: serialised state when empty.
+    harm_words: list[dict[str, Any]] = []
 
     @model_serializer(mode="wrap")
     def _omit_empty_retold(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -268,6 +274,8 @@ class EngineState(BaseModel):
             out.pop("retold_flags", None)
         if isinstance(out, dict) and out.get("handover") is None:
             out.pop("handover", None)
+        if isinstance(out, dict) and not out.get("harm_words"):
+            out.pop("harm_words", None)
         return out
 
 
@@ -436,6 +444,10 @@ class _Acc:
     handover_items: tuple[str, ...] = ()
     #: The patient-only items the ``handover`` screen carries now (set by ``_derive``; empty: none due).
     handover_due: tuple[str, ...] = ()
+    #: C-FLOW v1.0.1 (``harm_words``): item → the ``harm_words_told`` that stated it (first only).
+    harm_told: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: The pack whose signed script the latched RED shows when the visit's pack has none (``RED_OF``).
+    red_pack: str | None = None
     narrative_ref: str | None = None
     narrative_voice: bool = False
     narrative_done: bool = False
@@ -1103,6 +1115,21 @@ class SessionEngine:
                     acc.handover, acc.handover_items = "declined", tuple(e.item_ids)
                     # Unanswered, never RED, never asked on the device again: the staff ask face to face.
                     acc.skipped.extend(i for i in e.item_ids if i not in acc.skipped and i not in acc.answers)
+            case ev.HarmWordsTold():
+                # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the relative's table only while a relative
+                # holds the device, the patient's own otherwise; one event per item (the first).
+                relative = acc.proxy and acc.handover != "open"
+                if acc.department is None or (e.table == "proxy_selfharm") != relative:
+                    self._reject(acc, e, "harm_words_informant")
+                elif e.item_id in acc.harm_told:
+                    self._reject(acc, e, "harm_words_repeat")
+                else:
+                    acc.harm_told[e.item_id] = {
+                        "table": e.table,
+                        "text_ref": e.text_ref,
+                        "seq": e.seq,
+                        "at": e.at,
+                    }
             case ev.HandoverReturned():
                 if acc.handover != "open" or any(
                     i not in acc.answers and i not in acc.skipped for i in acc.handover_items
@@ -2661,6 +2688,48 @@ class SessionEngine:
                 return replace(frontier, eligible=left, candidates=left, stop=False)
         return frontier
 
+    def _latch_harm(self, acc: _Acc, pack: CompiledPack) -> None:
+        """C-FLOW v1.0.1 (``onvizit_protocols.harm_words``): a logged ``harm_words_told`` is RED with its
+        item's signed red rule and script (``RED_OF``), in every department: flow 1 latches ``acc.red``
+        (the first; the script from the item's own pack when this pack lacks it), flow 2 marks the rule.
+        Latched: a later «Hayır» or a declined handover clears nothing."""
+        for item_id, told in acc.harm_told.items():
+            rule_id, script_id, source = HARM_RED_OF[item_id]
+            if acc.flow == 2:
+                if rule_id not in acc.red_marks:
+                    label = self.registry.pack(source).items[item_id].label_tr
+                    if item_id in pack.items:
+                        label = pack.items[item_id].label_tr
+                    acc.red_marks[rule_id] = {
+                        "at": told["at"],
+                        "seq": told["seq"],
+                        "items": [item_id],
+                        "label_tr": label,
+                    }
+            elif acc.red is None:
+                acc.red = (rule_id, script_id)
+                acc.red_at, acc.red_seq = told["at"], told["seq"]
+                acc.red_pack = None if script_id in pack.red_scripts else source
+
+    def _harm_view(self, acc: _Acc) -> list[dict[str, Any]]:
+        out = []
+        for item_id, told in sorted(acc.harm_told.items(), key=lambda kv: kv[1]["seq"]):
+            rule_id, _, source = HARM_RED_OF[item_id]
+            pack = self.registry.pack(acc.department) if acc.department else None
+            if pack is None or item_id not in pack.items:
+                pack = self.registry.pack(source)
+            out.append(
+                {
+                    "item_id": item_id,
+                    "table": told["table"],
+                    "text_ref": told["text_ref"],
+                    "rule_id": rule_id,
+                    "label_tr": pack.items[item_id].label_tr,
+                    "seq": told["seq"],
+                }
+            )
+        return out
+
     @staticmethod
     def _handover_view(acc: _Acc, screen: str) -> dict[str, Any] | None:
         """``EngineState.handover`` (C-FLOW v1.0.1): None in every visit that never reached a handover."""
@@ -2889,6 +2958,8 @@ class SessionEngine:
         elif acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
             acc.red_at, acc.red_seq = acc.last_at, acc.last_seq  # the event that decided RED
+        if acc.harm_told:
+            self._latch_harm(acc, pack)
         if acc.retold and acc.red is not None:
             self._settle_retold(acc)  # C-MED: a re-ask still waiting when RED arose (reason ``red``)
         frontier = self._frontier(acc, pack)
@@ -3362,14 +3433,17 @@ class SessionEngine:
             if acc.red is not None:
                 level = "RED"
                 fired = list(dict.fromkeys([acc.red[0], *fired]))
-                loc = self._localized(pack.department_code, acc.language)
+                # C-FLOW v1.0.1: a RED from words (harm_words) in a pack without the item shows the signed
+                # script of the item's own pack.
+                script_pack = self.registry.pack(acc.red_pack) if acc.red_pack else pack
+                loc = self._localized(script_pack.department_code, acc.language)
                 clip = loc.clips[f"red:{acc.red[1]}"]
                 red = {
                     "script_id": acc.red[1],
                     "language": loc.language,
                     "text_tr": clip.text,  # shown and spoken to the patient, session language
                     "clip_sha256": clip.sha256,
-                    "staff_text_tr": pack.red_scripts[acc.red[1]],  # Turkish, for staff
+                    "staff_text_tr": script_pack.red_scripts[acc.red[1]],  # Turkish, for staff
                 }
             triage = {"level": level, "rules_fired": fired, "yellow_review": list(result.yellow_review)}
             if acc.flow == 2:
@@ -3480,6 +3554,8 @@ class SessionEngine:
             flow=acc.flow,
             red_marks=[
                 {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
+                # C-FLOW v1.0.1: a RED from words carries its item's signed label (harm_words).
+                | ({"label_tr": mark["label_tr"]} if "label_tr" in mark else {})
                 for rule_id, mark in acc.red_marks.items()
             ],
             unknown_marks=[
@@ -3512,6 +3588,7 @@ class SessionEngine:
             answerer=acc.answerer,
             answerer_log=[dict(row) for row in acc.answerer_log],
             handover=self._handover_view(acc, screen),
+            harm_words=self._harm_view(acc),
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:

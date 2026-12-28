@@ -436,6 +436,19 @@ class HandoverReturned(_Base):
     type: Literal["handover_returned"]
 
 
+class HarmWordsTold(_Base):
+    """C-FLOW v1.0.1 (owner, 2026-12-29): words that state the patient thinks of harming themselves or
+    someone else, read by the API with a signed table (``onvizit_protocols.harm_words``): the relative's
+    in a proxy visit (``proxy_selfharm``), the patient's own otherwise (``firstperson_selfharm``). RED by
+    itself, with the item's signed red rule, script and staff text, even where the pack has no such item;
+    replayed from this event alone (P15). ``text_ref``: the vaulted words (never the words themselves)."""
+
+    type: Literal["harm_words_told"]
+    item_id: Literal["self_harm_thoughts", "harm_to_others"]
+    text_ref: StrictStr
+    table: Literal["proxy_selfharm", "firstperson_selfharm"]
+
+
 Event = Annotated[
     SessionStarted
     | ConsentGiven
@@ -468,7 +481,8 @@ Event = Annotated[
     | StoryDecided
     | HandoverAccepted
     | HandoverDeclined
-    | HandoverReturned,
+    | HandoverReturned
+    | HarmWordsTold,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)

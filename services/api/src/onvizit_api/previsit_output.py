@@ -233,8 +233,14 @@ def build(
         ),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
-        # C-FLOW v1.0.1 (onvizit_protocols.handover): a proxy visit's «Dikkat» lines.
-        attention_lines=attention_lines,
+        # C-FLOW v1.0.1 (onvizit_protocols.handover, harm_view): a proxy visit's «Dikkat» lines; the words a
+        # harm-words table read masked like the other words of the row.
+        attention_lines=[
+            {**x, "text_tr": scrub_for_record(str(x["text_tr"]), identifiers)}
+            if str(x.get("rule_id") or "").startswith(("proxy_said_", "patient_said_"))
+            else x
+            for x in attention_lines
+        ],
         # C-MED re-ask ruling: the patient's words masked like the other words of the row.
         retold_entries=[
             {**e, "words": scrub_for_record(e["words"], identifiers) if e.get("words") else e.get("words")}

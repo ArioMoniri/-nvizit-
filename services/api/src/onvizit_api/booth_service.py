@@ -194,6 +194,7 @@ from onvizit_api import (
     consent,
     eventstore,
     followups,
+    harm_view,
     languages,
     list_capture,
     localise_booth,
@@ -4250,6 +4251,8 @@ class BoothService:
             # the next one (or none), never asking the same prompt twice.
             payload["follow_prompt"] = int(offered["n"])
         await self.append(db, loaded, "narrative_submitted", payload)
+        # C-FLOW v1.0.1 (harm_view): the turn read with the signed harm-words table of whoever told it.
+        await harm_view.check(self, db, loaded, text, ref, harm_view.informant_of(loaded.state))
         return ref
 
     async def _extract_turn(
@@ -6743,10 +6746,14 @@ class BoothService:
             # Sim review r14 M8: "galiba", "sanki": the hedge is kept with the answer (audit, P15).
             payload["uncertain"] = True
         told_red_flag = self._told_red_flag(loaded, item_id)
+        holder = harm_view.informant_of(loaded.state)  # who answered (before a handover's last answer)
         try:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
+        if not skipped and isinstance(words, str):
+            # C-FLOW v1.0.1 (harm_view): the reply read with the signed harm-words table of who answered.
+            await harm_view.check(self, db, loaded, words, None, holder)
         if checked and checked.get("told_list_gate") and not skipped and stored == "yes":
             # Sim review r23 M8: "Evet" to the gate put as the check of the told medicine list confirms
             # that list too (the blood-thinner marker with it), so RED is not one question later. Sim
