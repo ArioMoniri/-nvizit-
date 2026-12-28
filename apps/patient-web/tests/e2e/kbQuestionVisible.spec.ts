@@ -65,11 +65,15 @@ for (const size of LANDSCAPE) {
       // on her way, from the tap on: her figure box (manifest, as below) never meets the question's box while she shows.
       const trace = page.evaluate(
         (a) =>
-          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number; waitHidden: number; waitGap: number; wait: string }>((done) => {
+          new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number; waitHidden: number; waitGap: number; wait: string; maxLend: number; endLend: number; listenBad: number }>((done) => {
             const t0 = performance.now();
             // C-MED (fc7218577, the fit waits for the room to stand still): every frame of the first 0.8 s, how much of
             // her words is out of sight (scrollHeight over clientHeight: a cut line) and how far the column's foot (her
             // words, the «Dinle») stands above the keyboard sheet (negative: under it). Logged, side by side with before.
+            // and (C-MED, 892c28fed) the px lent to her words' box past the room (--kb-lend), and frames where the «Dinle»
+            // is not wholly on screen or not what a tap at its centre reaches
+            let maxLend = 0;
+            let listenBad = 0;
             let waitHidden = 0;
             let waitGap = 1e9;
             const wait: string[] = [];
@@ -112,12 +116,20 @@ for (const size of LANDSCAPE) {
                 const gap = sheet && sheet.getBoundingClientRect().height > 0 ? sheet.getBoundingClientRect().top - foot : 999;
                 waitHidden = Math.max(waitHidden, hidden);
                 waitGap = Math.min(waitGap, gap);
-                wait.push(`${Math.round(t)}:${fit}:${hidden}:${Math.round(gap)}`);
+                const lend = parseFloat(root?.style.getPropertyValue("--kb-lend") || "0");
+                maxLend = Math.max(maxLend, lend);
+                // (its own fade-in, stage.css sg-listen-in, keeps it hidden for its first 0.4 s: counted once it shows)
+                if (listen && getComputedStyle(listen).visibility !== "hidden") {
+                  const lr = listen.getBoundingClientRect();
+                  const at = document.elementFromPoint((lr.left + lr.right) / 2, (lr.top + lr.bottom) / 2);
+                  if (lr.top < 0 || lr.bottom > innerHeight || lr.height <= 0 || !(at && listen.contains(at)) || (sheet && lr.bottom > sheet.getBoundingClientRect().top)) listenBad++;
+                }
+                wait.push(`${Math.round(t)}:${fit}:${hidden}:${Math.round(gap)}:${lend}`);
               }
               const tag = `${Math.round(t)}:${fit}`;
               if (seen.length < 12 && !seen.some((x) => x.endsWith(`:${fit}`))) seen.push(tag);
               if (t < 2500) requestAnimationFrame(f);
-              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" "), overlap: Math.round(overlap), overlapAt, waitHidden, waitGap: Math.round(waitGap), wait: wait.join(" ") });
+              else done({ n: seen.length, minFit, endFit: fit, lateScroll, firstFits: seen.join(" "), overlap: Math.round(overlap), overlapAt, waitHidden, waitGap: Math.round(waitGap), wait: wait.join(" "), maxLend, endLend: parseFloat(root?.style.getPropertyValue("--kb-lend") || "0"), listenBad });
             };
             requestAnimationFrame(f);
           }),
@@ -129,7 +141,7 @@ for (const size of LANDSCAPE) {
       const tr = await trace; // the sheet's slide, her step aside, the layout's passes
       const { wait, ...rest } = tr;
       console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(rest)}`);
-      console.log(`KBQ-WAIT ${size.name} ${lang} t:fit:hidden:gap ${wait}`);
+      console.log(`KBQ-WAIT ${size.name} ${lang} t:fit:hidden:gap:lend ${wait}`);
       expect(tr.minFit, "her words dipped smaller than where they settle (a jump)").toBeGreaterThanOrEqual(tr.endFit - 0.02);
       expect(tr.lateScroll, "her words scrolled after the sheet was up").toBeLessThanOrEqual(1);
       expect(tr.overlap, `her figure over the question (${tr.overlap} px² at ${tr.overlapAt} ms after the tap)`).toBe(0);
