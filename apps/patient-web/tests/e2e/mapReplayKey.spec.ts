@@ -129,6 +129,20 @@ for (const size of SIZES) {
       await page.keyboard.press("Escape");
     }
     console.log(`MAPQ-TAPS ${size.name} regions ${regions.length} missed ${JSON.stringify(missed)}`);
+    // C-MED (the map's cap): what it may give up and still have every region hit; logged only, the hook's own
+    // value is put back after
+    const own = await page.evaluate(() => document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--bm-short") ?? "");
+    for (const px of [0, 16, 32, 48, 64, 80, 96]) {
+      await page.evaluate((v) => document.querySelector<HTMLElement>(".stg")?.style.setProperty("--bm-short", `${v}px`), px);
+      await page.waitForTimeout(400);
+      const sw = await page.locator(".sg-dock .sg-bm-r").evaluateAll((els) =>
+        els.map((el) => { const r = el.getBoundingClientRect(); return { code: el.getAttribute("data-code") ?? "", x: r.left + r.width / 2, y: r.top + r.height / 2, w: Math.round(r.width), h: Math.round(r.height) }; }).filter((r) => r.w > 0),
+      );
+      const hit = await page.evaluate((rs) => rs.filter((r) => { const t = document.elementFromPoint(r.x, r.y); return !t || !(t as HTMLElement).closest(`.sg-bm-r[data-code="${r.code}"]`); }).map((r) => `${r.code}:${r.w}x${r.h}@${Math.round(r.x)},${Math.round(r.y)}`), sw);
+      const bmH = await page.evaluate(() => Math.round(document.querySelector(".sg-dock .sg-bm")?.getBoundingClientRect().height ?? 0));
+      console.log(`MAPQ-SWEEP ${size.name} short ${px} bmH ${bmH} regions ${sw.length} notOnTop ${JSON.stringify(hit)}`);
+    }
+    await page.evaluate((v) => { const s = document.querySelector<HTMLElement>(".stg"); if (v) s?.style.setProperty("--bm-short", v); else s?.style.removeProperty("--bm-short"); }, own);
     expect(missed, "a region a tap does not reach").toEqual([]);
     await page.screenshot({ path: `${SHOTS}/replay-end-${size.width}x${size.height}.png` });
     await ctx.close();
