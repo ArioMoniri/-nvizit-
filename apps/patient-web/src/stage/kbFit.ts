@@ -146,8 +146,9 @@ export function kbStep(s: KbState, r: KbRead): boolean {
 /** The body map's question is whole above the map's tray (C-MED, designRegression 1280x800: the tray 10 px over it).
  *  The gap kept between the question's foot and the tray, as captionRoom keeps above a control. */
 export const BM_GAP = 8;
-/** The most the map gives up (its drawing keeps well over its 15rem floor at 1280x800). */
-export const BM_MAX = 96;
+/** The most the map gives up: one 16 px step under the largest value at which every region still takes a tap at
+ *  1280x800 and 1280x900 (C-MED; map proof 52375498753 sweep, 0..96 px: all hit), margin for the pod's fonts. */
+export const BM_MAX = 80;
 
 /** px the body map gives up (--bm-short) so `need` (the words' scrollHeight) fits between `wordsTop` and `trayTop0`,
  *  the tray's top as first read with nothing given up (map proof 52370675483: read again after each step, the tray's
