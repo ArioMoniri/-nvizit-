@@ -1,0 +1,22 @@
+# PROOF ONLY (C-UI): consent control (#_r_8_) size, walkthrough.spec.ts:107 x3 on onset218 b63f58787 with a measuring log, for C-MED's v1.0.1 item. Never merged.
+name: wt-proof
+on:
+  push:
+    branches: [claude/onset-wt107-proof]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - run: python3 .github/wt-patch.py apps/patient-web/tests/e2e/walkthrough.spec.ts
+      - working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/walkthrough.spec.ts -g "items 6 and 7" --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT wt=$?"
