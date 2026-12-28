@@ -11,6 +11,7 @@ from onvizit_obs import SafeError
 from onvizit_api import answerer as answerer_view
 from onvizit_api import (
     consent,
+    handover_view,
     hearing_events,
     languages,
     metrics,
@@ -486,6 +487,31 @@ async def post_parent_check(session_id: uuid.UUID, request: Request) -> dict[str
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await answerer_view.confirm_parent_check(booth(request), db, session_id)
+
+
+@router.post("/sessions/{session_id}/handover/accept", response_model=SessionState)
+async def post_handover_accept(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """C-FLOW v1.0.1 (``onvizit_protocols.handover``): in a proxy visit the relative hands the device to the
+    patient for the patient-only questions on the ``handover`` screen («Hasta şimdi yanıtlayacak»)."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await handover_view.decide(booth(request), db, session_id, accept=True)
+
+
+@router.post("/sessions/{session_id}/handover/decline", response_model=SessionState)
+async def post_handover_decline(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """C-FLOW v1.0.1: «Hasta şu anda yanıt veremiyor»: the items stay unanswered (never RED); staff ask."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await handover_view.decide(booth(request), db, session_id, accept=False)
+
+
+@router.post("/sessions/{session_id}/handover/return", response_model=SessionState)
+async def post_handover_return(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """C-FLOW v1.0.1: after the patient's answers the device is back with the relative."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await handover_view.give_back(booth(request), db, session_id)
 
 
 @router.get("/sessions/{session_id}/summary")

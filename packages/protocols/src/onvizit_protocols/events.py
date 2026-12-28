@@ -414,6 +414,28 @@ class RedCoreEnded(_Base):
     reason: Literal["patient_stop", "staff_arrived", "time_limit"]
 
 
+class HandoverAccepted(_Base):
+    """C-FLOW v1.0.1: in a proxy visit the relative handed the device to the patient for the due
+    patient-only questions (``onvizit_protocols.handover``), «Hasta şimdi yanıtlayacak»."""
+
+    type: Literal["handover_accepted"]
+    item_ids: list[StrictStr]
+
+
+class HandoverDeclined(_Base):
+    """C-FLOW v1.0.1: the relative said the patient cannot answer now, «Hasta şu anda yanıt veremiyor»: the
+    due items stay unanswered (never RED) and the staff are asked to put them face to face."""
+
+    type: Literal["handover_declined"]
+    item_ids: list[StrictStr]
+
+
+class HandoverReturned(_Base):
+    """C-FLOW v1.0.1: after the patient's answers, the device is back with the relative."""
+
+    type: Literal["handover_returned"]
+
+
 Event = Annotated[
     SessionStarted
     | ConsentGiven
@@ -443,7 +465,10 @@ Event = Annotated[
     | RedCoreStarted
     | RedCoreEnded
     | IdentityVerified
-    | StoryDecided,
+    | StoryDecided
+    | HandoverAccepted
+    | HandoverDeclined
+    | HandoverReturned,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)

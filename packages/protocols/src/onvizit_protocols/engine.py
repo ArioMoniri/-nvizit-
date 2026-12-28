@@ -39,6 +39,11 @@ from .frontier import may_hold as _may_hold
 from .frontier import module_shut as _module_shut_for_good
 from .frontier import red_completing_items as _red_completing
 from .frontier import told_yes as _told_yes_items
+from .handover import ACCEPT_TR as HANDOVER_ACCEPT_TR
+from .handover import DECLINE_TR as HANDOVER_DECLINE_TR
+from .handover import HANDOVER_TEXT_TR, PATIENT_DIRECT, PATIENT_ONLY_ITEMS
+from .handover import RETURN_TEXT_TR as HANDOVER_RETURN_TR
+from .handover import private_items as handover_private
 from .i18n import LocalizedPack
 from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
@@ -75,6 +80,10 @@ Screen = Literal[
     "readback",
     "research",
     "done",
+    # C-FLOW v1.0.1 (onvizit_protocols.handover): a proxy visit hands the device to the patient for the
+    # patient-only questions, then back to the relative.
+    "handover",
+    "handover_return",
 ]
 _MODES = {"voice", "typed"}
 _SPECIAL = {"unknown", "not_understood"}
@@ -245,12 +254,20 @@ class EngineState(BaseModel):
     #: ``history``); ``current``, the answer now. Staff only; never triage, never shown to the patient.
     #: Left out of the serialised state when empty (a visit with no such words is serialised as before).
     retold_flags: list[dict[str, Any]] = []
+    #: C-FLOW v1.0.1 (``onvizit_protocols.handover``), proxy visits only: on the ``handover`` screen the due
+    #: patient-only items and the screen's signed texts (``item_ids``, ``text_tr``, ``accept_tr``,
+    #: ``decline_tr``); on ``handover_return`` its text (``text_tr``); ``state``: None (not yet), ``open``
+    #: (with the patient), ``declined`` or ``returned``; ``unasked``: the items the relative declined to hand
+    #: over. Left out of the serialised state when None (every patient visit).
+    handover: dict[str, Any] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_empty_retold(self, handler: SerializerFunctionWrapHandler) -> Any:
         out = handler(self)
         if isinstance(out, dict) and not out.get("retold_flags"):
             out.pop("retold_flags", None)
+        if isinstance(out, dict) and out.get("handover") is None:
+            out.pop("handover", None)
         return out
 
 
@@ -413,6 +430,12 @@ class _Acc:
     #: RB-47: who answers (None: nobody chose) and every change, in order.
     answerer: str | None = None
     answerer_log: list[dict[str, Any]] = field(default_factory=list)
+    #: C-FLOW v1.0.1 (``onvizit_protocols.handover``): None, ``open``, ``declined`` or ``returned``; the
+    #: items handed over (or declined).
+    handover: str | None = None
+    handover_items: tuple[str, ...] = ()
+    #: The patient-only items the ``handover`` screen carries now (set by ``_derive``; empty: none due).
+    handover_due: tuple[str, ...] = ()
     narrative_ref: str | None = None
     narrative_voice: bool = False
     narrative_done: bool = False
@@ -862,10 +885,12 @@ class SessionEngine:
         planned = set(self._panel_upcoming(acc, pack, frontier)) | {
             acc.facts[f].item_id for f in self._pending(acc)
         }
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): never a patient-only item in a proxy visit's panel.
+        private = PATIENT_ONLY_ITEMS if acc.proxy else frozenset()
         return {
-            "planned": [i for i in pack.item_order if i in planned],
-            "told": [i for i in pack.item_order if i in told],
-            "answers": {k: v["value"] for k, v in acc.answers.items()},
+            "planned": [i for i in pack.item_order if i in planned and i not in private],
+            "told": [i for i in pack.item_order if i in told and i not in private],
+            "answers": {k: v["value"] for k, v in acc.answers.items() if k not in private},
         }
 
     def _reject(self, acc: _Acc, e: Any, reason: str) -> None:
@@ -924,6 +949,9 @@ class SessionEngine:
         if acc.answerer is not None:
             # RB-47: an answer keeps who gave it (absent in every session with no answerer chosen).
             acc.answers[item_id]["by"] = acc.answerer
+        if acc.handover == "open" and item_id in acc.handover_items and source == "answer":
+            # C-FLOW v1.0.1: the patient answered on the device the relative handed over.
+            acc.answers[item_id]["by"] = PATIENT_DIRECT
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
                 fact.status = "superseded"
@@ -1064,6 +1092,24 @@ class SessionEngine:
                         # Outside what this pack takes (an adult booked into a child clinic): the
                         # appointment still gave it, so its question is passed over, never asked.
                         acc.skipped.append(item_id)
+            case ev.HandoverAccepted() | ev.HandoverDeclined():
+                # C-FLOW v1.0.1 (onvizit_protocols.handover): only on the handover screen, for the items it
+                # carries; once per visit.
+                if not acc.proxy or acc.handover is not None or tuple(e.item_ids) != acc.handover_due:
+                    self._reject(acc, e, "handover_not_due")
+                elif isinstance(e, ev.HandoverAccepted):
+                    acc.handover, acc.handover_items = "open", tuple(e.item_ids)
+                else:
+                    acc.handover, acc.handover_items = "declined", tuple(e.item_ids)
+                    # Unanswered, never RED, never asked on the device again: the staff ask face to face.
+                    acc.skipped.extend(i for i in e.item_ids if i not in acc.skipped and i not in acc.answers)
+            case ev.HandoverReturned():
+                if acc.handover != "open" or any(
+                    i not in acc.answers and i not in acc.skipped for i in acc.handover_items
+                ):
+                    self._reject(acc, e, "handover_not_open")
+                else:
+                    acc.handover = "returned"
             case ev.StoryDecided():
                 if acc.flow != 2 or not (acc.extraction_done and acc.frontier_stop) or self._pending(acc):
                     self._reject(acc, e, "story_not_ready")
@@ -1148,6 +1194,10 @@ class SessionEngine:
                         # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
                         # Pack revision 47: asked directly only.
                         self._drop_fact(acc, e, n, "fact_dropped")
+                    elif acc.proxy and f.item_id in PATIENT_ONLY_ITEMS:
+                        # C-FLOW v1.0.1 (handover): a relative's words never tell a patient-only item (no
+                        # told card, check or re-ask on the relative's screens); the patient is asked.
+                        self._drop_fact(acc, e, n, "patient_only")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         fact = _Fact(f.item_id, f.value, spans, ref, voice, told_part=f.told_part)
@@ -1447,9 +1497,14 @@ class SessionEngine:
                 self._drop_child_list(acc, e.item_id)
             if told:
                 self._mark_confirmed(acc, e.item_id, e.value, "told_check", e.seq)
-            if e.check and not (told and not e.uncertain):
+            if (
+                e.check
+                and not (told and not e.uncertain)
+                and not (acc.proxy and e.item_id in PATIENT_ONLY_ITEMS)
+            ):
                 # Owner decision 203: a told value the patient has just confirmed at its check is not put
-                # to them again in the end check; a hedged reply ("evet galiba") still is.
+                # to them again in the end check; a hedged reply ("evet galiba") still is. C-FLOW v1.0.1:
+                # never a patient-only answer in a proxy visit's end check (the relative holds the device).
                 self._answer_check(acc, e)
             if core:
                 acc.core_asked.append(e.item_id)
@@ -1926,6 +1981,10 @@ class SessionEngine:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
                 # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif acc.proxy and f.item_id in PATIENT_ONLY_ITEMS:
+                # C-FLOW v1.0.1 (handover): a relative's words never tell a patient-only item (no told
+                # card, check or re-ask on the relative's screens); the patient is asked on the device.
+                self._drop_fact(acc, e, n, "patient_only")
             elif f.retold:
                 # C-MED re-ask ruling: asked again, or the words kept for staff; a retold fact is never
                 # refused (the booth's turn never fails on it): one the engine does not take is let go.
@@ -2203,6 +2262,10 @@ class SessionEngine:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
                 # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif acc.proxy and f.item_id in PATIENT_ONLY_ITEMS:
+                # C-FLOW v1.0.1 (handover): a relative's words never tell a patient-only item (no told
+                # card, check or re-ask on the relative's screens); the patient is asked on the device.
+                self._drop_fact(acc, e, n, "patient_only")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
                 self._drop_fact(acc, e, n, "item_covered")
             elif f.item_id == acc.open_presentation:
@@ -2580,6 +2643,48 @@ class SessionEngine:
             }
         return frozenset(out)
 
+    @staticmethod
+    def _handover_frontier(acc: _Acc, frontier: Frontier) -> Frontier:
+        """C-FLOW v1.0.1 (``onvizit_protocols.handover``), proxy visits only. Before the handover a
+        patient-only item is never picked from the ranker's slice (it is asked when it heads the follow-up
+        order, after the handover screen); while the device is with the patient only the handed-over items
+        are eligible, back to back. ``acc.handover_due``: the items the handover screen carries now."""
+        acc.handover_due = ()
+        if acc.handover is None:
+            if acc.red is None and frontier.eligible and frontier.eligible[0] in PATIENT_ONLY_ITEMS:
+                acc.handover_due = tuple(i for i in frontier.eligible if i in PATIENT_ONLY_ITEMS)
+            kept = tuple(i for i in frontier.candidates if i not in PATIENT_ONLY_ITEMS)
+            return replace(frontier, candidates=kept) if kept != frontier.candidates else frontier
+        if acc.handover == "open":
+            left = tuple(i for i in acc.handover_items if i not in acc.answers and i not in acc.skipped)
+            if left:
+                return replace(frontier, eligible=left, candidates=left, stop=False)
+        return frontier
+
+    @staticmethod
+    def _handover_view(acc: _Acc, screen: str) -> dict[str, Any] | None:
+        """``EngineState.handover`` (C-FLOW v1.0.1): None in every visit that never reached a handover."""
+        if not acc.proxy or (acc.handover is None and screen != "handover"):
+            return None
+        view: dict[str, Any] = {
+            "state": acc.handover,
+            "unasked": list(acc.handover_items) if acc.handover == "declined" else [],
+        }
+        if screen == "handover":
+            view |= {
+                "item_ids": list(acc.handover_due),
+                "text_tr": HANDOVER_TEXT_TR,
+                "accept_tr": HANDOVER_ACCEPT_TR,
+                "decline_tr": HANDOVER_DECLINE_TR,
+            }
+        elif screen == "handover_return":
+            view |= {"item_ids": list(acc.handover_items), "text_tr": HANDOVER_RETURN_TR}
+        return view
+
+    @staticmethod
+    def _handover_left(acc: _Acc) -> tuple[str, ...]:
+        return tuple(i for i in acc.handover_items if i not in acc.answers and i not in acc.skipped)
+
     def _panel_upcoming(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> list[str]:
         """The panel's "still to ask" items (``EngineState.panel_upcoming``). While the story is open
         and has pending facts, the askable set of a preview frontier those facts plan, so the panel
@@ -2588,8 +2693,13 @@ class SessionEngine:
         if pack is None or frontier is None or acc.red is not None:
             return []
         if acc.extraction_done or not self._pending(acc):
-            return list(frontier.askable)
-        return list(self._frontier(acc, pack, preview=True).askable)
+            upcoming = list(frontier.askable)
+        else:
+            upcoming = list(self._frontier(acc, pack, preview=True).askable)
+        if acc.proxy:
+            # C-FLOW v1.0.1 (handover): the relative's panel never names a patient-only item.
+            upcoming = [i for i in upcoming if i not in PATIENT_ONLY_ITEMS]
+        return upcoming
 
     @staticmethod
     def _told_denied(acc: _Acc) -> dict[str, Any]:
@@ -2782,6 +2892,8 @@ class SessionEngine:
         if acc.retold and acc.red is not None:
             self._settle_retold(acc)  # C-MED: a re-ask still waiting when RED arose (reason ``red``)
         frontier = self._frontier(acc, pack)
+        if acc.proxy:
+            frontier = self._handover_frontier(acc, frontier)
         acc.frontier_stop = frontier.stop
         questioning_done = self._questioning_done(acc, frontier)
         if acc.stop_at is None and (acc.red is not None or questioning_done):
@@ -2849,8 +2961,12 @@ class SessionEngine:
             return "department"
         if not acc.extraction_done:
             return "narrative"
+        if acc.handover == "open" and not self._handover_left(acc):
+            return "handover_return"  # C-FLOW v1.0.1: the patient answered; the device goes back
         if acc.final_check and self._pending(acc):
             return "confirm"  # the end check, once begun, is finished before any question
+        if acc.handover_due and not frontier.stop:
+            return "handover"  # C-FLOW v1.0.1: the next question is the patient's own
         if not frontier.stop:
             return "question"  # narrative and reply facts wait (deferred) or are asked (urgent)
         if self._pending(acc):
@@ -2870,11 +2986,12 @@ class SessionEngine:
         return "done"
 
     def _summary_sections(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> list[dict[str, Any]]:
+        private = PATIENT_ONLY_ITEMS if acc.proxy else frozenset()
         summary = build_patient_summary(
             pack,
-            [i for i in frontier.active if i not in frontier.provisional_only],
-            acc.answers,
-            acc.skipped,
+            [i for i in frontier.active if i not in frontier.provisional_only and i not in private],
+            {k: v for k, v in acc.answers.items() if k not in private},
+            [i for i in acc.skipped if i not in private],
             acc.approved,
             "GREEN",
         )
@@ -3394,6 +3511,7 @@ class SessionEngine:
             ),
             answerer=acc.answerer,
             answerer_log=[dict(row) for row in acc.answerer_log],
+            handover=self._handover_view(acc, screen),
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
@@ -3645,11 +3763,13 @@ class SessionEngine:
         answer; the summary screen itself comes only once nothing is pending. ``lists``: the entries
         recorded with list answers, read from the vault by the API, for the story brief's medicines."""
         pack = self._pack(state)
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): the relative's summary never shows a patient-only item.
+        private = handover_private(state.informant)
         return build_patient_summary(
             pack,
-            [i for i in state.active_items if i not in state.provisional_items],
-            state.answers,
-            state.skipped,
+            [i for i in state.active_items if i not in state.provisional_items and i not in private],
+            {k: v for k, v in state.answers.items() if k not in private},
+            [i for i in state.skipped if i not in private],
             set(state.approved_sections),
             # The pod (flow 2) has no level (owner decision 145); its callers show the clinical
             # severity instead, so the text the summary picks for a level is never read there.
@@ -3703,10 +3823,12 @@ class SessionEngine:
         asking = question.get("item_id") if state.screen == "question" else None
         upcoming = state.askable if state.panel_upcoming is None else state.panel_upcoming
         not_needed, added = self._panel_marks(state, pack, asking, upcoming)
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): the relative's panel never shows a patient-only item.
+        private = handover_private(state.informant)
         return build_collected(
             pack,
-            state.answers,
-            state.skipped,
+            {k: v for k, v in state.answers.items() if k not in private},
+            [i for i in state.skipped if i not in private],
             asking=asking,
             upcoming=upcoming,
             pending=state.pending_confirmations,

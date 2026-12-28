@@ -2632,6 +2632,8 @@ class BoothService:
             # Pack revision 22 (sign-off item SC7): a relative types for the patient (revision 20 item 7):
             # the booth says the relative's bridge sentence before the RED-core questions.
             "informant": "proxy" if get(state, "informant") == "proxy" else "patient",
+            # C-FLOW v1.0.1 (onvizit_protocols.handover): the handover screens of a proxy visit.
+            "handover": to_plain(get(state, "handover")),
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"

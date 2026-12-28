@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from onvizit_protocols import declined
+from onvizit_protocols import declined, handover
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
@@ -1312,6 +1312,15 @@ async def handoff(
         notes[:0] = [
             {"code": "told_denied", "text_tr": previsit_lines.told_denied_line(e["label"])} for e in entries
         ]
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): a proxy visit's «Dikkat» lines, beside the existing
+        # notes and right after the told-then-denied prompts (the same lines as the pod's row).
+        proxy_lines = [
+            *handover.unasked_lines(pack, (to_plain(get(state, "handover")) or {}).get("unasked") or []),
+            *handover.unknown_lines(pack, answers, get(state, "informant")),
+        ]
+        notes[len(entries) : len(entries)] = [
+            {"code": "attention", "rule_id": x["rule_id"], "text_tr": x["text_tr"]} for x in proxy_lines
+        ]
     if any(
         e.type == "finish_early_requested" and (e.payload or {}).get("reason") == declined.REASON
         for e in loaded.events
@@ -1462,9 +1471,9 @@ async def handoff(
             for x in await list_entries(svc, db, loaded, free_text_answers(items, free_text))
         ],
         # Owner decision 148: a told red flag the patient denied is the first prompt staff read.
-        "prompts": [n for n in notes if n.get("code") == "told_denied"]
+        "prompts": [n for n in notes if n.get("code") in ("told_denied", "attention")]
         + told_prompts(staff_prompts(dept, level), story_red_flags)
-        + [n for n in notes if n.get("code") != "told_denied"],
+        + [n for n in notes if n.get("code") not in ("told_denied", "attention")],
         "core": core_rows,
         "core_status": core_status,
         # Sim review r24 F4: what the RED-core replies told beside their answers, in the patient's words.

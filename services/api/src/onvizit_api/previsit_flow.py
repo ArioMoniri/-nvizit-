@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import localisation, previsit
+from onvizit_protocols import handover, localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.staff_lines import told_for_lines
@@ -811,6 +811,7 @@ class PrevisitFlow:
             # K3E-STAFFLINES: the told, unconfirmed facts a red row's signed "Doktor dikkatine" line may read.
             told=told_for_lines(to_plain(get(state, "pending_confirmations")) or []),
             medicine_checks=medicine_checks,
+            attention_lines=attention_lines(m.pack, state),
         )
         texts = m.texts
         try:
@@ -1792,6 +1793,19 @@ async def red_marks_of(db: AsyncSession, state: Any) -> list[dict[str, Any]]:
             for m in to_plain(get(state, "told_denied_marks")) or []
         ]
     return sorted(marks, key=lambda m: int(m.get("seq") or 0))
+
+
+def attention_lines(pack: Any, state: Any) -> list[dict[str, Any]]:
+    """C-FLOW v1.0.1 (``onvizit_protocols.handover``): a proxy visit's «Dikkat» lines, beside the existing
+    notes: each patient-only item the relative did not hand over (``proxy_unasked_*``), then each first-tier
+    red flag the relative answered «Bilmiyorum» (``proxy_unknown_*``). None in a patient visit."""
+    informant = get(state, "informant")
+    view = to_plain(get(state, "handover")) or {}
+    answers = to_plain(get(state, "answers")) or {}
+    return [
+        *handover.unasked_lines(pack, view.get("unasked") or []),
+        *handover.unknown_lines(pack, answers, informant),
+    ]
 
 
 def respondent_of(state: Any) -> str:
