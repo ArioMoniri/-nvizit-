@@ -1,0 +1,42 @@
+# PROOF ONLY (C-UI): voiceKeys.spec.ts x5, chat-qtop a741f5b7a and kit 5b4c96cf3 interleaved on one runner, for C-MED's gate on (d). Logs every /answers post in (d). Never merged.
+name: vk-proof
+on:
+  push:
+    branches: [claude/qtop-vk-proof]
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: kit's copy (5b4c96cf3), whole tree
+        run: |
+          cp .github/vkd-patch.py "$RUNNER_TEMP/vkd-patch.py"
+          git worktree add -q "$RUNNER_TEMP/kit" 5b4c96cf3
+      - name: qtop build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+          python3 "$RUNNER_TEMP/vkd-patch.py" apps/patient-web/tests/e2e/voiceKeys.spec.ts
+      - name: kit build
+        run: |
+          cd "$RUNNER_TEMP/kit"
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          python3 "$RUNNER_TEMP/vkd-patch.py" apps/patient-web/tests/e2e/voiceKeys.spec.ts
+      - name: interleaved voiceKeys x5
+        run: |
+          for i in 1 2 3 4 5; do
+            for w in qtop kit; do
+              d="$GITHUB_WORKSPACE"; [ "$w" = kit ] && d="$RUNNER_TEMP/kit"
+              echo "VK-RUN $i $w"
+              (cd "$d/apps/patient-web" && npx playwright test tests/e2e/voiceKeys.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | sed "s/^/VK $i $w | /") || echo "RESULT vk-$i-$w=$?"
+            done
+          done
