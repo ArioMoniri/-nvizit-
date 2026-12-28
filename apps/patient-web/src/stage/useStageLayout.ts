@@ -129,12 +129,14 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           if (kbStep(kb.current, { bare, underL, need, w, now: performance.now() })) schedule();
           // while the fit waits for the room to stand still, no line is cut: the box reaches into the margin over the sheet
           if (kb.current.lend) el.style.setProperty("--cap", `${bare + kb.current.lend}px`);
+          el.style.setProperty("--kb-lend", String(kb.current.lend));
           el.style.setProperty("--kbf", kb.current.kbf.toFixed(3));
           el.style.setProperty("--say-fit", kb.current.sayFit.toFixed(3));
         } else if (kb.current.kbf !== 0 || kb.current.sayFit !== 1 || kb.current.last) {
           kb.current = kbInitial();
           el.style.removeProperty("--kbf");
           el.style.removeProperty("--say-fit");
+          el.style.removeProperty("--kb-lend");
         }
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
