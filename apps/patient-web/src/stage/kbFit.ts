@@ -20,8 +20,11 @@ export const KB_STEP = 0.05;
 export const KB_FIT_AIM = 0;
 /** Less than this short of a pixel is taken as the pixel (Chrome lays out in 1/64 px). */
 export const KB_HAIR = 0.02;
-/** Passes in a row that must read the same room and width before her words shrink. */
+/** Passes in a row that must read the same room and width before her words shrink, */
 export const KB_SAME = 3;
+/** ... over at least this long (ms): passes called by the observers within one frame read the same layout, so three
+ *  of them agreed 9 ms after the tap and shrank Arabic at 1920x1080 to 0.944 mid-move (run 52195655090). */
+export const KB_STILL = 50;
 
 export type KbState = {
   kbf: number;
@@ -34,6 +37,7 @@ export type KbState = {
   // KB_SAME passes agree (the layout stands still; two agreeing mid-move shrank Arabic early in run 52101498158).
   last: string;
   same: number;
+  sameAt: number;
   // When her words first lacked room with the sheet given way and the layout still moving (0: they do not).
   short: number;
   // The tallest her words were read at this size in this room: they grow back only from it, so a pass that reads
@@ -41,6 +45,7 @@ export type KbState = {
   peak: number;
   peakAt: string;
   peakN: number;
+  peakT: number;
   // The least her words can be per unit of size at this column width, from every read (their height less the half
   // pixel scrollHeight rounds off, over --say-fit as applied): no size above (room + ½) / tall can fit, so a shrink aims
   // just under it and walks down from there, never past the largest size that fits (run 52149168410: aimed a pixel
@@ -50,7 +55,7 @@ export type KbState = {
   tallW: number;
 };
 
-export const kbInitial = (): KbState => ({ kbf: 0, sayFit: 1, fail: null, last: "", same: 0, short: 0, peak: 0, peakAt: "", peakN: 0, tall: 0, tallW: -1 });
+export const kbInitial = (): KbState => ({ kbf: 0, sayFit: 1, fail: null, last: "", same: 0, sameAt: 0, short: 0, peak: 0, peakAt: "", peakN: 0, peakT: 0, tall: 0, tallW: -1 });
 
 /** What one pass read: her words' room without her (bare), the line under them (underL), their height (need), the
  *  column's width (w) and the time (now, ms). */
@@ -73,9 +78,11 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   const read = `${r.bare.toFixed(2)}:${r.w}`;
   if (spare >= 0 || s.kbf < 1) s.short = 0;
   else if (!s.short) s.short = r.now;
+  if (read !== s.last) s.sameAt = r.now;
   s.same = read === s.last ? s.same + 1 : 1;
   s.last = read;
   const at = `${read}:${s.sayFit}`;
+  if (at !== s.peakAt) s.peakT = r.now;
   s.peak = at === s.peakAt ? Math.max(s.peak, r.need) : r.need;
   s.peakN = at === s.peakAt ? s.peakN + 1 : 1;
   s.peakAt = at;
@@ -85,8 +92,8 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   s.tallW = r.w;
   // scrollHeight is whole: her words fit while their true height stays under the room's last whole pixel and a half
   const top = Math.floor(fits) + 0.5;
-  const held = s.peakN >= KB_SAME;
-  const still = s.same >= KB_SAME || (s.short > 0 && r.now - s.short >= KB_WAIT);
+  const held = s.peakN >= KB_SAME && r.now - s.peakT >= KB_STILL;
+  const still = (s.same >= KB_SAME && r.now - s.sameAt >= KB_STILL) || (s.short > 0 && r.now - s.short >= KB_WAIT);
   const fail = s.fail;
   // In the room of the last shrink, or a smaller one, her words never grow back: a shrink then a growth is the dip
   // the patient sees. A room grown since, or another width, lets them grow (only to a size sure to fit).
