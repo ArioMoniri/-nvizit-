@@ -100,6 +100,7 @@ for (const size of SIZES) {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       return {
         bmShort: stg?.style.getPropertyValue("--bm-short") || "0",
+        bmIn: stg?.dataset.bm ?? "",
         mapH: map ? Math.round(map.getBoundingClientRect().height) : 0,
         bmH: bm ? Math.round(bm.getBoundingClientRect().height) : 0,
         floor: Math.round(15 * rem),

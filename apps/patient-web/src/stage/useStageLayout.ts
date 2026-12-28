@@ -37,6 +37,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   // the map's tray top as first read with nothing given up (bmShort measures from it, never from a moved tray)
   const bmTop = useRef<number | null>(null);
   const bmAt = useRef(0);
+  // her words' width when bmShort last measured: a column still sliding in wraps them into more lines than they keep
+  const bmW = useRef(-1);
 
   useEffect(() => {
     const el = root.current;
@@ -150,8 +152,21 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         if (map && covers.length) {
           // nothing given up yet: the tray's top must stand still for KB_STILL ms (a tray still morphing in is not its
           // place; passes within one frame read one layout, kbFit.ts)
+          // ... and her words' width too (map proof 52373201360: read while her column slid in narrow, they wrapped
+          // into lines they do not keep, and the map gave up all 96 px). A width that changes after a step starts over.
           const top = covers[0]!.top;
+          const tw = turn ? turn.clientWidth : 0;
           const now = performance.now();
+          if (tw !== bmW.current) {
+            bmW.current = tw;
+            bmAt.current = now;
+            if (bm.current) {
+              bm.current = 0;
+              el.style.removeProperty("--bm-short");
+              delete el.dataset.bm;
+              bmTop.current = null;
+            }
+          }
           if (bm.current === 0 && (bmTop.current === null || Math.abs(top - bmTop.current) >= 0.5)) {
             bmTop.current = top;
             bmAt.current = now;
@@ -162,13 +177,17 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           else if (short !== bm.current) {
             bm.current = short;
             el.style.setProperty("--bm-short", `${short}px`);
+            // read-out only (proofs): what the step was measured from
+            el.dataset.bm = `${Math.round(bmTop.current!)} ${Math.round(s0.top + echoH)} ${Math.round(need)} ${tw}`;
             schedule();
           }
         } else if (bm.current || bmTop.current !== null) {
           bm.current = 0;
           bmTop.current = null;
           bmAt.current = 0;
+          bmW.current = -1;
           el.style.removeProperty("--bm-short");
+          delete el.dataset.bm;
         }
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
