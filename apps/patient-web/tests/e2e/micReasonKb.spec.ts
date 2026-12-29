@@ -28,6 +28,8 @@ const SIZES = [
   { name: "landscape kiosk 1920x1080", width: 1920, height: 1080 },
 ];
 const SHOTS = "mic-reason-kb-shots";
+/** The dock's "answer by typing" key, as each language names it (src/i18n). */
+const TYPE_KEY = { tr: "Yazarak yanıtla", ar: "أجيبوا بالكتابة", ru: "Ответить текстом" } as const;
 
 type Watch = { frames: number; kbFrames: number; tipWithKb: number; firstAt: number; hidden: number; topMoves: number };
 /** Every frame for `ms`: the keyboard up with the reason in view (or data-tip set), her words' cut and their top. */
@@ -88,11 +90,22 @@ for (const size of SIZES) {
         () => true,
         () => false,
       );
-      const field = page.locator(".sg-field");
-      await expect(field).toBeVisible({ timeout: 30_000 });
-      const fb = await field.boundingBox();
+      // with the microphone live the dock is the voice one: the keyboard comes up from its "answer by typing" key
+      // (or a tap on the field where one shows)
       const seen = watch(page, 6000);
-      await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      const field = page.locator(".sg-field");
+      if (await field.isVisible()) {
+        const fb = await field.boundingBox();
+        await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      } else {
+        await page.locator(`.sg-dock button[aria-label="${TYPE_KEY[lang]}"]`).first().click({ timeout: 15_000 });
+        await page.waitForTimeout(300);
+        const osk = page.locator(".sg-dock.is-kb .sg-osk");
+        if (!(await osk.isVisible()) && (await field.isVisible())) {
+          const fb = await field.boundingBox();
+          await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+        }
+      }
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
       await page.waitForTimeout(1200);
       // with the keyboard up: the mic key twice (off, then on again), and one more poor verdict ("too loud")
