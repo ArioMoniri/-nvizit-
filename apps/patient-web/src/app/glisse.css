@@ -79,10 +79,11 @@
   backdrop-filter: none;
 }
 /* The keys' frost only where the screen keeps up (owner, v1.0.1: "only on slow screens"): a screen that fails
-   the frame-rate check (stage/material, the same ≥ 50 fps check as the bend) drops the backdrop blur behind the
-   on-screen keys. 18 px of blur behind every key cost about 2.5x the frame time on a slow renderer (trial CI
-   52454547701); the keys' tint is 86-94% opaque, so they keep their tint, rim, light and shadow. Every other
-   control keeps the full glass. */
+   the frame-rate check (stage/material, the same ≥ 50 fps check as the bend) drops the backdrop filter (the 18 px
+   blur and the saturation with it) behind every stage key: the keyboard, the send and voice keys, the number pad
+   and Go, and the yes/no answer keys (.sg-yes/.sg-no are .sg-key too), so the keys of one screen always match.
+   It cost about 2.5x the frame time on a slow renderer (trial CI 52454547701); the keys' tint is 86-94% opaque,
+   so they keep their tint, rim, light and shadow. Every other control keeps the full glass. */
 html[data-key-frost="off"] .sg-key {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

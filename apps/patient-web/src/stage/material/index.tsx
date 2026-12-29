@@ -59,8 +59,10 @@ export function countFrames(ms = PROBE_MS): Promise<number> {
 }
 
 /**
- * The keys' frost (owner, v1.0.1: "only on slow screens"): the backdrop blur behind the on-screen keys stays
- * wherever the screen keeps up, and only a screen that fails the same frame-rate check (< BEND_FPS) drops it.
+ * The keys' frost (owner, v1.0.1: "only on slow screens"): the backdrop filter (blur and saturation) behind every
+ * stage key (.sg-key: keyboard, send and voice, number pad and Go, yes/no) stays wherever the screen keeps up, and
+ * only a screen that fails the same frame-rate check (< BEND_FPS) drops it. So the probe now runs under reduced
+ * motion too (it used to be skipped there); the bend still comes out off.
  * The keys keep their tint, rim and light; every other control keeps the full glass (glisse.css,
  * html[data-key-frost="off"]). Reduced motion alone does not drop it: only the frame rate does (reduced
  * transparency already drops every frost).
