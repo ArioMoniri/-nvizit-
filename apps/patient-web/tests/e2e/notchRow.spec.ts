@@ -76,7 +76,7 @@ const read = (page: Page) =>
       sayTop: say ? say.getBoundingClientRect().top : -1,
       hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
       // the words of the open island cut by its own box (a label too long for the gap would be)
-      cut: nb && !n.classList.contains("is-compact") && getComputedStyle(nb).display !== "none" ? Math.max(0, nb.scrollWidth - nb.clientWidth - 1) : 0,
+      cut: n.classList.contains("is-compact") ? 0 : Math.max(0, n.scrollWidth - n.clientWidth - 1, nb && getComputedStyle(nb).display !== "none" ? nb.scrollWidth - nb.clientWidth - 1 : 0),
       fit: stage.style.getPropertyValue("--say-fit") || "1",
       off: Math.round((r.left + r.right) / 2 - parseFloat(stage.style.getPropertyValue("--isl-c") || "0")),
       gap: parseFloat(stage.style.getPropertyValue("--isl-w") || "0"),
@@ -121,7 +121,8 @@ for (const size of SIZES) {
       if (await send.isVisible()) await send.click();
       else await page.keyboard.press("Enter");
       // the second question with the keyboard up (tapped again if the sheet went down with the first answer)
-      await expect(page.locator(".sg-line")).toContainText(t.q2.slice(0, 10), { timeout: 30_000 });
+      // past the first question (the fixture may re-ask the second when it reads the digits differently)
+      await expect(page.locator(".sg-line")).not.toContainText(t.q1.slice(0, 12), { timeout: 30_000 });
       if (!(await page.locator(".sg-dock.is-kb .sg-osk").isVisible())) {
         const f2 = await page.locator(".sg-field").boundingBox();
         await page.touchscreen.tap(f2!.x + f2!.width / 2, f2!.y + f2!.height / 2);

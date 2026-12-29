@@ -202,13 +202,34 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     const lane = window.setTimeout(free, ms);
     // In the gap, the words only where the open pill fits it; otherwise the check alone.
     const fits = (w: number) => gap === null || w <= gap + 0.5;
+    // Its own width, unclamped by the gap (the gap's max-width would hide that it does not fit).
+    const natural = () => {
+      const was = c.style.maxWidth;
+      c.style.maxWidth = "none";
+      const w = c.offsetWidth;
+      c.style.maxWidth = was;
+      return w;
+    };
+    // In the gap, a row that changes while it is out (a longer section name in the capsule) is measured again: a
+    // gap grown too narrow for the open pill turns it into the check alone, in place, for the rest of its time.
+    const watchRow = (narrow: (g: number | null) => void) => {
+      const top = gap !== null ? stage?.querySelector<HTMLElement>(".sg-top") : null;
+      if (!top || typeof ResizeObserver !== "function") return null;
+      const ro = new ResizeObserver(() => narrow(placeInRow(stage, true)));
+      for (const n of top.children) ro.observe(n);
+      return ro;
+    };
     if (!fly) {
       // State only: a plain fade (a transition, so reduced motion still shows it), then gone.
       void c.offsetWidth;
-      if (!fits(c.offsetWidth)) c.classList.add("is-compact");
+      if (!fits(natural())) c.classList.add("is-compact");
       c.classList.add("is-on");
+      const ro = watchRow((g) => {
+        if (g !== null && !c.classList.contains("is-compact") && natural() > g + 0.5) c.classList.add("is-compact");
+      });
       const id = window.setTimeout(() => c.classList.remove("is-on", "is-compact"), ms);
       return () => {
+        ro?.disconnect();
         window.clearTimeout(id);
         c.classList.remove("is-on", "is-compact");
         free();
@@ -265,19 +286,11 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       ),
       turn ? c.querySelector(".sg-won")?.animate(fade([turn, turn + 0.08], null), all) : undefined,
     ];
-    // In the gap: a row that changes while it is out (a longer section name in the capsule) is measured again; a
-    // gap grown too narrow for the open pill turns it into the check alone, in place, for the rest of its time.
-    const top = gap !== null ? stage?.querySelector<HTMLElement>(".sg-top") : null;
-    const ro =
-      top && typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => {
-            const g = placeInRow(stage, true);
-            if (compact || g === null || open.w <= g + 0.5 || c.classList.contains("is-compact")) return;
-            runs.forEach((a) => a?.cancel());
-            c.classList.add("is-compact", "is-on");
-          })
-        : null;
-    if (top && ro) for (const n of top.children) ro.observe(n);
+    const ro = watchRow((g) => {
+      if (compact || g === null || open.w <= g + 0.5 || c.classList.contains("is-compact")) return;
+      runs.forEach((a) => a?.cancel());
+      c.classList.add("is-compact", "is-on");
+    });
     return () => {
       ro?.disconnect();
       runs.forEach((a) => a?.cancel());
