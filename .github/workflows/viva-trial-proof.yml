@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): frame cost on the typing screen: the still-box fix (892428264) as is, with every backdrop filter dropped, with every Glisse layer hidden (test-only, by a constructed stylesheet, read back), and HF2 alone, on ONE runner in turn. Never merged.
+# PROOF ONLY (C-VIVA): which of the trial merge's new CI failures bundle12 brings by itself: the same specs on bundle12 alone (1f30258e2) and on the trial merge (4600fdacc). Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,34 +6,25 @@ on:
 permissions:
   contents: read
 jobs:
-  frames:
+  specs:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [1f30258e27e45e040cff5668591c8b9b2abc9bbc, 4600fdacc5717bf3b1337edf11a3726e2c77191f]
     steps:
       - uses: actions/checkout@v5
-        with: { path: proof }
-      - uses: actions/checkout@v5
-        with: { ref: 8924282641c33515321e6a0fecb0074735d8d5d1, path: trial }
-      - uses: actions/checkout@v5
-        with: { ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda, path: hf2 }
-      - name: entry trace injected into the checked-out kbQuestionVisible specs only
-        run: for d in trial hf2; do python3 proof/.github/proof/inject6.py $d/apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts; done
+        with: { ref: "${{ matrix.ref }}", path: app }
       - uses: pnpm/action-setup@v4
-        with: { package_json_file: trial/package.json }
+        with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: pnpm, cache-dependency-path: trial/pnpm-lock.yaml }
-      - name: install and build both
-        run: |
-          for d in trial hf2; do (cd $d && pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build); done
-          cd trial && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: in turn, 4 rounds
+        with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+        working-directory: app
+      - name: the specs
+        working-directory: app/apps/patient-web
         run: |
           set +e
-          G='centred: (laptop 1440x900|landscape kiosk 1920x1080), ar'
-          for r in 1 2 3 4; do
-            for v in trial nobf nomt hf2; do
-              d=$v; b=""; m=""; [ "$v" = nobf ] && { d=trial; b=1; }; [ "$v" = nomt ] && { d=trial; m=1; }
-              out=$(cd $d/apps/patient-web && NOBF=$b NOMT=$m npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "$G" --repeat-each=2 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 || true)
-              echo "$out" | grep -E "KBQ-CSS|KBQ-TRACE|KBQ-ENTRY|KBQ-E | ✘ |[0-9]+ (passed|failed)" | sed "s/^/ROUND $r $v | /"
-            done
-          done
+          npx playwright test tests/e2e/designRegression.spec.ts tests/e2e/symmetryLogo.spec.ts tests/e2e/glisseGlow.spec.ts tests/e2e/orb.spec.ts tests/e2e/stage.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ |^\s+\+\s+\"|[0-9]+ (passed|failed|flaky|skipped)" | sed -E 's/\\"[^\\]*\\"/"…"/g'
+          true
