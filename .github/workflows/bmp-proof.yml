@@ -1,0 +1,65 @@
+# PROOF ONLY (C-UI): what a body-map tap does, for C-MED's tag hold. bodyMap :184 (phone, tr) and gridFold «sag_yan» 1280x800, x10 each, on the tag 41e238e70, the kit 5b4c96cf3, 2a7e34bd5 (04fbf4a8e's parent), ee24f668b (HF2 before the body-map change) and de19c4436 (H2 done, before HF2's layout), all with the tag's test files, built on one runner and run in turn; BMP lines and a screenshot after each tap. Never merged.
+name: bmp-proof
+on:
+  push:
+    branches: [claude/v100-tag-bmp-proof]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: trees
+        run: |
+          cp .github/bmp-patch.py "$RUNNER_TEMP/bmp-patch.py"
+          for t in kit:5b4c96cf3 p2a7e:2a7e34bd5 prebm:ee24f668b pre:de19c4436; do git worktree add -q "$RUNNER_TEMP/${t%%:*}" "${t#*:}"; done
+      - name: tag build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: other builds, the tag's test files patched in each
+        run: |
+          E="$GITHUB_WORKSPACE/apps/patient-web/tests/e2e"
+          for t in kit p2a7e prebm pre; do
+            d="$RUNNER_TEMP/$t/apps/patient-web/tests/e2e"
+            cp "$E/bodyMap.spec.ts" "$E/gridFold.spec.ts" "$E/fixtureApi.ts" "$E/helpers.ts" "$d/"
+            mkdir -p "$d/fixtures" && cp -r "$E/fixtures/." "$d/fixtures/"
+            (cd "$RUNNER_TEMP/$t" && pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build) || echo "RESULT build-$t=$?"
+          done
+          for d in "$GITHUB_WORKSPACE" "$RUNNER_TEMP/kit" "$RUNNER_TEMP/p2a7e" "$RUNNER_TEMP/prebm" "$RUNNER_TEMP/pre"; do
+            python3 "$RUNNER_TEMP/bmp-patch.py" "$d/apps/patient-web/tests/e2e/bodyMap.spec.ts" bodyMap
+            python3 "$RUNNER_TEMP/bmp-patch.py" "$d/apps/patient-web/tests/e2e/gridFold.spec.ts" gridFold
+            mkdir -p "$d/apps/patient-web/probe-shots"
+          done
+      - name: in turn x10
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            for w in tag kit p2a7e prebm pre; do
+              d="$GITHUB_WORKSPACE"; [ "$w" != tag ] && d="$RUNNER_TEMP/$w"
+              echo "BMP-RUN $i $w"
+              if [ "$w" = tag ] || [ "$w" = kit ] || [ "$w" = p2a7e ]; then
+                (cd "$d/apps/patient-web" && PROBE_TREE=$w PROBE_ROUND=$i npx playwright test tests/e2e/bodyMap.spec.ts -g "near a small region" --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | sed "s/^/BM $i $w | /") || echo "RESULT bm-$i-$w=$?"
+              fi
+              if [ "$w" != kit ]; then
+                (cd "$d/apps/patient-web" && PROBE_TREE=$w PROBE_ROUND=$i npx playwright test tests/e2e/gridFold.spec.ts -g "sag_yan.*landscape kiosk 1280x800" --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | sed "s/^/GF $i $w | /") || echo "RESULT gf-$i-$w=$?"
+              fi
+            done
+          done
+      - name: collect shots
+        if: always()
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/all-shots"
+          for d in "$GITHUB_WORKSPACE" "$RUNNER_TEMP/kit" "$RUNNER_TEMP/p2a7e" "$RUNNER_TEMP/prebm" "$RUNNER_TEMP/pre"; do cp "$d"/apps/patient-web/probe-shots/*.png "$GITHUB_WORKSPACE/all-shots/" 2>/dev/null || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-shots
+          path: all-shots
+          retention-days: 7
