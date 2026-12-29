@@ -54,7 +54,7 @@ const hold = (page: Page, f: number | null) =>
     }
   }, f);
 
-type Read = { line: string; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+type Read = { line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
 const read = (page: Page) =>
   page.evaluate((clear): Read => {
     const stage = document.querySelector<HTMLElement>(".stg")!;
@@ -68,7 +68,17 @@ const read = (page: Page) =>
       .filter((x) => x.dx < clear + 40);
     const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
     const say = document.querySelector<HTMLElement>(".sg-say");
+    // the full line's own width, whatever form shows: a copy of the island, open, unclamped, off screen
+    const copy = n.cloneNode(true) as HTMLElement;
+    copy.classList.remove("is-compact");
+    Object.assign(copy.style, { position: "fixed", left: "-9999px", top: "0", maxWidth: "none", width: "max-content", translate: "none", opacity: "0" });
+    n.parentElement!.appendChild(copy);
+    const part = copy.querySelector<HTMLElement>(copy.dataset.tier ? ".sg-won" : ".nh");
+    const cs = getComputedStyle(copy);
+    const lineW = Math.round(Math.max(part?.scrollWidth ?? 0, ...[...(part?.children ?? [])].map((e) => (e as HTMLElement).scrollWidth)) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
+    copy.remove();
     return {
+      lineW,
       line: document.querySelector(".sg-say .sg-line")?.textContent ?? "",
       row: stage.hasAttribute("data-isl-row"),
       compact: n.classList.contains("is-compact"),
@@ -94,9 +104,14 @@ const read = (page: Page) =>
     };
   }, CLEAR);
 
-for (const size of SIZES) {
-  for (const lang of ["tr", "ar", "ru"] as const) {
-    test(`island in the top row's free gap while typing: ${size.name}, ${lang}`, async ({ browser }) => {
+/** Every size and language with the longest section; and one short section (TR 1440x900), where the full line fits. */
+const CASES = [
+  ...SIZES.flatMap((size) => (["tr", "ar", "ru"] as const).map((lang) => ({ size, lang, short: false }))),
+  { size: SIZES[2]!, lang: "tr" as const, short: true },
+];
+for (const { size, lang, short } of CASES) {
+  {
+    test(`island in the top row's free gap while typing: ${size.name}, ${lang}${short ? ", short section" : ""}`, async ({ browser }) => {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
@@ -110,7 +125,8 @@ for (const size of SIZES) {
         resumeAt: "question_1",
         firstQuestion: number("onset", t.q1, "Başlangıç zamanı", t.unit),
         // the second item sits in the longest section ("İlaçlarınız ve alerjileriniz"): the capsule at its widest, the gap at its narrowest
-        secondQuestion: number("allergies", t.q2, "Alerji", t.unit),
+        // or, for the short case, in "Şikâyetiniz" (the full line where it fits)
+        secondQuestion: short ? number("cp_radiation_arm", t.q2, "Kola yayılan ağrı", t.unit) : number("allergies", t.q2, "Alerji", t.unit),
         presentation: { host: { intro_lines: [] } },
         collected: true,
         language: lang as Lang,
@@ -158,14 +174,14 @@ for (const size of SIZES) {
         at[f] = await read(page);
         if (f === 0.5) {
           mkdirSync(SHOTS, { recursive: true });
-          await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}.png` });
+          await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}${short ? "-short" : ""}.png` });
         }
       }
       await hold(page, null);
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
       // holds at which the question was already showing at the hold before
       const seenQ = new Set<string>();
       const fs = Object.keys(at);
