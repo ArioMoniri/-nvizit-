@@ -74,26 +74,19 @@
   line-height: 1.1;
   text-align: start;
 }
-/* Owner's pick C (v1.0.1, with bundle12; the stills of A, B and C, 2026-12-29): every screen centred and symmetric.
-   From 481 px the row keeps the Vivax mark's room on both sides, so it stands in the middle of the page; a phone
-   (below 481 px) keeps the shape above, the row ending before the mark and the pill icon only (decision 121). */
-@media (min-width: 481px) {
+/* Owner's pick C (v1.0.1, with bundle12; the stills of A, B and C, 2026-12-29): "its own centred second row on
+   upright kiosks only". An upright screen (a portrait kiosk or tablet, 700 px wide or more; a square screen counts
+   as landscape, as everywhere on the stage): the row keeps the Vivax mark's room on both sides, so it stands in the
+   middle of the page, and the pill has its own centred second row, its label on one line in every language; the
+   first row (the round controls and the journey capsule) keeps the whole width, centred. A landscape screen and a
+   phone keep the row above as it is (the island's place in its free gap, notch.css, is measured from it). Her words
+   move down by the second row's height (the pill's 3.25 rem and the 0.5 rem between the rows), so it never lies
+   over Vela's speaker chip, her words or «Dinle»; the stage measures the whole row for her own place
+   (useStageLayout, .sg-top). */
+@media (max-aspect-ratio: 999/1000) and (min-width: 700px) {
   .stg .sg-top:has(> .rp-slot) {
     left: calc(0.75rem + var(--vx-w));
     margin-left: 0;
-  }
-}
-@media (min-width: 481px) and (min-aspect-ratio: 1/1) {
-  .stg .sg-top:has(> .rp-slot) {
-    left: calc(1.25rem + var(--vx-w));
-  }
-}
-/* An upright kiosk (or tablet): the pill has its own centred second row, its label on one line in every language;
-   the first row (the round controls and the journey capsule) keeps the whole width, centred. Her words move down by
-   that row's height (the pill's 3.25 rem and the 0.5 rem between the rows), so it never lies over Vela's speaker
-   chip, her words or «Dinle»; the stage measures the whole row for her own place (useStageLayout, .sg-top). */
-@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
-  .stg .sg-top:has(> .rp-slot) {
     --t-rp: 0px;
     flex-wrap: wrap;
     justify-content: center;
