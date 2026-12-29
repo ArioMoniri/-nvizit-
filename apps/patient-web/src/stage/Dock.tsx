@@ -46,6 +46,21 @@ export interface Option {
   note?: string;
 }
 
+/** How many cards lie outside the visible box of whole rows: the number the «Diğer seçenekler» bar names (hotfix
+ * H2, owner decision 2026-12-26). A card counts by its centre, so an entrance's small lift never counts it hidden. */
+export function cardsOutside(box: { top: number; bottom: number }, cards: { top: number; height: number }[]): number {
+  return cards.filter((r) => {
+    const mid = r.top + r.height / 2;
+    return mid < box.top || mid > box.bottom;
+  }).length;
+}
+
+/** Where «Bilmiyorum» (the quiet cards) sits: the end of the first row, never behind the bar (hotfix H2). The
+ * options keep their order around it. Returns how many options come before it. */
+export function quietLead(options: number, quiet: number, cols: number): number {
+  return Math.max(0, Math.min(options, cols - quiet));
+}
+
 /**
  * Option cards (the owner's reference cards; RB-68 round 11, "the buttons' sizing and shapes"): every answer of a
  * question is the same card, the picture above and the name below INSIDE it, the whole card the button. One grid
@@ -192,11 +207,19 @@ export function Options({
   const foot = useRef<HTMLDivElement | null>(null);
   const [fit, setFit] = useState<Fit>(() => ({ cols: 2, ratio: 1.6, box: null, brk: false, lbs: 1, pf: 1 }));
   const [more, setMore] = useState<"down" | "up" | null>(null);
+  // how many cards lie outside the box of whole rows (the bar names it: owner decision 2026-12-26, hotfix H2)
+  const [hidden, setHidden] = useState(0);
   const last = useRef("");
   const hasTyping = !!typing;
   const hasTrailing = !!trailing;
   const keyOf = [options.map((o) => o.code + o.label).join("|"), exclusive.length, hasTyping, hasTrailing, textLv, iconLv, mixed, lang].join("/");
   const again = useRef<(force?: boolean) => void>(() => undefined);
+  const outside = () => {
+    const sc = scroll.current;
+    const g = grid.current;
+    if (!sc || !g || sc.scrollHeight <= sc.clientHeight + 4) return 0;
+    return cardsOutside(sc.getBoundingClientRect(), Array.from(g.children).map((el) => el.getBoundingClientRect()));
+  };
   const where = () => {
     const sc = scroll.current;
     if (!sc || sc.scrollHeight <= sc.clientHeight + 4) return null;
@@ -209,6 +232,7 @@ export function Options({
       last.current = r.stamp;
       setFit((f) => (f.cols === r.fit.cols && f.ratio === r.fit.ratio && f.box === r.fit.box && f.brk === r.fit.brk && f.lbs === r.fit.lbs && f.pf === r.fit.pf ? f : r.fit));
       setMore(where());
+      requestAnimationFrame(() => setHidden(outside()));
     };
     again.current = run;
     run(true);
@@ -229,7 +253,10 @@ export function Options({
       window.removeEventListener("resize", go);
     };
   }, []);
-  const onScroll = () => setMore(where());
+  const onScroll = () => {
+    setMore(where());
+    setHidden(outside());
+  };
   // the bar: one row further down; at the end, back to the first row
   const scrollOn = () => {
     const sc = scroll.current;
@@ -326,16 +353,25 @@ export function Options({
             data-motion={moving ? "" : undefined}
             data-break={fit.brk ? "" : undefined}
             style={{ "--cols": fit.cols, "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
+            onAnimationEnd={() => setHidden(outside())}
           >
-            {options.map((o, n) => card(o, n, pics[n] ?? null, false))}
-            {exclusive.map((o, n) => card(o, options.length + n, null, true))}
+            {/* «Bilmiyorum» (the quiet cards) always in the first row, at its end (owner decision 2026-12-26, hotfix
+                H2): never behind the bar. The options keep their order around it. */}
+            {(() => {
+              const lead = quietLead(options.length, exclusive.length, fit.cols);
+              return [
+                ...options.slice(0, lead).map((o, n) => card(o, n, pics[n] ?? null, false)),
+                ...exclusive.map((o, n) => card(o, lead + n, null, true)),
+                ...options.slice(lead).map((o, n) => card(o, lead + exclusive.length + n, pics[lead + n] ?? null, false)),
+              ];
+            })()}
           </div>
         </div>
         {/* more below: a labelled bar of its own under the box of whole rows (never over a card, no card cut); it
             scrolls one row on, and at the end back to the first; the cards themselves scroll by touch too */}
         {fit.box !== null ? (
           <button type="button" className="sg-more" data-dir={more ?? "down"} onClick={scrollOn} tabIndex={-1} aria-hidden="true">
-            <span>{t.chat.more}</span>
+            <span>{hidden > 0 ? t.chat.moreCount(hidden) : t.chat.more}</span>
             <Ico name="down" />
           </button>
         ) : null}

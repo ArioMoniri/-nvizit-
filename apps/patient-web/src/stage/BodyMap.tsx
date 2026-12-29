@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { LocaliseRegion } from "@/lib/schemas";
 import { Ico } from "./icons";
 import { FOOTF, inView, isBack, isFootF, isHandF, sideOf, type Face, type ViewKey } from "./bodymap/atlas";
@@ -35,6 +35,7 @@ export function BodyMap({
   child = false,
   proxy = false,
   item,
+  lead,
 }: {
   regions: readonly LocaliseRegion[];
   view: string;
@@ -50,6 +51,8 @@ export function BodyMap({
   proxy?: boolean;
   /** A pack's body-place question (`pain_sites`, `skin_sites`): its option codes are the regions (bodymap/sites.ts). */
   item?: string;
+  /** A key of the stage's own that stands first in the controls row (the replay key while her voice failed). */
+  lead?: ReactNode;
 }) {
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const offerKey = JSON.stringify([regions.map((r) => [r.code, r.label, r.zone ?? null]), fine, child, item ?? null]);
@@ -366,6 +369,7 @@ export function BodyMap({
             <span className="bm-back-t">{W("whole_figure")}</span>
           </button>
         ) : null}
+        {lead ? <div className="bm-lead">{lead}</div> : null}
         <div className="bm-slot" dir="auto">
           {note || order.length || keys.length ? (
             <div className="bm-chips">

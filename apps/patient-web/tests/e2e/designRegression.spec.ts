@@ -237,6 +237,22 @@ for (const size of SIZES)
           page = await open(browser, c, { resumeAt: "question_1", presentation: NO_INTRO, collected: true, language: lang, localise: "body" });
           await expect(dock(page).locator(".sg-bm-fig")).toBeVisible({ timeout: 60_000 });
           await w.look(page, "20-body-map");
+          // C-MED (HF2, the map gives up room for its question): after the look, her words (a resume line and the
+          // question, as they came in) whole above the tray, and what the map gave up (MAPQ, logged; no assertion here)
+          await page.waitForTimeout(1500);
+          const mq = await page.evaluate(() => {
+            const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+            const tray = document.querySelector<HTMLElement>(".sg-dock > .sg-in");
+            return {
+              bmShort: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--bm-short") || "0",
+              bmIn: document.querySelector<HTMLElement>(".stg")?.dataset.bm ?? "",
+              need: turn ? turn.scrollHeight : -1,
+              hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
+              gap: turn && tray ? Math.round(tray.getBoundingClientRect().top - turn.getBoundingClientRect().bottom) : 999,
+              bmH: Math.round(document.querySelector(".sg-dock .sg-bm")?.getBoundingClientRect().height ?? 0),
+            };
+          });
+          console.log(`MAPQ-DR ${tag(c)} ${JSON.stringify(mq)}`);
           await page.context().close();
           w.expectClean();
         });

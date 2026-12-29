@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
+import { bmShort, KB_STILL, kbInitial, kbStep } from "./kbFit";
 import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
@@ -28,6 +29,16 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const lastHair = useRef<number | null>(null);
   const lastRoom = useRef<number | null>(null);
   const lastRef = useRef<string | null>(null);
+  // HF2-grid (owner 2026-12-26): with the keyboard sheet up on a landscape screen, how far the sheet has given way
+  // (0..1, stage.css --kbf) and how far her words have shrunk (--say-fit), so the question is always whole above it.
+  const kb = useRef(kbInitial());
+  // px the body map gives up so its question is whole above it (kbFit.ts bmShort): only grows while the map is up
+  const bm = useRef(0);
+  // the map's tray top as first read with nothing given up (bmShort measures from it, never from a moved tray)
+  const bmTop = useRef<number | null>(null);
+  const bmAt = useRef(0);
+  // her words' width when bmShort last measured: a column still sliding in wraps them into more lines than they keep
+  const bmW = useRef(-1);
 
   useEffect(() => {
     const el = root.current;
@@ -106,7 +117,78 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         need = turn ? turn.scrollHeight : 0;
         // Squeezed under her smallest figure, the words take the room and she leaves (wordsFirst).
         const squeezed = need > room + 1 && bare > room + 1;
-        el.style.setProperty("--cap", `${squeezed ? bare : room}px`);
+        // Typing on a landscape screen she stands in the strip beside her words (stage.css [data-kb]), never under
+        // them: their room is the room without her. Read with her, the moment after the tap (her words' column and
+        // she still on their way to their places, crossing) cost her words a dozen pixels and sent the fit to its
+        // floor for a second (C-VIVA run 52023237563: --say-fit 0.6, a 12 px scroll, then back).
+        const kbLand = el.dataset.kb !== undefined && W > H;
+        el.style.setProperty("--cap", `${squeezed || kbLand ? bare : room}px`);
+        // Typing on a landscape screen: her words never lose a line to the keyboard sheet (owner 2026-12-26, H2).
+        // What they lack, with the «Dinle» under them, is first taken from the sheet (shorter keys and gaps, down to
+        // 48 px keys: stage.css --kbf, about KB_GIVE px in all), then from the words' own size (--say-fit). Both are
+        // given back once there is room to spare (KB_SLACK). Each pass moves by what is measured, aiming at KB_AIM px
+        // to spare, so it settles in a frame or two and then holds.
+        if (kbLand) {
+          const listen = say.querySelector<HTMLElement>(".sg-listen");
+          const underL = listen ? listen.offsetHeight + (parseFloat(getComputedStyle(listen).marginTop) || 0) : 0;
+          const w = turn ? turn.clientWidth : 0;
+          // kbFit.ts: the sheet gives way first, then her words' own size, once the layout stands still.
+          if (kbStep(kb.current, { bare, underL, need, w, now: performance.now() })) schedule();
+          // while the fit waits for the room to stand still, no line is cut: the box reaches into the margin over the sheet
+          if (kb.current.lend) el.style.setProperty("--cap", `${bare + kb.current.lend}px`);
+          el.style.setProperty("--kb-lend", String(kb.current.lend));
+          el.style.setProperty("--kbf", kb.current.kbf.toFixed(3));
+          el.style.setProperty("--say-fit", kb.current.sayFit.toFixed(3));
+        } else if (kb.current.kbf !== 0 || kb.current.sayFit !== 1 || kb.current.last) {
+          kb.current = kbInitial();
+          el.style.removeProperty("--kbf");
+          el.style.removeProperty("--say-fit");
+          el.style.removeProperty("--kb-lend");
+        }
+        // The body map on a shorter screen (C-MED, designRegression 1280x800): its question is never cut by the map's
+        // tray. The map gives up what the question lacks above the tray (--bm-short), and keeps it while the map is up,
+        // so it never moves back and forth as the words come in.
+        const map = dock?.querySelector<HTMLElement>(".sg-bm") ?? null;
+        if (map && covers.length) {
+          // nothing given up yet: the tray's top must stand still for KB_STILL ms (a tray still morphing in is not its
+          // place; passes within one frame read one layout, kbFit.ts)
+          // ... and her words' width too (map proof 52373201360: read while her column slid in narrow, they wrapped
+          // into lines they do not keep, and the map gave up all 96 px). A width that changes after a step starts over.
+          const top = covers[0]!.top;
+          const tw = turn ? turn.clientWidth : 0;
+          const now = performance.now();
+          if (tw !== bmW.current) {
+            bmW.current = tw;
+            bmAt.current = now;
+            if (bm.current) {
+              bm.current = 0;
+              el.style.removeProperty("--bm-short");
+              delete el.dataset.bm;
+              bmTop.current = null;
+            }
+          }
+          if (bm.current === 0 && (bmTop.current === null || Math.abs(top - bmTop.current) >= 0.5)) {
+            bmTop.current = top;
+            bmAt.current = now;
+          }
+          const steady = bm.current > 0 || now - bmAt.current >= KB_STILL;
+          const short = steady ? bmShort(bm.current, { trayTop0: bmTop.current!, wordsTop: s0.top + echoH, need }) : bm.current;
+          if (!steady) schedule();
+          else if (short !== bm.current) {
+            bm.current = short;
+            el.style.setProperty("--bm-short", `${short}px`);
+            // read-out only (proofs): what the step was measured from
+            el.dataset.bm = `${Math.round(bmTop.current!)} ${Math.round(s0.top + echoH)} ${Math.round(need)} ${tw}`;
+            schedule();
+          }
+        } else if (bm.current || bmTop.current !== null) {
+          bm.current = 0;
+          bmTop.current = null;
+          bmAt.current = 0;
+          bmW.current = -1;
+          el.style.removeProperty("--bm-short");
+          delete el.dataset.bm;
+        }
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }

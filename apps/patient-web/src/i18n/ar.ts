@@ -112,6 +112,7 @@ export const ar: Dict = {
     skip: "أودّ تخطي هذا السؤال",
     done: "تم",
     more: "خيارات أخرى",
+    moreCount: (n: number) => `خيارات أخرى (+${n})`,
     chooseAll: "يمكنكم اختيار أكثر من خيار. المسوا «تم» عند الانتهاء.",
     numberHint: "يمكنكم كتابة الرقم أو قوله.",
     dontRemember: "لا أتذكر",
