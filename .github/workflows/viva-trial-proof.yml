@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the v1.0.1 trial merge (HF2 04fbf4a8e + bundle12 + 9d4a329c), units + vivaPresence (per-frame trace) + kbQuestionVisible x3 + mapReplayKey. Never merged.
+# PROOF ONLY (C-VIVA): kbQuestionVisible on the trial merge (4600fdacc) against HF2 alone (04fbf4a8e), with the gate's own flags (workers 1). Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,32 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
-  proof:
+  kbq:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [trial, hf2]
+        include:
+          - side: trial
+            ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f
+          - side: hf2
+            ref: 04fbf4a8e
     steps:
       - uses: actions/checkout@v5
-        with: { path: proof }
-      - uses: actions/checkout@v5
-        with: { ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f, path: app }
-      - name: trace injected into the checked-out vivaPresence spec only
-        run: python3 proof/.github/proof/inject2.py app/apps/patient-web/tests/e2e/vivaPresence.spec.ts
+        with: { ref: "${{ matrix.ref }}", path: app, fetch-depth: 0 }
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile
         working-directory: app
-      - name: patient-web units
-        working-directory: app
-        run: pnpm --filter @onvizit/patient-web test 2>&1 | grep -E "FAIL|Test Files|Tests  |stagePlace|kbFit" || true
       - run: pnpm --filter "@onvizit/patient-web..." build
         working-directory: app
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: vivaPresence with trace
+      - name: kbQuestionVisible, the gate's flags
         working-directory: app/apps/patient-web
-        run: npx playwright test tests/e2e/vivaPresence.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "PRESENCE|TRACE|^ +(✓|✘|-) |passed|failed|Error|expect" || true
-      - name: kbQuestionVisible x3 and mapReplayKey
-        working-directory: app/apps/patient-web
-        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts tests/e2e/mapReplayKey.spec.ts --project=booth --workers=2 --retries=0 --repeat-each=3 --reporter=list --trace off 2>&1 | grep -E "^ +(✓|✘|-) |passed|failed|flaky|Error|expect" || true
+        run: npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "landscape|laptop" --repeat-each=3 --project=booth --workers=1 --retries=0 --reporter=list --trace off || echo "RESULT kbq=$?"
