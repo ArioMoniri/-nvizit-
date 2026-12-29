@@ -28,7 +28,7 @@ from onvizit_protocols.frontier import red_rule_inputs
 from onvizit_protocols.i18n import load_pending_proxy, load_translation, source_sha256, translation_problems
 from onvizit_protocols.triage import evaluate
 
-PENDING = load_pending_proxy(REPO_PACKS / "i18n_pending" / "proxy_drafts.yaml")
+PENDING = load_pending_proxy(REPO_PACKS / "i18n_drafts" / "proxy.yaml")
 
 REG = PackRegistry.load(REPO_PACKS)
 ENGINE = SessionEngine(REG)

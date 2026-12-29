@@ -88,7 +88,7 @@ class PackRegistry:
         found = translations or {}
         self._translations = {lang: dict(found.get(lang, {})) for lang in TRANSLATED_LANGUAGES}
         #: C-MED ruling (i): the relative's lines whose translation waits for sign-off
-        #: (content/packs/i18n_pending/proxy_drafts.yaml).
+        #: (content/packs/i18n_drafts/proxy.yaml).
         self._pending_proxy = pending_proxy
         self._status = {lang: self._check_language(lang) for lang in LANGUAGES}
         self._signed_localized: dict[tuple[str, str], LocalizedPack] = {}
@@ -153,7 +153,7 @@ class PackRegistry:
             packs,
             specs,
             _load_translations(directory / "i18n"),
-            load_pending_proxy(directory / "i18n_pending" / "proxy_drafts.yaml"),
+            load_pending_proxy(directory / "i18n_drafts" / "proxy.yaml"),
         )
         # content/phrases beside content/packs: the signed booth phrases (the told-confirm template).
         registry.phrases_dir = directory.parent / "phrases"

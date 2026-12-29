@@ -1,7 +1,7 @@
 """C-FLOW v1.0.1 relative's wording in en/ar/ru: C-MED ruling (i), 2026-12-29 (addendum 7).
 
 * No unsigned medical text is ever shown and no language drops out: the AI drafts of the relative's lines
-  live in ``content/packs/i18n_pending/proxy_drafts.yaml``, never in a live translation file; each
+  live in ``content/packs/i18n_drafts/proxy.yaml``, never in a live translation file; each
   translation file is its signed content, ``draft: false``.
 * The completeness check accepts a missing relative's line (``proxy`` / ``told_proxy``) only for the
   (language, pack, item, key) entries listed there; a missing patient-wording line, or a relative's line not
@@ -37,7 +37,7 @@ PACKS = ROOT / "content" / "packs"
 I18N = PACKS / "i18n"
 REG = PackRegistry.load(PACKS)
 ENGINE = SessionEngine(REG)
-PENDING = load_pending_proxy(ROOT / "content" / "packs" / "i18n_pending" / "proxy_drafts.yaml")
+PENDING = load_pending_proxy(ROOT / "content" / "packs" / "i18n_drafts" / "proxy.yaml")
 LANGS = ("en", "ar", "ru")
 TURKISH_KEY = {"proxy": "text_proxy_tr", "told_proxy": "text_told_proxy_tr"}
 
@@ -127,7 +127,7 @@ def test_a_relatives_visit_in_en_ar_ru_shows_only_signed_text(dept: str, lang: s
     drafts = {
         v
         for lng, packs in yaml.safe_load(
-            (ROOT / "content" / "packs" / "i18n_pending" / "proxy_drafts.yaml").read_text(encoding="utf-8")
+            (ROOT / "content" / "packs" / "i18n_drafts" / "proxy.yaml").read_text(encoding="utf-8")
         )["languages"].items()
         if lng == lang
         for items in packs.values()

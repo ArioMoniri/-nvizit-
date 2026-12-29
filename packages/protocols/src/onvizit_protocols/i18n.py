@@ -148,14 +148,14 @@ def load_translation(path: Path) -> PackTranslation:
 #: C-MED ruling (i), 2026-12-29: the relative's lines whose translation may be missing while its draft
 #: waits for the owner's sign-off (a relative's session shows the signed patient wording instead, as in
 #: v1.0.0). Only these keys, and only for the (language, pack, item) entries listed in
-#: ``content/packs/i18n_pending/proxy_drafts.yaml``.
+#: ``content/packs/i18n_drafts/proxy.yaml``.
 PENDING_PROXY_KEYS = ("proxy", "told_proxy")
 #: (language, pack_id, item_id, key) of each pending relative's line.
 PendingProxy = frozenset[tuple[str, str, str, str]]
 
 
 def load_pending_proxy(path: Path) -> PendingProxy:
-    """The (language, pack_id, item_id, key) entries of ``content/packs/i18n_pending/proxy_drafts.yaml``
+    """The (language, pack_id, item_id, key) entries of ``content/packs/i18n_drafts/proxy.yaml``
     (empty when absent). Only the keys are read: the draft texts there are never shown."""
     if not path.is_file():
         return frozenset()

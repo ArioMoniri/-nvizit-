@@ -10,7 +10,7 @@
 # Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
 # translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
 # relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
-# drafts are kept unwired in content/packs/i18n_pending/proxy_drafts.yaml until the owner signs them.
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: dermatoloji
 language: ru
