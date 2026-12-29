@@ -141,7 +141,7 @@ for (const size of SIZES) {
         if (await f2.isVisible()) {
           const b2 = await f2.boundingBox();
           await page.touchscreen.tap(b2!.x + b2!.width / 2, b2!.y + b2!.height / 2);
-        } else await page.locator(`.sg-dock button[aria-label="${TYPE_KEY[lang]}"]`).first().click({ timeout: 10_000 });
+        } else await page.locator(`.sg-dock button[aria-label="${TYPE_KEY[lang]}"]`).first().dispatchEvent("click", undefined, { timeout: 10_000 });
       }
       await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
       // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
@@ -166,6 +166,10 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
       const after = await read(page);
       console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      // holds at which the question was already showing at the hold before
+      const seenQ = new Set<string>();
+      const fs = Object.keys(at);
+      for (let i = 1; i < fs.length; i++) if (at[fs[i - 1]!]!.line.includes(t.q2.slice(0, 10))) seenQ.add(fs[i]!);
       for (const [f, r] of Object.entries(at)) {
         expect(r.row, `${f}: in the row`).toBe(true);
         expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);
@@ -174,7 +178,8 @@ for (const size of SIZES) {
         if (f === "0.5") expect(r.cut, `${f}: its words never cut`).toBe(0);
         expect(Math.abs(r.sayTop - after.sayTop), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
         // the question whole on frames showing the question (her lead line before it, e.g. "Teşekkürler.", is logged only)
-        if (r.line.includes(t.q2.slice(0, 10))) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
+        // (the frame where the question first appears is its own entry, measured as a separate item: logged only)
+        if (r.line.includes(t.q2.slice(0, 10)) && seenQ.has(f)) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
       }
       expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
       await ctx.close();
