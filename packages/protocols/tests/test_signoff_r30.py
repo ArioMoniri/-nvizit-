@@ -26,6 +26,7 @@ import yaml
 from conftest import REPO_PACKS
 from signoff_pending import pending_table_hashes
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
+from test_signoff_r51 import R51_TABLE_HASHES
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.i18n import source_sha256
@@ -225,7 +226,9 @@ def test_a5_the_optional_alert_rows_are_not_built() -> None:
     text = (DECISION / "dahiliye.yaml").read_text(encoding="utf-8")
     # The breathlessness row of option A5 is proposed as an unsigned draft (SIGNOFF.md *Pending re-signoff*):
     # not built in the signed table; the cough rows stay unbuilt.
-    draft = pending_table_hashes().get("dahiliye") == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    # Revision 51 (test_signoff_r51) signed that row ("nefes alamiyor"); the cough rows stay unbuilt.
+    draft = pending_table_hashes().get("dahiliye") == digest or R51_TABLE_HASHES["dahiliye"][1] == digest
     for cue in ("kan tukur", "oksurunce kan", *(() if draft else ("nefes alamiyor",))):
         assert cue not in text, cue
 

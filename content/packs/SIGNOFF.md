@@ -750,19 +750,7 @@ second-person marker in those strings.
 
 ## Pending re-signoff
 
-**UNSIGNED DRAFT (C-FLOW v1.0.1 proposal; NOT signed, awaiting the clinical owner).** Proposed alert rows,
-held for the medical gate on branch `claude/flow-v101-reask-lexicon-proposal`; no signature is recorded
-here and none may be added on the owner's behalf. Until the owner signs, each table's last signed hash
-above is its signed state.
-
-- `content/decision/beyin_cerrahisi.yaml` v0.1.2 (sha256 `8e3d38da34a64eb64d3b36d3356b3de082eb321b4be8cec3300def57e65c0e1f`): one-sided
-  numbness rows for `sudden_one_side_weakness`.
-- `content/decision/dahiliye.yaml` v0.1.7 (sha256 `3bebbb91d3c622d1701c732f134e96c15a18e65408cdea3b5f84125c98b6891c`): the signed gogus_hastaliklari
-  cue "nefes alamiyor" for `breathless_at_rest` (revision 30 option A5's row, unbuilt until now).
-- `content/decision/kardiyoloji.yaml` v0.1.6 (sha256 `d70672931020e41aa8ab7dac78a184a3057eaccbab54e4bbf36dd8ab2197b0c9`): the same
-  `breathless_at_rest` cue.
-- `content/decision/noroloji.yaml` v0.1.5 (sha256 `0c8cf4a85185ab439bca052519f906522b8ad1d8d81a4667128e9031c059bf5d`): the same `breathless_at_rest`
-  cue and the one-sided numbness rows for `sudden_one_side_weakness`.
+None.
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
@@ -813,6 +801,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 41 | Owner decision 214 (reviewed by the Medical Directorate, decision 205; #445): the children questions on one screen (`children_any`'s page `p_children`: "Kaç kız, kaç erkek?", "Kız" / "Erkek", "Yoksa sıfır diyebilirsiniz."), en/ar/ru; items, rules and records unchanged; `common` 0.1.19 | The clinician (role only), 2026-12-23, decision 214; signed by the clinical owner |
 | 42 | Owner test on the pod, kit 3f.2e (cardiology visit; #271): ONE onset question that names the complaint. Turkish runtime wording (`onset_subject.SIGNED_TR`, 54 strings; pack texts unchanged): "<Konu> ne zaman başladı?" with the first told or confirmed complaint ("Göğüs ağrınız", "Karın ağrınız", "Baş ağrınız", "Kulak ağrınız", "Bel/Boyun/Omuz/Diz/Kalça ağrınız", "El ya da el bileği ağrınız", "Ayak ya da ayak bileği ağrınız", "Çarpıntınız", "Öksürüğünüz", "Kusma ya da ishal şikâyetiniz", "Döküntünüz", "Ateşiniz", "Ağrınız"), else "Şikâyetiniz ne zaman başladı?" (was "Şikâyetiniz ne zamandır var?"); a paediatric pack "Çocuğunuzun <göğüs ağrısı …> ne zaman başladı?" / "Çocuğunuzun şikâyeti ne zaman başladı?"; a relative typing "Hastanın <…> ne zaman başladı?" / "Hastanın şikâyeti ne zaman başladı?". The child's own signed wording, the plain rephrase after "Anlamadım" and the options are unchanged. en/ar/ru: unchanged, those sessions keep the signed `onset` translations (the naming is Turkish only): en "How long have you had this complaint?" / child "How long has your child had this problem?"; ar "منذ متى تعانون من هذه الشكوى؟" / child "منذ متى يعاني طفلكم من هذه الشكوى؟"; ru "Как давно Вас беспокоит эта жалоба?" / child "Как давно ребёнка беспокоит эта жалоба?". An answer in hours ("3 saat önce") is read as 3 hours and stored as the option "Bugün" (the form has no hour unit); when unsure the picked option and the patient's words are kept. Removed: `onset_days_count`, `onset_weeks_count`, `onset_months_count` are never asked (waived; ids kept for the form map); the count and unit come only from the one onset answer (`onset_amount`/`onset_unit`), else the option text. No triage rule, red flag, tier or number changed (no RED rule reads the count items). | C-MED medical gate, 2026-12-24 (#271; wording fix "Kusma ya da ishal şikâyetiniz"); signed by the owner, 2026-12-24, via ON-SITE (#271 comment 8028348956) |
 | 43 | Owner approval of C-MED's urine proposal (Dahiliye visit report; #271): one urine screen `urine_change_screen` (yes/no/unknown, T1, complaint; no red flag, no triage rule), label "İdrar değişikliği (sıklık, gece, yanma)", text "Son zamanlarda idrarınızla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma.", relative's text "Son zamanlarda hastanın idrarıyla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma."; "Hayır" leaves `polyuria`, `urination_change` and `nocturia` unasked (not needed, never a "no"), "Evet"/"Bilmiyorum" asks `polyuria` and `urination_change` (module `urine_detail`); `nocturia` only after `polyuria` "yes" (module `nocturia_detail`, no longer with polydipsia alone); a told "yes" of one of the three skips the screen and is confirmed as before (`engine.URINE_SCREEN`); `low_urine` unchanged and asked before the screen; polydipsia, `t_hyperglycaemia` and `y_hyperglycaemia_pattern` unchanged; module titles reuse the signed labels; en/ar/ru are AI drafts on the decision-144 basis (native review pending); `dahiliye` 0.1.14 | C-MED medical gate on `cd7a3285`, 2026-12-24 (#271; replays 4/104 changed, no red flag lost); signed by the clinical owner, 2026-12-24, on the hospital line (#271) |
+| 51 | C-FLOW v1.0.1 re-ask lexicon (proposal on `claude/flow-v101-reask-lexicon-proposal`); no pack changed (every pack keeps its version and hash). Decision tables, versions unchanged and each `signoff` record the one signed before (the files are byte for byte the signed ones): `beyin_cerrahisi` 0.1.2 and `noroloji` 0.1.5, alert rows of one-sided numbness («kolum uyuştu», «bacağım uyuşuyor», «yüzümde uyuşma»; 18 cues) for `sudden_one_side_weakness`; `dahiliye` 0.1.7, `kardiyoloji` 0.1.6 and `noroloji` 0.1.5, the signed gogus_hastaliklari cue "nefes alamiyor" for `breathless_at_rest` (in dahiliye revision 30 option A5's row). Not "nefesim kesil" in these rows. Owner ruling "Leave it": gogus_hastaliklari keeps its signed "nefesim kesil" cue and its over-reading (no change to that table). The signing note's known gaps are accepted. For v1.0.1 only | Signed by the clinical owner 2026-12-29 ("Sign as drafted"), relayed by the orchestrator via C-MED; signing note sha256 `970412bc8be6c4c5364bf39eda80afc246fcf8fdbf685dde92e737ca427155b8`; owner ruling "Leave it" (gogus_hastaliklari «nefesim kesil»), 2026-12-29, relayed; recorded by C-FLOW, not signed by C-FLOW or C-MED |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -1289,6 +1278,39 @@ Signed by the clinical owner on 2026-12-23 in the clinician role (owner decision
 **Not part of this signature.** The child ("sen") forms of the new pediatri red flags and of the confirmations (docs/review/signoff-r33.md) are not in the answerer overlay, so a child answering keeps the generic check; the booth lines `declined_ack` and `declined_close` of the psikiyatri path are not in content/phrases yet (the path runs without them). The owner choices marked "(?)" in the review are not built.
 
 **Clips.** The new Turkish wording needs pre-rendered clips (P11); `verify_manifest.py` lists the missing ones until they are rendered, and the booth uses on-demand speech meanwhile.
+
+## Decision tables — revision 51 (C-FLOW v1.0.1 re-ask lexicon, 2026-12-29)
+
+Signed by the clinical owner 2026-12-29 ("Sign as drafted"), relayed by the orchestrator via C-MED; signing note
+sha256 `970412bc8be6c4c5364bf39eda80afc246fcf8fdbf685dde92e737ca427155b8` (measured before its header line was changed to SIGNED). Recorded by
+C-FLOW on that instruction; not signed by C-FLOW or C-MED. No person's name is recorded on anyone's behalf. For
+v1.0.1 only. The note's known gaps are accepted by the owner.
+
+**Decision tables.** The four files are byte for byte the ones the owner signed: the signed content sha256 of each is
+its file sha256. No version moved and no `status` or `signoff` line changed (C-MED ruling, 2026-12-29: the files stay
+at the signed hashes), so each table's `signoff` record is still the one signed before, and its version is the
+version of its last signed file. The tables' own comments still call the rows a proposal "NOT signed"; they are part of
+the signed bytes and this section supersedes them. Old → new sha256 (old: the last signed file):
+
+| Table | Version | Signed content sha256 = file sha256 | Replaces (last signed) |
+| --- | --- | --- | --- |
+| `content/decision/beyin_cerrahisi.yaml` | 0.1.2 (unchanged) | `8e3d38da34a64eb64d3b36d3356b3de082eb321b4be8cec3300def57e65c0e1f` | `87e6693026ee4b75a183a7aa360a7a78bed22b066e517d9f1e03919991c592d4` (revision 16) |
+| `content/decision/dahiliye.yaml` | 0.1.7 (unchanged) | `3bebbb91d3c622d1701c732f134e96c15a18e65408cdea3b5f84125c98b6891c` | `11a009429f221e4252c907e8d9500bdd8d8c9e61f050926e785f2664fe33c8fb` (revision 22) |
+| `content/decision/kardiyoloji.yaml` | 0.1.6 (unchanged) | `d70672931020e41aa8ab7dac78a184a3057eaccbab54e4bbf36dd8ab2197b0c9` | `8eee8bf6c96204e2ce193f1672ee9e07e119dad64261a7f407b848c69819a987` (revision 18) |
+| `content/decision/noroloji.yaml` | 0.1.5 (unchanged) | `0c8cf4a85185ab439bca052519f906522b8ad1d8d81a4667128e9031c059bf5d` | `5045d80c1d83c87fb16eb3876d7e31bd4d0979a93a6a46cf2f4fad7da7ce5d03` (revision 33) |
+
+**Rows.** `beyin_cerrahisi` and `noroloji`: one alert row for `sudden_one_side_weakness` with 18 cues of one-sided
+numbness said in plain words («kolum uyuştu», «bacağım uyuşuyor», «yüzümde uyuşma»: "kolum/bacagim/yuzum" with
+"uyustu", "uyusuyor", "uyusuyo", "uyusmus", "uyusuk", and "kolumda/bacagimda/yuzumde uyusma"). `dahiliye`,
+`kardiyoloji` and `noroloji`: one alert row for `breathless_at_rest` with the signed gogus_hastaliklari cue "nefes
+alamiyor", reused as it is (in dahiliye, revision 30 option A5's row, unbuilt until now; A5's cough rows stay
+unbuilt). "nefesim kesil" is not in these rows (C-MED ruling: it also says breathlessness on exertion). No other
+row, cue, guard, prior, likelihood or dedupe rule changed; no pack, no translation and no patient-facing text changed
+(no clip).
+
+**Owner ruling "Leave it" (gogus_hastaliklari «nefesim kesil»), 2026-12-29, relayed.** The signed gogus_hastaliklari
+`breathless_at_rest` row keeps its cue "nefesim kesil" and so its over-reading («merdiven çıkınca nefesim kesiliyor»
+read as breathlessness at rest) is accepted. No change to `content/decision/gogus_hastaliklari.yaml`.
 
 ## Decision table — revision 39 (owner decision 195, 2026-12-23)
 

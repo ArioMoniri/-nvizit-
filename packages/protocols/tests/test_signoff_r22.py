@@ -39,6 +39,7 @@ from signoff_pending import pending_table_hashes
 from test_r9_reader import REG, term
 from test_signoff_r20_wiring import _started
 from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
+from test_signoff_r51 import R51_TABLE_HASHES
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.compiler import PackCompileError, compile_pack, load_pack_file
@@ -214,7 +215,12 @@ def test_changed_decision_tables_are_signed_in_revision_22(name: str, version: s
     }
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     # An unsigned draft awaiting re-signoff (SIGNOFF.md *Pending re-signoff*) keeps its signed record here.
-    assert digest in _section() or pending_table_hashes().get(name) == digest, name
+    # Revision 51 (test_signoff_r51) signed the table again, its version and record unchanged.
+    assert (
+        digest in _section()
+        or pending_table_hashes().get(name) == digest
+        or R51_TABLE_HASHES.get(name, ("", ""))[1] == digest
+    ), name
 
 
 def test_only_the_tables_of_the_approved_items_changed() -> None:

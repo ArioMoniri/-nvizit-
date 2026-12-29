@@ -16,6 +16,7 @@ from conftest import REPO_PACKS
 from signoff_pending import pending_table_hashes
 from test_r9_reader import term
 from test_signoff_r10 import asked_in_order, start
+from test_signoff_r51 import R51_TABLE_HASHES
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.decision_model import (
@@ -149,7 +150,12 @@ def test_changed_decision_tables_are_signed_in_revision_18(name: str, version: s
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     # An unsigned draft awaiting re-signoff (SIGNOFF.md *Pending re-signoff*) keeps its signed record here.
-    assert digest in _section() or pending_table_hashes().get(name) == digest, name
+    # Revision 51 (test_signoff_r51) signed the table again, its version and record unchanged.
+    assert (
+        digest in _section()
+        or pending_table_hashes().get(name) == digest
+        or R51_TABLE_HASHES.get(name, ("", ""))[1] == digest
+    ), name
 
 
 @pytest.mark.parametrize("lang", ["en", "ar", "ru"])

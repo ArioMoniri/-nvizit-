@@ -24,6 +24,7 @@ import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
 from signoff_pending import pending_section, pending_table_hashes
+from test_signoff_r51 import R51_TABLE_HASHES
 
 from onvizit_protocols import PackRegistry, SessionEngine, declined
 from onvizit_protocols.compiler import PackCompileError, compile_pack
@@ -336,6 +337,11 @@ def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None
         "revision": 33,
         "decision": 160,
     }
+    # Signed again in revision 51 (test_signoff_r51), its version and record unchanged.
+    if R51_TABLE_HASHES.get(name, ("", ""))[1] == sha256_file(path):
+        assert data["version"] == R51_TABLE_HASHES[name][0] == TABLE_VERSIONS[name]
+        assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `" in section
+        return
     if pending_table_hashes().get(name) == sha256_file(path):  # an unsigned draft awaiting re-signoff
         assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `" in section
         return
