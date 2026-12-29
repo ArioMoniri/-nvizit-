@@ -5,10 +5,10 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
-# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
-# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
-# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
-# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_pending/proxy_drafts.yaml until the owner signs them.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ru
@@ -29,7 +29,6 @@ items:
   abd_faint:
     label: Обморок при боли в животе или предобморочное состояние при вставании
     text: Вместе с болью в животе Вы теряли сознание или чувствовали, что вот-вот потеряете, когда вставали?
-    proxy: "Вместе с болью в животе пациент терял сознание или чувствовал, что вот-вот потеряет, когда вставал?"
     told: "Вы сказали, что при боли в животе теряли сознание или чувствовали, что вот-вот потеряете его, когда вставали. Это так?"
     told_proxy: "Вы сказали, что пациент при боли в животе терял сознание или чувствовал, что вот-вот потеряет его, когда вставал. Это так?"
     clarify: Во время боли Вы теряли сознание, или темнело в глазах так, будто Вы сейчас упадёте?

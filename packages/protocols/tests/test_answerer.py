@@ -595,3 +595,9 @@ def test_r31_a_child_hears_the_signed_sen_form_and_a_parent_the_siz_form(signed:
     # The RED core is always adult wording, addressed to the parent, whoever answers.
     core = an.select_wording(loc, item_id, key, "child", signed.answerer_wordings, red_core=True)
     assert core.text == pack.items[item_id].text_tr
+
+
+def test_only_child_colour_is_asked_of_the_parent_whoever_answers() -> None:
+    """C-MED (addendum 7): the audience "parent" for a child answering applies to ``child_colour`` only (the
+    owner's option (a)); every other item keeps the answerer's audience."""
+    assert an.PARENT_ONLY_ITEMS == frozenset({"child_colour"})

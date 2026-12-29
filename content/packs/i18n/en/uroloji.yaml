@@ -12,10 +12,10 @@
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
-# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
-# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
-# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
-# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_pending/proxy_drafts.yaml until the owner signs them.
 translation_version: 1
 pack_id: uroloji
 language: en
@@ -35,13 +35,11 @@ items:
   urinary_retention:
     label: Cannot pass urine
     text: Right now, do you need to pass urine but cannot pass any at all?
-    proxy: "Right now, does the patient need to pass urine but cannot pass any at all?"
     told: "You said that right now you cannot pass urine at all, although you want to. Is that right?"
     told_proxy: "You said that right now the patient cannot pass urine at all, although they want to. Is that right?"
   sudden_testicular_pain:
     label: Sudden pain in a testicle
     text: Do you have strong pain in one of your testicles that started suddenly?
-    proxy: "Does the patient say he has strong pain in one of his testicles that started suddenly?"
     told: "You said you have severe pain in one testicle that started suddenly. Is that right?"
     told_proxy: "You said the patient has severe pain in one testicle that started suddenly. Is that right?"
   fever_present:
@@ -69,15 +67,12 @@ items:
   uro_faint_standing:
     label: "Fainting or dizziness on standing up"
     text: "When you stand up, do you faint or feel dizzy?"
-    proxy: "When the patient stands up, do they faint or feel dizzy?"
   uro_no_fluids:
     label: "Cannot keep fluids down"
     text: "When you drink water or other fluids, do you vomit all of it?"
-    proxy: "When the patient drinks water or other fluids, do they vomit all of it?"
   uro_low_urine:
     label: "Passing very little urine"
     text: "In the last day, have you been passing much less urine than usual?"
-    proxy: "In the last day, has the patient been passing much less urine than usual?"
   priapism:
     label: "Painful erection that will not go down"
     text: "Do you have a painful erection that has lasted more than four hours and will not go down?"

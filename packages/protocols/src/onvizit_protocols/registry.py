@@ -27,6 +27,8 @@ from .i18n import (
     LanguageStatus,
     LocalizedPack,
     PackTranslation,
+    PendingProxy,
+    load_pending_proxy,
     load_translation,
     localize,
     translation_problems,
@@ -76,6 +78,7 @@ class PackRegistry:
         packs: dict[str, CompiledPack],
         specs: dict[str, PackSpec] | None = None,
         translations: dict[str, dict[str, PackTranslation]] | None = None,
+        pending_proxy: PendingProxy = frozenset(),
     ) -> None:
         self._packs = dict(sorted(packs.items()))
         #: The signed packs as loaded; ``_packs`` holds them with the signed structure revisions applied.
@@ -84,6 +87,9 @@ class PackRegistry:
         self._specs = dict(specs or {})
         found = translations or {}
         self._translations = {lang: dict(found.get(lang, {})) for lang in TRANSLATED_LANGUAGES}
+        #: C-MED ruling (i): the relative's lines whose translation waits for sign-off
+        #: (content/packs/i18n_pending/proxy_drafts.yaml).
+        self._pending_proxy = pending_proxy
         self._status = {lang: self._check_language(lang) for lang in LANGUAGES}
         self._signed_localized: dict[tuple[str, str], LocalizedPack] = {}
         self._localized: dict[tuple[str, str], LocalizedPack] = {}
@@ -143,7 +149,12 @@ class PackRegistry:
             packs[compiled.department_code] = compiled
         if not packs:
             raise PackCompileError(f"{directory}: no department packs found")
-        registry = cls(packs, specs, _load_translations(directory / "i18n"))
+        registry = cls(
+            packs,
+            specs,
+            _load_translations(directory / "i18n"),
+            load_pending_proxy(directory / "i18n_pending" / "proxy_drafts.yaml"),
+        )
         # content/phrases beside content/packs: the signed booth phrases (the told-confirm template).
         registry.phrases_dir = directory.parent / "phrases"
         # content/overlays beside content/packs: parent and child wordings, gated on their sign-off.
@@ -242,7 +253,7 @@ class PackRegistry:
             if tr is None:
                 problems.append(f"{lang}/{pack_id}: no translation")
             else:
-                problems += translation_problems(spec, tr)
+                problems += translation_problems(spec, tr, self._pending_proxy)
         problems += [f"{lang}/{p}: no Turkish pack of that id" for p in sorted(set(found) - set(self._specs))]
         complete = not problems
         reviewed = complete and all(t.reviewed for t in found.values())

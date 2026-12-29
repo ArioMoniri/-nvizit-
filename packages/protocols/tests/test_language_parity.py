@@ -255,9 +255,13 @@ R31_CHILD: dict[str, dict[str, str]] = {
 
 
 #: Child forms signed in Turkish only.
-#: C-FLOW v1.0.1 (C-MED draft 3, owner 2026-12-29): three child forms signed in Turkish only (child mode is
-#: Turkish only).
-TURKISH_ONLY = {"child_green_vomit", "child_face_swelling", "child_testicular_pain", "child_ingestion"}
+TURKISH_ONLY = {
+    "child_green_vomit",
+    # C-FLOW v1.0.1, C-MED draft 3 (owner 2026-12-29):
+    "child_face_swelling",  # draft 3 signed the Turkish form only (child mode runs in Turkish only).
+    "child_testicular_pain",  # draft 3 signed the Turkish form only (child mode runs in Turkish only).
+    "child_ingestion",  # draft 3 signed the Turkish form only (child mode runs in Turkish only).
+}
 #: Revision 31's child form of `child_bilious_vomit` (decision 191) is retired with its item by revision 38
 #: (decision 201): green vomit is asked once, by `child_green_vomit`.
 RETIRED_R38 = "child_bilious_vomit"

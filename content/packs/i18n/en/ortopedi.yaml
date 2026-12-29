@@ -7,10 +7,10 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
-# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
-# C-MED, 2026-12-29): the new `proxy` and `told_proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
-# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
-# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_pending/proxy_drafts.yaml until the owner signs them.
 translation_version: 1
 pack_id: ortopedi
 language: en
@@ -53,7 +53,6 @@ items:
   limb_cold_numb:
     label: Injured limb cold or numb
     text: Is the injured arm or leg cold, pale or numb?
-    proxy: "Is the patient's injured arm or leg cold, pale or numb?"
     told: "You said the injured arm or leg is cold, pale or has lost feeling. Is that right?"
     told_proxy: "You said the patient's injured arm or leg is cold, pale or has lost feeling. Is that right?"
   cannot_bear_weight:
@@ -67,7 +66,6 @@ items:
   bladder_bowel_change:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?
-    proxy: "Along with the back pain, has the patient started having new trouble holding in urine or stool?"
     told: "You said that, with your back pain, a new problem holding your urine or stool has started. Is that right?"
     told_proxy: "You said that, with the patient's back pain, a new problem holding urine or stool has started. Is that right?"
     clarify: Since your back pain started, have you had trouble holding it in when you need the toilet?
@@ -75,9 +73,7 @@ items:
   saddle_anaesthesia:
     label: Numbness in the saddle area
     text: Is there new numbness between your legs or in the area you sit on?
-    proxy: "Does the patient mention new numbness between the legs or in the area they sit on?"
     told: "You said you have new numbness between your legs or in the area you sit on. Is that right?"
-    told_proxy: "You said the patient has new numbness between the legs or in the area they sit on. Is that right?"
   leg_weakness:
     label: Leg weakness
     text: Do you have weakness in your legs?
@@ -87,9 +83,7 @@ items:
   weakness_progressive:
     label: Leg weakness getting worse
     text: Is the weakness in your leg getting worse?
-    proxy: "Is the weakness in the patient's leg getting worse?"
     told: "You said the weakness in your leg is getting worse. Is that right?"
-    told_proxy: "You said the weakness in the patient's leg is getting worse. Is that right?"
   fever:
     label: Fever with back pain
     text: Along with your back pain, do you have a fever, or have you had a fever in the last few days?

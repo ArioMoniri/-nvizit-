@@ -8,10 +8,10 @@
 # Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner signed 2026-12-26 via the orchestrator):
 # the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
 # decision 144 (to be reviewed by a native speaker); no other translated text changed.
-# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
-# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
-# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
-# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_pending/proxy_drafts.yaml until the owner signs them.
 translation_version: 1
 pack_id: kardiyoloji
 language: en
@@ -42,7 +42,6 @@ items:
   cp_rest_20min:
     label: Chest pain at rest for more than twenty minutes
     text: Did your chest pain start while you were resting and last more than twenty minutes?
-    proxy: "Did the patient's chest pain start while resting and last more than twenty minutes?"
     told: "You said your chest pain started while you were resting and lasted more than twenty minutes. Is that right?"
     told_proxy: "You said the patient's chest pain started while resting and lasted more than twenty minutes. Is that right?"
     told_duration: "You said your chest pain lasted more than twenty minutes. Did it start while you were resting?"
@@ -52,7 +51,6 @@ items:
   cp_cold_sweat:
     label: Cold sweat with chest pain
     text: Along with the chest pain, have you broken out in a cold sweat?
-    proxy: "Along with the chest pain, has the patient broken out in a cold sweat?"
     told: "You said you broke out in a cold sweat with your chest pain. Is that right?"
     told_proxy: "You said the patient broke out in a cold sweat with their chest pain. Is that right?"
     clarify: Did this sweating come with the pain, as a cold sweat that did not stop when you rested?
@@ -63,15 +61,12 @@ items:
   cp_breathless_rest:
     label: Breathlessness that does not go with rest
     text: Did this breathlessness go on even when you stopped and rested?
-    proxy: "Did the patient's breathlessness go on even when they stopped and rested?"
   cp_crescendo:
     label: Chest pain getting worse in recent weeks
     text: In recent weeks, has your chest pain started coming more often, or with less effort than before?
-    proxy: "Does the patient say that in recent weeks the chest pain has started coming more often, or with less effort than before?"
   syncope:
     label: Fainting
     text: In the last few days, have you fainted or passed out for a short time?
-    proxy: "In the last few days, has the patient fainted or passed out for a short time?"
     told: "You said that in the last few days you fainted or briefly passed out. Is that right?"
     told_proxy: "You said that in the last few days the patient fainted or briefly passed out. Is that right?"
     clarify: In the last few days, have you suddenly fallen down and lost consciousness?

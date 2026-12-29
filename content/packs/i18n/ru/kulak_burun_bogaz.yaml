@@ -7,10 +7,10 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
-# C-FLOW v1.0.1 proxy wording (C-MED drafts 1, 2 and 4; Turkish signed by the owner "Sign as drafted", relayed by
-# C-MED, 2026-12-29): the new `proxy` lines are AI drafts on the basis of decision 144 (AI translation, to be
-# reviewed by a native speaker), NOT YET SIGNED: awaiting the owner's sign-off with the pack hash (SIGNOFF.md, Pending
-# re-signoff); no other translated text changed. Drafts listed in c-flow-proxy-i18n-DRAFT.md for review.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_pending/proxy_drafts.yaml until the owner signs them.
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: ru
@@ -26,13 +26,11 @@ items:
   breathing_difficulty_noisy:
     label: Затруднённое или шумное дыхание
     text: Вам трудно дышать, или при вдохе слышен свистящий звук?
-    proxy: "Пациенту трудно дышать, или при вдохе слышен свистящий звук?"
     told: "Вы сказали, что Вам трудно дышать или при вдохе слышен свистящий звук. Это так?"
     told_proxy: "Вы сказали, что пациенту трудно дышать или при вдохе слышен свистящий звук. Это так?"
   cannot_swallow_saliva:
     label: Не получается проглотить слюну
     text: Вам трудно проглотить слюну, или она вытекает изо рта?
-    proxy: "Пациенту трудно проглотить слюну, или она вытекает изо рта?"
     told: "Вы сказали, что Вам трудно глотать слюну или она вытекает изо рта. Это так?"
     told_proxy: "Вы сказали, что пациенту трудно глотать слюну или она вытекает у него изо рта. Это так?"
   voice_change:

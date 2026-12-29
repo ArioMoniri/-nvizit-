@@ -1,0 +1,504 @@
+# C-FLOW v1.0.1: AI drafts (decision 144 basis: AI translation, to be reviewed by a native speaker) of the
+# relative's wording in en/ar/ru, NOT SIGNED. C-MED ruling (i), 2026-12-29: no unsigned medical text is ever shown,
+# so these lines are NOT in the live translation files and are never wired to a screen; a relative's session in
+# en/ar/ru shows the signed patient wording (v1.0.0 behaviour). The completeness check reads only the keys listed
+# here (`onvizit_protocols.i18n.load_pending_proxy`): a missing `proxy` / `told_proxy` line is accepted for exactly
+# these (language, pack, item, key) entries; any other missing line still fails. Awaiting the owner's sign-off.
+languages:
+  ar:
+    beyin_cerrahisi:
+      bladder_bowel_change:
+        proxy: مع ألم الظهر، هل بدأت لدى المريض مشكلة جديدة في التحكم بالبول أو البراز؟
+      saddle_anaesthesia:
+        proxy: هل يذكر المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها؟
+        told_proxy: ذكرتم أن لدى المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها. هل هذا صحيح؟
+      sudden_one_side_weakness:
+        proxy: هل أصيب المريض فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق؟
+      weakness_progressive:
+        proxy: هل يزداد الضعف في ساق المريض سوءًا؟
+        told_proxy: ذكرتم أن الضعف في ساق المريض يزداد تدريجيًا. هل هذا صحيح؟
+    common:
+      allergy_hives:
+        proxy: هل لدى المريض الآن شرى على جسمه، أي بقع بارزة تسبب الحكة؟
+      breathless_at_rest:
+        proxy: هل يجد المريض الآن صعوبة كبيرة في التنفس حتى وهو جالس؟
+      coughing_blood:
+        proxy: هل خرج دم من فم المريض أثناء السعال؟
+      severe_bleeding:
+        proxy: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسم المريض؟
+      sudden_face_swelling:
+        proxy: هل لدى المريض تورم بدأ فجأة في الوجه أو الشفتين أو اللسان؟
+    dahiliye:
+      abd_sudden_severe:
+        proxy: هل بدأ ألم البطن لدى المريض فجأة وهو شديد جدًا؟
+      blood_vomit_stool:
+        proxy: هل شوهد دم في قيء المريض، أو دم أو لون أسود قاتم في برازه؟
+      rapid_breathing:
+        proxy: هل كان المريض يتنفس بسرعة أو بعمق شديد في الأيام الأخيرة؟
+    ddx_abdominal_pain:
+      abd_faint:
+        proxy: مع ألم البطن، هل أُغمي على المريض، أو شعر بأنه سيُغمى عليه عند الوقوف؟
+    ddx_chest_pain:
+      cp_abrupt_tearing:
+        proxy: هل يقول المريض إن الألم بدأ فجأة وبشدة كبيرة، وإنه يشعر به كأنه تمزّق أو تقطّع؟
+    ddx_headache:
+      ha_fever_stiff_neck:
+        proxy: مع الصداع، هل لدى المريض حمّى، وهل الرقبة متيبّسة أو مؤلمة جدًا عند إمالة الرأس إلى الأمام؟
+      ha_thunderclap:
+        proxy: هل يقول المريض إن الصداع وصل إلى أشدّه في أقل من دقيقة؟
+    dermatoloji:
+      rash_fever_widespread:
+        proxy: هل لدى المريض حمّى مع طفح جلدي انتشر في أماكن كثيرة من جسمه؟
+      rash_with_mouth_eye_sores:
+        proxy: مع الطفح الجلدي لدى المريض، هل توجد تقرحات أو فقاعات في الفم أو العينين أو المنطقة التناسلية؟
+    dis_hekimligi:
+      face_neck_swelling_airway:
+        proxy: هل لدى المريض تورم في الوجه أو الرقبة مع صعوبة في البلع أو التنفس؟
+    endokrinoloji:
+      rapid_breathing:
+        proxy: هل كان المريض يتنفس بسرعة أو بعمق شديد في الأيام الأخيرة؟
+    enfeksiyon_hastaliklari:
+      fever_non_fading_rash:
+        proxy: مع الحمّى، هل لدى المريض طفح أرجواني لا يختفي عند الضغط عليه؟
+      fever_stiff_neck:
+        proxy: مع الحمّى، هل رقبة المريض متيبّسة بحيث يصعب عليه ثني الرأس إلى الأمام؟
+    fiziksel_tip_rehabilitasyon:
+      bladder_bowel_change:
+        proxy: مع ألم الظهر، هل بدأت لدى المريض مشكلة جديدة في التحكم بالبول أو البراز؟
+      saddle_anaesthesia:
+        proxy: هل يذكر المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها؟
+        told_proxy: ذكرتم أن لدى المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها. هل هذا صحيح؟
+      weakness_progressive:
+        proxy: هل يزداد الضعف في ساق المريض سوءًا؟
+        told_proxy: ذكرتم أن الضعف في ساق المريض يزداد تدريجيًا. هل هذا صحيح؟
+    gastroenteroloji:
+      abd_sudden_severe:
+        proxy: هل لدى المريض ألم شديد جدًا في البطن بدأ فجأة؟
+      blood_vomit_stool:
+        proxy: هل شوهد دم في قيء المريض، أو دم أو لون أسود قاتم في برازه؟
+    genel_cerrahi:
+      blood_vomit_stool:
+        proxy: هل شوهد دم في قيء المريض، أو دم أو لون أسود قاتم في برازه؟
+      rigid_abdomen:
+        proxy: هل بطن المريض صلب كاللوح؟
+      severe_pain_rigid_abdomen:
+        proxy: هل يقول المريض إن لديه ألمًا شديدًا جدًا في البطن؟
+      vomiting_blood:
+        proxy: هل تقيأ المريض دمًا، أو كان القيء داكنًا مثل تفل القهوة؟
+    goz_hastaliklari:
+      chemical_eye_injury:
+        proxy: هل دخلت إلى عين المريض مادة كيميائية، مثل المبيّض أو مزيل الكلس؟
+      painful_red_eye_vision:
+        proxy: مع الألم والاحمرار في عين المريض، هل تغيّرت رؤيته؟
+      sudden_vision_loss:
+        proxy: هل يقول المريض إنه فقد البصر فجأة في عين واحدة أو في العينين؟
+    hematoloji:
+      fever_after_chemo:
+        proxy: هل لدى المريض حمّى الآن، أو يشعر ببرد مع ارتجاف؟
+        told_proxy: ذكرتم أن لدى المريض الآن حمى، أو أنه يرتجف من البرد. هل هذا صحيح؟
+    kadin_dogum:
+      preg_fluid_leak:
+        proxy: هل ينزل من مهبل المريضة سائل يشبه الماء؟
+      preg_reduced_movements:
+        proxy: هل تقول المريضة إن حركة جنينها أصبحت أقل بوضوح من المعتاد؟
+      preg_severe_abdominal_pain:
+        proxy: هل يقول المريض إن لديه ألمًا شديدًا جدًا في البطن؟
+      preg_vaginal_bleeding:
+        proxy: هل يوجد الآن نزيف من مهبل المريضة؟
+    kalp_damar_cerrahisi:
+      cold_painful_limb:
+        proxy: هل لدى المريض ألم مفاجئ في الذراع أو الساق مع برودة أو شحوب أو خدر؟
+      tearing_chest_back_pain:
+        proxy: هل يقول المريض إن لديه ألمًا شديدًا جدًا كالتمزق في الصدر أو الظهر بدأ فجأة؟
+    kardiyoloji:
+      cp_breathless_rest:
+        proxy: هل استمر ضيق النفس لدى المريض حتى بعد أن توقف واستراح؟
+      cp_cold_sweat:
+        proxy: هل تصبّب من المريض عرق بارد مع ألم الصدر؟
+      cp_crescendo:
+        proxy: هل يقول المريض إن ألم صدره صار في الأسابيع الأخيرة يأتي أكثر من قبل، أو مع جهد أقل من قبل؟
+      cp_rest_20min:
+        proxy: هل بدأ ألم الصدر لدى المريض وهو في راحة واستمر أكثر من عشرين دقيقة؟
+      syncope:
+        proxy: هل أُغمي على المريض أو فقد الوعي لفترة قصيرة في الأيام الأخيرة؟
+    kulak_burun_bogaz:
+      breathing_difficulty_noisy:
+        proxy: هل يجد المريض صعوبة في التنفس، أو يصدر صوت يشبه الصفير عند الشهيق؟
+      cannot_swallow_saliva:
+        proxy: هل يجد المريض صعوبة في بلع لعابه، أو يسيل من فمه؟
+    noroloji:
+      bladder_bowel_change:
+        proxy: مع ألم الظهر، هل بدأت لدى المريض مشكلة جديدة في التحكم بالبول أو البراز؟
+      saddle_anaesthesia:
+        proxy: هل يذكر المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها؟
+        told_proxy: ذكرتم أن لدى المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها. هل هذا صحيح؟
+      sudden_one_side_weakness:
+        proxy: هل أصيب المريض فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق؟
+      sudden_speech_difficulty:
+        proxy: هل وجد المريض فجأة صعوبة في الكلام أو في فهم ما يُقال له؟
+      weakness_progressive:
+        proxy: هل يزداد الضعف في ساق المريض سوءًا؟
+        told_proxy: ذكرتم أن الضعف في ساق المريض يزداد تدريجيًا. هل هذا صحيح؟
+      worst_headache:
+        proxy: هل يقول المريض إن هذا الصداع هو أشد صداع مرّ به في حياته؟
+    ortopedi:
+      bladder_bowel_change:
+        proxy: مع ألم الظهر، هل بدأت لدى المريض مشكلة جديدة في التحكم بالبول أو البراز؟
+      limb_cold_numb:
+        proxy: هل الذراع أو الساق المصابة لدى المريض باردة أو شاحبة أو فاقدة للإحساس؟
+      saddle_anaesthesia:
+        proxy: هل يذكر المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها؟
+        told_proxy: ذكرتم أن لدى المريض خدرًا جديدًا بين الفخذين أو في المنطقة التي يجلس عليها. هل هذا صحيح؟
+      weakness_progressive:
+        proxy: هل يزداد الضعف في ساق المريض سوءًا؟
+        told_proxy: ذكرتم أن الضعف في ساق المريض يزداد تدريجيًا. هل هذا صحيح؟
+    tibbi_onkoloji:
+      fever_after_chemo:
+        proxy: هل لدى المريض حمّى الآن، أو يشعر ببرد مع ارتجاف؟
+        told_proxy: ذكرتم أن لدى المريض الآن حمى، أو أنه يرتجف من البرد. هل هذا صحيح؟
+    uroloji:
+      sudden_testicular_pain:
+        proxy: هل يقول المريض إن لديه ألمًا شديدًا بدأ فجأة في إحدى خصيتيه؟
+      urinary_retention:
+        proxy: هل يحتاج المريض إلى التبول الآن ولكنه لا يستطيع التبول إطلاقًا؟
+      uro_faint_standing:
+        proxy: عندما يقف المريض، هل يُغمى عليه أو يشعر بالدوخة؟
+      uro_low_urine:
+        proxy: في اليوم الأخير، هل يتبول المريض أقل بكثير من المعتاد؟
+      uro_no_fluids:
+        proxy: عندما يشرب المريض الماء أو سوائل أخرى، هل يتقيؤها كلها؟
+  en:
+    beyin_cerrahisi:
+      bladder_bowel_change:
+        proxy: Along with the back pain, has the patient started having new trouble holding in urine or stool?
+      saddle_anaesthesia:
+        proxy: Does the patient mention new numbness between the legs or in the area they sit on?
+        told_proxy: You said the patient has new numbness between the legs or in the area they sit on. Is that right?
+      sudden_one_side_weakness:
+        proxy: Has the patient suddenly had weakness or numbness on one side of the face, arm or leg?
+      weakness_progressive:
+        proxy: Is the weakness in the patient's leg getting worse?
+        told_proxy: You said the weakness in the patient's leg is getting worse. Is that right?
+    common:
+      allergy_hives:
+        proxy: Right now, does the patient have hives on the body, that is, itchy raised patches?
+      breathless_at_rest:
+        proxy: Right now, is it very hard for the patient to breathe even while sitting?
+      coughing_blood:
+        proxy: Has blood come from the patient's mouth when coughing?
+      severe_bleeding:
+        proxy: Right now, is there bleeding anywhere on the patient's body that will not stop?
+      sudden_face_swelling:
+        proxy: Does the patient have swelling of the face, lips or tongue that started suddenly?
+    dahiliye:
+      abd_sudden_severe:
+        proxy: Did the patient's tummy pain start suddenly, and is it very strong?
+      blood_vomit_stool:
+        proxy: Has blood been seen in the patient's vomit, or blood or a pitch-black colour in their stool?
+      rapid_breathing:
+        proxy: In the last few days, has the patient been breathing fast or very deeply?
+    ddx_abdominal_pain:
+      abd_faint:
+        proxy: With the tummy pain, did the patient faint, or feel faint on standing up?
+    ddx_chest_pain:
+      cp_abrupt_tearing:
+        proxy: Does the patient say the pain started suddenly and very strongly, and feels like tearing or ripping?
+    ddx_headache:
+      ha_fever_stiff_neck:
+        proxy: With the headache, does the patient have a fever, and is the neck stiff or very painful when bending
+          the head forward?
+      ha_thunderclap:
+        proxy: Does the patient say the headache reached its worst in less than a minute?
+    dermatoloji:
+      rash_fever_widespread:
+        proxy: Does the patient have a fever together with a rash that has spread over many parts of the body?
+      rash_with_mouth_eye_sores:
+        proxy: Along with the rash on the patient's skin, are there sores or blisters in the mouth, eyes or private
+          parts?
+    dis_hekimligi:
+      face_neck_swelling_airway:
+        proxy: Does the patient have swelling of the face or neck, together with trouble swallowing or breathing?
+    endokrinoloji:
+      rapid_breathing:
+        proxy: In the last few days, has the patient been breathing fast or very deeply?
+    enfeksiyon_hastaliklari:
+      fever_non_fading_rash:
+        proxy: Along with the fever, does the patient have a purplish rash that does not fade when pressed?
+      fever_stiff_neck:
+        proxy: Along with the fever, is the patient's neck stiff, so that bending the head forward is hard?
+    fiziksel_tip_rehabilitasyon:
+      bladder_bowel_change:
+        proxy: Along with the back pain, has the patient started having new trouble holding in urine or stool?
+      saddle_anaesthesia:
+        proxy: Does the patient mention new numbness between the legs or in the area they sit on?
+        told_proxy: You said the patient has new numbness between the legs or in the area they sit on. Is that right?
+      weakness_progressive:
+        proxy: Is the weakness in the patient's leg getting worse?
+        told_proxy: You said the weakness in the patient's leg is getting worse. Is that right?
+    gastroenteroloji:
+      abd_sudden_severe:
+        proxy: Does the patient have very strong tummy pain that started suddenly?
+      blood_vomit_stool:
+        proxy: Has blood been seen in the patient's vomit, or blood or a pitch-black colour in their stool?
+    genel_cerrahi:
+      blood_vomit_stool:
+        proxy: Has blood been seen in the patient's vomit, or blood or a pitch-black colour in their stool?
+      rigid_abdomen:
+        proxy: Is the patient's tummy hard like a board?
+      severe_pain_rigid_abdomen:
+        proxy: Does the patient say they have very strong pain in the tummy?
+      vomiting_blood:
+        proxy: Has the patient vomited blood, or was the vomit dark like coffee grounds?
+    goz_hastaliklari:
+      chemical_eye_injury:
+        proxy: Has a chemical, for example bleach or a limescale remover, got into the patient's eye?
+      painful_red_eye_vision:
+        proxy: Along with pain and redness in the patient's eye, has their sight changed?
+      sudden_vision_loss:
+        proxy: Does the patient say they suddenly lost sight in one or both eyes?
+    hematoloji:
+      fever_after_chemo:
+        proxy: Does the patient have a fever right now, or are they shivering with cold?
+        told_proxy: You said the patient has a fever right now, or is shivering with cold. Is that right?
+    kadin_dogum:
+      preg_fluid_leak:
+        proxy: Is a watery fluid coming from the patient's vagina?
+      preg_reduced_movements:
+        proxy: Does the patient say her baby is moving clearly less than usual?
+      preg_severe_abdominal_pain:
+        proxy: Does the patient say they have very strong pain in the tummy?
+      preg_vaginal_bleeding:
+        proxy: Is there any bleeding from the patient's vagina right now?
+    kalp_damar_cerrahisi:
+      cold_painful_limb:
+        proxy: Does the patient have sudden pain in an arm or leg, together with coldness, paleness or numbness?
+      tearing_chest_back_pain:
+        proxy: Does the patient say they have very strong, tearing pain in the chest or back that started suddenly?
+    kardiyoloji:
+      cp_breathless_rest:
+        proxy: Did the patient's breathlessness go on even when they stopped and rested?
+      cp_cold_sweat:
+        proxy: Along with the chest pain, has the patient broken out in a cold sweat?
+      cp_crescendo:
+        proxy: Does the patient say that in recent weeks the chest pain has started coming more often, or with less
+          effort than before?
+      cp_rest_20min:
+        proxy: Did the patient's chest pain start while resting and last more than twenty minutes?
+      syncope:
+        proxy: In the last few days, has the patient fainted or passed out for a short time?
+    kulak_burun_bogaz:
+      breathing_difficulty_noisy:
+        proxy: Is the patient having trouble breathing, or is there a whistling sound when they breathe in?
+      cannot_swallow_saliva:
+        proxy: Is the patient finding it hard to swallow their saliva, or is it dribbling from the mouth?
+    noroloji:
+      bladder_bowel_change:
+        proxy: Along with the back pain, has the patient started having new trouble holding in urine or stool?
+      saddle_anaesthesia:
+        proxy: Does the patient mention new numbness between the legs or in the area they sit on?
+        told_proxy: You said the patient has new numbness between the legs or in the area they sit on. Is that right?
+      sudden_one_side_weakness:
+        proxy: Has the patient suddenly had weakness or numbness on one side of the face, arm or leg?
+      sudden_speech_difficulty:
+        proxy: Has the patient suddenly had trouble speaking or understanding what is said to them?
+      weakness_progressive:
+        proxy: Is the weakness in the patient's leg getting worse?
+        told_proxy: You said the weakness in the patient's leg is getting worse. Is that right?
+      worst_headache:
+        proxy: Does the patient say this headache is the worst headache they have ever had?
+    ortopedi:
+      bladder_bowel_change:
+        proxy: Along with the back pain, has the patient started having new trouble holding in urine or stool?
+      limb_cold_numb:
+        proxy: Is the patient's injured arm or leg cold, pale or numb?
+      saddle_anaesthesia:
+        proxy: Does the patient mention new numbness between the legs or in the area they sit on?
+        told_proxy: You said the patient has new numbness between the legs or in the area they sit on. Is that right?
+      weakness_progressive:
+        proxy: Is the weakness in the patient's leg getting worse?
+        told_proxy: You said the weakness in the patient's leg is getting worse. Is that right?
+    tibbi_onkoloji:
+      fever_after_chemo:
+        proxy: Does the patient have a fever right now, or are they shivering with cold?
+        told_proxy: You said the patient has a fever right now, or is shivering with cold. Is that right?
+    uroloji:
+      sudden_testicular_pain:
+        proxy: Does the patient say he has strong pain in one of his testicles that started suddenly?
+      urinary_retention:
+        proxy: Right now, does the patient need to pass urine but cannot pass any at all?
+      uro_faint_standing:
+        proxy: When the patient stands up, do they faint or feel dizzy?
+      uro_low_urine:
+        proxy: In the last day, has the patient been passing much less urine than usual?
+      uro_no_fluids:
+        proxy: When the patient drinks water or other fluids, do they vomit all of it?
+  ru:
+    beyin_cerrahisi:
+      bladder_bowel_change:
+        proxy: Появились ли у пациента вместе с болью в пояснице новые трудности с удержанием мочи или стула?
+      saddle_anaesthesia:
+        proxy: Говорит ли пациент о новом онемении между ног или в области, на которой он сидит?
+        told_proxy: Вы сказали, что у пациента появилось онемение в промежности или в области, на которой он сидит.
+          Это так?
+      sudden_one_side_weakness:
+        proxy: Была ли у пациента внезапная слабость или онемение с одной стороны лица, руки или ноги?
+      weakness_progressive:
+        proxy: Слабость в ноге у пациента постепенно усиливается?
+        told_proxy: Вы сказали, что слабость в ноге у пациента всё усиливается. Это так?
+    common:
+      allergy_hives:
+        proxy: Есть ли у пациента сейчас на теле крапивница, то есть зудящие волдыри?
+      breathless_at_rest:
+        proxy: Пациенту сейчас очень трудно дышать, даже когда он сидит?
+      coughing_blood:
+        proxy: Была ли у пациента кровь изо рта при кашле?
+      severe_bleeding:
+        proxy: Есть ли у пациента сейчас где-нибудь на теле кровотечение, которое не останавливается?
+      sudden_face_swelling:
+        proxy: Есть ли у пациента внезапно появившийся отёк лица, губ или языка?
+    dahiliye:
+      abd_sudden_severe:
+        proxy: Боль в животе у пациента началась внезапно и она очень сильная?
+      blood_vomit_stool:
+        proxy: Замечали ли кровь в рвоте пациента, или кровь либо чёрный как дёготь цвет стула?
+      rapid_breathing:
+        proxy: В последние дни пациент дышал часто или очень глубоко?
+    ddx_abdominal_pain:
+      abd_faint:
+        proxy: Вместе с болью в животе пациент терял сознание или чувствовал, что вот-вот потеряет, когда вставал?
+    ddx_chest_pain:
+      cp_abrupt_tearing:
+        proxy: Говорит ли пациент, что боль началась внезапно и очень сильно и ощущается как разрывающая или раздирающая?
+    ddx_headache:
+      ha_fever_stiff_neck:
+        proxy: Вместе с головной болью у пациента есть температура, и шея напряжена или очень болит, когда он наклоняет
+          голову вперёд?
+      ha_thunderclap:
+        proxy: Говорит ли пациент, что головная боль стала самой сильной меньше чем за минуту?
+    dermatoloji:
+      rash_fever_widespread:
+        proxy: Есть ли у пациента температура вместе с сыпью, которая распространилась по многим частям тела?
+      rash_with_mouth_eye_sores:
+        proxy: Вместе с сыпью на коже есть ли у пациента язвочки или пузыри во рту, в глазах или в интимной области?
+    dis_hekimligi:
+      face_neck_swelling_airway:
+        proxy: Есть ли у пациента отёк лица или шеи вместе с затруднённым глотанием или дыханием?
+    endokrinoloji:
+      rapid_breathing:
+        proxy: В последние дни пациент дышал часто или очень глубоко?
+    enfeksiyon_hastaliklari:
+      fever_non_fading_rash:
+        proxy: Вместе с температурой есть ли у пациента багровая сыпь, которая не бледнеет при надавливании?
+      fever_stiff_neck:
+        proxy: Вместе с температурой есть ли у пациента напряжение шеи, так что ему трудно наклонить голову вперёд?
+    fiziksel_tip_rehabilitasyon:
+      bladder_bowel_change:
+        proxy: Появились ли у пациента вместе с болью в пояснице новые трудности с удержанием мочи или стула?
+      saddle_anaesthesia:
+        proxy: Говорит ли пациент о новом онемении между ног или в области, на которой он сидит?
+        told_proxy: Вы сказали, что у пациента появилось онемение в промежности или в области, на которой он сидит.
+          Это так?
+      weakness_progressive:
+        proxy: Слабость в ноге у пациента постепенно усиливается?
+        told_proxy: Вы сказали, что слабость в ноге у пациента всё усиливается. Это так?
+    gastroenteroloji:
+      abd_sudden_severe:
+        proxy: Есть ли у пациента очень сильная боль в животе, которая началась внезапно?
+      blood_vomit_stool:
+        proxy: Замечали ли кровь в рвоте пациента, или кровь либо чёрный как дёготь цвет стула?
+    genel_cerrahi:
+      blood_vomit_stool:
+        proxy: Замечали ли кровь в рвоте пациента, или кровь либо чёрный как дёготь цвет стула?
+      rigid_abdomen:
+        proxy: Живот у пациента твёрдый, как доска?
+      severe_pain_rigid_abdomen:
+        proxy: Говорит ли пациент, что у него очень сильная боль в животе?
+      vomiting_blood:
+        proxy: Была ли у пациента рвота кровью, или рвота была тёмной, как кофейная гуща?
+    goz_hastaliklari:
+      chemical_eye_injury:
+        proxy: Попало ли пациенту в глаз химическое вещество, например отбеливатель или средство от накипи?
+      painful_red_eye_vision:
+        proxy: Вместе с болью и покраснением глаза изменилось ли у пациента зрение?
+      sudden_vision_loss:
+        proxy: Говорит ли пациент, что внезапно потерял зрение на одном или обоих глазах?
+    hematoloji:
+      fever_after_chemo:
+        proxy: Есть ли у пациента сейчас температура, или его знобит?
+        told_proxy: Вы сказали, что у пациента сейчас температура или его знобит. Это так?
+    kadin_dogum:
+      preg_fluid_leak:
+        proxy: Подтекает ли у пациентки из влагалища жидкость, похожая на воду?
+      preg_reduced_movements:
+        proxy: Говорит ли пациентка, что её ребёнок шевелится заметно меньше, чем обычно?
+      preg_severe_abdominal_pain:
+        proxy: Говорит ли пациент, что у него очень сильная боль в животе?
+      preg_vaginal_bleeding:
+        proxy: Есть ли у пациентки сейчас кровотечение из влагалища?
+    kalp_damar_cerrahisi:
+      cold_painful_limb:
+        proxy: Есть ли у пациента внезапная боль в руке или ноге вместе с похолоданием, бледностью или онемением?
+      tearing_chest_back_pain:
+        proxy: Говорит ли пациент, что у него очень сильная, разрывающая боль в груди или спине, которая началась
+          внезапно?
+    kardiyoloji:
+      cp_breathless_rest:
+        proxy: Эта одышка у пациента продолжалась, даже когда он остановился и отдохнул?
+      cp_cold_sweat:
+        proxy: Был ли у пациента холодный пот вместе с болью в груди?
+      cp_crescendo:
+        proxy: Говорит ли пациент, что за последние недели боль в груди стала возникать чаще или при меньшей нагрузке,
+          чем раньше?
+      cp_rest_20min:
+        proxy: Боль в груди у пациента началась в покое и длилась дольше двадцати минут?
+      syncope:
+        proxy: В последние дни пациент терял сознание, хотя бы ненадолго?
+    kulak_burun_bogaz:
+      breathing_difficulty_noisy:
+        proxy: Пациенту трудно дышать, или при вдохе слышен свистящий звук?
+      cannot_swallow_saliva:
+        proxy: Пациенту трудно проглотить слюну, или она вытекает изо рта?
+    noroloji:
+      bladder_bowel_change:
+        proxy: Появились ли у пациента вместе с болью в пояснице новые трудности с удержанием мочи или стула?
+      saddle_anaesthesia:
+        proxy: Говорит ли пациент о новом онемении между ног или в области, на которой он сидит?
+        told_proxy: Вы сказали, что у пациента появилось онемение в промежности или в области, на которой он сидит.
+          Это так?
+      sudden_one_side_weakness:
+        proxy: Была ли у пациента внезапная слабость или онемение с одной стороны лица, руки или ноги?
+      sudden_speech_difficulty:
+        proxy: Было ли так, что пациенту вдруг стало трудно говорить или понимать, что ему говорят?
+      weakness_progressive:
+        proxy: Слабость в ноге у пациента постепенно усиливается?
+        told_proxy: Вы сказали, что слабость в ноге у пациента всё усиливается. Это так?
+      worst_headache:
+        proxy: Говорит ли пациент, что эта головная боль — самая сильная из всех, что у него были?
+    ortopedi:
+      bladder_bowel_change:
+        proxy: Появились ли у пациента вместе с болью в пояснице новые трудности с удержанием мочи или стула?
+      limb_cold_numb:
+        proxy: Травмированная рука или нога у пациента холодная, бледная или онемевшая?
+      saddle_anaesthesia:
+        proxy: Говорит ли пациент о новом онемении между ног или в области, на которой он сидит?
+        told_proxy: Вы сказали, что у пациента появилось онемение в промежности или в области, на которой он сидит.
+          Это так?
+      weakness_progressive:
+        proxy: Слабость в ноге у пациента постепенно усиливается?
+        told_proxy: Вы сказали, что слабость в ноге у пациента всё усиливается. Это так?
+    tibbi_onkoloji:
+      fever_after_chemo:
+        proxy: Есть ли у пациента сейчас температура, или его знобит?
+        told_proxy: Вы сказали, что у пациента сейчас температура или его знобит. Это так?
+    uroloji:
+      sudden_testicular_pain:
+        proxy: Говорит ли пациент, что у него сильная боль в одном из яичек, которая началась внезапно?
+      urinary_retention:
+        proxy: Пациенту сейчас нужно помочиться, но совсем не получается?
+      uro_faint_standing:
+        proxy: Когда пациент встаёт, он теряет сознание или у него кружится голова?
+      uro_low_urine:
+        proxy: За последние сутки пациент мочится намного меньше обычного?
+      uro_no_fluids:
+        proxy: Когда пациент пьёт воду или другую жидкость, у него всё выходит со рвотой?
+pending_version: 1

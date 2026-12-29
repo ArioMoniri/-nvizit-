@@ -35,6 +35,9 @@ __all__ = [
     "LocalClip",
     "LocalizedPack",
     "PackTranslation",
+    "PENDING_PROXY_KEYS",
+    "PendingProxy",
+    "load_pending_proxy",
     "load_translation",
     "localize",
     "localized_clip",
@@ -142,14 +145,45 @@ def load_translation(path: Path) -> PackTranslation:
     return PackTranslation.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
+#: C-MED ruling (i), 2026-12-29: the relative's lines whose translation may be missing while its draft
+#: waits for the owner's sign-off (a relative's session shows the signed patient wording instead, as in
+#: v1.0.0). Only these keys, and only for the (language, pack, item) entries listed in
+#: ``content/packs/i18n_pending/proxy_drafts.yaml``.
+PENDING_PROXY_KEYS = ("proxy", "told_proxy")
+#: (language, pack_id, item_id, key) of each pending relative's line.
+PendingProxy = frozenset[tuple[str, str, str, str]]
+
+
+def load_pending_proxy(path: Path) -> PendingProxy:
+    """The (language, pack_id, item_id, key) entries of ``content/packs/i18n_pending/proxy_drafts.yaml``
+    (empty when absent). Only the keys are read: the draft texts there are never shown."""
+    if not path.is_file():
+        return frozenset()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    out: set[tuple[str, str, str, str]] = set()
+    for lang, packs in (raw.get("languages") or {}).items():
+        for pack_id, items in packs.items():
+            for item_id, keys in items.items():
+                for key in keys:
+                    if lang not in TRANSLATED_LANGUAGES or key not in PENDING_PROXY_KEYS:
+                        raise ValueError(
+                            f"pending_proxy: {lang}/{pack_id}/{item_id}/{key} is not a relative's line"
+                        )
+                    out.add((lang, pack_id, item_id, key))
+    return frozenset(out)
+
+
 def _diff(where: str, want: Iterable[str], have: Iterable[str]) -> list[str]:
     want_s, have_s = set(want), set(have)
     out = [f"{where}: missing '{k}'" for k in sorted(want_s - have_s)]
     return out + [f"{where}: unknown '{k}'" for k in sorted(have_s - want_s)]
 
 
-def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
-    """Why ``tr`` is not a complete, current translation of ``spec`` (empty when it is)."""
+def translation_problems(
+    spec: PackSpec, tr: PackTranslation, pending: PendingProxy = frozenset()
+) -> list[str]:
+    """Why ``tr`` is not a complete, current translation of ``spec`` (empty when it is). A relative's line
+    listed in ``pending`` (:func:`load_pending_proxy`) may be missing; nothing else may."""
     where = f"{tr.language}/{tr.pack_id}"
     problems: list[str] = []
     if tr.pack_id != spec.pack_id:
@@ -203,6 +237,8 @@ def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
                 t.told_proxy_restated is not None,
             ),
         ):
+            if has_tr and not has_t and (tr.language, tr.pack_id, item.id, name) in pending:
+                continue  # C-MED ruling (i): the relative's line waits; the patient wording shows
             if has_tr != has_t:
                 problems.append(f"{iw}: {name} {'missing' if has_tr else 'not in the Turkish pack'}")
         if len(item.text_variants or ()) != len(t.variants or ()):

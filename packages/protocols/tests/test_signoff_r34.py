@@ -25,8 +25,10 @@ from eventlog import Log
 from onvizit_protocols import PackRegistry, SessionEngine, previsit
 from onvizit_protocols.dsl import PackSpec
 from onvizit_protocols.frontier import red_rule_inputs
-from onvizit_protocols.i18n import load_translation, source_sha256, translation_problems
+from onvizit_protocols.i18n import load_pending_proxy, load_translation, source_sha256, translation_problems
 from onvizit_protocols.triage import evaluate
+
+PENDING = load_pending_proxy(REPO_PACKS / "i18n_pending" / "proxy_drafts.yaml")
 
 REG = PackRegistry.load(REPO_PACKS)
 ENGINE = SessionEngine(REG)
@@ -254,7 +256,8 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
         assert "Re-pinned to pack revision 34 (owner decision 155, 2026-12-22)" in raw, lang
         tr = load_translation(path)
         assert tr.source_sha256 == source_sha256(spec), lang
-        assert translation_problems(spec, tr) == [], lang
+        # C-MED ruling (i), 2026-12-29: the relative's lines listed as pending may be missing, nothing else.
+        assert translation_problems(spec, tr, PENDING) == [], lang
 
 
 def test_signoff_records_revision_34() -> None:

@@ -214,11 +214,10 @@ def test_a4_no_new_translated_text(lang: str) -> None:
     assert common["red_scripts"]["s_red_cough"] == gogus["red_scripts"]["s_red_chest"]
     assert common["red_scripts"]["s_red_cough"] == common["red_scripts"]["s_red_allergy"]
     # The coughing-blood text is unchanged from the last signed gogus translation (git history pin).
-    # + rev 33 (decision 160); + C-FLOW v1.0.1 `proxy` (AI draft awaiting the owner's sign-off).
-    assert set(common["items"]["coughing_blood"]) - {"told", "told_proxy", "proxy"} == {
+    assert set(common["items"]["coughing_blood"]) - {"told", "told_proxy"} == {
         "label",
         "text",
-    }
+    }  # + rev 33 (decision 160)
 
 
 def test_a5_the_optional_alert_rows_are_not_built() -> None:

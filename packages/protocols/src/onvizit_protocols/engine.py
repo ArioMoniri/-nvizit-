@@ -445,7 +445,8 @@ class _Acc:
     #: The patient-only items the ``handover`` screen carries now (set by ``_derive``; empty: none due).
     handover_due: tuple[str, ...] = ()
     #: Patient-only items that became due after the handover was settled (declined or returned): never put
-    #: on the relative's screen; the staff read the unasked line for each (``handover.unasked_lines``).
+    #: on the relative's screen; the staff read the unasked line for each (``handover.unasked_lines``). In
+    #: an en/ar/ru visit (no signed handover screen) the patient-only items asked as in v1.0.0.
     handover_late: list[str] = field(default_factory=list)
     #: C-FLOW v1.0.1 (``harm_words``): item → the ``harm_words_told`` that stated it (first only).
     harm_told: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -2690,6 +2691,14 @@ class SessionEngine:
         (``acc.handover_due``); once the handover is settled, one that becomes due later is kept in
         ``acc.handover_late`` (never asked on the device; the staff read the unasked line)."""
         acc.handover_due = ()
+        if acc.language != "tr":
+            # C-MED ruling (i), 2026-12-29: the handover screen and its buttons are signed in Turkish only.
+            # In en/ar/ru the patient-only items go as in v1.0.0 (asked in the visit's order, the signed
+            # patient wording), and the staff read the Turkish unasked line for each of them.
+            for i in frontier.eligible:
+                if i in PATIENT_ONLY_ITEMS and i not in acc.handover_late:
+                    acc.handover_late.append(i)
+            return frontier
         if acc.handover == "open":
             left = tuple(i for i in acc.handover_items if i not in acc.answers and i not in acc.skipped)
             if left:
@@ -2759,7 +2768,7 @@ class SessionEngine:
     @staticmethod
     def _handover_view(acc: _Acc, screen: str) -> dict[str, Any] | None:
         """``EngineState.handover`` (C-FLOW v1.0.1): None in every visit that never reached a handover."""
-        if not acc.proxy or (acc.handover is None and screen != "handover"):
+        if not acc.proxy or (acc.handover is None and screen != "handover" and not acc.handover_late):
             return None
         view: dict[str, Any] = {
             "state": acc.handover,
@@ -3180,8 +3189,8 @@ class SessionEngine:
             )
         assert item_id is not None, "the question screen implies a non-empty frontier"
         item = pack.items[item_id]
-        text_key, clarified = self._text_key(acc, pack, item_id)
         loc = self._localized(pack.department_code, acc.language)
+        text_key, clarified = self._text_key(acc, pack, item_id, loc)
         told = self._told(acc, pack, item_id, loc)
         # RB-47: the one place a wording is picked for who answers. With no answerer chosen this is the
         # signed wording, byte for byte.
@@ -3297,7 +3306,9 @@ class SessionEngine:
         return text if text in SIGNED_TR else None  # only the signed table's words (C-MED gate 3f.2e)
 
     @staticmethod
-    def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:
+    def _text_key(
+        acc: _Acc, pack: CompiledPack, item_id: str, loc: LocalizedPack | None = None
+    ) -> tuple[str, bool]:
         """The clip key of the wording to show and whether it is a rephrasing ("Anlamadım").
 
         Pack revision 15: the first "not understood" shows the plain-language wording
@@ -3314,10 +3325,13 @@ class SessionEngine:
             if simple and (times == 1 or not clarify):
                 return f"item:{item_id}:simple", True
             return f"clarify:{item_id}", True
-        if acc.proxy and f"item:{item_id}:proxy" in pack.clips:
+        clips = pack.clips if loc is None else loc.clips
+        if acc.proxy and f"item:{item_id}:proxy" in clips:
             # Pack revision 20 (sign-off item 7): a relative types for the patient: the signed
             # third-person wording of the same question ("Hastanın yaşı kaç?"). Pack revision 23: before
             # a variant, which addresses the patient ("Anne ya da babanızda …"; none has a relative's form).
+            # C-MED ruling (i), 2026-12-29: only where the session language has that wording signed; else
+            # the signed patient wording of that language, as in v1.0.0.
             return f"item:{item_id}:proxy", False
         answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
         for n, variant in enumerate(pack.variants.get(item_id, ())):
