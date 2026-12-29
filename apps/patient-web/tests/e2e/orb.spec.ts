@@ -171,14 +171,15 @@ test("onboarding: the orb wipe between the T.C., appointment and verification pa
   await page.context().close();
 });
 
-test("consent: an onboarding page, so it arrives with the wipe and has the halo around its card", async ({ browser }) => {
+// Owner, v1.0.1 (952c76540, confirmed "Yes, remove it"): the consent card has no halo band around it.
+test("consent: an onboarding page, so it arrives with the wipe; its card has no halo", async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await open(browser, { scenario: { resumeAt: "consent", presentation: {} } });
   await page.goto("/");
   await expect(page.locator('.pw-screen[data-screen="consent"]')).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".pw-panel > .ob-halo--panel[data-hollow]")).toHaveCount(1);
+  await expect(page.locator(".pw-panel .ob-halo--panel")).toHaveCount(0);
   await expect(page.getByTestId("orb-wipe")).toHaveCount(1);
-  await expectNoAxeViolations(page, "consent with the halo");
+  await expectNoAxeViolations(page, "consent");
   await page.context().close();
 });
 
