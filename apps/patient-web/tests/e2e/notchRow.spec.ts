@@ -130,6 +130,13 @@ for (const size of SIZES) {
         await page.touchscreen.tap(f2!.x + f2!.width / 2, f2!.y + f2!.height / 2);
       }
       await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
+      // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
+      // the held moments below rewind the island to each point of its time, so they are not lost
+      const early = await page.evaluate(() => {
+        const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        return turn ? turn.scrollHeight - turn.clientHeight : 0;
+      });
+      await page.waitForTimeout(800);
       const at: Record<string, Read> = {};
       for (const f of [0.1, 0.3, 0.5, 0.7]) {
         await hold(page, f);
@@ -144,7 +151,7 @@ for (const size of SIZES) {
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit } })}`);
       for (const [f, r] of Object.entries(at)) {
         expect(r.row, `${f}: in the row`).toBe(true);
         expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);

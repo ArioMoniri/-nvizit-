@@ -202,13 +202,17 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     const lane = window.setTimeout(free, ms);
     // In the gap, the words only where the open pill fits it; otherwise the check alone.
     const fits = (w: number) => gap === null || w <= gap + 0.5;
-    // Its own width, unclamped by the gap (the gap's max-width would hide that it does not fit).
+    // The width of what it shows, unclamped by the gap (the gap's max-width would hide that it does not fit): in
+    // place, a section's moment shows its line and the answer's words step aside (notch.css), and the words that do
+    // not show must not count.
     const natural = () => {
       const was = c.style.maxWidth;
       c.style.maxWidth = "none";
-      const w = c.offsetWidth;
+      const cs = getComputedStyle(c);
+      const part = c.querySelector<HTMLElement>(c.dataset.tier ? ".sg-won" : ".nh");
+      const w = part ? part.scrollWidth + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : c.offsetWidth;
       c.style.maxWidth = was;
-      return w;
+      return Math.max(w, COMPACT_W_REM * (parseFloat(cs.fontSize) || 16));
     };
     // In the gap, a row that changes while it is out (a longer section name in the capsule) is measured again: a
     // gap grown too narrow for the open pill turns it into the check alone, in place, for the rest of its time.
