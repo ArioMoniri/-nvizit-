@@ -23,6 +23,8 @@ const SIZES = [
   { name: "landscape kiosk 1920x1080", width: 1920, height: 1080 },
 ];
 const SHOTS = "notch-row-shots";
+/** The dock's "answer by typing" key, as each language names it (src/i18n). */
+const TYPE_KEY = { tr: "Yazarak yanıtla", ar: "أجيبوا بالكتابة", ru: "Ответить текстом" } as const;
 const CLEAR = 8;
 
 const number = (id: string, text: string, label: string, unit: string) => ({
@@ -65,7 +67,6 @@ const read = (page: Page) =>
       .map(({ o, b }) => ({ c: (o as HTMLElement).className.toString().split(" ").slice(0, 2).join("."), dx: Math.round(Math.max(b.left - r.right, r.left - b.right)) }))
       .filter((x) => x.dx < clear + 40);
     const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
-    const nb = n.querySelector<HTMLElement>(".nb");
     const say = document.querySelector<HTMLElement>(".sg-say");
     return {
       line: document.querySelector(".sg-say .sg-line")?.textContent ?? "",
@@ -77,7 +78,16 @@ const read = (page: Page) =>
       sayTop: say ? say.getBoundingClientRect().top : -1,
       hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
       // the words of the open island cut by its own box (a label too long for the gap would be)
-      cut: n.classList.contains("is-compact") ? 0 : Math.max(0, n.scrollWidth - n.clientWidth - 1, nb && getComputedStyle(nb).display !== "none" ? nb.scrollWidth - nb.clientWidth - 1 : 0),
+      // its words cut: in the part that shows (the answer's words or the section's line share one cell; the faded one does not count)
+      cut: n.classList.contains("is-compact")
+        ? 0
+        : Math.max(
+            0,
+            ...[...n.querySelectorAll<HTMLElement>(".nh, .sg-won")]
+              .filter((p) => parseFloat(getComputedStyle(p).opacity) > 0.05 && getComputedStyle(p).display !== "none")
+              .flatMap((p) => [p, ...p.querySelectorAll<HTMLElement>("b, small, span")])
+              .map((e) => e.scrollWidth - e.clientWidth - 1),
+          ),
       fit: stage.style.getPropertyValue("--say-fit") || "1",
       off: Math.round((r.left + r.right) / 2 - parseFloat(stage.style.getPropertyValue("--isl-c") || "0")),
       gap: parseFloat(stage.style.getPropertyValue("--isl-w") || "0"),
@@ -127,8 +137,11 @@ for (const size of SIZES) {
       // past the first question (the fixture may re-ask the second when it reads the digits differently)
       await expect(page.locator(".sg-line")).not.toContainText(t.q1.slice(0, 12), { timeout: 30_000 });
       if (!(await page.locator(".sg-dock.is-kb .sg-osk").isVisible())) {
-        const f2 = await page.locator(".sg-field").boundingBox();
-        await page.touchscreen.tap(f2!.x + f2!.width / 2, f2!.y + f2!.height / 2);
+        const f2 = page.locator(".sg-field");
+        if (await f2.isVisible()) {
+          const b2 = await f2.boundingBox();
+          await page.touchscreen.tap(b2!.x + b2!.width / 2, b2!.y + b2!.height / 2);
+        } else await page.locator(`.sg-dock button[aria-label="${TYPE_KEY[lang]}"]`).first().click({ timeout: 10_000 });
       }
       await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
       // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
@@ -160,8 +173,8 @@ for (const size of SIZES) {
         // its words wholly in (the open hold, 0.3-0.68 of its time): never cut by its own box
         if (f === "0.5") expect(r.cut, `${f}: its words never cut`).toBe(0);
         expect(Math.abs(r.sayTop - after.sayTop), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
-        // the question whole (frames where her line is still changing to it, e.g. "Teşekkürler." first, are logged only)
-        if (r.line === after.line) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
+        // the question whole on frames showing the question (her lead line before it, e.g. "Teşekkürler.", is logged only)
+        if (r.line.includes(t.q2.slice(0, 10))) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
       }
       expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
       await ctx.close();

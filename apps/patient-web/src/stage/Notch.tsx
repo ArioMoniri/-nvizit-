@@ -208,7 +208,8 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       if (gap === null) return false;
       const part = c.querySelector<HTMLElement>(c.dataset.tier ? ".sg-won" : ".nh");
       const over = (n: Element | null | undefined) => !!n && n.scrollWidth > n.clientWidth + 1;
-      return over(c) || over(part) || [...(part?.children ?? [])].some(over) || [...(part?.querySelectorAll("b, small, span") ?? [])].some(over);
+      // only the part that shows (the other shares its cell, faded out, and may be wider)
+      return over(part) || [...(part?.children ?? [])].some(over) || [...(part?.querySelectorAll("b, small, span") ?? [])].some(over);
     };
     // In the gap, a row that changes while it is out (a longer section name in the capsule) is measured again: a
     // gap grown too narrow for the open pill turns it into the check alone, in place, for the rest of its time.
