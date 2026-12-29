@@ -1,0 +1,148 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
+
+/**
+ * v1.0.1 (owner, option A "centre it in the free gap"; C-MED's pin): typing on a landscape screen, the answer's
+ * island stands centred in the top row's free gap, 8 px clear of every control and the Vivax mark, and her words
+ * never step down for it, so the question above the keyboard sheet never moves and is never cut (C-UI traces
+ * 52626474723, 52628942231: the lane under the row cost her words about 115 px and sent the fit to its floor).
+ * Two typed number questions in a row: the first answered on the on-screen keyboard, the island opens while the
+ * second question's keyboard is up. Held still at each moment of its morph, measured, and shot (demo fixture only).
+ */
+const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
+const TEXT: Record<"tr" | "ar" | "ru", { q1: string; q2: string; unit: string }> = {
+  tr: { q1: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz.", q2: "Günde kaç kez oluyor?", unit: "ay" },
+  ar: { q1: "قبل كم شهرًا تقريبًا بدأت الشكوى؟ إن كانت أكثر من سنة، يمكنكم ذكرها بالسنوات.", q2: "كم مرة يحدث ذلك في اليوم؟", unit: "شهر" },
+  ru: { q1: "Примерно сколько месяцев назад это началось? Если больше года, можно назвать срок в годах.", q2: "Сколько раз в день это бывает?", unit: "месяцев" },
+};
+const SIZES = [
+  { name: "landscape kiosk 1280x800", width: 1280, height: 800 },
+  { name: "landscape kiosk 1280x900", width: 1280, height: 900 },
+  { name: "laptop 1440x900", width: 1440, height: 900 },
+  { name: "landscape kiosk 1920x1080", width: 1920, height: 1080 },
+];
+const SHOTS = "notch-row-shots";
+const CLEAR = 8;
+
+const number = (id: string, text: string, label: string, unit: string) => ({
+  item_id: id,
+  kind: "number",
+  label_tr: label,
+  text_tr: text,
+  options: [],
+  unit: { code: "month", text_tr: unit },
+  allow_skip: true,
+  allow_unknown: true,
+  tier: "T2",
+  clip_url: null,
+  group_id: null,
+});
+
+/** Holds every animation of the island at fraction `f` of its time (null: plays on). */
+const hold = (page: Page, f: number | null) =>
+  page.evaluate((f) => {
+    for (const a of document.querySelector(".sg-notch")?.getAnimations({ subtree: true }) ?? []) {
+      if (f === null) {
+        a.play();
+        continue;
+      }
+      a.pause();
+      a.currentTime = Number(a.effect?.getComputedTiming().endTime ?? 0) * f;
+    }
+  }, f);
+
+type Read = { row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+const read = (page: Page) =>
+  page.evaluate((clear): Read => {
+    const stage = document.querySelector<HTMLElement>(".stg")!;
+    const n = document.querySelector<HTMLElement>(".sg-chip.sg-notch")!;
+    const r = n.getBoundingClientRect();
+    const others = [...(document.querySelector(".sg-top")?.children ?? []), ...document.querySelectorAll(".vx-corner")];
+    const near = others
+      .map((o) => ({ o, b: o.getBoundingClientRect() }))
+      .filter(({ b }) => b.width > 0 && b.bottom > r.top && b.top < r.bottom)
+      .map(({ o, b }) => ({ c: (o as HTMLElement).className.toString().split(" ").slice(0, 2).join("."), dx: Math.round(Math.max(b.left - r.right, r.left - b.right)) }))
+      .filter((x) => x.dx < clear + 40);
+    const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+    const nb = n.querySelector<HTMLElement>(".nb");
+    const say = document.querySelector<HTMLElement>(".sg-say");
+    return {
+      row: stage.hasAttribute("data-isl-row"),
+      compact: n.classList.contains("is-compact"),
+      shows: parseFloat(getComputedStyle(n).opacity) > 0.05 && r.width > 0,
+      notch: [r.left, r.top, r.right, r.bottom].map(Math.round),
+      near,
+      sayTop: say ? say.getBoundingClientRect().top : -1,
+      hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
+      // the words of the open island cut by its own box (a label too long for the gap would be)
+      cut: nb && !n.classList.contains("is-compact") && getComputedStyle(nb).display !== "none" ? Math.max(0, nb.scrollWidth - nb.clientWidth - 1) : 0,
+      fit: stage.style.getPropertyValue("--say-fit") || "1",
+    };
+  }, CLEAR);
+
+for (const size of SIZES) {
+  for (const lang of ["tr", "ar", "ru"] as const) {
+    test(`island in the top row's free gap while typing: ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        HTMLMediaElement.prototype.play = function () {
+          return Promise.reject(new DOMException("forced failure (e2e)", "NotSupportedError"));
+        };
+      });
+      const t = TEXT[lang];
+      const api = new FixtureApi({
+        resumeAt: "question_1",
+        firstQuestion: number("onset_months_count", t.q1, "Şikâyetin başlangıç zamanı", t.unit),
+        secondQuestion: number("episodes_per_day", t.q2, "Günlük tekrar sayısı", t.unit),
+        presentation: { host: { intro_lines: [] } },
+        collected: true,
+        language: lang as Lang,
+      } as Scenario);
+      await api.install(page);
+      await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+      await page.goto("/");
+      await expect(page.locator(".sg-line")).toContainText(t.q1.slice(0, 12), { timeout: 60_000 });
+      const field = page.locator(".sg-field");
+      await expect(field).toBeVisible({ timeout: 30_000 });
+      const fb = await field.boundingBox();
+      await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
+      for (const k of ["1", "2"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
+      await page.locator(".sg-dock.is-kb .sg-key--pri").click();
+      // the second question with the keyboard up (tapped again if the sheet went down with the first answer)
+      await expect(page.locator(".sg-line")).toContainText(t.q2.slice(0, 10), { timeout: 30_000 });
+      if (!(await page.locator(".sg-dock.is-kb .sg-osk").isVisible())) {
+        const f2 = await page.locator(".sg-field").boundingBox();
+        await page.touchscreen.tap(f2!.x + f2!.width / 2, f2!.y + f2!.height / 2);
+      }
+      await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
+      const at: Record<string, Read> = {};
+      for (const f of [0.1, 0.3, 0.5, 0.7]) {
+        await hold(page, f);
+        await page.waitForTimeout(60);
+        at[f] = await read(page);
+        if (f === 0.5) {
+          mkdirSync(SHOTS, { recursive: true });
+          await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}.png` });
+        }
+      }
+      await hold(page, null);
+      await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
+      await page.waitForTimeout(400);
+      const after = await read(page);
+      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit } })}`);
+      for (const [f, r] of Object.entries(at)) {
+        expect(r.row, `${f}: in the row`).toBe(true);
+        for (const x of r.near) expect(x.dx, `${f}: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
+        expect(r.cut, `${f}: its words never cut`).toBe(0);
+        expect(Math.abs(r.sayTop - after.sayTop), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
+        expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
+      }
+      expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
+      await ctx.close();
+    });
+  }
+}
