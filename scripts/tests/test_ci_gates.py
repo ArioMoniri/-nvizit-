@@ -147,11 +147,11 @@ def test_the_api_suite_runs_in_shards_and_one_job_gates_the_combined_coverage(jo
 
 
 def test_a_hung_package_job_stops_and_protocols_must_conclude(jobs: dict[str, Any]) -> None:
-    """The per-package job has a time cap well above the slowest package (protocols, up to 41 min), and a
+    """The per-package job has a time cap well above the slowest package (protocols, up to 50 min), and a
     protocols job cut off by it fails the run instead of reading as cancelled."""
     python = jobs["python"]
     assert "protocols" in python["strategy"]["matrix"]["package"]
-    assert python["timeout-minutes"] >= 82, "at least 2x the slowest package's recent time"
+    assert python["timeout-minutes"] >= 100, "at least 2x the slowest package's recent time"
     guard = jobs["protocols-concluded"]
     assert guard["needs"] == "python" and guard["if"] == "always()"
     assert guard["permissions"] == {"actions": "read"}

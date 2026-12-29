@@ -100,10 +100,10 @@ jobs:
   python:
     name: python (${{ matrix.package }})
     runs-on: ubuntu-24.04
-    # A hung test (a ctl test waiting on a child that never answers) costs 90 minutes, not the 6-hour runner
-    # cap. 90 is over 2x the slowest package seen (python (protocols): 41 min on a kit run); "protocols
+    # A hung test (a ctl test waiting on a child that never answers) costs 120 minutes, not the 6-hour runner
+    # cap. 120 is over 2x the slowest package seen (python (protocols): 50 min on a train run); "protocols
     # concluded" below fails the run if protocols is ever cut off instead of passing or failing.
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
