@@ -1,0 +1,38 @@
+# PROOF ONLY (C-UI): the island in the top row's free gap while typing on a landscape screen (owner, v1.0.1, option A), claude/v101-notch-gap, demo fixture only. Stills TR/AR/RU at four landscape sizes, the unit test. Never merged.
+name: nrow-proof
+on:
+  push:
+    branches: [claude/v101-notch-gap-stills-proof]
+permissions:
+  contents: read
+jobs:
+  stills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: unit
+        working-directory: apps/patient-web
+        run: npx vitest run tests/unit/notchRow.test.ts tests/unit/boothPolish.test.tsx
+      - name: stills
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/notchRow.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off
+          echo "RESULT exit=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notch-row-stills
+          path: |
+            apps/patient-web/notch-row-shots
+            apps/patient-web/test-results
+          retention-days: 1
