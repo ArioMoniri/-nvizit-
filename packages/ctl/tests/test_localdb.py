@@ -213,7 +213,16 @@ def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigter
     )  # fmt: skip
     try:
         assert keeper.stdout is not None
-        said = keeper.stdout.readline()  # the boot is done once it says so; then it keeps the container
+        import threading
+
+        box: list[str] = []
+        reader = threading.Thread(target=lambda: box.append(keeper.stdout.readline()), daemon=True)
+        reader.start()
+        reader.join(timeout=120)
+        if not box:
+            _debug_dump(keeper, path, cfg)
+            pytest.fail("DEBUG: no first line from boot --foreground within 120 s")
+        said = box[0]  # the boot is done once it says so; then it keeps the container
         assert said.startswith("started (supervisor pid"), said
         first = supervisor.supervisor_pid(cfg.run_dir)
         assert cli.main(["--config", str(path), "stop"]) == 0  # maintenance: the pod stops ...
@@ -231,6 +240,71 @@ def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigter
             keeper.kill()
         cli.main(["--config", str(path), "stop"])
         _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) is None)
+        _kill_leftover_supervisor(cfg)
+
+
+def _kill_leftover_supervisor(cfg) -> None:  # type: ignore[no-untyped-def]
+    pid_file = cfg.run_dir / supervisor.PID_FILE
+    try:
+        pid = int(pid_file.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except OSError:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _debug_dump(keeper, path, cfg) -> None:  # type: ignore[no-untyped-def]
+    """DEBUG ONLY: what the child and the pod show when the first line does not come."""
+    import shutil
+
+    def say(title: str, body: object) -> None:
+        sys.__stderr__.write(f"\n===== DEBUG {title} =====\n{body}\n")
+        sys.__stderr__.flush()
+
+    say("python", f"{sys.version} PYTHONUNBUFFERED={os.environ.get('PYTHONUNBUFFERED')!r}")
+    say("env facts", {k: os.environ.get(k) for k in ("CI", "PYTHONIOENCODING", "COVERAGE_PROCESS_START", "PYTEST_XDIST_WORKER")})
+    say("euid is root", os.geteuid() == 0)
+    say("keeper poll before signal", keeper.poll())
+    say("supervisor_pid(run_dir) at timeout", supervisor.supervisor_pid(cfg.run_dir))
+    try:
+        say("run_dir listing", sorted(p.name for p in cfg.run_dir.iterdir()))
+    except OSError as exc:
+        say("run_dir listing", exc)
+    pid_file = cfg.run_dir / supervisor.PID_FILE
+    say("pid file", pid_file.read_text() if pid_file.exists() else "(missing)")
+    sup_out = cfg.log_dir / "supervisor.out"
+    say("supervisor.out (tail 80)", "\n".join(sup_out.read_text(errors="replace").splitlines()[-80:]) if sup_out.exists() else "(missing)")
+    try:
+        say("log_dir listing", sorted(p.name for p in cfg.log_dir.iterdir()))
+    except OSError as exc:
+        say("log_dir listing", exc)
+    try:
+        say("ps", subprocess.run(["ps", "-eo", "pid,ppid,pgid,stat,etime,args"], capture_output=True, text=True, timeout=10).stdout)
+    except Exception as exc:  # noqa: BLE001
+        say("ps", exc)
+    if shutil.which("docker"):
+        try:
+            say("docker ps -a", subprocess.run(["docker", "ps", "-a"], capture_output=True, text=True, timeout=20).stdout)
+        except Exception as exc:  # noqa: BLE001
+            say("docker ps -a", exc)
+    else:
+        say("docker", "not on PATH")
+    say("config used (non-secret lines)", "\n".join(l for l in path.read_text().splitlines() if l.strip() and not l.lstrip().startswith("#") and "secret" not in l.lower() and "key" not in l.lower()))
+    # SIGTERM lets _keep exit normally, which flushes whatever stdout buffer the child held.
+    keeper.send_signal(signal.SIGTERM)
+    try:
+        out, _ = keeper.communicate(timeout=150)
+        say("keeper output after SIGTERM (exit %s)" % keeper.returncode, out)
+    except subprocess.TimeoutExpired:
+        keeper.kill()
+        out, _ = keeper.communicate()
+        say("keeper output after SIGKILL", out)
+    say("supervisor_pid(run_dir) after keeper exit", supervisor.supervisor_pid(cfg.run_dir))
 
 
 @pytest.mark.skipif(not os.environ.get("ONVIZIT_TEST_PG"), reason="needs ONVIZIT_TEST_PG")
