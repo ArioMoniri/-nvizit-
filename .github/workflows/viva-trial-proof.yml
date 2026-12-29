@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): «Terleme» layout box per frame to the tap, then a settled re-tap in the stage happy path: trial merge (4600fdacc) x4, HF2 (04fbf4a8e) and bundle12 (1f30258e2) x2 each, one runner each. Never merged.
+# PROOF ONLY (C-VIVA): the report pill draft (1edd6fa56): designRegression in every size and language (normal mode), symmetryLogo, and a check of the pill on every look (on screen, clear of the corner, no taller than its row, at most two lines). Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,30 +6,27 @@ on:
 permissions:
   contents: read
 jobs:
-  tap:
+  design:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f, n: 5 }
-          - { ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda, n: 4 }
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
-        with: { ref: "${{ matrix.ref }}", path: app }
-      - run: python3 proof/.github/proof/inject9.py app/apps/patient-web/tests/e2e/stage.spec.ts
+        with: { ref: 1edd6fa563e82f2d951b64c2adb622414ee544da, path: app }
+      - run: python3 proof/.github/proof/inject10.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: happy path traced
+      - name: units for the changed css
+        working-directory: app/apps/patient-web
+        run: npx vitest run tests/unit/chat.test.tsx tests/unit/boothPolish.test.tsx tests/unit/glisseMaterial.test.ts 2>&1 | tail -6
+      - name: designRegression (all sizes and languages, normal), symmetryLogo
         working-directory: app/apps/patient-web
         run: |
           set +e
-          npx playwright test tests/e2e/stage.spec.ts -g "stage happy path" --repeat-each=${{ matrix.n }} --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | grep -E "BOXTRACE| ✘ | ✓ |[0-9]+ (passed|failed)"
+          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts tests/e2e/symmetryLogo.spec.ts -g "(-normal ›|motion|symmetric)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ |^\s+\+\s+\"|[0-9]+ (passed|failed|flaky|skipped)" | sed -E 's/\\"[^\\]*\\"/"…"/g'
           true
