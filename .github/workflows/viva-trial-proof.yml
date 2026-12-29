@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): which of the trial merge's new CI failures bundle12 brings by itself: the same specs on bundle12 alone (1f30258e2) and on the trial merge (4600fdacc). Never merged.
+# PROOF ONLY (C-VIVA): what the settle guard sees at the tap on «Terleme» in the stage happy path: trial merge (4600fdacc) x4, HF2 (04fbf4a8e) and bundle12 (1f30258e2) x2 each, one runner each. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,25 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
-  specs:
+  tap:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        ref: [1f30258e27e45e040cff5668591c8b9b2abc9bbc, 4600fdacc5717bf3b1337edf11a3726e2c77191f]
+        include:
+          - { ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f, n: 4 }
+          - { ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda, n: 2 }
+          - { ref: 1f30258e27e45e040cff5668591c8b9b2abc9bbc, n: 2 }
     steps:
       - uses: actions/checkout@v5
+        with: { path: proof }
+      - uses: actions/checkout@v5
         with: { ref: "${{ matrix.ref }}", path: app }
+      - run: python3 proof/.github/proof/inject7.py app/apps/patient-web/tests/e2e/stage.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: the specs
+      - name: happy path traced
         working-directory: app/apps/patient-web
         run: |
           set +e
-          npx playwright test tests/e2e/designRegression.spec.ts tests/e2e/symmetryLogo.spec.ts tests/e2e/glisseGlow.spec.ts tests/e2e/orb.spec.ts tests/e2e/stage.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ |^\s+\+\s+\"|[0-9]+ (passed|failed|flaky|skipped)" | sed -E 's/\\"[^\\]*\\"/"…"/g'
+          npx playwright test tests/e2e/stage.spec.ts -g "stage happy path" --repeat-each=${{ matrix.n }} --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | grep -E "TAPTRACE| ✘ | ✓ |[0-9]+ (passed|failed)"
           true
