@@ -4,6 +4,7 @@ the data directory from creation to backup and restore."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import queue
 import signal
@@ -223,7 +224,9 @@ def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigter
         try:
             said = lines.get(timeout=180)
         except queue.Empty:
-            pytest.fail("boot --foreground said nothing within 180 s")
+            pytest.fail(
+                "boot --foreground said nothing within 180 s\n" + _what_the_boot_left(keeper, lines, cfg)
+            )
         assert said.startswith("started (supervisor pid"), said
         first = supervisor.supervisor_pid(cfg.run_dir)
         assert cli.main(["--config", str(path), "stop"]) == 0  # maintenance: the pod stops ...
@@ -239,8 +242,37 @@ def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigter
     finally:
         if keeper.poll() is None:
             keeper.kill()
+            keeper.wait(timeout=30)
         cli.main(["--config", str(path), "stop"])
-        _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) is None)
+        if not _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) is None, timeout=30.0):
+            pid = supervisor.supervisor_pid(cfg.run_dir)
+            if pid is not None:  # its own session (start_new_session): its processes go with it
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(pid, signal.SIGKILL)
+
+
+def _what_the_boot_left(keeper: subprocess.Popen[str], lines: queue.Queue[str], cfg: config.Bootstrap) -> str:
+    """For a boot that never said it started (the pod runs the same command, so it may be a real boot
+    fault): stop the keeper, then all it wrote, the supervisor's log and the run folder."""
+    keeper.terminate()  # past the boot, SIGTERM stops the pod in order and exits
+    try:
+        keeper.wait(timeout=150)
+    except subprocess.TimeoutExpired:
+        keeper.kill()
+        keeper.wait(timeout=30)
+    try:
+        first = lines.get(timeout=10)  # the reader's line, once the pipe is closed
+    except queue.Empty:
+        first = ""
+    rest = keeper.stdout.read() if keeper.stdout is not None else ""
+    log = cfg.log_dir / "supervisor.out"
+    log_text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "(none)\n"
+    run = sorted(p.name for p in cfg.run_dir.iterdir()) if cfg.run_dir.is_dir() else []
+    return (
+        f"--- boot --foreground output (exit {keeper.returncode}) ---\n{first}{rest}"
+        f"--- var/log/supervisor.out ---\n{log_text}"
+        f"--- run folder: {run}"
+    )
 
 
 @pytest.mark.skipif(not os.environ.get("ONVIZIT_TEST_PG"), reason="needs ONVIZIT_TEST_PG")
