@@ -157,7 +157,10 @@ def _module_installed(name: str) -> bool:
 
 
 def _say(text: str) -> None:
+    # Flushed: under a pipe (a container log, a supervisor, a test) stdout is block-buffered, and
+    # `boot --foreground` then stays up, so an unflushed "started" line would never be seen.
     sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    sys.stdout.flush()
 
 
 def _warn(text: str) -> None:
