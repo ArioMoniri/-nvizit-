@@ -1,0 +1,43 @@
+# PROOF ONLY (C-UI): per-frame kb-fit inputs (KB-IN) in the centred AR test on claude/v101-keyfrost 696e5a013, frost gated and forced on, and HF2 04fbf4a8e, one runner, run in turn: what moves when her words collapse late (C-VIVA run 52624475417: 8-9/16 collapse on the trial line, 1/16 on HF2). Never merged.
+name: kin2-proof
+on:
+  push:
+    branches: [claude/v101-keyfrost-kin-proof]
+permissions:
+  contents: read
+jobs:
+  trio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: HF2's copy (04fbf4a8e), whole tree
+        run: |
+          cp .github/kin2-patch.py "$RUNNER_TEMP/kin2-patch.py"
+          git worktree add -q "$RUNNER_TEMP/hf2" 04fbf4a8e
+      - name: keyfrost build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+          python3 "$RUNNER_TEMP/kin2-patch.py" apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts
+      - name: HF2 build
+        run: |
+          cd "$RUNNER_TEMP/hf2"
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          python3 "$RUNNER_TEMP/kin2-patch.py" apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts
+      - name: in turn, centred AR x6
+        run: |
+          for i in 1 2 3 4 5 6; do
+            for w in gated on hf2; do
+              d="$GITHUB_WORKSPACE"; kf=""; [ "$w" = hf2 ] && d="$RUNNER_TEMP/hf2"; [ "$w" = on ] && kf=on
+              echo "KIN-RUN $i $w"
+              (cd "$d/apps/patient-web" && KF="$kf" npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "centred: (landscape kiosk 1920x1080|laptop 1440x900), ar" --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 | sed "s/^/KIN $i $w | /") || echo "RESULT kin-$i-$w=$?"
+            done
+          done
+          echo "RESULT done"
