@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): trial merge (4600fdacc) against HF2 alone (04fbf4a8e) on ONE runner, alternating, kbQuestionVisible centred AR x many, workers 1. Never merged.
+# PROOF ONLY (C-VIVA): what the typing fit reads from page load (the screen coming in, before the tap), trial merge (4600fdacc) and HF2 alone (04fbf4a8e) on ONE runner, alternating. Spec trace injected into the checked-out copies only. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,14 +6,18 @@ on:
 permissions:
   contents: read
 jobs:
-  pair:
+  entry:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
+        with: { path: proof }
+      - uses: actions/checkout@v5
         with: { ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f, path: trial }
       - uses: actions/checkout@v5
         with: { ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda, path: hf2 }
+      - name: entry trace injected into the checked-out kbQuestionVisible specs only
+        run: for d in trial hf2; do python3 proof/.github/proof/inject3.py $d/apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts; done
       - uses: pnpm/action-setup@v4
         with: { package_json_file: trial/package.json }
       - uses: actions/setup-node@v4
@@ -25,11 +29,10 @@ jobs:
       - name: alternate, 6 rounds
         run: |
           set +e
-          G='centred: (landscape kiosk 1920x1080|landscape kiosk 1280x800|laptop 1440x900), ar'
+          G='centred: (laptop 1440x900|landscape kiosk 1920x1080), ar'
           for r in 1 2 3 4 5 6; do
             for d in trial hf2; do
               out=$(cd $d/apps/patient-web && npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "$G" --repeat-each=2 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 || true)
-              echo "$out" | grep -E "KBQ-TRACE" | sed "s/^/ROUND $r $d | /"
-              echo "$out" | grep -E " ✘ |[0-9]+ (passed|failed)" | sed "s/^/ROUND $r $d | /"
+              echo "$out" | grep -E "KBQ-TRACE|KBQ-ENTRY|KBQ-E | ✘ |[0-9]+ (passed|failed)" | sed "s/^/ROUND $r $d | /"
             done
           done
