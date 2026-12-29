@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): report pill, AR 1080x1920 settle check: A and C, no wait and 2.5 s wait before each look, x2. Round 2: C pushes her words down by its second row on a portrait kiosk and keeps the phone as A; the check now covers the speaker chip, her words, the Vivax mark, the keys and a cut key. A, B, C at 1080x1920 and 360x640 in AR, TR, RU. Never merged.
+# PROOF ONLY (C-VIVA): the report pill, owner's pick C (140f4526f) against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,31 +6,34 @@ on:
 permissions:
   contents: read
 jobs:
-  stills:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: [140f4526f0be1cfa1bfa0f350208bef39ad5d023, 9011ce9f5a0cccedd473981aef7a315cf5a2e78f]
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
-        with: { ref: 1edd6fa563e82f2d951b64c2adb622414ee544da, path: app }
-      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject14.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject16.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
+        with: { ref: "${{ matrix.sha }}", path: app }
+      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: three versions
+      - name: the layout specs
         working-directory: app/apps/patient-web
         run: |
           set +e
-          for v in A C; do for w in 0 2500; do
-            RPV=$v RPWAIT=$w DESIGN_FULL=1 DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots/$v-$w npx playwright test tests/e2e/designRegression.spec.ts -g "1080x1920-ar-normal consent" --repeat-each=2 --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ | ✓ |[0-9]+ (passed|failed)" | sed "s/^/$v w$w | /"
-          done; done
+          npx playwright test tests/e2e/symmetryLogo.spec.ts tests/e2e/kbQuestionVisible.spec.ts tests/e2e/mapReplayKey.spec.ts tests/e2e/ownerDoctorQuestion.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ |[0-9]+ (passed|failed|flaky|skipped)|^\s+(Error|Expected|Received)" | head -80
           true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rp-stills
-          path: shots/*/booth/*/18-*.png
-          retention-days: 7
+      - name: designRegression, every size and language, normal
+        working-directory: app/apps/patient-web
+        run: |
+          set +e
+          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(-normal |motion)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ |[0-9]+ (passed|failed|flaky|skipped)|MAPQ" | head -900
+          true
