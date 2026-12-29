@@ -121,7 +121,7 @@ def test_the_signed_rows() -> None:
         assert validate_table(tables[name], reg.pack(name)) == [], name
     for name in R51_TABLE_HASHES:  # "nefesim kesil" is in no alert row of these tables
         for row in yaml.safe_load((DECISION / f"{name}.yaml").read_text(encoding="utf-8"))["alerts"]:
-            assert "nefesim kesil" not in row["cues"], name
+            assert not any("nefesim kesil" in cue for cue in row["cues"]), name
 
 
 def test_gogus_hastaliklari_keeps_its_signed_nefesim_kesil_cue() -> None:
