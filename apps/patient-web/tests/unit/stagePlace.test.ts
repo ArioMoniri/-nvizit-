@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MANIFEST } from "@/stage/mascot";
-import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, RETURN_MARGIN, stillGone, wordsFirst, wordsSqueezed, type Anchors, type Box, type Spot } from "@/stage/place";
+import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, RETURN_MARGIN, STILL_SHRINK, stillBox, stillGone, wordsFirst, wordsSqueezed, type Anchors, type Box, type Spot } from "@/stage/place";
 
 const host = MANIFEST.characters.host;
 const phone = { width: 390, height: 844 };
@@ -281,5 +281,36 @@ describe("the words come first (a short screen)", () => {
     expect(wordsFirst(p, host, hair - 1, 0, 160, 160)).toBe(false);
     expect(wordsFirst(p, host, hair - 1, 0, 160, 160, true)).toBe(true);
     expect(wordsFirst(p, host, hair - RETURN_MARGIN - 1, 0, 160, 160, true)).toBe(false);
+  });
+});
+
+describe("her still layout box (the no-shift glide)", () => {
+  const rest = (size: number, left = 100, top = 50) => ({ left, top, size });
+  it("is laid out at the first rest, and holds while she moves within the layout", () => {
+    const b = stillBox(null, rest(400), 1440, 900, false);
+    expect(b).toEqual({ left: 100, top: 50, size: 400, W: 1440, H: 900, kb: false });
+    expect(stillBox(b, rest(350, 300, 200), 1440, 900, false)).toBe(b);
+    expect(stillBox(b, rest(400.4, 120, 60), 1440, 900, false)).toBe(b);
+  });
+  it("grows with a larger rest, and is laid out again in another viewport", () => {
+    const b = stillBox(null, rest(400), 1440, 900, false);
+    expect(stillBox(b, rest(420), 1440, 900, false).size).toBe(420);
+    expect(stillBox(b, rest(300), 1280, 800, false)).toEqual({ left: 100, top: 50, size: 300, W: 1280, H: 800, kb: false });
+  });
+  it("is laid out again when the typing layout starts or ends (936 px for her 362 px at 1440x900, entry trace 52444730612)", () => {
+    const first = stillBox(null, rest(936, 526, 36), 1440, 900, false);
+    const typing = stillBox(first, rest(362, 1135, 523), 1440, 900, true);
+    expect(typing).toEqual({ left: 1135, top: 523, size: 362, W: 1440, H: 900, kb: true });
+    expect(stillBox(typing, rest(936, 526, 36), 1440, 900, false).size).toBe(936);
+  });
+  it("is laid out again when her rest falls well below it, and never stays several times her size", () => {
+    const b = stillBox(null, rest(800), 1920, 1080, false);
+    expect(stillBox(b, rest(800 * STILL_SHRINK + 1), 1920, 1080, false)).toBe(b);
+    expect(stillBox(b, rest(800 * STILL_SHRINK - 1), 1920, 1080, false).size).toBe(800 * STILL_SHRINK - 1);
+    let s = stillBox(null, rest(1123), 1920, 1080, false);
+    for (const z of [1000, 900, 800, 700, 594]) {
+      s = stillBox(s, rest(z), 1920, 1080, false);
+      expect(s.size).toBeLessThan(z / STILL_SHRINK);
+    }
   });
 });

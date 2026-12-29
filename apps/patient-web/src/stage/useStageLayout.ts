@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
 import { bmShort, KB_STILL, kbInitial, kbStep } from "./kbFit";
-import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, stillGone, wordsFirst, wordsSqueezed, type Box, type LeftFor } from "./place";
+import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, stillBox, stillGone, wordsFirst, wordsSqueezed, type Box, type LeftFor, type StillBox } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
 const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
@@ -40,7 +40,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   // her words' width when bmShort last measured: a column still sliding in wraps them into more lines than they keep
   const bmW = useRef(-1);
   /** Her figure's still layout box (left, top, size, measured in this viewport): see `glide` below. */
-  const still = useRef<{ left: number; top: number; size: number; W: number; H: number } | null>(null);
+  const still = useRef<StillBox | null>(null);
   /** She left the screen for her words (wordsFirst) in this viewport and on this screen (`key`): see `gone` below. */
   const left = useRef<LeftFor | null>(null);
   const keyNow = useRef(key);
@@ -302,9 +302,9 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       // Another viewport, or a larger rest, lays the box out again. In the video hand-over she stands at the corner
       // (the .sg-rest--mini probe); he takes the place the peek gives.
       const size = pr.right - pr.left;
-      const b0 = still.current;
-      if (!b0 || b0.W !== W || b0.H !== H || size > b0.size + 0.5) still.current = { left: pr.left, top: pr.top, size, W, H };
-      const b = still.current!;
+      // laid out again when the typing layout starts or ends, or her rest falls well below it (place.ts stillBox)
+      still.current = stillBox(still.current, { left: pr.left, top: pr.top, size }, W, H, el.dataset.kb !== undefined);
+      const b = still.current;
       const host = p.mode === "rest" ? { left: pr.left, top: pr.top, size } : { left: p.x - p.size / 2, top: p.y, size: p.size };
       const mini = el.dataset.stage === "hv" ? el.querySelector<HTMLElement>(".sg-rest--mini") : null;
       const m = mini ? box(mini) : null;

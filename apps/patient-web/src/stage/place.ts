@@ -243,3 +243,22 @@ export const stillGone = (peek: string | undefined, left: LeftFor | null, W: num
 
 export const wordsSqueezed = (need: number, room: number, bare: number, gone = false): boolean =>
   bare > room + 1 && need > room + (gone ? -RETURN_MARGIN : 1);
+
+/** Her still layout box (useStageLayout.ts, the no-shift glide): where, how large, and in which layout it was laid out. */
+export type StillBox = { left: number; top: number; size: number; W: number; H: number; kb: boolean };
+
+/** Her rest below this share of the still box lays the box out again (see `stillBox`). */
+export const STILL_SHRINK = 0.75;
+
+/**
+ * Her still layout box for this pass (bundle12, no layout shift as she moves): laid out at the largest rest she takes
+ * in this layout, so each glide is a translate and a scale of at most 1 from it. It is laid out again in another
+ * viewport, at a larger rest, when the typing layout (data-kb) starts or ends, and when her rest falls well below it
+ * (STILL_SHRINK): kept at the full-height rest of the screen's first frame, it was 2.6 times her size on the landscape
+ * typing screen (936 px for 362 px at 1440x900), a box drawn and scaled every frame that halved the frame rate there
+ * (C-VIVA entry trace 52444730612: 45 ms frames against 18 ms), and the typing fit read a moving layout as still.
+ */
+export function stillBox(b0: StillBox | null, rest: { left: number; top: number; size: number }, W: number, H: number, kb: boolean): StillBox {
+  if (!b0 || b0.W !== W || b0.H !== H || b0.kb !== kb || rest.size > b0.size + 0.5 || rest.size < STILL_SHRINK * b0.size) return { left: rest.left, top: rest.top, size: rest.size, W, H, kb };
+  return b0;
+}
