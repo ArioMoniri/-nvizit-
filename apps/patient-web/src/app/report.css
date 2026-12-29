@@ -74,6 +74,59 @@
   line-height: 1.1;
   text-align: start;
 }
+/* Owner's pick C (v1.0.1, with bundle12; the stills of A, B and C, 2026-12-29): every screen centred and symmetric.
+   From 481 px the row keeps the Vivax mark's room on both sides, so it stands in the middle of the page; a phone
+   (below 481 px) keeps the shape above, the row ending before the mark and the pill icon only (decision 121). */
+@media (min-width: 481px) {
+  .stg .sg-top:has(> .rp-slot) {
+    left: calc(0.75rem + var(--vx-w));
+    margin-left: 0;
+  }
+}
+@media (min-width: 481px) and (min-aspect-ratio: 1/1) {
+  .stg .sg-top:has(> .rp-slot) {
+    left: calc(1.25rem + var(--vx-w));
+  }
+}
+/* An upright kiosk (or tablet): the pill has its own centred second row, its label on one line in every language;
+   the first row (the round controls and the journey capsule) keeps the whole width, centred. Her words move down by
+   that row's height (the pill's 3.25 rem and the 0.5 rem between the rows), so it never lies over Vela's speaker
+   chip, her words or «Dinle»; the stage measures the whole row for her own place (useStageLayout, .sg-top). */
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .stg .sg-top:has(> .rp-slot) {
+    --t-rp: 0px;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0;
+  }
+  /* the break between the rows (an empty full-width item), so the pill keeps its own size and glass */
+  .stg .sg-top:has(> .rp-slot)::after {
+    content: "";
+    flex: 0 0 100%;
+    order: 1;
+    height: 0;
+  }
+  .stg .sg-top:has(> .rp-slot) > .rp-slot {
+    order: 2;
+    margin-inline: auto;
+    margin-top: 0.5rem;
+  }
+  .stg .sg-top:has(> .rp-slot) > .sg-bar .sg-in {
+    max-width: max(3.95rem, calc(100cqi - 3.75rem - 1.25rem));
+  }
+  .stg .sg-top:has(> .rp-slot):has(.sg-hist ~ .sg-hist) > .sg-bar .sg-in {
+    max-width: max(3.95rem, calc(100cqi - 7.5rem - 1.25rem));
+  }
+  .stg .sg-top:has(> .rp-slot) .rp-entry {
+    max-inline-size: 100cqi;
+  }
+  .stg .sg-top:has(> .rp-slot) .rp-entry .rp-entry__label {
+    white-space: nowrap;
+  }
+  .stg:not([data-stage="pip"], [data-stage="done"]):has(.sg-top > .rp-slot) .sg-say {
+    margin-top: calc(3.25rem + 0.5rem);
+  }
+}
 /* a phone: decision 121's signed label is longer than the row has room for; the pill shows its icon only and the
    signed label stays its accessible name (visually hidden, still read) */
 @media (max-width: 480px) {
