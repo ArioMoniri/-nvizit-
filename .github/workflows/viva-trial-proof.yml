@@ -24,10 +24,11 @@ jobs:
           cd trial && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
       - name: alternate, 6 rounds
         run: |
+          set +e
           G='centred: (landscape kiosk 1920x1080|landscape kiosk 1280x800|laptop 1440x900), ar'
           for r in 1 2 3 4 5 6; do
             for d in trial hf2; do
-              out=$(cd $d/apps/patient-web && npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "$G" --repeat-each=2 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1)
+              out=$(cd $d/apps/patient-web && npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "$G" --repeat-each=2 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 || true)
               echo "$out" | grep -E "KBQ-TRACE" | sed "s/^/ROUND $r $d | /"
               echo "$out" | grep -E " ✘ |[0-9]+ (passed|failed)" | sed "s/^/ROUND $r $d | /"
             done
