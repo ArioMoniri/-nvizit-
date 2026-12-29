@@ -8,6 +8,7 @@ import { Glass } from "@/stage/Glass";
 afterEach(() => {
   resetMaterial(null);
   delete window.__ONVIZIT_BEND__;
+  delete window.__ONVIZIT_KEYFROST__;
   delete document.documentElement.dataset.motion;
   vi.useRealTimers();
 });
@@ -52,6 +53,51 @@ describe("the Glisse material", () => {
     window.__ONVIZIT_BEND__ = "on";
     const again = render(<Probe />);
     expect(again.container.querySelector("i")!.getAttribute("data-bend")).toBe("true");
+  });
+
+  // Owner, v1.0.1 ("only on slow screens"): the keys' backdrop blur goes only where the frame check fails.
+  async function frostAfterCheck(frameMs: number, motion?: string) {
+    vi.useFakeTimers();
+    if (motion) document.documentElement.dataset.motion = motion;
+    let t = 0;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      t += frameMs;
+      queueMicrotask(() => cb(t));
+      return 0;
+    });
+    function Probe() {
+      useBend();
+      return null;
+    }
+    render(<Probe />);
+    expect(document.documentElement.dataset.keyFrost).toBeUndefined();
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+      for (let i = 0; i < 400 && t < 1100; i++) await Promise.resolve();
+    });
+    raf.mockRestore();
+    return document.documentElement.dataset.keyFrost;
+  }
+
+  it("the keys keep their frost on a screen that keeps up", async () => {
+    expect(await frostAfterCheck(16.7)).toBeUndefined();
+  });
+
+  it("a screen that fails the frame check drops the keys' frost, reduced motion or not", async () => {
+    expect(await frostAfterCheck(40)).toBe("off");
+    resetMaterial(null);
+    expect(await frostAfterCheck(16.7, "reduce")).toBeUndefined();
+  });
+
+  it("a test may force the keys' frost", () => {
+    window.__ONVIZIT_KEYFROST__ = "off";
+    window.__ONVIZIT_BEND__ = "on";
+    function Probe() {
+      useBend();
+      return null;
+    }
+    render(<Probe />);
+    expect(document.documentElement.dataset.keyFrost).toBe("off");
   });
 
   it("counts frames by requestAnimationFrame", async () => {
