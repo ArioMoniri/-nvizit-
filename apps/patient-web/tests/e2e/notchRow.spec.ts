@@ -52,7 +52,7 @@ const hold = (page: Page, f: number | null) =>
     }
   }, f);
 
-type Read = { row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+type Read = { off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
 const read = (page: Page) =>
   page.evaluate((clear): Read => {
     const stage = document.querySelector<HTMLElement>(".stg")!;
@@ -78,6 +78,8 @@ const read = (page: Page) =>
       // the words of the open island cut by its own box (a label too long for the gap would be)
       cut: nb && !n.classList.contains("is-compact") && getComputedStyle(nb).display !== "none" ? Math.max(0, nb.scrollWidth - nb.clientWidth - 1) : 0,
       fit: stage.style.getPropertyValue("--say-fit") || "1",
+      off: Math.round((r.left + r.right) / 2 - parseFloat(stage.style.getPropertyValue("--isl-c") || "0")),
+      gap: parseFloat(stage.style.getPropertyValue("--isl-w") || "0"),
     };
   }, CLEAR);
 
@@ -111,7 +113,10 @@ for (const size of SIZES) {
       const fb = await field.boundingBox();
       await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
-      for (const k of ["1", "2"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
+      // two digit keys, in the keyboard's own digits (Arabic-Indic on the Arabic sheet)
+      const ks = await page.locator(".sg-osk .sg-key[data-k]").evaluateAll((els) => els.map((e) => e.getAttribute("data-k") ?? ""));
+      const digits = ks.map((k, i) => [k, i] as const).filter(([k]) => /^\p{Nd}$/u.test(k)).slice(1, 3);
+      for (const [, i] of digits) await page.locator(".sg-osk .sg-key[data-k]").nth(i).click();
       const send = page.locator(".sg-dock.is-kb .sg-key--pri");
       if (await send.isVisible()) await send.click();
       else await page.keyboard.press("Enter");
@@ -139,6 +144,7 @@ for (const size of SIZES) {
       console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit } })}`);
       for (const [f, r] of Object.entries(at)) {
         expect(r.row, `${f}: in the row`).toBe(true);
+        expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);
         for (const x of r.near) expect(x.dx, `${f}: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
         // its words wholly in (the open hold, 0.3-0.68 of its time): never cut by its own box
         if (f === "0.5") expect(r.cut, `${f}: its words never cut`).toBe(0);

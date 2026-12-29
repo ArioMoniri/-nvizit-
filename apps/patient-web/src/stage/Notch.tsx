@@ -119,14 +119,17 @@ function placeInRow(stage: HTMLElement | null, row: boolean): number | null {
   if (!stage) return null;
   const top = stage.querySelector<HTMLElement>(".sg-top");
   const g = row && top ? rowGap([...top.children, ...document.querySelectorAll(".vx-corner")].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ l: b.left, r: b.right }))) : null;
-  if (!g || !top) {
+  // not even the check alone fits the gap: the lane under the row, as before (reported to the owner, v1.0.1)
+  const rem = parseFloat(getComputedStyle(stage).fontSize) || 16;
+  if (!g || !top || g.r - g.l < COMPACT_H_REM * rem) {
     stage.removeAttribute("data-isl-row");
     return null;
   }
   const t = top.getBoundingClientRect();
   const y = [...top.children].map((n) => n.getBoundingClientRect()).find((b) => b.height > 0);
-  stage.style.setProperty("--isl-l", `${Math.round(g.l)}px`);
-  stage.style.setProperty("--isl-r", `${Math.round(window.innerWidth - g.r)}px`);
+  // centred on the gap's middle (an absolute box sized to its content is not centred by auto margins)
+  stage.style.setProperty("--isl-c", `${Math.round((g.l + g.r) / 2)}px`);
+  stage.style.setProperty("--isl-w", `${Math.floor(g.r - g.l)}px`);
   stage.style.setProperty("--isl-y", `${Math.round(y ? (y.top + y.bottom) / 2 : (t.top + t.bottom) / 2)}px`);
   stage.setAttribute("data-isl-row", "");
   return g.r - g.l;
@@ -219,10 +222,12 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     const won = c.querySelector<HTMLElement>(".sg-won span");
     const icon = (c.querySelector<HTMLElement>(".nk")?.offsetWidth ?? 0) + 0.6 * rem;
     const widest = icon + Math.max(nb?.scrollWidth ?? 0, won?.scrollWidth ?? 0);
-    const rest = { w: COMPACT_W_REM * rem, h: COMPACT_H_REM * rem };
-    const full = Math.max(rest.w, widest + WORDS_PAD_REM * rem);
+    const pill = { w: COMPACT_W_REM * rem, h: COMPACT_H_REM * rem };
+    const full = Math.max(pill.w, widest + WORDS_PAD_REM * rem);
     const compact = !fits(full);
     if (compact) c.classList.add("is-compact");
+    // in the gap, the check alone is a small round mark (notch.css .is-compact), narrower than the pill
+    const rest = compact ? { w: COMPACT_H_REM * rem, h: COMPACT_H_REM * rem } : pill;
     const open = compact ? rest : { w: Math.min(window.innerWidth - 1.5 * rem, full), h: (momentN ? MOMENT_H_REM : OPEN_H_REM) * rem };
     const words = Math.max(0, open.w - WORDS_PAD_REM * rem - icon);
     const all = { duration: ms, fill: "both" as const };

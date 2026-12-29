@@ -232,17 +232,25 @@
 
 /* v1.0.1 (owner, option A "centre it in the free gap"): typing on a landscape screen the island stands in the top
    row's free gap, centred in it and on the row's middle, 8 px clear of every control and the Vivax mark
-   (stage/Notch.tsx measures the gap: --isl-l, --isl-r, --isl-y); her words do not step down for it (above), so the
+   (stage/Notch.tsx measures the gap: its middle --isl-c, width --isl-w, the row's middle --isl-y); her words do not step down for it (above), so the
    question above the keyboard sheet never moves. Its words show where they fit the gap; where they do not it is the
    check alone (.is-compact). It grows from its centre as before: the row's middle by `translate`, which its scale
    (an animated `transform`) does not touch. */
 .stg[data-isl-row] .sg-chip.sg-notch {
   inset-inline: auto;
-  left: var(--isl-l, 0px);
-  right: var(--isl-r, 0px);
+  left: var(--isl-c, 50vw);
+  right: auto;
+  margin-inline: 0;
   top: var(--isl-y, 2.625rem);
-  translate: 0 -50%;
-  max-width: calc(100vw - var(--isl-l, 0px) - var(--isl-r, 0px));
+  translate: -50% -50%;
+  max-width: var(--isl-w, calc(100vw - 1.5rem));
+}
+/* the check alone in the gap: a small round mark, smaller than the round buttons beside it */
+.stg[data-isl-row] .sg-chip.sg-notch.is-compact {
+  --nh: 2.375rem;
+  min-width: 0;
+  width: 2.375rem;
+  padding: 0;
 }
 .stg .sg-chip.sg-notch.is-compact .nb,
 .stg .sg-chip.sg-notch.is-compact .sg-won {
