@@ -126,6 +126,15 @@
   .stg:not([data-stage="pip"], [data-stage="done"]):has(.sg-top > .rp-slot) .sg-say {
     margin-top: calc(3.25rem + 0.5rem);
   }
+  /* The island's lane (notch.css: the island pill and the microphone's reason) starts under the pill's row, not
+     on it: lowered by the same 3.75 rem. Her words' step-down for the lane (--isl-floor, 9 rem) is kept as it is:
+     with the margin above it lands at 12.75 rem, the same 1 rem under the lowered lane (8.25 + 3.5 rem) as before. */
+  .stg:not([data-stage="pip"], [data-stage="done"]):has(.sg-top > .rp-slot) .sg-chip.sg-notch {
+    --isl-top: calc(0.75rem + 3.25rem + 0.5rem + 3.25rem + 0.5rem);
+  }
+  .stg:not([data-stage="pip"], [data-stage="done"]):has(.sg-top > .rp-slot) .sg-qmark-tip--lane {
+    inset-block-start: calc(0.75rem + 3.25rem + 0.5rem + 3.25rem + 0.5rem);
+  }
 }
 /* a phone: decision 121's signed label is longer than the row has room for; the pill shows its icon only and the
    signed label stays its accessible name (visually hidden, still read) */
