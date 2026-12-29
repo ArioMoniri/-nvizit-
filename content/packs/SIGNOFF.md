@@ -775,8 +775,10 @@ patient), and the relative's confirmation (`text_told_proxy_tr`) of `saddle_anae
 signed by C-FLOW. `common` changed, so every pack built on it moves (`pediatri` is not); the hashes below include
 revisions 44 to 47. No rule, order, option or patient text changed. The en/ar/ru lines of the 49 relative questions and
 3 relative confirmations are AI drafts on the basis of decision 144 (AI translation, to be reviewed by a native
-speaker), not yet signed: they wait for the owner's sign-off with these hashes (listed for review in the shared
-note c-flow-proxy-i18n-DRAFT.md).
+speaker), not yet signed: they wait for the owner's sign-off with these hashes. C-MED ruling (i), 2026-12-29: they
+are not in the live translation files (each is its signed content, re-pinned to these packs with no translated line
+new or changed) but in `content/packs/i18n_drafts/proxy.yaml`, never shown; until signed, a relative's
+session in en/ar/ru shows that language's signed patient wording, as in v1.0.0.
 
 | Pack | sha256 | Status |
 | --- | --- | --- |
@@ -806,49 +808,8 @@ note c-flow-proxy-i18n-DRAFT.md).
 | `tibbi_onkoloji` | `5ce527c9aac77a19dc3d1575928501102a4d480a4e012a80a8d33d0cb8e1b919` | pending |
 | `uroloji` | `d137c547773de7fc38bb982fad5dcda3b56d353f14051d342e3a183b1ba5dd72` | pending |
 
-C-FLOW v1.0.1 relative's self-harm and harm-to-others words: the table
-`content/decision/harm_words/proxy_selfharm.yaml` (sha256 `3b09fcd3ea3c20d9cac4ec438b1ee5c96f9dee4686e3b9cca2423991382fac2e`) carries C-FLOW draft 2
-"third-person phrases for self-harm and harm to others (proxy visits)" (note sha256
-`5b9ed52516828ab205b00084e0a0010dd8df797bd8cf9ea0783b09fb7d3ae9fb`: the cues, the negation rule and the accepted
-false REDs, equal to the draft's prototype on its 52 cases). The owner signed it "Sign as drafted" on 2026-12-29,
-relayed by the orchestrator; recorded here on that instruction, not signed by C-FLOW. A match latches the item's
-signed red rule, script and staff text (`r_self_harm_thoughts`/`s_red_self_harm`, `r_harm_to_others`/
-`s_red_harm_others`); no pack hash changes. Owner ruling (B), 2026-12-29 ("Self-harm label everywhere",
-relayed by the orchestrator via C-MED), replaces the signed scope (a): the relative's self-harm statement gives
-the `self_harm_thoughts` RED in every department, pediatri included (scope `visit`), and the relative's
-harm-to-others row gains the guard `not_after: [kendimi, kendini]` (no «kendim»); three pinned cases change from
-both items to `self_harm_thoughts` only (still RED) and three cases are added. Recorded here on that
-instruction, not signed by C-FLOW.
-
-C-FLOW v1.0.1 the patient's own first-person words of self-harm and harm to others (a visit-level RED in
-every department, pediatri included): the table `content/decision/harm_words/firstperson_selfharm.yaml`
-(sha256 `d7daf7e618f40abe7afbd2fec9760a5a178e52a340a2491d83106d678316c50b`) carries the C-FLOW first-person draft (signed content sha256
-`2cecd54c8108d5312a4edcb313aa4f22203e1f427052cdebcbd3ef7edd23d319`: 49 self-harm cues, 17 harm-to-others cues
-with their `not_after` guard, the proxy table's negation rule, no fear skip, the accepted false REDs; equal to the
-draft's prototype on its cases). With the same signature the 8 decision tables whose packs carry
-`self_harm_thoughts` gain the other 44 of the 49 cues (the first five are the row signed before, unchanged) in a
-second, story-only `self_harm_thoughts` alert row (`reader: false`, C-MED ruling (a), relayed by the
-orchestrator, 2026-12-29: the reply reader keeps the five, the first-person table reads every recorded reply),
-and psikiyatri's harm-to-others alert row gains the `not_after` guard; the version of each table moves, its
-`signoff` record stays the one signed before. C-MED ruled (b) on the reply side (relayed by the orchestrator,
-2026-12-29): the reply reader reads that guard for `harm_to_others` only (`decision_model.REPLY_GUARDED_ITEMS`); a
-guarded cue is set aside, never read as a no; kadin_dogum's guarded row stays story only. The owner signed the
-draft "Sign as drafted" on 2026-12-29, relayed by the orchestrator via C-MED, and re-signed it the same day with
-«kendim» removed from the harm-to-others guard ("Approve removing «kendim»": «Onu kendim öldüreceğim» is a threat
-to someone else; the guard is «kendimi» and «kendini», in the table and in psikiyatri's row; the pinned cases gain
-the two «kendim» sentences as fire cases: 47 fire, 14 no-fire, 7 accepted false REDs); the re-signed content
-sha256 above replaces the first signature's. Recorded here on that instruction, not signed by C-FLOW. No pack hash changes.
-
-| Table | Version | sha256 | Status |
-| --- | --- | --- | --- |
-| `content/decision/endokrinoloji.yaml` | 0.1.3 | `80cfc24ceb00769edc90585cb3043a85aaf7bc985596430f67bae624229f666a` | pending |
-| `content/decision/fiziksel_tip_rehabilitasyon.yaml` | 0.1.3 | `ebc9c54c1f70f76bcdd4be8d89816a267deea03fd83f33b96a77ec1e02c30e1b` | pending |
-| `content/decision/genel.yaml` | 0.1.2 | `e97b4305bdd7fc1b89448f6d2254678dfd525318d626d8968ad958af8797f405` | pending |
-| `content/decision/hematoloji.yaml` | 0.1.3 | `9165e657c834c97beab6357260552c3b3d82009d0abb09b14376914771246cc2` | pending |
-| `content/decision/nefroloji.yaml` | 0.1.3 | `1c275b73a0b93723b39e1bf8343675a55369b4f48b2d3702d5232b335a1813f8` | pending |
-| `content/decision/plastik_cerrahi.yaml` | 0.1.2 | `6a81ffee6d12c46cfa0c90458ddbe90b12388f6c8f689703e7d6d0bca7c46623` | pending |
-| `content/decision/psikiyatri.yaml` | 0.1.3 | `6f1b16bf3a7b1b95fd3ccf6299a41870b88da91036e6e6af847da4bee83a7929` | pending |
-| `content/decision/romatoloji.yaml` | 0.1.3 | `a30871f92ffd7a00949f92482c1ebfebde89292a645e4979ca0f92504cf961f0` | pending |
+C-FLOW v1.0.1 harm-word tables and the 8 decision tables that carry the first-person self-harm cues: recorded in
+revision 50 (section "Harm-word tables and decision tables — revision 50"); nothing of them is pending.
 
 C-FLOW v1.0.1 paediatric child forms (C-MED draft 3) and the child_colour flow change, pending: three new
 answerer-overlay child forms in `content/overlays/answerer_wording_tr.yaml` (Turkish only; the owner signed draft 3
@@ -923,6 +884,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 47 | C-MED ruling (b) on C-SIM verify-5 finding 13 (#271): a new `kardiyoloji` T0 red flag `cp_exertion_20min`, label «Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı», text «Yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü mü?», relative's `text_proxy_tr` «Hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü mü?»; en/ar/ru texts as approved, their labels AI drafts. «Evet» is RED (`r_cp_exertion_20min`, script `s_red_cardiac`); a direct «Bilmiyorum» is the staff line `y_red_flag_unknown` only (RED there is an owner question). Opened by `t_cp_exertion_20min` (module `cp_exertion_20min_detail`, the signed title «Göğüs ağrısı») only with `chest_pain_present` yes and any of: `cp_trigger` exertion or both; `cp_trigger` «Bilmiyorum»; the told 20-minute check answered «Hayır» (`cp_told_20min` yes and `cp_rest_20min` no). Precedence: before the severity, the allergies, the medicines and the history block (finding 10's order). Asked once; never kept over a told chest pain the patient denied (nor is `cp_trigger` then; C-MED ruling 8020546853's kept gates are unchanged for the other flags); never filled from the story or a reply (no signed told check states only what was said). No other item, rule, option or threshold changed; `kardiyoloji` 0.1.13 → 0.1.14. C-MED yes (2026-12-26): `cp_exertion_20min` is asked before the bleeding screen while the story told no bleeding, like every other `kardiyoloji` red flag (round-8 F18; ordering only). | Owner approved the wording 2026-12-26 (relayed by the orchestrator in chat); pending: C-MED medical gate (replays) on the commit |
 | 48 | Decision 218 (new exertional chest pain is RED; owner signed the wording and the rule 2026-12-26 via the orchestrator; C-MED gate): `kardiyoloji` 0.1.15. RED `r_cp_exertion_new` when `chest_pain_present` is yes, `cp_trigger` is exertion or both and `onset` is today, yesterday or a few days ago. Begun weeks ago: two new T0 items (inputs of the RED rule, not red flags by themselves; never skippable) in module `cp_exertion_recent_detail` (trigger `t_cp_exertion_recent`), `cp_exertion_lt2wk` «Bu ağrı başlayalı iki haftadan az mı oldu?» (relative «Hastanın bu ağrısı başlayalı iki haftadan az mı oldu?», staff label «Efor ağrısı iki haftadan kısa süredir») and `cp_exertion_ongoing` «Bu ağrı son günlerde de oluyor mu?» (relative «Hastanın bu ağrısı son günlerde de oluyor mu?», staff label «Efor ağrısı son günlerde de oluyor»), with the signed EN, AR and RU texts; RED `r_cp_exertion_recent` (owner decision on 218, reading A, signed by the owner 2026-12-26, relayed by the orchestrator): for exertional chest pain begun weeks ago (or onset unknown), RED when each of Q1 (under two weeks) and Q2 (still happening lately) is «Evet» or «Bilmiyorum»; a «Hayır» to either is not RED by 218. All 9 answer combinations tested (onset weeks and «Bilmiyorum»); a hedged «hayır galiba» reads «Bilmiyorum» (RED); neither question can be skipped, and one left unanswered when the visit ends is empty, not RED by 218 (decision 221). Longer is not RED. Both asked in the next batch (before severity, allergies, medicines and the history block). No RED rule lowered or removed; fits with `cp_exertion_20min` (revision 47) and the removal of `y_chest_pain_exertion` (revision 44). The en/ar/ru texts and staff labels are signed as drafted. The told-gate filters read a `TOLD_DENIED_RED` rule over the told values too, so `cannot_bear_weight`, `chills`, the reliever counts and `joint_fever` stay kept as before; only `cp_trigger` after a denied told chest pain is dropped. Replays (104 runs): the 4 `kardiyoloji` runs change (red-relevant list only; ask order and triage unchanged). Tests: `test_decision_218.py`. | Owner signed the Turkish texts, relative forms, staff labels, en/ar/ru and the RED rule as drafted, 2026-12-26 (relayed by the orchestrator in chat; owner as signer); pending: C-MED medical gate (replays) on the commit |
 | 49 | Decision 224 (the told check of `cp_exertion_20min`; owner signed the Turkish 2026-12-26 via the orchestrator; C-MED gate): `kardiyoloji` 0.1.16. A story that told an exertional chest pain lasting more than 20 minutes despite rest is checked with `text_told_tr` «Anlattığınıza göre yürürken ya da merdiven çıkarken başlayan göğüs ağrınız, durup dinlendiğiniz halde 20 dakikadan uzun sürdü. Doğru mu?» (relative's `text_told_proxy_tr` «Anlattığınıza göre hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan uzun sürdü. Doğru mu?»); «Evet» is the told "yes" (RED `r_cp_exertion_20min`, unchanged), «Hayır» asks the signed question. Revision 48's two RED rules keep reading the confirmed chest pain (so a told exertional trigger never fires them after a «Hayır» to the chest pain, verifier D1), and that input leaves the chest-pain gate's answer reading as it was before decision 218 (`answer_support.READER_NEUTRAL_INPUTS`). C-MED ruling P1 (A, 2026-12-26): outside the answer reading the gate is more careful than before decision 218, accepted as the safe side: (i) an «Evet» to the chest pain later denied in words is not offered the one-time premise check (decision 105) and the chest-pain questions are asked again; (ii) an «evet» to the check of a told «hayır» chest pain goes through the read-back; (iii) the chest pain is passed over as not applicable only strictly, and no relief line is said after it. A told `onset` is asked first only while its told value can still complete a RED rule (`engine.VALUE_GATED_URGENT`; a told «birkaç aydır» keeps its place at the end check). `cp_trigger`, now a RED-rule input, is passed over as not applicable only with the chest pain denied. C-MED rulings on revision 48 (2026-12-26): (a) an exertional chest pain with onset «Bilmiyorum» asks the two follow-ups like «Birkaç hafta önce» (`t_cp_exertion_recent` and `r_cp_exertion_recent` read `onset` in weeks or unknown), never RED by itself; (b) review edits of the two follow-ups get the red flags' edit protection (`edit_reading.EDIT_PROTECTED_RED_INPUTS`: an unread edit never leaves their «Hayır» standing, a «Bilmiyorum» never weakens their «Evet»). C-MED ruling P2: a told exertional trigger with a told onset that could complete a 218 rule (today, yesterday, a few days, weeks or «Bilmiyorum»; never months) asks the chest pain first (`frontier.TOLD_ARMED_GATES`), then the told onset; the told trigger follows the chest-pain red flags the signed precedence puts before it, before the history block (ordering only). C-MED ruling P3: the two follow-ups are read as carefully as a red flag (`answer_support.CAREFUL_RED_INPUTS`, also in the API reader): a hedged «hayır galiba» is «Bilmiyorum», a clear «Hayır» is the patient's correction. In the API they are also checked like red flags (`booth_service.careful_spec`: the end check and the explicit read-back, no model follow-up or varied line), never shown as red flags; a red flag the story told «Evet» is still asked before the armed chest pain. `cp_exertion_20min` is no longer asked-only (`engine.ASKED_ONLY_ITEMS` is empty); its opening and `ANSWERED_GATE_ONLY` (never kept over a denied told chest pain) are unchanged; it now also comes before the bleeding screen `severe_bleeding` like every other kardiyoloji red flag (sign-off r10 F18, missed in revision 47). No RED rule lowered or removed. en/ar/ru `told`/`told_proxy` are AI drafts pending review. The new lines need clips. | Owner signed the Turkish 2026-12-26 (relayed by the orchestrator in chat; owner as signer); pending: C-MED medical gate (replays) on the commit; en/ar/ru drafts pending |
+| 50 | C-FLOW v1.0.1 harm words; no pack changed (every pack keeps its version and hash). The patient's own first-person harm-word table `content/decision/harm_words/firstperson_selfharm.yaml` and the relative's table `content/decision/harm_words/proxy_selfharm.yaml` (owner ruling (B): the relative's self-harm statement in every department, its harm-to-others guard «kendimi»/«kendini»); decision tables `endokrinoloji`, `fiziksel_tip_rehabilitasyon`, `hematoloji`, `nefroloji`, `psikiyatri`, `romatoloji` 0.1.2 → 0.1.3 and `genel`, `plastik_cerrahi` 0.1.1 → 0.1.2: the signed first-person self-harm cues in a second, story-only row (placement per C-MED ruling (a), 2026-12-29; no phrase change) and psikiyatri's harm-to-others guard «kendimi»/«kendini». The en/ar/ru drafts of the relative's wording stay pending | Signed by the clinical owner 2026-12-29, relayed by the orchestrator (first-person content sha256 `2cecd54c…d319`; relative's table signed sha256 `5b9ed525…e9fb` and owner ruling (B), 2026-12-29, relayed); recorded by C-FLOW, not signed by C-FLOW or C-MED |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -1399,6 +1361,54 @@ Signed by the clinical owner on 2026-12-23 in the clinician role (owner decision
 **Not part of this signature.** The child ("sen") forms of the new pediatri red flags and of the confirmations (docs/review/signoff-r33.md) are not in the answerer overlay, so a child answering keeps the generic check; the booth lines `declined_ack` and `declined_close` of the psikiyatri path are not in content/phrases yet (the path runs without them). The owner choices marked "(?)" in the review are not built.
 
 **Clips.** The new Turkish wording needs pre-rendered clips (P11); `verify_manifest.py` lists the missing ones until they are rendered, and the booth uses on-demand speech meanwhile.
+
+## Harm-word tables and decision tables — revision 50 (C-FLOW v1.0.1, 2026-12-29)
+
+Recorded by C-FLOW on the instruction relayed by the orchestrator; not signed by C-FLOW or C-MED. No person's name is
+recorded on anyone's behalf. No pack changed: every pack keeps its version and hash. Only rows that match the signed
+documents word for word, and owner ruling (B), are in the signed list below.
+
+**The patient's own first-person table.** `content/decision/harm_words/firstperson_selfharm.yaml` (sha256
+`d7daf7e618f40abe7afbd2fec9760a5a178e52a340a2491d83106d678316c50b`): signed by the clinical owner 2026-12-29, relayed by the orchestrator; content sha256
+`2cecd54c8108d5312a4edcb313aa4f22203e1f427052cdebcbd3ef7edd23d319` (the C-FLOW first-person draft as re-signed: 49
+self-harm cues, 17 harm-to-others cues with the guard «kendimi»/«kendini», no «kendim»; the negation rule; the
+accepted false REDs). Read in every department, pediatri included, while the patient holds the device.
+
+**The relative's table.** `content/decision/harm_words/proxy_selfharm.yaml` (sha256
+`3b09fcd3ea3c20d9cac4ec438b1ee5c96f9dee4686e3b9cca2423991382fac2e`): the cues, the negation rule and the accepted false REDs as signed by the owner on
+2026-12-29, relayed by the orchestrator (C-FLOW draft 2, note sha256
+`5b9ed52516828ab205b00084e0a0010dd8df797bd8cf9ea0783b09fb7d3ae9fb`); the scope change and the guard by
+owner ruling (B), 2026-12-29, relayed ("Self-harm label everywhere"): the relative's self-harm statement gives the
+`self_harm_thoughts` RED (signed label, red script, staff alert) in every department, pediatri included (it replaces
+the signed scope (a)); the relative's harm-to-others row has `not_after: [kendimi, kendini]`. Read while a relative
+holds the device (a proxy visit not handed over, or the parent answering in a child pack).
+
+**Decision tables (signed by the clinical owner with the first-person table, 2026-12-29, relayed).** The row signed
+before (`self_harm_thoughts`, five cues) is unchanged in each table; psikiyatri's harm-to-others alert row gains the
+signed guard `not_after: [kendimi, kendini]` (the first-person document's guard, word for word). Each table's
+`signoff` record stays the one signed before; its version moves. Old → new version:
+
+| Table | Version | sha256 |
+| --- | --- | --- |
+| `content/decision/endokrinoloji.yaml` | 0.1.2 → 0.1.3 | `2d15fe98a021d9f8540e218b6fedb207cb9c121b52529fbba6ea820b7d156bfd` |
+| `content/decision/fiziksel_tip_rehabilitasyon.yaml` | 0.1.2 → 0.1.3 | `dd356b5ffb2229a8d7af186443df91afaeca85adaead5f89673ab54de05e7726` |
+| `content/decision/genel.yaml` | 0.1.1 → 0.1.2 | `d5370f0fd19e2835c1bdaec7bb90eedf276eb8a6dcb6cf52b0c36ae7d32c5c61` |
+| `content/decision/hematoloji.yaml` | 0.1.2 → 0.1.3 | `5d3b725405297bb836551ee7502b28af3b41fb2ab7423b92ee04ce091251dcf6` |
+| `content/decision/nefroloji.yaml` | 0.1.2 → 0.1.3 | `5709b080449e1e2898ca368107b00c0034d8a8b08cef7116328bec55bd418092` |
+| `content/decision/plastik_cerrahi.yaml` | 0.1.1 → 0.1.2 | `7eb21a604c300a3237cf70d63c986d373ae355b5b6221216dd2ba2c85722bf50` |
+| `content/decision/psikiyatri.yaml` | 0.1.2 → 0.1.3 | `8709ee76f620cf62ef5552ea68e7cda92464305d065dfe064a9a159286d075b4` |
+| `content/decision/romatoloji.yaml` | 0.1.2 → 0.1.3 | `f65ce155fdad13dcd56d5f0005ac12a0ad8224626f1b7ef78317f25c21f0ab1d` |
+
+**Placement per C-MED ruling (a), 2026-12-29; no phrase change (listed separately, not part of the owner's
+signature).** In each of the 8 tables above, the other 44 of the 49 signed first-person self-harm cues sit in a second
+`self_harm_thoughts` alert row with `reader: false` (read from the story, not by the reply reader, which keeps the
+five; the first-person table reads every recorded reply). The cues are the signed document's, word for word; only
+where they sit was ruled by C-MED. C-MED ruling (b) (the reply reader reads the guard for `harm_to_others` only) is a
+reading rule in code, no table text.
+
+**Not in this revision.** The en/ar/ru drafts of the relative's wording stay pending (Pending re-signoff;
+`content/packs/i18n_drafts/proxy.yaml`), as do the child forms, the handover texts and the pack hashes of
+the relative's wording.
 
 ## Decision table — revision 39 (owner decision 195, 2026-12-23)
 

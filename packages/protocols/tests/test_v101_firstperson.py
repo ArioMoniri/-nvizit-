@@ -99,9 +99,11 @@ def _expected(field: str) -> list[str]:
     return [] if field.strip() == "-" else field.strip().split(",")
 
 
-def _pending() -> str:
+def _revision_50() -> str:
+    """The SIGNOFF.md section of revision 50, where the table and the 8 decision tables are recorded."""
     text = (ROOT / "content" / "packs" / "SIGNOFF.md").read_text(encoding="utf-8")
-    return text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
+    start = text.index("## Harm-word tables and decision tables — revision 50")
+    return text[start : text.index("\n## ", start + 1)]
 
 
 def _reply(dept: str, item_id: str, text: str) -> list[tuple[str, str]]:
@@ -109,7 +111,7 @@ def _reply(dept: str, item_id: str, text: str) -> list[tuple[str, str]]:
     return [(c.value, c.confidence) for c in understand(terms, text).candidates]
 
 
-def test_the_table_is_the_signed_one_and_pending_re_signoff() -> None:
+def test_the_table_is_the_signed_one_recorded_in_revision_50() -> None:
     assert TABLE.table_id == "firstperson_selfharm" and TABLE.informant == "patient"
     assert SIGNED_NOTE in TABLE_PATH.read_text(encoding="utf-8")
     assert TABLE.sha256 == hashlib.sha256(TABLE_PATH.read_bytes()).hexdigest()
@@ -119,11 +121,11 @@ def test_the_table_is_the_signed_one_and_pending_re_signoff() -> None:
     }
     assert (len(SELF_CUES), len(HARM_CUES)) == (49, 17) and SELF_CUES[:5] == OLD_ROW
     assert GUARD <= set(RAW["harm_to_others"]["not_after"])
-    pending = _pending()
-    assert TABLE.sha256 in pending and SIGNED_NOTE in pending
+    section = _revision_50()
+    assert TABLE.sha256 in section and SIGNED_NOTE in section
     for dept in SELF_HARM_PACKS:
         raw = (DECISION / f"{dept}.yaml").read_bytes()
-        assert hashlib.sha256(raw).hexdigest() in pending, dept
+        assert hashlib.sha256(raw).hexdigest() in section, dept
 
 
 @pytest.mark.parametrize(("kind", "sentence", "items"), CASES)

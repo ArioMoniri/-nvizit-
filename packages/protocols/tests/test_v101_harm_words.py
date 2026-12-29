@@ -95,7 +95,7 @@ def test_the_case_file_is_the_signed_drafts() -> None:
     ]
 
 
-def test_the_table_is_the_signed_one_and_pending_re_signoff() -> None:
+def test_the_table_is_the_signed_one_recorded_in_revision_50() -> None:
     assert TABLE.table_id == "proxy_selfharm" and TABLE.informant == "proxy"
     assert SIGNED_NOTE in TABLE_PATH.read_text(encoding="utf-8")
     assert TABLE.sha256 == hashlib.sha256(TABLE_PATH.read_bytes()).hexdigest()
@@ -106,8 +106,9 @@ def test_the_table_is_the_signed_one_and_pending_re_signoff() -> None:
     }
     assert {d for d in ALL if "self_harm_thoughts" in REG.pack(d).items} == SELF_HARM_PACKS
     text = (ROOT / "content" / "packs" / "SIGNOFF.md").read_text(encoding="utf-8")
-    pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
-    assert TABLE.sha256 in pending and SIGNED_NOTE in pending
+    start = text.index("## Harm-word tables and decision tables — revision 50")
+    section = text[start : text.index("\n## ", start + 1)]
+    assert TABLE.sha256 in section and SIGNED_NOTE in section and "owner ruling (B), 2026-12-29" in section
     read_signoff_record(ROOT / "content" / "packs" / "SIGNOFF.md")  # the record still parses
 
 

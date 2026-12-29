@@ -90,6 +90,16 @@ R38_TABLE_VERSIONS = {"pediatri": "0.1.3"}
 #: The göz table of revisions 33 and 39 combined at integration on the hospital line, with revision 39's
 #: signature.
 COMBINED_TABLE_VERSIONS = {"goz_hastaliklari": "0.1.3"}
+#: Revision 50 (C-FLOW v1.0.1, 2026-12-29; test_signoff_r50): the first-person self-harm cues and psikiyatri's
+#: guard moved these tables again (each ``signoff`` record stays revision 33's).
+R50_TABLE_VERSIONS = {
+    "endokrinoloji": "0.1.3",
+    "fiziksel_tip_rehabilitasyon": "0.1.3",
+    "hematoloji": "0.1.3",
+    "nefroloji": "0.1.3",
+    "psikiyatri": "0.1.3",
+    "romatoloji": "0.1.3",
+}
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
 #: Pack revision 40 (owner decision 212; test_signoff_r40): pediatri's green-vomit question.
@@ -322,6 +332,13 @@ def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None
         return
     if name in COMBINED_TABLE_VERSIONS:  # combined with revision 39 at integration (test_signoff_r39)
         assert data["version"] == COMBINED_TABLE_VERSIONS[name] and data["signoff"]["revision"] == 39
+        return
+    if name in R50_TABLE_VERSIONS:  # moved again in revision 50 (test_signoff_r50), its record unchanged
+        assert data["version"] == R50_TABLE_VERSIONS[name] and data["status"] == "signed"
+        assert data["signoff"]["revision"] == 33
+        assert f"`content/decision/{name}.yaml` | {TABLE_VERSIONS[name]} → {R50_TABLE_VERSIONS[name]} |" in (
+            SIGNOFF.read_text(encoding="utf-8")
+        )
         return
     assert data["version"] == TABLE_VERSIONS[name] and data["status"] == "signed"
     assert data["signoff"] == {
