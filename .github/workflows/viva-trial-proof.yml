@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the report pill, owner's pick C (140f4526f) against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
+# PROOF ONLY (C-VIVA): the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [140f4526f0be1cfa1bfa0f350208bef39ad5d023, 9011ce9f5a0cccedd473981aef7a315cf5a2e78f]
+        sha: [3416a6f28ebd4f56ea74105d472b744014ef72aa, 9011ce9f5a0cccedd473981aef7a315cf5a2e78f]
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     steps:
@@ -18,7 +18,7 @@ jobs:
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
-      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
+      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject17.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
@@ -29,11 +29,11 @@ jobs:
         working-directory: app/apps/patient-web
         run: |
           set +e
-          npx playwright test tests/e2e/symmetryLogo.spec.ts tests/e2e/kbQuestionVisible.spec.ts tests/e2e/mapReplayKey.spec.ts tests/e2e/ownerDoctorQuestion.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ |[0-9]+ (passed|failed|flaky|skipped)|^\s+(Error|Expected|Received)" | head -80
+          npx playwright test tests/e2e/symmetryLogo.spec.ts tests/e2e/kbQuestionVisible.spec.ts tests/e2e/mapReplayKey.spec.ts tests/e2e/ownerDoctorQuestion.spec.ts tests/e2e/ownerIsland.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ |[0-9]+ (passed|failed|flaky|skipped)|^\s+(Error|Expected|Received)" | head -80
           true
       - name: designRegression, every size and language, normal
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(-normal |motion)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ |[0-9]+ (passed|failed|flaky|skipped)|MAPQ" | head -900
+          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(-normal |motion)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK|LANECHECK| ✘ |[0-9]+ (passed|failed|flaky|skipped)|MAPQ" | head -900
           true
