@@ -1,0 +1,188 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
+
+/**
+ * v1.0.1 (owner, option A "centre it in the free gap"; C-MED's pin): typing on a landscape screen, the answer's
+ * island stands centred in the top row's free gap, 8 px clear of every control and the Vivax mark, and her words
+ * never step down for it, so the question above the keyboard sheet never moves and is never cut (C-UI traces
+ * 52626474723, 52628942231: the lane under the row cost her words about 115 px and sent the fit to its floor).
+ * Two typed number questions in a row: the first answered on the on-screen keyboard, the island opens while the
+ * second question's keyboard is up; that question sits in the longest section, so the journey capsule is at its widest. Held still at each moment of its morph, measured, and shot (demo fixture only).
+ */
+const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
+const TEXT: Record<"tr" | "ar" | "ru", { q1: string; q2: string; unit: string }> = {
+  tr: { q1: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz.", q2: "Günde kaç kez oluyor?", unit: "ay" },
+  ar: { q1: "قبل كم شهرًا تقريبًا بدأت الشكوى؟ إن كانت أكثر من سنة، يمكنكم ذكرها بالسنوات.", q2: "كم مرة يحدث ذلك في اليوم؟", unit: "شهر" },
+  ru: { q1: "Примерно сколько месяцев назад это началось? Если больше года, можно назвать срок в годах.", q2: "Сколько раз в день это бывает?", unit: "месяцев" },
+};
+const SIZES = [
+  { name: "landscape kiosk 1280x800", width: 1280, height: 800 },
+  { name: "landscape kiosk 1280x900", width: 1280, height: 900 },
+  { name: "laptop 1440x900", width: 1440, height: 900 },
+  { name: "landscape kiosk 1920x1080", width: 1920, height: 1080 },
+];
+const SHOTS = "notch-row-shots";
+/** The dock's "answer by typing" key, as each language names it (src/i18n). */
+const TYPE_KEY = { tr: "Yazarak yanıtla", ar: "أجيبوا بالكتابة", ru: "Ответить текстом" } as const;
+const CLEAR = 8;
+
+const number = (id: string, text: string, label: string, unit: string) => ({
+  item_id: id,
+  kind: "number",
+  label_tr: label,
+  text_tr: text,
+  options: [],
+  unit: { code: "month", text_tr: unit },
+  allow_skip: true,
+  allow_unknown: true,
+  tier: "T2",
+  clip_url: null,
+  group_id: null,
+});
+
+/** Holds every animation of the island at fraction `f` of its time (null: plays on). */
+const hold = (page: Page, f: number | null) =>
+  page.evaluate((f) => {
+    for (const a of document.querySelector(".sg-notch")?.getAnimations({ subtree: true }) ?? []) {
+      if (f === null) {
+        a.play();
+        continue;
+      }
+      a.pause();
+      a.currentTime = Number(a.effect?.getComputedTiming().endTime ?? 0) * f;
+    }
+  }, f);
+
+type Read = { line: string; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+const read = (page: Page) =>
+  page.evaluate((clear): Read => {
+    const stage = document.querySelector<HTMLElement>(".stg")!;
+    const n = document.querySelector<HTMLElement>(".sg-chip.sg-notch")!;
+    const r = n.getBoundingClientRect();
+    const others = [...(document.querySelector(".sg-top")?.children ?? []), ...document.querySelectorAll(".vx-corner")];
+    const near = others
+      .map((o) => ({ o, b: o.getBoundingClientRect() }))
+      .filter(({ b }) => b.width > 0 && b.bottom > r.top && b.top < r.bottom)
+      .map(({ o, b }) => ({ c: (o as HTMLElement).className.toString().split(" ").slice(0, 2).join("."), dx: Math.round(Math.max(b.left - r.right, r.left - b.right)) }))
+      .filter((x) => x.dx < clear + 40);
+    const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+    const say = document.querySelector<HTMLElement>(".sg-say");
+    return {
+      line: document.querySelector(".sg-say .sg-line")?.textContent ?? "",
+      row: stage.hasAttribute("data-isl-row"),
+      compact: n.classList.contains("is-compact"),
+      shows: parseFloat(getComputedStyle(n).opacity) > 0.05 && r.width > 0,
+      notch: [r.left, r.top, r.right, r.bottom].map(Math.round),
+      near,
+      sayTop: say ? say.getBoundingClientRect().top : -1,
+      hidden: turn ? turn.scrollHeight - turn.clientHeight : -1,
+      // the words of the open island cut by its own box (a label too long for the gap would be)
+      // its words cut: in the part that shows (the answer's words or the section's line share one cell; the faded one does not count)
+      cut: n.classList.contains("is-compact")
+        ? 0
+        : Math.max(
+            0,
+            ...[...n.querySelectorAll<HTMLElement>(".nh, .sg-won")]
+              .filter((p) => parseFloat(getComputedStyle(p).opacity) > 0.05 && getComputedStyle(p).display !== "none")
+              .flatMap((p) => [p, ...p.querySelectorAll<HTMLElement>("b, small, span")])
+              .map((e) => e.scrollWidth - e.clientWidth - 1),
+          ),
+      fit: stage.style.getPropertyValue("--say-fit") || "1",
+      off: Math.round((r.left + r.right) / 2 - parseFloat(stage.style.getPropertyValue("--isl-c") || "0")),
+      gap: parseFloat(stage.style.getPropertyValue("--isl-w") || "0"),
+    };
+  }, CLEAR);
+
+for (const size of SIZES) {
+  for (const lang of ["tr", "ar", "ru"] as const) {
+    test(`island in the top row's free gap while typing: ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        HTMLMediaElement.prototype.play = function () {
+          return Promise.reject(new DOMException("forced failure (e2e)", "NotSupportedError"));
+        };
+      });
+      const t = TEXT[lang];
+      const api = new FixtureApi({
+        resumeAt: "question_1",
+        firstQuestion: number("onset", t.q1, "Başlangıç zamanı", t.unit),
+        // the second item sits in the longest section ("İlaçlarınız ve alerjileriniz"): the capsule at its widest, the gap at its narrowest
+        secondQuestion: number("allergies", t.q2, "Alerji", t.unit),
+        presentation: { host: { intro_lines: [] } },
+        collected: true,
+        language: lang as Lang,
+      } as Scenario);
+      await api.install(page);
+      await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+      await page.goto("/");
+      await expect(page.locator(".sg-line")).toContainText(t.q1.slice(0, 12), { timeout: 60_000 });
+      const field = page.locator(".sg-field");
+      await expect(field).toBeVisible({ timeout: 30_000 });
+      const fb = await field.boundingBox();
+      await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
+      // two digit keys, in the keyboard's own digits (Arabic-Indic on the Arabic sheet)
+      const ks = await page.locator(".sg-osk .sg-key[data-k]").evaluateAll((els) => els.map((e) => e.getAttribute("data-k") ?? ""));
+      const digits = ks.map((k, i) => [k, i] as const).filter(([k]) => /^\p{Nd}$/u.test(k)).slice(1, 3);
+      // the demo fixture reads only ASCII digits: in Arabic they go in through the field (a real answer, so the island shows)
+      if (lang === "ar") await page.keyboard.type("12");
+      else for (const [, i] of digits) await page.locator(".sg-osk .sg-key[data-k]").nth(i).click();
+      const send = page.locator(".sg-dock.is-kb .sg-key--pri");
+      if (await send.isVisible()) await send.click();
+      else await page.keyboard.press("Enter");
+      // the second question with the keyboard up (tapped again if the sheet went down with the first answer)
+      // past the first question (the fixture may re-ask the second when it reads the digits differently)
+      await expect(page.locator(".sg-line")).not.toContainText(t.q1.slice(0, 12), { timeout: 30_000 });
+      if (!(await page.locator(".sg-dock.is-kb .sg-osk").isVisible())) {
+        const f2 = page.locator(".sg-field");
+        if (await f2.isVisible()) {
+          const b2 = await f2.boundingBox();
+          await page.touchscreen.tap(b2!.x + b2!.width / 2, b2!.y + b2!.height / 2);
+        } else await page.locator(`.sg-dock button[aria-label="${TYPE_KEY[lang]}"]`).first().dispatchEvent("click", undefined, { timeout: 10_000 });
+      }
+      await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
+      // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
+      // the held moments below rewind the island to each point of its time, so they are not lost
+      const early = await page.evaluate(() => {
+        const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        return turn ? turn.scrollHeight - turn.clientHeight : 0;
+      });
+      await page.waitForTimeout(800);
+      const at: Record<string, Read> = {};
+      for (const f of [0.1, 0.3, 0.5, 0.7]) {
+        await hold(page, f);
+        await page.waitForTimeout(60);
+        at[f] = await read(page);
+        if (f === 0.5) {
+          mkdirSync(SHOTS, { recursive: true });
+          await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}.png` });
+        }
+      }
+      await hold(page, null);
+      await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
+      await page.waitForTimeout(400);
+      const after = await read(page);
+      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      // holds at which the question was already showing at the hold before
+      const seenQ = new Set<string>();
+      const fs = Object.keys(at);
+      for (let i = 1; i < fs.length; i++) if (at[fs[i - 1]!]!.line.includes(t.q2.slice(0, 10))) seenQ.add(fs[i]!);
+      for (const [f, r] of Object.entries(at)) {
+        expect(r.row, `${f}: in the row`).toBe(true);
+        expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);
+        for (const x of r.near) expect(x.dx, `${f}: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
+        // its words wholly in (the open hold, 0.3-0.68 of its time): never cut by its own box
+        if (f === "0.5") expect(r.cut, `${f}: its words never cut`).toBe(0);
+        expect(Math.abs(r.sayTop - after.sayTop), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
+        // the question whole on frames showing the question (her lead line before it, e.g. "Teşekkürler.", is logged only)
+        // (the frame where the question first appears is its own entry, measured as a separate item: logged only)
+        if (r.line.includes(t.q2.slice(0, 10)) && seenQ.has(f)) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
+      }
+      expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
+      await ctx.close();
+    });
+  }
+}
