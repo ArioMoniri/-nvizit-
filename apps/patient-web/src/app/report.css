@@ -21,10 +21,17 @@
     inset-inline-end: 1.25rem;
   }
 }
-/* the call's logo stands at the top inline end: the pill stands just before it */
-@media (min-width: 700px) {
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(> .rp-slot) {
-    inset-inline-end: calc(1.25rem + var(--logo-w, 4.2rem) + 0.5rem);
+/* The Vivax mark holds the page's upper-right corner on every screen and size (owner standing rule; .vx-corner,
+   booth.css): the row ends before it on the right whatever the direction (in a right-to-left language that is
+   the row's start, and the pill stands at its other end, on the left), on a phone too. This replaces the room
+   once kept for the call's own logo at the inline end, which the one corner mark replaced (952c76540). */
+.stg .sg-top:has(> .rp-slot) {
+  right: calc(0.75rem + var(--vx-w));
+  margin-right: 0;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg .sg-top:has(> .rp-slot) {
+    right: calc(1.25rem + var(--vx-w));
   }
 }
 /* the journey capsule gives way first (its name ends in an ellipsis); the pill never does. The room left is the
@@ -53,6 +60,19 @@
   font: 600 1.05rem/1.2 var(--font-sans, system-ui);
   color: #1d1d1f;
   white-space: nowrap;
+}
+/* A label longer than the row has room for (Arabic on the portrait kiosk: one line was 556 px against a 676 px
+   row) goes onto two balanced lines inside the same pill: the same words, nothing hidden, and two lines of this
+   type (2 × 1.05rem × 1.1) stay inside the pill's 3.25rem, so the row keeps its height. The pill takes what the
+   row leaves after the journey capsule's smallest size and the round controls (--t-hist). */
+.rp-entry {
+  max-inline-size: max(3.25rem, calc(100cqi - var(--t-hist, 3.75rem) - 3.95rem - 1.5rem));
+}
+.rp-entry .rp-entry__label {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.1;
+  text-align: start;
 }
 /* a phone: decision 121's signed label is longer than the row has room for; the pill shows its icon only and the
    signed label stays its accessible name (visually hidden, still read) */
