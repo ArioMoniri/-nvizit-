@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): designRegression only, untruncated: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
+# PROOF ONLY (C-VIVA): settle check of the cut keys, no wait vs 2.5 s wait, twice, pick C vs A, landscape and square sizes plus 1080x1920 TR (consent flow only). Earlier: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
-      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject17.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
+      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject16.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
@@ -29,8 +29,12 @@ jobs:
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(-normal | motion the orb)" --project=booth --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
-          grep -E " ✘ |^\s+[0-9]+ (passed|failed|flaky|skipped)" out.txt
-          echo "RPCHECK $(grep -c RPCHECK out.txt) BAD $(grep -c 'RPCHECK.*BAD' out.txt); LANECHECK $(grep -c LANECHECK out.txt) BAD $(grep -c 'LANECHECK.*BAD' out.txt)"
-          grep -E "(RPCHECK|LANECHECK).*BAD" out.txt | cut -c1-300
+          for w in 0 2500; do
+            RPWAIT=$w DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(1280x800|1920x1080|960x960|768x1024|1080x1920-tr)-(en|tr|ru|ar)-normal consent" --repeat-each=2 --project=booth --workers=2 --retries=0 --reporter=list --trace off > out$w.txt 2>&1
+            echo "== wait $w"; grep -E "^\s+[0-9]+ (passed|failed|flaky|skipped)" out$w.txt
+            echo "RPCHECK $(grep -c RPCHECK out$w.txt) BAD $(grep -c 'RPCHECK.*BAD' out$w.txt)"
+            grep -E "RPCHECK.*BAD" out$w.txt | cut -c1-200
+            grep -E " ✘ " out$w.txt | cut -c1-200
+            grep -E "^\s+Error:" out$w.txt | sort | uniq -c | head -10
+          done
           true
