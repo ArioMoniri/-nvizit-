@@ -116,7 +116,9 @@ for (const size of SIZES) {
       // two digit keys, in the keyboard's own digits (Arabic-Indic on the Arabic sheet)
       const ks = await page.locator(".sg-osk .sg-key[data-k]").evaluateAll((els) => els.map((e) => e.getAttribute("data-k") ?? ""));
       const digits = ks.map((k, i) => [k, i] as const).filter(([k]) => /^\p{Nd}$/u.test(k)).slice(1, 3);
-      for (const [, i] of digits) await page.locator(".sg-osk .sg-key[data-k]").nth(i).click();
+      // the demo fixture reads only ASCII digits: in Arabic they go in through the field (a real answer, so the island shows)
+      if (lang === "ar") await page.keyboard.type("12");
+      else for (const [, i] of digits) await page.locator(".sg-osk .sg-key[data-k]").nth(i).click();
       const send = page.locator(".sg-dock.is-kb .sg-key--pri");
       if (await send.isVisible()) await send.click();
       else await page.keyboard.press("Enter");
