@@ -3,6 +3,14 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-29 — C-FLOW v1.0.1, sign-off revision 50 (the first-person self-harm cues)
+
+New rows, no gold label changed. `story_alerts_tr.yaml`: one row for each of the 44 first-person self-harm cues that
+revision 50 places in a second, story-only `self_harm_thoughts` alert row of genel, endokrinoloji,
+fiziksel_tip_rehabilitasyon, hematoloji, nefroloji, plastik_cerrahi, psikiyatri and romatoloji (C-MED ruling (a)):
+an `ascii` and a `dialect` form of each, written as a patient would say the cue. No fear tail, negation or question
+in a form (those are not a told fact by design).
+
 ## 2026-12-21 — sign-off revision 24 (the round-25 reading words W1 to W6, decision 114)
 
 `answers_tr.yaml`: `s24-01`–`s24-08`, the signed reply words: "dalga dalga geliyo" to the pain-frequency question is

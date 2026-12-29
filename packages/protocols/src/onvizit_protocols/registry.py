@@ -23,6 +23,7 @@ from .compiler import ClipText, CompiledPack, PackCompileError, UnsignedValue, c
 from .dsl import PackSpec
 from .i18n import (
     LANGUAGES,
+    PENDING_PROXY_KEYS,
     TRANSLATED_LANGUAGES,
     LanguageStatus,
     LocalizedPack,
@@ -185,6 +186,17 @@ class PackRegistry:
 
     def has(self, department: str) -> bool:
         return department in self._packs
+
+    def translation_pending(self, language: str, key: str) -> bool:
+        """C-MED ruling (i): whether clip ``key`` (``item:<id>:proxy`` / ``item:<id>:told_proxy``) is a
+        relative's line whose ``language`` translation waits for sign-off (the same entries the completeness
+        check exempts). Such a key has no clip in that language; the session shows the signed patient
+        wording instead."""
+        parts = key.split(":")
+        if len(parts) != 3 or parts[0] != "item" or parts[2] not in PENDING_PROXY_KEYS:
+            return False
+        wanted = (language, parts[1], parts[2])
+        return any((lang, item, field) == wanted for lang, _pack, item, field in self._pending_proxy)
 
     def resolve(self, department: str) -> str | None:
         """The department code a session uses: the code itself, or the pack whose code or Turkish

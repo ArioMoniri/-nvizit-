@@ -368,7 +368,13 @@ class Catalogue:
         pack = self.pack(department)
         signed = self.registry.signed_localized(department, language)
         active = self.registry.localized(department, language)
-        return {key: (signed.clips[key], active.clips[key]) for key in editable_keys(pack)}
+        # C-MED ruling (i): a relative's line whose translation waits for sign-off has no clip in that
+        # language (the session shows the signed patient wording); it is not an editable text there.
+        return {
+            key: (signed.clips[key], active.clips[key])
+            for key in editable_keys(pack)
+            if key in signed.clips or not self.registry.translation_pending(language, key)
+        }
 
 
 # --- views ----------------------------------------------------------------------------------------------
