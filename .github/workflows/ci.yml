@@ -100,6 +100,10 @@ jobs:
   python:
     name: python (${{ matrix.package }})
     runs-on: ubuntu-24.04
+    # A hung test (a ctl test waiting on a child that never answers) costs 90 minutes, not the 6-hour runner
+    # cap. 90 is over 2x the slowest package seen (python (protocols): 41 min on a kit run); "protocols
+    # concluded" below fails the run if protocols is ever cut off instead of passing or failing.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -144,6 +148,30 @@ jobs:
           name: coverage-${{ matrix.package }}
           path: reports/
           retention-days: 14
+
+  # The medical protocol tests must conclude. A python (protocols) job stopped by the timeout or cancelled
+  # is no result, and it counts as a failure, never as "cancelled, same as before".
+  protocols-concluded:
+    name: protocols concluded
+    needs: python
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: python (protocols) passed or failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+        run: |
+          c=$(gh api "$JOBS" --paginate -q '.jobs[] | select(.name == "python (protocols)") | .conclusion')
+          echo "python (protocols): ${c:-missing}"
+          case "$c" in
+            success) ;;
+            failure) echo "::error::python (protocols) failed"; exit 1 ;;
+            *) echo "::error::python (protocols) did not conclude (${c:-missing}); this counts as a failure"; exit 1 ;;
+          esac
 
   # The api suite (about 1,900 tests) outgrows the runner's memory in one pytest process, so it runs in
   # shards: each takes every Nth test file (scripts/ci/coverage_gates.sh --shard K/N) on its own Postgres,
