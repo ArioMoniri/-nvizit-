@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the report pill draft (1edd6fa56): designRegression in every size and language (normal mode), symmetryLogo, and a check of the pill on every look (on screen, clear of the corner, no taller than its row, at most two lines). Never merged.
+# PROOF ONLY (C-VIVA): stills of the report pill's row for the owner's pick: A the draft (1edd6fa56, corner room on the right only), B symmetric, C symmetric with the pill on a second row on a portrait kiosk (B and C as test-only CSS). 1080x1920 and 360x640, Arabic, Turkish and Russian. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,27 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
-  design:
+  stills:
     runs-on: ubuntu-24.04
-    timeout-minutes: 170
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: 1edd6fa563e82f2d951b64c2adb622414ee544da, path: app }
-      - run: python3 proof/.github/proof/inject10.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
+      - run: python3 proof/.github/proof/inject10.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject11.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: units for the changed css
-        working-directory: app/apps/patient-web
-        run: npx vitest run tests/unit/chat.test.tsx tests/unit/boothPolish.test.tsx tests/unit/glisseMaterial.test.ts 2>&1 | tail -6
-      - name: designRegression (all sizes and languages, normal), symmetryLogo
+      - name: three versions
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts tests/e2e/symmetryLogo.spec.ts -g "(-normal ›|motion|symmetric)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ |^\s+\+\s+\"|[0-9]+ (passed|failed|flaky|skipped)" | sed -E 's/\\"[^\\]*\\"/"…"/g'
+          for v in A B C; do
+            RPV=$v DESIGN_FULL=1 DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots/$v npx playwright test tests/e2e/designRegression.spec.ts -g "(1080x1920|360x640)-(ar|tr|ru)-normal › consent" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ | ✓ |[0-9]+ (passed|failed)" | sed "s/^/$v | /"
+          done
           true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rp-stills
+          path: shots/*/booth/*/1[2-8]-*.png
+          retention-days: 7
