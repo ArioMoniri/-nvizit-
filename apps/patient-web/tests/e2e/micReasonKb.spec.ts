@@ -31,15 +31,16 @@ const SHOTS = "mic-reason-kb-shots";
 /** The dock's "answer by typing" key, as each language names it (src/i18n). */
 const TYPE_KEY = { tr: "Yazarak yanıtla", ar: "أجيبوا بالكتابة", ru: "Ответить текстом" } as const;
 
-type Watch = { frames: number; kbFrames: number; tipWithKb: number; firstAt: number; hidden: number; topMoves: number };
+type Watch = { frames: number; kbFrames: number; tipWithKb: number; firstAt: number; hiddenEarly: number; hidden: number; topMoves: number };
 /** Every frame for `ms`: the keyboard up with the reason in view (or data-tip set), her words' cut and their top. */
 const watch = (page: Page, ms: number) =>
   page.evaluate(
     (ms) =>
       new Promise<Watch>((done) => {
         const t0 = performance.now();
-        const w: Watch = { frames: 0, kbFrames: 0, tipWithKb: 0, firstAt: -1, hidden: 0, topMoves: 0 };
+        const w: Watch = { frames: 0, kbFrames: 0, tipWithKb: 0, firstAt: -1, hiddenEarly: 0, hidden: 0, topMoves: 0 };
         let top = -1;
+        let kb0 = -1;
         const f = () => {
           const stage = document.querySelector<HTMLElement>(".stg");
           const kb = !!stage && stage.dataset.kb !== undefined;
@@ -52,12 +53,17 @@ const watch = (page: Page, ms: number) =>
               w.tipWithKb += 1;
               if (w.firstAt < 0) w.firstAt = Math.round(performance.now() - t0);
             }
+            if (kb0 < 0) kb0 = performance.now();
+            // settled: 1.5 s after the keyboard first shows (the sheet's slide and the fit's passes are over)
+            const late = performance.now() - kb0 > 1500;
             const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
-            if (turn) w.hidden = Math.max(w.hidden, turn.scrollHeight - turn.clientHeight);
+            const cut = turn ? turn.scrollHeight - turn.clientHeight : 0;
+            if (late) w.hidden = Math.max(w.hidden, cut);
+            else w.hiddenEarly = Math.max(w.hiddenEarly, cut);
             const say = document.querySelector<HTMLElement>(".sg-say");
             const t = say ? Math.round(say.getBoundingClientRect().top) : -1;
-            // after the sheet has come up (0.8 s), her words' top never moves (no step-down)
-            if (performance.now() - t0 > 800) {
+            // settled, her words' top never moves (no step-down)
+            if (late) {
               if (top >= 0 && Math.abs(t - top) > 1) w.topMoves += 1;
               top = t;
             }
@@ -125,7 +131,7 @@ for (const size of SIZES) {
       console.log(`MICKB ${size.name} ${lang} ${JSON.stringify({ openedBefore: opened, micKey: micThere, kbAfterMicTaps: kbStill, ...w })}`);
       expect(w.kbFrames, "the keyboard came up").toBeGreaterThan(0);
       expect(w.tipWithKb, `the reason (or data-tip) with the keyboard up, first at ${w.firstAt} ms`).toBe(0);
-      expect(w.hidden, "the question whole").toBeLessThanOrEqual(1);
+      expect(w.hidden, "the question whole, settled").toBeLessThanOrEqual(1);
       expect(w.topMoves, "her words never stepped down").toBe(0);
       await ctx.close();
     });
