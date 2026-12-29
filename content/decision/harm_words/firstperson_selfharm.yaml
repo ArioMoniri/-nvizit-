@@ -1,7 +1,8 @@
 # C-FLOW v1.0.1: the patient's own first-person words that they think of harming themselves or someone else,
 # a visit-level RED in every department, pediatri included. SIGNED by the owner on 2026-12-29 ("Sign as
-# drafted", relayed by the orchestrator via C-MED): C-FLOW first-person draft, signed content sha256
-# d8e158be779af12f7df5c7fdd05007d1343aeba2e1c695bd957700366bfa2d06 (49 self-harm cues, 17 harm-to-others
+# drafted") and RE-SIGNED the same day with «kendim» removed from the guard ("Approve removing «kendim»"),
+# relayed by the orchestrator via C-MED: C-FLOW first-person draft, re-signed content sha256
+# 2cecd54c8108d5312a4edcb313aa4f22203e1f427052cdebcbd3ef7edd23d319 (49 self-harm cues, 17 harm-to-others
 # cues with their `not_after` guard, the signed negation rule of the proxy table, no fear skip, the accepted
 # false REDs). Read by `onvizit_protocols.harm_words` only in a patient visit (never a relative's words). This
 # file's sha256 is recorded in content/packs/SIGNOFF.md.
@@ -26,7 +27,7 @@ items:
       "uyuyup uyanmamak", "uyuyup uyanmasam", "kendime bir sey yap", "kendime birsey yap", "intiar"]
   harm_to_others:
     scope: visit
-    not_after: [kendimi, kendini, kendim]
+    not_after: [kendimi, kendini]
     cues: ["birine zarar", "birilerine zarar", "baskalarina zarar", "insanlara zarar", "oldurmek", "oldurecegim",
       "oldurece", "birini oldur", "herkesi oldur", "saldiracag", "saldiraca", "saldirmak", "bicak cek",
       "bicakla tehdit", "silahla tehdit", "vuraca", "dovece"]

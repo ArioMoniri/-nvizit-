@@ -817,8 +817,8 @@ signed red rule, script and staff text (`r_self_harm_thoughts`/`s_red_self_harm`
 
 C-FLOW v1.0.1 the patient's own first-person words of self-harm and harm to others (a visit-level RED in
 every department, pediatri included): the table `content/decision/harm_words/firstperson_selfharm.yaml`
-(sha256 `66e1b5b69c8588837a4a0f752667c703c22e92ccdcfd40747362adb229f81e2b`) carries the C-FLOW first-person draft (signed content sha256
-`d8e158be779af12f7df5c7fdd05007d1343aeba2e1c695bd957700366bfa2d06`: 49 self-harm cues, 17 harm-to-others cues
+(sha256 `d7daf7e618f40abe7afbd2fec9760a5a178e52a340a2491d83106d678316c50b`) carries the C-FLOW first-person draft (signed content sha256
+`2cecd54c8108d5312a4edcb313aa4f22203e1f427052cdebcbd3ef7edd23d319`: 49 self-harm cues, 17 harm-to-others cues
 with their `not_after` guard, the proxy table's negation rule, no fear skip, the accepted false REDs; equal to the
 draft's prototype on its cases). With the same signature the 8 decision tables whose packs carry
 `self_harm_thoughts` gain the other 44 of the 49 cues (the first five are the row signed before, unchanged) in a
@@ -828,19 +828,22 @@ and psikiyatri's harm-to-others alert row gains the `not_after` guard; the versi
 `signoff` record stays the one signed before. C-MED ruled (b) on the reply side (relayed by the orchestrator,
 2026-12-29): the reply reader reads that guard for `harm_to_others` only (`decision_model.REPLY_GUARDED_ITEMS`); a
 guarded cue is set aside, never read as a no; kadin_dogum's guarded row stays story only. The owner signed the
-draft "Sign as drafted" on 2026-12-29, relayed by the orchestrator via C-MED; recorded here on that instruction,
-not signed by C-FLOW. No pack hash changes.
+draft "Sign as drafted" on 2026-12-29, relayed by the orchestrator via C-MED, and re-signed it the same day with
+«kendim» removed from the harm-to-others guard ("Approve removing «kendim»": «Onu kendim öldüreceğim» is a threat
+to someone else; the guard is «kendimi» and «kendini», in the table and in psikiyatri's row; the pinned cases gain
+the two «kendim» sentences as fire cases: 47 fire, 14 no-fire, 7 accepted false REDs); the re-signed content
+sha256 above replaces the first signature's. Recorded here on that instruction, not signed by C-FLOW. No pack hash changes.
 
 | Table | Version | sha256 | Status |
 | --- | --- | --- | --- |
-| `content/decision/endokrinoloji.yaml` | 0.1.3 | `a491e7d9187325f3a5e237830171b5939f7b617e72786768f0bd9914de7a513e` | pending |
-| `content/decision/fiziksel_tip_rehabilitasyon.yaml` | 0.1.3 | `e018f06f9f6288c200354b4feef952f9f748060947b483c6feb7deeada1aa511` | pending |
-| `content/decision/genel.yaml` | 0.1.2 | `bbec2770b71ce4ea988e54e298fd94c38aaefb28ab5e707e7c036389a945987a` | pending |
-| `content/decision/hematoloji.yaml` | 0.1.3 | `218f54b30bb6f0b038c25b8d933c2c63486ec555473e606a896352773233a895` | pending |
-| `content/decision/nefroloji.yaml` | 0.1.3 | `98b982fe2dcddcd51b9ee59cac29cb938483e47701bb6fb5824131bced18e713` | pending |
-| `content/decision/plastik_cerrahi.yaml` | 0.1.2 | `bec6bd70e5a9a2a00137e3ad7ca8e971d5f00668a75c1798aa638693d7ee4d85` | pending |
-| `content/decision/psikiyatri.yaml` | 0.1.3 | `457a2ec0e1f2fe33d48889b24e412906b988f3da2757faa3b0d1818374fe6278` | pending |
-| `content/decision/romatoloji.yaml` | 0.1.3 | `5234f3373e3f41c1f30b14c6d78d58e4baed96c5f969cb3ce8c5d40f34cb0eaf` | pending |
+| `content/decision/endokrinoloji.yaml` | 0.1.3 | `80cfc24ceb00769edc90585cb3043a85aaf7bc985596430f67bae624229f666a` | pending |
+| `content/decision/fiziksel_tip_rehabilitasyon.yaml` | 0.1.3 | `ebc9c54c1f70f76bcdd4be8d89816a267deea03fd83f33b96a77ec1e02c30e1b` | pending |
+| `content/decision/genel.yaml` | 0.1.2 | `e97b4305bdd7fc1b89448f6d2254678dfd525318d626d8968ad958af8797f405` | pending |
+| `content/decision/hematoloji.yaml` | 0.1.3 | `9165e657c834c97beab6357260552c3b3d82009d0abb09b14376914771246cc2` | pending |
+| `content/decision/nefroloji.yaml` | 0.1.3 | `1c275b73a0b93723b39e1bf8343675a55369b4f48b2d3702d5232b335a1813f8` | pending |
+| `content/decision/plastik_cerrahi.yaml` | 0.1.2 | `6a81ffee6d12c46cfa0c90458ddbe90b12388f6c8f689703e7d6d0bca7c46623` | pending |
+| `content/decision/psikiyatri.yaml` | 0.1.3 | `6f1b16bf3a7b1b95fd3ccf6299a41870b88da91036e6e6af847da4bee83a7929` | pending |
+| `content/decision/romatoloji.yaml` | 0.1.3 | `a30871f92ffd7a00949f92482c1ebfebde89292a645e4979ca0f92504cf961f0` | pending |
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to

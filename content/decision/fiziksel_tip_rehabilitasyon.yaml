@@ -56,7 +56,7 @@ alerts:
     items: [self_harm_thoughts]
   # C-FLOW v1.0.1 (owner, 2026-12-29, "Sign as drafted", relayed by the orchestrator via C-MED): the other 44
   # of the 49 first-person self-harm cues of content/decision/harm_words/firstperson_selfharm.yaml (signed
-  # content sha256 d8e158be…2d06). Story only (`reader: false`, C-MED ruling (a)): the reply reader keeps the
+  # content sha256 2cecd54c…d319). Story only (`reader: false`, C-MED ruling (a)): the reply reader keeps the
   # five above; the first-person table reads every recorded reply. Pending re-signoff.
   - cues: ["kendimi oldur", "kendimi oldurece", "hayatima son", "olmek isti", "olmek ister", "olmek istedi",
       "yasamak istemi", "yasamanin anlami yok", "yasamak anlamsiz", "olsem daha iyi", "olse daha iyi",

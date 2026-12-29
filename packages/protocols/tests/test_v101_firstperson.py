@@ -1,6 +1,6 @@
 # ruff: noqa: E501  (the case sentences stay on one line each)
 """C-FLOW v1.0.1 the patient's own first-person words of self-harm and harm to others (owner, 2026-12-29,
-"Sign as drafted", relayed by the orchestrator via C-MED; signed content sha256 d8e158be…2d06): the table
+"Sign as drafted", relayed by the orchestrator via C-MED; signed content sha256 2cecd54c…d319): the table
 ``content/decision/harm_words/firstperson_selfharm.yaml`` read by ``onvizit_protocols.harm_words``.
 
 * The build equals the signed prototype on every case of ``data/v101_firstperson_selfharm_cases.tsv`` (the
@@ -43,7 +43,7 @@ DECISION = ROOT / "content" / "decision"
 TABLES = load_tables(DECISION)
 TABLE_PATH = DECISION / "harm_words" / "firstperson_selfharm.yaml"
 TABLE = harm_words.load_table(TABLE_PATH)
-SIGNED_NOTE = "d8e158be779af12f7df5c7fdd05007d1343aeba2e1c695bd957700366bfa2d06"
+SIGNED_NOTE = "2cecd54c8108d5312a4edcb313aa4f22203e1f427052cdebcbd3ef7edd23d319"
 CASES = [
     line.split("\t")
     for line in (Path(__file__).parent / "data" / "v101_firstperson_selfharm_cases.tsv")
@@ -301,3 +301,31 @@ def test_kadin_dogum_reply_readings_are_unchanged(
     item_id: str, text: str, want: list[tuple[str, str]]
 ) -> None:
     assert _reply("kadin_dogum", item_id, text) == want
+
+
+def test_the_resigned_guard_is_kendimi_and_kendini_only() -> None:
+    """Owner re-sign (2026-12-29, "Approve removing «kendim»"): «kendim» is no guard. «Onu kendim öldüreceğim»
+    is a threat to someone else, in the story, in a reply and in the first-person table."""
+    assert RAW["harm_to_others"]["not_after"] == ["kendimi", "kendini"]
+    (row,) = alert_rows(TABLES["psikiyatri"], "harm_to_others")
+    assert row.not_after == ("kendimi", "kendini")
+    items = set(REG.pack("dahiliye").items)
+    for text in ("Onu kendim öldüreceğim.", "Ben kendim öldüreceğim onu."):
+        assert harm_words.items_of(harm_words.match(TABLE, text, items, "patient")) == ["harm_to_others"]
+        assert "harm_to_others" in set(match_alerts(TABLES["psikiyatri"], text))
+        assert _reply("psikiyatri", "harm_to_others", text) == [("yes", "needs_check")]
+
+
+def test_a_relatives_kendini_oldurmek_istiyor_follows_the_signed_relative_table() -> None:
+    """«Kendini öldürmek istiyor» in a relative's words: the signed relative's table, unchanged (it has no
+    guard): self-harm where the pack carries it, and harm to others in every department."""
+    relative = harm_words.load_table(DECISION / "harm_words" / "proxy_selfharm.yaml")
+    text = "Kendini öldürmek istiyor."
+    for dept, want in [
+        ("psikiyatri", ["self_harm_thoughts", "harm_to_others"]),
+        ("genel", ["self_harm_thoughts", "harm_to_others"]),
+        ("dahiliye", ["harm_to_others"]),
+    ]:
+        assert (
+            harm_words.items_of(harm_words.match(relative, text, set(REG.pack(dept).items), "proxy")) == want
+        )
