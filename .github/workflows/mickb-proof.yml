@@ -1,0 +1,38 @@
+# PROOF ONLY (C-UI, for C-MED): can the mic reason (data-tip) open while the keyboard is up on landscape? 696e5a013, demo fixture only. Never merged.
+name: mickb-proof
+on:
+  push:
+    branches: [claude/v101-micreason-kb-proof]
+permissions:
+  contents: read
+jobs:
+  stills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: unit
+        working-directory: apps/patient-web
+        run: echo skip
+      - name: stills
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/micReasonKb.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off
+          echo "RESULT exit=$?"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mic-reason-kb
+          path: |
+            apps/patient-web/mic-reason-kb-shots
+            apps/patient-web/test-results
+          retention-days: 1
