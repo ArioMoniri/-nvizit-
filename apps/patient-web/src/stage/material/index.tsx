@@ -16,6 +16,8 @@ declare global {
   interface Window {
     /** Tests: "on" or "off" skips the check (deterministic screenshots). */
     __ONVIZIT_BEND__?: "on" | "off";
+    /** Tests: "on" or "off" skips the check for the keys' frost (deterministic screenshots). */
+    __ONVIZIT_KEYFROST__?: "on" | "off";
   }
 }
 
@@ -56,19 +58,38 @@ export function countFrames(ms = PROBE_MS): Promise<number> {
   });
 }
 
+/**
+ * The keys' frost (owner, v1.0.1: "only on slow screens"): the backdrop blur behind the on-screen keys stays
+ * wherever the screen keeps up, and only a screen that fails the same frame-rate check (< BEND_FPS) drops it.
+ * The keys keep their tint, rim and light; every other control keeps the full glass (glisse.css,
+ * html[data-key-frost="off"]). Reduced motion alone does not drop it: only the frame rate does (reduced
+ * transparency already drops every frost).
+ */
+function keyFrost(on: boolean) {
+  if (on) delete document.documentElement.dataset.keyFrost;
+  else document.documentElement.dataset.keyFrost = "off";
+}
+
 function start() {
   if (started || typeof window === "undefined") return;
   started = true;
   const forced = window.__ONVIZIT_BEND__;
-  if (forced) return set(forced === "on");
-  if (quietMaterial()) return set(false);
+  const frost = window.__ONVIZIT_KEYFROST__;
+  if (frost) keyFrost(frost === "on");
+  if (forced) set(forced === "on");
+  else if (quietMaterial()) set(false);
+  if ((forced || quietMaterial()) && frost) return;
   window.setTimeout(() => {
-    void countFrames().then((fps) => set(fps >= BEND_FPS && !quietMaterial()));
+    void countFrames().then((fps) => {
+      if (!frost) keyFrost(fps >= BEND_FPS);
+      if (!forced) set(fps >= BEND_FPS && !quietMaterial());
+    });
   }, WAIT_MS);
 }
 
 /** Tests only. */
 export function resetMaterial(v: boolean | null = null) {
+  if (typeof document !== "undefined") delete document.documentElement.dataset.keyFrost;
   bend = v;
   started = v !== null;
   subs.forEach((f) => f());
