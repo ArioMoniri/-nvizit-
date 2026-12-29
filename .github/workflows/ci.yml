@@ -100,6 +100,8 @@ jobs:
   python:
     name: python (${{ matrix.package }})
     runs-on: ubuntu-24.04
+    # A hung test (one that waits on a child that never answers) costs 30 minutes, not the 6-hour runner cap.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
