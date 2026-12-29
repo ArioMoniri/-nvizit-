@@ -1117,8 +1117,9 @@ class SessionEngine:
                     acc.skipped.extend(i for i in e.item_ids if i not in acc.skipped and i not in acc.answers)
             case ev.HarmWordsTold():
                 # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the relative's table only while a relative
-                # holds the device, the patient's own otherwise; one event per item (the first).
-                relative = acc.proxy and acc.handover != "open"
+                # holds the device (a proxy visit not handed over, or the parent answering in a child
+                # pack), the patient's own otherwise; one event per item (the first).
+                relative = (acc.proxy and acc.handover != "open") or acc.answerer == "parent"
                 if acc.department is None or (e.table == "proxy_selfharm") != relative:
                     self._reject(acc, e, "harm_words_informant")
                 elif e.item_id in acc.harm_told:

@@ -427,6 +427,10 @@ class ItemTerms:
     #: red flag, yet "yes" there makes the visit red). The reader's red-flag safety rules (litotes, "değil
     #: mi", "fark etmedim", a wish to die, the last-polarity guard) apply, and a "no" is never confident.
     red_rule: bool = False
+    #: C-FLOW v1.0.1 (C-MED ruling (b), harm_to_others only): the ``not_after`` words of the item's alert
+    #: rows (``decision_model.table_terms``). A table cue right after one tells nothing: the cue is set
+    #: aside, never read as a denial («kendimi öldüreceğim» to the harm-to-others question).
+    cue_not_after: tuple[str, ...] = ()
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")

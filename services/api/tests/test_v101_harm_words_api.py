@@ -99,8 +99,8 @@ async def test_a_later_no_never_clears_the_red(make_app, staff_headers, inferenc
 
 @pytest.mark.parametrize("item", PATIENT_ONLY)
 async def test_a_patients_visit_never_reads_the_relatives_table(make_app, staff_headers, inference, item):
-    """One case per item in the patient's own visit: no ``harm_words_told`` (the first-person table is a
-    separate step); the visit behaves as before this table."""
+    """One case per item in the patient's own visit: never a ``harm_words_told`` from the relative's table
+    (since addendum 4 the patient's own table reads the visit: «Birine zarar …» is its harm cue)."""
     app = make_app()
     sentence = {
         "self_harm_thoughts": "Son günlerde kendine zarar vermekten bahsediyor.",  # constructed, no kin word
@@ -110,14 +110,16 @@ async def test_a_patients_visit_never_reads_the_relatives_table(make_app, staff_
         sid, _ = await at_narrative(client, staff_headers, "psikiyatri")
         state = await say(client, sid, text=sentence)
         assert state["informant"] == "patient"
-        assert not [e for e in await _events(app, sid) if e.type == "harm_words_told"]
+        told = [e.payload for e in await _events(app, sid) if e.type == "harm_words_told"]
+        assert not [p for p in told if p["table"] == "proxy_selfharm"], told
 
 
-@pytest.mark.parametrize("dept", ["dahiliye", "pediatri"])
+@pytest.mark.parametrize("dept", ["dahiliye"])
 async def test_relatives_self_harm_outside_the_8_packs_known_gap(make_app, staff_headers, inference, dept):
     """GAP PIN (signed scope (a)): a relative's self-harm sentences do not RED in a pack without
-    ``self_harm_thoughts`` (dahiliye), nor in pediatri (no relative's visit there: the parent is the
-    answerer)."""
+    ``self_harm_thoughts`` (dahiliye). In pediatri the relative is the parent answering: that half of the
+    pin is ``test_v101_firstperson_api.test_pediatri_while_the_parent_answers`` (a pediatri visit with no
+    answerer recorded reads the patient's own table since addendum 4)."""
     app = make_app()
     async with client_for(app) as client:
         for sentence in [s for k, s, i in CASES if k == "fire" and i == "self_harm_thoughts"][:5]:

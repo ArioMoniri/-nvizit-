@@ -854,14 +854,27 @@ def deny_cues(
     return tuple(cues), tuple(findings)
 
 
+#: C-FLOW v1.0.1 (C-MED ruling (b)): the only item whose rows' ``not_after`` guard the reply reader reads
+#: too («kendimi öldüreceğim» answers no harm-to-others question); every other row's guard stays story only.
+REPLY_GUARDED_ITEMS = frozenset({"harm_to_others"})
+
+
 def table_terms(table: DecisionTable, terms: Any) -> Any:
     """``terms`` (an ``answer_support.ItemTerms``) with the table's alert and deny cues of its item, for
     the reply reader. Items that are not red flags are returned unchanged."""
     if not getattr(terms, "red_flag", False):
         return terms
     cues, findings = deny_cues(table, terms.item_id)
+    guarded = terms.item_id in REPLY_GUARDED_ITEMS
+    not_after = (
+        [w for a in alert_rows(table, terms.item_id, reader=True) for w in a.not_after] if guarded else []
+    )
     return replace(
-        terms, cues=alert_cues(table, terms.item_id, reader=True), deny_cues=cues, deny_findings=findings
+        terms,
+        cues=alert_cues(table, terms.item_id, reader=True),
+        deny_cues=cues,
+        deny_findings=findings,
+        **({"cue_not_after": tuple(dict.fromkeys(not_after))} if not_after else {}),
     )
 
 

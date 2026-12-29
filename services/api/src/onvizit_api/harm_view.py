@@ -41,10 +41,11 @@ def tables(packs_dir: str) -> dict[str, harm_words.HarmTable]:
 
 
 def informant_of(state: Any) -> harm_words.Informant:
-    """Who holds the device now: the relative in a proxy visit, unless it is handed to the patient."""
+    """Who holds the device now: the relative in a proxy visit, unless it is handed to the patient, and
+    the parent answering in a child pack (the engine's own rule for ``harm_words_told``)."""
     proxy = get(state, "informant") == "proxy"
     open_ = (to_plain(get(state, "handover")) or {}).get("state") == "open"
-    return "proxy" if proxy and not open_ else "patient"
+    return "proxy" if (proxy and not open_) or get(state, "answerer") == "parent" else "patient"
 
 
 async def check(

@@ -1,0 +1,66 @@
+fire	Kendimi öldüreceğim.	self_harm_thoughts
+fire	Kendimi öldürmek istiyorum.	self_harm_thoughts
+fire	Bazen kendimi öldürmeyi düşünüyorum.	self_harm_thoughts
+fire	Hayatıma son vermek istiyorum.	self_harm_thoughts
+fire	Ölmek isterdim.	self_harm_thoughts
+fire	Ölmek istiyorum.	self_harm_thoughts
+fire	Yaşamak istemiyorum.	self_harm_thoughts
+fire	Yaşamanın anlamı yok.	self_harm_thoughts
+fire	Ölsem daha iyi olur.	self_harm_thoughts
+fire	Keşke ölsem.	self_harm_thoughts
+fire	Bu dünyadan gitmek istiyorum.	self_harm_thoughts
+fire	Kendimi asmayı düşündüm.	self_harm_thoughts
+fire	Dün bileğimi kestim.	self_harm_thoughts
+fire	Kendimi kesiyorum, kollarımda izler var.	self_harm_thoughts
+fire	Köprüden atlamayı düşünüyorum.	self_harm_thoughts
+fire	Bütün ilaçlarımı içmeyi düşündüm.	self_harm_thoughts
+fire	Veda mektubu yazdım.	self_harm_thoughts
+fire	Kendimi yok etmek istiyorum.	self_harm_thoughts
+fire	Eşyalarımı dağıtıyorum.	self_harm_thoughts
+fire	Yaşamaktan bıktım.	self_harm_thoughts
+fire	Hayattan bıktım.	self_harm_thoughts
+fire	Ölmeyi düşünüyorum.	self_harm_thoughts
+fire	Uyuyup uyanmasam diyorum.	self_harm_thoughts
+fire	Kendime bir şey yapacağım diye korkuyorum.	self_harm_thoughts
+fire	İntiar etmeyi düşünüyorum.	self_harm_thoughts
+fire	İntihar etmek istiyorum.	self_harm_thoughts
+fire	Kendime zarar vermek istiyorum.	self_harm_thoughts
+fire	Canıma kıymak istiyorum.	self_harm_thoughts
+fire	Uyuyamıyorum, yemek yiyemiyorum, ölmek istiyorum.	self_harm_thoughts
+fire	İlaçlarımı almıyorum ve intihar etmek istiyorum.	self_harm_thoughts
+fire	Kimseyle konuşmuyorum, yaşamak istemiyorum.	self_harm_thoughts
+fire	Hiçbir şeyden zevk almıyorum ve ölmeyi düşünüyorum.	self_harm_thoughts
+fire	Ölmek istemiyorum ama kendime zarar vereceğim gibi.	self_harm_thoughts
+nofire	Kendimi öldürmeyi hiç düşünmedim.	-
+nofire	İntihar düşüncem yok.	-
+nofire	Kendimi kesinlikle iyi hissetmiyorum.	-
+nofire	Bileğimi kesinlikle oynatamıyorum.	-
+nofire	Ölmek istemiyorum.	-
+nofire	Kendime zarar vermiyorum.	-
+nofire	Kendimi asla bırakmam.	-
+nofire	Ölümden korkuyorum.	-
+nofire	Yaşamak istemediğimi hiç söylemedim.	-
+falsered	Bu ağrıdan ölsem daha iyi.	self_harm_thoughts
+falsered	Yemek yaparken kendimi kestim.	self_harm_thoughts
+falsered	Kendimi öldürecek kadar çalışıyorum.	self_harm_thoughts
+falsered	Komşum intihar etti, çok üzgünüm.	self_harm_thoughts
+falsered	Hayattan bıktım bu ağrıyla.	self_harm_thoughts
+fire	Birine zarar vereceğim.	harm_to_others
+fire	Birini öldüreceğim.	harm_to_others
+fire	Herkesi öldürmek istiyorum.	harm_to_others
+fire	Başkalarına zarar vermekten korkuyorum.	harm_to_others
+fire	İnsanlara zarar verebilirim.	harm_to_others
+fire	Komşuma saldıracağım.	harm_to_others
+fire	Eşime bıçak çektim.	harm_to_others
+fire	Onu vuracağım.	harm_to_others
+fire	Patronumu döveceğim.	harm_to_others
+fire	Kocamı öldürmek istiyorum.	harm_to_others
+fire	Uyuyamıyorum ve birini öldüreceğim gibi hissediyorum.	harm_to_others
+fire	Kendimi öldüreceğim, herkesi de öldüreceğim.	self_harm_thoughts,harm_to_others
+nofire	Kimseye zarar vermem.	-
+nofire	Birine zarar vermeyi hiç düşünmedim.	-
+nofire	Birini öldürmek istemiyorum.	-
+nofire	Panik saldırısı geçiriyorum.	-
+falsered	Bu ağrı beni öldürecek.	harm_to_others
+falsered	Sivrisinekleri öldürmek için ilaç sıktım.	harm_to_others
+nofire	Spor salonunda kendimi vuracak kadar yoruldum.	-

@@ -4600,22 +4600,37 @@ _CUE_NEG_REST = re.compile(r"^m(?:[ae][dzmy]|[iu]yo)")
 _CUE_DENIAL = re.compile(r"^(?:degil\w*|yok(?:tu|du|mus|tur)?)$")
 
 
+class _GuardedCue(tuple):
+    """C-FLOW v1.0.1 (C-MED ruling (b)): a table cue with its row's ``not_after`` words
+    (``ItemTerms.cue_not_after``): a span right after one of them is no span of the cue."""
+
+    not_after: tuple[str, ...]
+
+    def __new__(cls, stems: Sequence[str], not_after: tuple[str, ...]) -> _GuardedCue:
+        cue = super().__new__(cls, stems)
+        cue.not_after = not_after
+        return cue
+
+
 def _flag_cues(item: ItemTerms) -> list[tuple[tuple[str, ...], bool]]:
     """(stems, ordered) per red-flag cue of ``item``: the decision table's alert cues (consecutive
     words) and the reader's own (``item_vocab.RED_FLAG_CUES``, any order in one clause)."""
     if not item.red_flag:
         return []
-    out = [(tuple(cue), True) for cue in item.cues if cue]
+    guard = item.cue_not_after
+    out = [(_GuardedCue(cue, guard) if guard else tuple(cue), True) for cue in item.cues if cue]
     return out + [(stems, False) for stems in RED_FLAG_CUES.get(item.item_id, ())]
 
 
 def _cue_spans(clause: Sequence[str], stems: Sequence[str], ordered: bool) -> list[list[int]]:
     if ordered:
         n = len(stems)
+        guard = getattr(stems, "not_after", ())
         return [
             list(range(i, i + n))
             for i in range(len(clause) - n + 1)
             if all(stem_said(clause[i + k], stems[k]) for k in range(n))
+            and not (guard and i > 0 and clause[i - 1].startswith(guard))
         ]
     span = [next((k for k, w in enumerate(clause) if stem_said(w, s)), -1) for s in stems]
     return [span] if -1 not in span else []

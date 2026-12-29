@@ -815,6 +815,33 @@ relayed by the orchestrator; recorded here on that instruction, not signed by C-
 signed red rule, script and staff text (`r_self_harm_thoughts`/`s_red_self_harm`, `r_harm_to_others`/
 `s_red_harm_others`); no pack hash changes.
 
+C-FLOW v1.0.1 the patient's own first-person words of self-harm and harm to others (a visit-level RED in
+every department, pediatri included): the table `content/decision/harm_words/firstperson_selfharm.yaml`
+(sha256 `66e1b5b69c8588837a4a0f752667c703c22e92ccdcfd40747362adb229f81e2b`) carries the C-FLOW first-person draft (signed content sha256
+`d8e158be779af12f7df5c7fdd05007d1343aeba2e1c695bd957700366bfa2d06`: 49 self-harm cues, 17 harm-to-others cues
+with their `not_after` guard, the proxy table's negation rule, no fear skip, the accepted false REDs; equal to the
+draft's prototype on its cases). With the same signature the 8 decision tables whose packs carry
+`self_harm_thoughts` gain the other 44 of the 49 cues (the first five are the row signed before, unchanged) in a
+second, story-only `self_harm_thoughts` alert row (`reader: false`, C-MED ruling (a), relayed by the
+orchestrator, 2026-12-29: the reply reader keeps the five, the first-person table reads every recorded reply),
+and psikiyatri's harm-to-others alert row gains the `not_after` guard; the version of each table moves, its
+`signoff` record stays the one signed before. C-MED ruled (b) on the reply side (relayed by the orchestrator,
+2026-12-29): the reply reader reads that guard for `harm_to_others` only (`decision_model.REPLY_GUARDED_ITEMS`); a
+guarded cue is set aside, never read as a no; kadin_dogum's guarded row stays story only. The owner signed the
+draft "Sign as drafted" on 2026-12-29, relayed by the orchestrator via C-MED; recorded here on that instruction,
+not signed by C-FLOW. No pack hash changes.
+
+| Table | Version | sha256 | Status |
+| --- | --- | --- | --- |
+| `content/decision/endokrinoloji.yaml` | 0.1.3 | `a491e7d9187325f3a5e237830171b5939f7b617e72786768f0bd9914de7a513e` | pending |
+| `content/decision/fiziksel_tip_rehabilitasyon.yaml` | 0.1.3 | `e018f06f9f6288c200354b4feef952f9f748060947b483c6feb7deeada1aa511` | pending |
+| `content/decision/genel.yaml` | 0.1.2 | `bbec2770b71ce4ea988e54e298fd94c38aaefb28ab5e707e7c036389a945987a` | pending |
+| `content/decision/hematoloji.yaml` | 0.1.3 | `218f54b30bb6f0b038c25b8d933c2c63486ec555473e606a896352773233a895` | pending |
+| `content/decision/nefroloji.yaml` | 0.1.3 | `98b982fe2dcddcd51b9ee59cac29cb938483e47701bb6fb5824131bced18e713` | pending |
+| `content/decision/plastik_cerrahi.yaml` | 0.1.2 | `bec6bd70e5a9a2a00137e3ad7ca8e971d5f00668a75c1798aa638693d7ee4d85` | pending |
+| `content/decision/psikiyatri.yaml` | 0.1.3 | `457a2ec0e1f2fe33d48889b24e412906b988f3da2757faa3b0d1818374fe6278` | pending |
+| `content/decision/romatoloji.yaml` | 0.1.3 | `5234f3373e3f41c1f30b14c6d78d58e4baed96c5f969cb3ce8c5d40f34cb0eaf` | pending |
+
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
 the signed table and add a revision row in the same PR. Never add a signature on someone's behalf.
