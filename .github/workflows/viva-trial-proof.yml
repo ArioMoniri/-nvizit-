@@ -17,7 +17,7 @@ jobs:
           - side: trial
             ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f
           - side: hf2
-            ref: 04fbf4a8e
+            ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda
     steps:
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.ref }}", path: app, fetch-depth: 0 }
