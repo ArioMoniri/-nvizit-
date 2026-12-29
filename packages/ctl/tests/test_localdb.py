@@ -267,7 +267,13 @@ def _debug_dump(keeper, path, cfg) -> None:  # type: ignore[no-untyped-def]
         sys.__stderr__.flush()
 
     say("python", f"{sys.version} PYTHONUNBUFFERED={os.environ.get('PYTHONUNBUFFERED')!r}")
-    say("env facts", {k: os.environ.get(k) for k in ("CI", "PYTHONIOENCODING", "COVERAGE_PROCESS_START", "PYTEST_XDIST_WORKER")})
+    say(
+        "env facts",
+        {
+            k: os.environ.get(k)
+            for k in ("CI", "PYTHONIOENCODING", "COVERAGE_PROCESS_START", "PYTEST_XDIST_WORKER")
+        },
+    )
     say("euid is root", os.geteuid() == 0)
     say("keeper poll before signal", keeper.poll())
     say("supervisor_pid(run_dir) at timeout", supervisor.supervisor_pid(cfg.run_dir))
@@ -278,28 +284,59 @@ def _debug_dump(keeper, path, cfg) -> None:  # type: ignore[no-untyped-def]
     pid_file = cfg.run_dir / supervisor.PID_FILE
     say("pid file", pid_file.read_text() if pid_file.exists() else "(missing)")
     sup_out = cfg.log_dir / "supervisor.out"
-    say("supervisor.out (tail 80)", "\n".join(sup_out.read_text(errors="replace").splitlines()[-80:]) if sup_out.exists() else "(missing)")
+    say(
+        "supervisor.out (tail 80)",
+        "\n".join(sup_out.read_text(errors="replace").splitlines()[-80:])
+        if sup_out.exists()
+        else "(missing)",
+    )
     try:
         say("log_dir listing", sorted(p.name for p in cfg.log_dir.iterdir()))
     except OSError as exc:
         say("log_dir listing", exc)
     try:
-        say("ps", subprocess.run(["ps", "-eo", "pid,ppid,pgid,stat,etime,args"], capture_output=True, text=True, timeout=10).stdout)
+        say(
+            "ps",
+            subprocess.run(  # noqa: S603
+                [shutil.which("ps") or "/bin/ps", "-eo", "pid,ppid,pgid,stat,etime,args"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            ).stdout,
+        )
     except Exception as exc:  # noqa: BLE001
         say("ps", exc)
     if shutil.which("docker"):
         try:
-            say("docker ps -a", subprocess.run(["docker", "ps", "-a"], capture_output=True, text=True, timeout=20).stdout)
+            say(
+                "docker ps -a",
+                subprocess.run(  # noqa: S603
+                    [shutil.which("docker") or "docker", "ps", "-a"],
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                ).stdout,
+            )
         except Exception as exc:  # noqa: BLE001
             say("docker ps -a", exc)
     else:
         say("docker", "not on PATH")
-    say("config used (non-secret lines)", "\n".join(l for l in path.read_text().splitlines() if l.strip() and not l.lstrip().startswith("#") and "secret" not in l.lower() and "key" not in l.lower()))
+    say(
+        "config used (non-secret lines)",
+        "\n".join(
+            ln
+            for ln in path.read_text().splitlines()
+            if ln.strip()
+            and not ln.lstrip().startswith("#")
+            and "secret" not in ln.lower()
+            and "key" not in ln.lower()
+        ),
+    )
     # SIGTERM lets _keep exit normally, which flushes whatever stdout buffer the child held.
     keeper.send_signal(signal.SIGTERM)
     try:
         out, _ = keeper.communicate(timeout=150)
-        say("keeper output after SIGTERM (exit %s)" % keeper.returncode, out)
+        say(f"keeper output after SIGTERM (exit {keeper.returncode})", out)
     except subprocess.TimeoutExpired:
         keeper.kill()
         out, _ = keeper.communicate()
