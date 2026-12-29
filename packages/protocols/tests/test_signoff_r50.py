@@ -113,13 +113,16 @@ def test_psikiyatris_guard_is_the_signed_documents() -> None:
 
 
 def test_no_pack_changed_and_nothing_unsigned_went_in() -> None:
-    """Revision 50 records tables only: the pack hashes of the relative's wording, the child forms, the
-    handover texts and the en/ar/ru drafts stay under Pending re-signoff."""
+    """Revision 50 records tables only: the pack hashes of the relative's wording, the handover texts and the
+    en/ar/ru drafts stay under Pending re-signoff; the child forms of draft 3 have their own signed section."""
     text = _text()
     pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
     reg = PackRegistry.load(REPO_PACKS)
     assert f"| `dahiliye` | `{reg.pack_hash('dahiliye')}` | pending |" in pending
-    assert "child_face_swelling" in pending and "Sıradaki soruyu hastanın kendisine" in pending
+    assert "Sıradaki soruyu hastanın kendisine" in pending
+    # C-MED ruling 2026-12-29: draft 3 (child forms, child_colour to the parent) is signed, recorded on its own.
+    assert "child_face_swelling" not in pending and "child_colour" not in pending
+    assert "## Paediatric child forms and child_colour (C-MED draft 3, 2026-12-29)" in text
     assert "i18n_drafts/proxy.yaml" in pending
     section = _section()
     assert reg.pack_hash("dahiliye") not in section and "| pending |" not in section

@@ -811,15 +811,6 @@ session in en/ar/ru shows that language's signed patient wording, as in v1.0.0.
 C-FLOW v1.0.1 harm-word tables and the 8 decision tables that carry the first-person self-harm cues: recorded in
 revision 50 (section "Harm-word tables and decision tables — revision 50"); nothing of them is pending.
 
-C-FLOW v1.0.1 paediatric child forms (C-MED draft 3) and the child_colour flow change, pending: three new
-answerer-overlay child forms in `content/overlays/answerer_wording_tr.yaml` (Turkish only; the owner signed draft 3
-"Sign as drafted", relayed by C-MED on 2026-12-29, recorded here on that instruction, not signed by C-FLOW):
-`child_face_swelling` (approved_sha256 `2bc4ba22470ce1dcb276aaa469f73b0e57a058e32aee7b8f2a7bdd0ca7751f9e`),
-`child_testicular_pain` (approved_sha256 `99979d8152a29677491aa87665e321a6239ac2adc3b49d4b61a3dec06e35f490`) and
-`child_ingestion` (approved_sha256 `4de0d185abaa905fbe6a14611c1182896f59cca601813c96449adcb03d3754e7`). With them,
-`child_colour` has no child form and is always asked of the parent (`answerer.PARENT_ONLY_ITEMS`, the owner's option
-(a)); no rule, option or pack text changed. Pending: not in a signed revision row.
-
 C-FLOW v1.0.1 handover and «Dikkat» texts (C-MED draft 4, Turkish), pending: the handover screen
 (`handover.HANDOVER_TEXT_TR`) «Sıradaki soruyu hastanın kendisine sormamız gerekiyor. Lütfen cihazı hastaya verin ve
 mümkünse o yanıtlarken biraz uzaklaşın.», its buttons «Hasta şimdi yanıtlayacak» and «Hasta şu anda yanıt
@@ -2636,6 +2627,17 @@ Turkish only. The overlay is outside the signed packs and changes no pack hash: 
 option code or order. Record: `signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}` in the
 overlay, and per entry `approved_sha256`, the hash of exactly the words signed; an entry edited later, or whose
 signed pack text changed (`source_sha256`), is not used until it is signed again.
+
+## Paediatric child forms and child_colour (C-MED draft 3, 2026-12-29)
+
+Signed by the owner on 2026-12-29 ("Sign as drafted", C-MED draft 3), relayed via C-MED; recorded by C-FLOW, not
+signed by C-FLOW or C-MED. Three new answerer-overlay child forms in `content/overlays/answerer_wording_tr.yaml`
+(Turkish only): `child_face_swelling` (approved_sha256
+`2bc4ba22470ce1dcb276aaa469f73b0e57a058e32aee7b8f2a7bdd0ca7751f9e`), `child_testicular_pain` (approved_sha256
+`99979d8152a29677491aa87665e321a6239ac2adc3b49d4b61a3dec06e35f490`) and `child_ingestion` (approved_sha256
+`4de0d185abaa905fbe6a14611c1182896f59cca601813c96449adcb03d3754e7`). With them, `child_colour` has no child form and
+is always asked of the parent, also when the child answers (`answerer.PARENT_ONLY_ITEMS`, the owner's option (a)).
+The overlay is outside the signed packs and changes no pack hash: no rule, red flag, option or pack text changed.
 
 ## A told red flag, then denied (owner decision 148, 2026-12-22)
 

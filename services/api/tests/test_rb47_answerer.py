@@ -276,9 +276,15 @@ async def test_child_wording_and_presentation_by_age(gate_app, staff_headers, ra
         assert state["screen"] == "summary"
         after_age = asked[[q["item_id"] for q in asked].index("age_years") + 1 :]
         assert len(after_age) >= 5
+        assert "child_colour" in [q["item_id"] for q in asked]
         for q in asked:
             entry = overlay.items.get(q["item_id"])
             item = pack.items[q["item_id"]]
+            # C-MED draft 3, owner option (a), signed 2026-12-29: child_colour, and only it, goes to the parent.
+            if q["item_id"] == "child_colour":
+                assert q["audience"] == "parent"
+                assert [o["code"] for o in q["options"]] == [o.code for o in item.options]
+                continue
             assert q["audience"] == "child"
             # The child wording where there is one, else the signed text; option values never change.
             assert q["text_tr"] == ((entry.child_tr if entry else None) or item.text_tr)
