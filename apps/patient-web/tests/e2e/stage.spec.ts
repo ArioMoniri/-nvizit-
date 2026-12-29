@@ -241,7 +241,7 @@ test("colleague on video: he is shown, she waits in a corner, and the logo never
       const viva = r(".sg-viva");
       // Her figure fills the middle of her square: the outer sixth on each side is empty page.
       const body = viva && { l: viva.l + (viva.r - viva.l) / 6, r: viva.r - (viva.r - viva.l) / 6, t: viva.t, b: viva.b };
-      return { logo: r(".sg-foot"), body };
+      return { logo: r(".vx-corner"), body };
     });
     const { logo, body } = boxes;
     const overlap = !!logo && !!body && logo.l < body.r && logo.r > body.l && logo.t < body.b && logo.b > body.t;

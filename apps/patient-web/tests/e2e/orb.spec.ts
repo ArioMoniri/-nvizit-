@@ -255,16 +255,13 @@ test("reduced transparency: no translucent glow, membrane or haze; the keypad's 
   await expect(halo.locator(".ob-halo__tint")).toHaveCSS("opacity", "1");
   await expect(halo).toHaveCSS("background-color", "rgb(241, 239, 250)");
   await page.context().close();
-  // The living halo (the consent card's): no translucent haze or middle layer; its rim stays, opaque.
+  // Owner decision 2026-12-26: the consent card has no halo band around it (with reduced transparency too).
   const consent = await open(browser, { scenario: { resumeAt: "consent", presentation: {} } });
   const cdp2 = await consent.context().newCDPSession(consent);
   await cdp2.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
   await consent.goto("/");
-  const living = consent.locator(".pw-panel > .ob-halo--panel");
-  await expect(living).toHaveCount(1, { timeout: 60_000 });
-  await expect(living.locator(".ob-halo__haze")).toBeHidden();
-  await expect(living.locator(".ob-halo__mid")).toBeHidden();
-  await expect(living.locator(".ob-halo__rim")).toHaveCSS("opacity", "1");
+  await expect(consent.locator("#consent-title")).toBeVisible({ timeout: 60_000 });
+  await expect(consent.locator(".pw-panel .ob-halo--panel")).toHaveCount(0);
   await consent.context().close();
 });
 
