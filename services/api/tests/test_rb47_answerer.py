@@ -280,7 +280,7 @@ async def test_child_wording_and_presentation_by_age(gate_app, staff_headers, ra
         for q in asked:
             entry = overlay.items.get(q["item_id"])
             item = pack.items[q["item_id"]]
-            # C-MED draft 3, owner option (a), signed 2026-12-29: child_colour, and only it, goes to the parent.
+            # C-MED draft 3, owner option (a), signed 2026-12-29: child_colour alone goes to the parent.
             if q["item_id"] == "child_colour":
                 assert q["audience"] == "parent"
                 assert [o["code"] for o in q["options"]] == [o.code for o in item.options]

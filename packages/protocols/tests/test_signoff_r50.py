@@ -20,7 +20,7 @@ import hashlib
 import yaml
 from conftest import REPO_PACKS
 
-from onvizit_protocols import PackRegistry
+from onvizit_protocols import PackRegistry, handover
 from onvizit_protocols.decision_model import alert_rows, load_tables
 from onvizit_protocols.signoff import read_signoff_record
 
@@ -113,16 +113,37 @@ def test_psikiyatris_guard_is_the_signed_documents() -> None:
 
 
 def test_no_pack_changed_and_nothing_unsigned_went_in() -> None:
-    """Revision 50 records tables only: the pack hashes of the relative's wording, the handover texts and the
-    en/ar/ru drafts stay under Pending re-signoff; the child forms of draft 3 have their own signed section."""
+    """Revision 50 records tables only: the pack hashes of the relative's wording and the en/ar/ru drafts stay
+    under Pending re-signoff; drafts 3 and 4 (child forms, handover texts) have their own signed sections."""
     text = _text()
     pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
     reg = PackRegistry.load(REPO_PACKS)
     assert f"| `dahiliye` | `{reg.pack_hash('dahiliye')}` | pending |" in pending
-    assert "Sıradaki soruyu hastanın kendisine" in pending
-    # C-MED ruling 2026-12-29: draft 3 (child forms, child_colour to the parent) is signed, recorded on its own.
+    # C-MED ruling 2026-12-29: draft 4 (handover and «Dikkat» texts) is signed, recorded on its own.
+    assert "Sıradaki soruyu hastanın kendisine" not in pending and "Yakını bilmediğini" not in pending
+    assert "## Handover, «Dikkat» lines and the relative's questions (C-MED draft 4, 2026-12-29)" in text
+    # C-MED ruling 2026-12-29: draft 3 (child forms, child_colour to the parent) is signed, on its own.
     assert "child_face_swelling" not in pending and "child_colour" not in pending
     assert "## Paediatric child forms and child_colour (C-MED draft 3, 2026-12-29)" in text
     assert "i18n_drafts/proxy.yaml" in pending
     section = _section()
     assert reg.pack_hash("dahiliye") not in section and "| pending |" not in section
+
+
+#: C-MED draft 4, signed 2026-12-29: the sha256 of exactly the Turkish words signed (SIGNOFF.md, its section).
+DRAFT4_TEXT_SHA256 = {
+    "HANDOVER_TEXT_TR": "f4c487ff97aae3a5f76cff3175cc5630ac49ba8019c48c593a3a5db190e76d28",
+    "ACCEPT_TR": "5fd2c718659de166d4908d64c755aff4c0968aa6850679973418912901e4253f",
+    "DECLINE_TR": "e30b84f29671c335316ce48a5e071e948c794c9cac9b6e063a300f83f560c6ed",
+    "RETURN_TEXT_TR": "65cbc5dc22578b26c743a8831c95f9ed2e6bf1b56fa41b517a2c406dbadcdd37",
+    "_UNASKED_TR": "83c8634b7d909af0d3d5d0de62425af12f95312e5e018812117bac9733432715",
+    "_UNKNOWN_TR": "c1de975b44430d4d5aa884f0b218e00a5f0fbf26b49110612e6d54f639777172",
+}
+
+
+def test_the_draft_4_texts_are_the_signed_words() -> None:
+    """A changed handover or «Dikkat» text no longer matches its signed hash, which is also in SIGNOFF.md."""
+    text = _text()
+    for name, digest in DRAFT4_TEXT_SHA256.items():
+        assert hashlib.sha256(getattr(handover, name).encode("utf-8")).hexdigest() == digest, name
+        assert digest in text, name

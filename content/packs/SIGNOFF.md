@@ -811,15 +811,6 @@ session in en/ar/ru shows that language's signed patient wording, as in v1.0.0.
 C-FLOW v1.0.1 harm-word tables and the 8 decision tables that carry the first-person self-harm cues: recorded in
 revision 50 (section "Harm-word tables and decision tables — revision 50"); nothing of them is pending.
 
-C-FLOW v1.0.1 handover and «Dikkat» texts (C-MED draft 4, Turkish), pending: the handover screen
-(`handover.HANDOVER_TEXT_TR`) «Sıradaki soruyu hastanın kendisine sormamız gerekiyor. Lütfen cihazı hastaya verin ve
-mümkünse o yanıtlarken biraz uzaklaşın.», its buttons «Hasta şimdi yanıtlayacak» and «Hasta şu anda yanıt
-veremiyor», the return screen «Teşekkür ederiz. Lütfen cihazı yakınınıza geri verin.», and the staff «Dikkat» lines
-«{label}: Yakını yanıtladığı için bu soru hastaya cihazda sorulamadı. Lütfen hastaya yüz yüze, yalnızken sorun.» and
-«{label}: Yakını bilmediğini söyledi. Lütfen hastaya yüz yüze sorun.» (the owner signed draft 4 "Sign as drafted",
-relayed by C-MED on 2026-12-29; recorded here on that instruction, not signed by C-FLOW). Turkish only. Pending: not in
-a signed revision row.
-
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
 the signed table and add a revision row in the same PR. Never add a signature on someone's behalf.
@@ -2638,6 +2629,32 @@ signed by C-FLOW or C-MED. Three new answerer-overlay child forms in `content/ov
 `4de0d185abaa905fbe6a14611c1182896f59cca601813c96449adcb03d3754e7`). With them, `child_colour` has no child form and
 is always asked of the parent, also when the child answers (`answerer.PARENT_ONLY_ITEMS`, the owner's option (a)).
 The overlay is outside the signed packs and changes no pack hash: no rule, red flag, option or pack text changed.
+
+## Handover, «Dikkat» lines and the relative's questions (C-MED draft 4, 2026-12-29)
+
+Signed by the owner on 2026-12-29 ("Sign as drafted", C-MED draft 4), relayed via C-MED; recorded by C-FLOW, not
+signed by C-FLOW or C-MED. Turkish only. Its three parts:
+
+1. The relative's feelings-only questions («… söylüyor mu?»): 11 texts in 14 pack entries (`text_proxy_tr`). They
+   are pack text: the pack hashes that carry them stay in the *Pending re-signoff* table only because the same
+   hashes also carry revisions 44 to 47, which wait for C-MED's medical gate.
+2. The handover rule: `self_harm_thoughts` and `harm_to_others` are never asked of a relative
+   (`handover.PATIENT_ONLY_ITEMS`); the device goes to the patient, the relative steps away, no relative-facing
+   payload shows those items, and an unasked one gives staff a «Dikkat» line. Texts, with the sha256 of exactly the
+   words signed:
+   - `handover.HANDOVER_TEXT_TR` «Sıradaki soruyu hastanın kendisine sormamız gerekiyor. Lütfen cihazı hastaya verin
+     ve mümkünse o yanıtlarken biraz uzaklaşın.» `f4c487ff97aae3a5f76cff3175cc5630ac49ba8019c48c593a3a5db190e76d28`
+   - `handover.ACCEPT_TR` «Hasta şimdi yanıtlayacak» `5fd2c718659de166d4908d64c755aff4c0968aa6850679973418912901e4253f`
+   - `handover.DECLINE_TR` «Hasta şu anda yanıt veremiyor» `e30b84f29671c335316ce48a5e071e948c794c9cac9b6e063a300f83f560c6ed`
+   - `handover.RETURN_TEXT_TR` «Teşekkür ederiz. Lütfen cihazı yakınınıza geri verin.»
+     `65cbc5dc22578b26c743a8831c95f9ed2e6bf1b56fa41b517a2c406dbadcdd37`
+   - staff line (`proxy_unasked`) «{label}: Yakını yanıtladığı için bu soru hastaya cihazda sorulamadı. Lütfen hastaya
+     yüz yüze, yalnızken sorun.» `83c8634b7d909af0d3d5d0de62425af12f95312e5e018812117bac9733432715`
+3. A relative's «Bilmiyorum» on a first-tier red flag keeps the visit not-RED, with the staff line (`proxy_unknown`)
+   «{label}: Yakını bilmediğini söyledi. Lütfen hastaya yüz yüze sorun.»
+   `c1de975b44430d4d5aa884f0b218e00a5f0fbf26b49110612e6d54f639777172`
+
+A changed text is refused by `test_signoff_r50` until it is signed again here.
 
 ## A told red flag, then denied (owner decision 148, 2026-12-22)
 
