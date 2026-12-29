@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
+# PROOF ONLY (C-VIVA): designRegression only, untruncated: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -25,15 +25,12 @@ jobs:
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: the layout specs
-        working-directory: app/apps/patient-web
-        run: |
-          set +e
-          npx playwright test tests/e2e/symmetryLogo.spec.ts tests/e2e/kbQuestionVisible.spec.ts tests/e2e/mapReplayKey.spec.ts tests/e2e/ownerDoctorQuestion.spec.ts tests/e2e/ownerIsland.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ |[0-9]+ (passed|failed|flaky|skipped)|^\s+(Error|Expected|Received)" | head -80
-          true
       - name: designRegression, every size and language, normal
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(-normal |motion)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK|LANECHECK| ✘ |[0-9]+ (passed|failed|flaky|skipped)|MAPQ" | head -900
+          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "(-normal | motion the orb)" --project=booth --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
+          grep -E " ✘ |^\s+[0-9]+ (passed|failed|flaky|skipped)" out.txt
+          echo "RPCHECK $(grep -c RPCHECK out.txt) BAD $(grep -c 'RPCHECK.*BAD' out.txt); LANECHECK $(grep -c LANECHECK out.txt) BAD $(grep -c 'LANECHECK.*BAD' out.txt)"
+          grep -E "(RPCHECK|LANECHECK).*BAD" out.txt | cut -c1-300
           true
