@@ -807,13 +807,18 @@ note c-flow-proxy-i18n-DRAFT.md).
 | `uroloji` | `d137c547773de7fc38bb982fad5dcda3b56d353f14051d342e3a183b1ba5dd72` | pending |
 
 C-FLOW v1.0.1 relative's self-harm and harm-to-others words: the table
-`content/decision/harm_words/proxy_selfharm.yaml` (sha256 `06a8c3a8e22a1d633cce1195a5af5a43753fb3af44ba4eb4f256b2505fd17ef3`) carries C-FLOW draft 2
+`content/decision/harm_words/proxy_selfharm.yaml` (sha256 `3b09fcd3ea3c20d9cac4ec438b1ee5c96f9dee4686e3b9cca2423991382fac2e`) carries C-FLOW draft 2
 "third-person phrases for self-harm and harm to others (proxy visits)" (note sha256
 `5b9ed52516828ab205b00084e0a0010dd8df797bd8cf9ea0783b09fb7d3ae9fb`: the cues, the negation rule and the accepted
 false REDs, equal to the draft's prototype on its 52 cases). The owner signed it "Sign as drafted" on 2026-12-29,
 relayed by the orchestrator; recorded here on that instruction, not signed by C-FLOW. A match latches the item's
 signed red rule, script and staff text (`r_self_harm_thoughts`/`s_red_self_harm`, `r_harm_to_others`/
-`s_red_harm_others`); no pack hash changes.
+`s_red_harm_others`); no pack hash changes. Owner ruling (B), 2026-12-29 ("Self-harm label everywhere",
+relayed by the orchestrator via C-MED), replaces the signed scope (a): the relative's self-harm statement gives
+the `self_harm_thoughts` RED in every department, pediatri included (scope `visit`), and the relative's
+harm-to-others row gains the guard `not_after: [kendimi, kendini]` (no «kendim»); three pinned cases change from
+both items to `self_harm_thoughts` only (still RED) and three cases are added. Recorded here on that
+instruction, not signed by C-FLOW.
 
 C-FLOW v1.0.1 the patient's own first-person words of self-harm and harm to others (a visit-level RED in
 every department, pediatri included): the table `content/decision/harm_words/firstperson_selfharm.yaml`
@@ -844,6 +849,24 @@ sha256 above replaces the first signature's. Recorded here on that instruction, 
 | `content/decision/plastik_cerrahi.yaml` | 0.1.2 | `6a81ffee6d12c46cfa0c90458ddbe90b12388f6c8f689703e7d6d0bca7c46623` | pending |
 | `content/decision/psikiyatri.yaml` | 0.1.3 | `6f1b16bf3a7b1b95fd3ccf6299a41870b88da91036e6e6af847da4bee83a7929` | pending |
 | `content/decision/romatoloji.yaml` | 0.1.3 | `a30871f92ffd7a00949f92482c1ebfebde89292a645e4979ca0f92504cf961f0` | pending |
+
+C-FLOW v1.0.1 paediatric child forms (C-MED draft 3) and the child_colour flow change, pending: three new
+answerer-overlay child forms in `content/overlays/answerer_wording_tr.yaml` (Turkish only; the owner signed draft 3
+"Sign as drafted", relayed by C-MED on 2026-12-29, recorded here on that instruction, not signed by C-FLOW):
+`child_face_swelling` (approved_sha256 `2bc4ba22470ce1dcb276aaa469f73b0e57a058e32aee7b8f2a7bdd0ca7751f9e`),
+`child_testicular_pain` (approved_sha256 `99979d8152a29677491aa87665e321a6239ac2adc3b49d4b61a3dec06e35f490`) and
+`child_ingestion` (approved_sha256 `4de0d185abaa905fbe6a14611c1182896f59cca601813c96449adcb03d3754e7`). With them,
+`child_colour` has no child form and is always asked of the parent (`answerer.PARENT_ONLY_ITEMS`, the owner's option
+(a)); no rule, option or pack text changed. Pending: not in a signed revision row.
+
+C-FLOW v1.0.1 handover and «Dikkat» texts (C-MED draft 4, Turkish), pending: the handover screen
+(`handover.HANDOVER_TEXT_TR`) «Sıradaki soruyu hastanın kendisine sormamız gerekiyor. Lütfen cihazı hastaya verin ve
+mümkünse o yanıtlarken biraz uzaklaşın.», its buttons «Hasta şimdi yanıtlayacak» and «Hasta şu anda yanıt
+veremiyor», the return screen «Teşekkür ederiz. Lütfen cihazı yakınınıza geri verin.», and the staff «Dikkat» lines
+«{label}: Yakını yanıtladığı için bu soru hastaya cihazda sorulamadı. Lütfen hastaya yüz yüze, yalnızken sorun.» and
+«{label}: Yakını bilmediğini söyledi. Lütfen hastaya yüz yüze sorun.» (the owner signed draft 4 "Sign as drafted",
+relayed by C-MED on 2026-12-29; recorded here on that instruction, not signed by C-FLOW). Turkish only. Pending: not in
+a signed revision row.
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to

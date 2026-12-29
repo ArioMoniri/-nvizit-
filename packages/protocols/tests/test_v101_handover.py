@@ -296,3 +296,69 @@ def test_the_pair_of_unanswered_lines_stands_together_on_the_pod_and_in_dikkat()
     assert UNASKED_TR.format(label=label) in html
     assert UNKNOWN_TR.format(label=dah.items[unknown_item].label_tr) in html
     assert "Yanıtlanmadı" not in html  # the signed notes keep their own place on the page
+
+
+@pytest.mark.parametrize("settled", ["returned", "declined"])
+def test_a_patient_only_item_due_after_the_handover_never_reaches_the_relative(settled: str) -> None:
+    """Verifier finding (addendum 6): once the handover is settled (the device came back, or the relative
+    declined), a patient-only item that becomes eligible only then is never on the relative's screen: it
+    leaves the follow-up order and the ranker's slice, the visit can end without it, and the staff read the
+    unasked line for it."""
+    from dataclasses import replace
+
+    from onvizit_protocols.engine import _Acc
+    from onvizit_protocols.frontier import Frontier
+
+    acc = _Acc(proxy=True, handover=settled, handover_items=("self_harm_thoughts",))
+    if settled == "returned":
+        acc.answers["self_harm_thoughts"] = "no"
+    base = Frontier(
+        active=("harm_to_others", "allergies"),
+        covered=frozenset(),
+        askable=("harm_to_others", "allergies"),
+        eligible=("harm_to_others", "allergies"),
+        required_pending=(),
+        t2_allowed=True,
+        stop=False,
+        coverage={},
+        candidates=("harm_to_others", "allergies"),
+    )
+    out = SessionEngine._handover_frontier(acc, base)
+    assert out.eligible == ("allergies",) and out.candidates == ("allergies",) and not out.stop
+    assert acc.handover_late == ["harm_to_others"] and acc.handover_due == ()
+    # Only the patient-only item left: the questions end (never the relative's screen, never a handover).
+    out = SessionEngine._handover_frontier(acc, replace(base, eligible=("harm_to_others",), candidates=()))
+    assert out.eligible == () and out.stop and acc.handover_due == ()
+    assert acc.handover_late == ["harm_to_others"]  # latched once
+    view = SessionEngine._handover_view(acc, "done")
+    assert view is not None and "harm_to_others" in view["unasked"]
+    if settled == "declined":
+        assert view["unasked"] == ["self_harm_thoughts", "harm_to_others"]
+
+
+@pytest.mark.parametrize("dept", WITH_PRIVATE)
+@pytest.mark.parametrize("choice", ["accept", "decline"])
+def test_no_patient_only_question_on_the_relatives_screen_at_any_point(dept: str, choice: str) -> None:
+    """Every screen of a relative's pod visit: a patient-only question is asked only while handed over."""
+    log = _start(dept, "proxy")
+    log.events[0]["flow"] = 2
+    handed = False
+    for _ in range(120):
+        state = ENGINE.replay(log.events)
+        if state.screen == "handover":
+            if choice == "accept":
+                log.add("handover_accepted", item_ids=state.handover["item_ids"])
+                handed = True
+            else:
+                log.add("handover_declined", item_ids=state.handover["item_ids"])
+            continue
+        if state.screen == "handover_return":
+            log.add("handover_returned")
+            handed = False
+            continue
+        if state.screen != "question":
+            break
+        q = state.question
+        assert q["item_id"] not in PATIENT_ONLY or handed, (dept, q["item_id"], state.handover)
+        log.answer(q["item_id"], _safe(q))
+    assert state.screen not in ("question", "handover"), state.screen

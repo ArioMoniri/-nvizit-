@@ -444,6 +444,9 @@ class _Acc:
     handover_items: tuple[str, ...] = ()
     #: The patient-only items the ``handover`` screen carries now (set by ``_derive``; empty: none due).
     handover_due: tuple[str, ...] = ()
+    #: Patient-only items that became due after the handover was settled (declined or returned): never put
+    #: on the relative's screen; the staff read the unasked line for each (``handover.unasked_lines``).
+    handover_late: list[str] = field(default_factory=list)
     #: C-FLOW v1.0.1 (``harm_words``): item → the ``harm_words_told`` that stated it (first only).
     harm_told: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: The pack whose signed script the latched RED shows when the visit's pack has none (``RED_OF``).
@@ -1116,11 +1119,15 @@ class SessionEngine:
                     # Unanswered, never RED, never asked on the device again: the staff ask face to face.
                     acc.skipped.extend(i for i in e.item_ids if i not in acc.skipped and i not in acc.answers)
             case ev.HarmWordsTold():
-                # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the relative's table only while a relative
-                # holds the device (a proxy visit not handed over, or the parent answering in a child
-                # pack), the patient's own otherwise; one event per item (the first).
+                # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the relative's table while a relative holds
+                # the device (a proxy visit not handed over, or the parent answering in a child pack), the
+                # patient's own otherwise; one event per item (the first). Verifier finding (addendum 6):
+                # a matched harm statement is NEVER dropped. When the logged table disagrees with the
+                # engine's reading of who holds the device it is latched all the same (the RED of the item
+                # is the same whichever table matched) and marked ``informant_mismatch`` for the audit; a
+                # rejection here would be a 409 at the booth and the RED would be lost with the turn.
                 relative = (acc.proxy and acc.handover != "open") or acc.answerer == "parent"
-                if acc.department is None or (e.table == "proxy_selfharm") != relative:
+                if acc.department is None:
                     self._reject(acc, e, "harm_words_informant")
                 elif e.item_id in acc.harm_told:
                     self._reject(acc, e, "harm_words_repeat")
@@ -1131,6 +1138,8 @@ class SessionEngine:
                         "seq": e.seq,
                         "at": e.at,
                     }
+                    if (e.table == "proxy_selfharm") != relative:
+                        acc.harm_told[e.item_id]["informant_mismatch"] = True
             case ev.HandoverReturned():
                 if acc.handover != "open" or any(
                     i not in acc.answers and i not in acc.skipped for i in acc.handover_items
@@ -2673,21 +2682,36 @@ class SessionEngine:
 
     @staticmethod
     def _handover_frontier(acc: _Acc, frontier: Frontier) -> Frontier:
-        """C-FLOW v1.0.1 (``onvizit_protocols.handover``), proxy visits only. Before the handover a
-        patient-only item is never picked from the ranker's slice (it is asked when it heads the follow-up
-        order, after the handover screen); while the device is with the patient only the handed-over items
-        are eligible, back to back. ``acc.handover_due``: the items the handover screen carries now."""
+        """C-FLOW v1.0.1 (``onvizit_protocols.handover``), proxy visits only. A patient-only item NEVER
+        reaches the relative's screen: while the device is with the patient only the handed-over items are
+        eligible, back to back; at every other point (before the handover, after it was declined or the
+        device came back) patient-only items are taken out of the follow-up order and the ranker's slice.
+        Before the handover one at the head of the order makes the handover screen due
+        (``acc.handover_due``); once the handover is settled, one that becomes due later is kept in
+        ``acc.handover_late`` (never asked on the device; the staff read the unasked line)."""
         acc.handover_due = ()
-        if acc.handover is None:
-            if acc.red is None and frontier.eligible and frontier.eligible[0] in PATIENT_ONLY_ITEMS:
-                acc.handover_due = tuple(i for i in frontier.eligible if i in PATIENT_ONLY_ITEMS)
-            kept = tuple(i for i in frontier.candidates if i not in PATIENT_ONLY_ITEMS)
-            return replace(frontier, candidates=kept) if kept != frontier.candidates else frontier
         if acc.handover == "open":
             left = tuple(i for i in acc.handover_items if i not in acc.answers and i not in acc.skipped)
             if left:
                 return replace(frontier, eligible=left, candidates=left, stop=False)
-        return frontier
+        if acc.handover is None:
+            if acc.red is None and frontier.eligible and frontier.eligible[0] in PATIENT_ONLY_ITEMS:
+                acc.handover_due = tuple(i for i in frontier.eligible if i in PATIENT_ONLY_ITEMS)
+        elif acc.handover in ("declined", "returned"):
+            for i in frontier.eligible:
+                if (
+                    i in PATIENT_ONLY_ITEMS
+                    and i not in acc.handover_items
+                    and i not in acc.answers
+                    and i not in acc.handover_late
+                ):
+                    acc.handover_late.append(i)
+        eligible = tuple(i for i in frontier.eligible if i not in PATIENT_ONLY_ITEMS)
+        candidates = tuple(i for i in frontier.candidates if i not in PATIENT_ONLY_ITEMS)
+        if eligible == frontier.eligible and candidates == frontier.candidates:
+            return frontier
+        stop = frontier.stop or (not eligible and not acc.handover_due)
+        return replace(frontier, eligible=eligible, candidates=candidates, stop=stop)
 
     def _latch_harm(self, acc: _Acc, pack: CompiledPack) -> None:
         """C-FLOW v1.0.1 (``onvizit_protocols.harm_words``): a logged ``harm_words_told`` is RED with its
@@ -2728,6 +2752,7 @@ class SessionEngine:
                     "label_tr": pack.items[item_id].label_tr,
                     "seq": told["seq"],
                 }
+                | ({"informant_mismatch": True} if told.get("informant_mismatch") else {})
             )
         return out
 
@@ -2738,7 +2763,7 @@ class SessionEngine:
             return None
         view: dict[str, Any] = {
             "state": acc.handover,
-            "unasked": list(acc.handover_items) if acc.handover == "declined" else [],
+            "unasked": [*(acc.handover_items if acc.handover == "declined" else ()), *acc.handover_late],
         }
         if screen == "handover":
             view |= {

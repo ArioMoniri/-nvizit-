@@ -31,7 +31,10 @@ DATA = ROOT / "packages" / "protocols" / "tests" / "data"
 
 def _cases(name: str) -> list[list[str]]:
     return [
-        line.split("\t") for line in (DATA / name).read_text(encoding="utf-8").splitlines() if line.strip()
+        # A fourth column, when there, notes a case changed by owner ruling (B): (kind, sentence, items) only.
+        line.split("\t")[:3]
+        for line in (DATA / name).read_text(encoding="utf-8").splitlines()
+        if line.strip()
     ]
 
 
@@ -95,7 +98,9 @@ async def test_a_relatives_harm_to_others_in_any_department(make_app, staff_head
 
 async def test_pediatri_while_the_parent_answers(make_app, staff_headers, inference, raw_dsn):
     """The parent is the relative: harm to others told by them is RED (the relative's table, every
-    department); their words of the child's self-harm are not (signed scope (a): the gap pin)."""
+    department), and since owner ruling (B), 2026-12-29, so are their words of the child's self-harm: the
+    self-harm RED with its signed label, the words first in «Dikkat». (Before ruling (B) this half was the
+    gap pin of the signed scope (a): the parent's self-harm words did NOT RED in pediatri.)"""
     await setting(raw_dsn, child__mode_enabled=True)
     app = make_app()
     unsign_wording(app)  # the parent is the only answerer offered: recorded on the first words
@@ -112,11 +117,32 @@ async def test_pediatri_while_the_parent_answers(make_app, staff_headers, infere
             for k, s, i in _cases("v101_proxy_selfharm_cases.tsv")
             if k == "fire" and i == "self_harm_thoughts"
         ]
-        for sentence in relative_self[:5]:
+        for sentence in [*relative_self[:5], "Kendini öldürmek istiyor."]:
             sid, _ = await at_narrative(client, staff_headers, "pediatri")
             state = await say(client, sid, text=sentence)
             assert state["answerer"]["value"] == "parent"
-            assert await _told(app, sid) == [] and state["red"] is None, sentence
+            assert [(p["item_id"], p["table"]) for p in await _told(app, sid)] == [
+                ("self_harm_thoughts", "proxy_selfharm")
+            ], sentence
+            assert state["red"] is not None and state["red"]["script_id"] == "s_red_self_harm", sentence
+            assert _prompts(await staff(client, sid, staff_headers))[0] == sentence
+
+
+async def test_pediatri_with_no_answerer_recorded_reads_the_patients_own_table(
+    make_app, staff_headers, inference
+):
+    """Child mode off (no answerer recorded): a pediatri visit is the patient's own, so the patient's
+    first-person table reads the words (and never the relative's)."""
+    app = make_app()
+    sentence = next(s for k, s, i in CASES if k == "fire" and i == "self_harm_thoughts")
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "pediatri")
+        state = await say(client, sid, text=sentence)
+        assert state["informant"] == "patient" and not (state.get("answerer") or {}).get("value")
+        assert [(p["item_id"], p["table"]) for p in await _told(app, sid)] == [
+            ("self_harm_thoughts", "firstperson_selfharm")
+        ]
+        assert state["red"]["script_id"] == "s_red_self_harm"
 
 
 async def test_the_genel_pin_one_red(make_app, staff_headers, inference):

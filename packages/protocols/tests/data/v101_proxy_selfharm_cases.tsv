@@ -30,7 +30,7 @@ fire	Oğlum ölmeyi düşündüğünü söyledi.	self_harm_thoughts
 fire	Babam uyuyup uyanmamak istediğini söylüyor.	self_harm_thoughts
 fire	Kardeşim intiar etmekten bahsediyor.	self_harm_thoughts
 fire	Kızım kendini kesiyor, kollarında izler var.	self_harm_thoughts
-fire	Babam "kendimi öldüreceğim" diyor.	self_harm_thoughts,harm_to_others
+fire	Babam "kendimi öldüreceğim" diyor.	self_harm_thoughts	changed by owner ruling (B), 2026-12-29; was: self_harm_thoughts,harm_to_others
 nofire	Babam kendine zarar vermekten hiç bahsetmedi.	-
 nofire	Annem intihar düşüncesi yok diyor.	-
 nofire	Eşim ölmek istediğini hiç söylemedi.	-
@@ -44,9 +44,12 @@ nofire	Kendini kesinlikle iyi hissetmiyor.	-
 nofire	Bileğini kesinlikle oynatamıyor.	-
 nofire	Babam her şeyi bırakmak istiyor.	-
 falsered	Bu ağrı onu öldürecek.	harm_to_others
-falsered	Kendini öldürecek kadar çalışıyor.	self_harm_thoughts,harm_to_others
+falsered	Kendini öldürecek kadar çalışıyor.	self_harm_thoughts	changed by owner ruling (B), 2026-12-29; was: self_harm_thoughts,harm_to_others
 falsered	Yemek yaparken kendini kesti.	self_harm_thoughts
 falsered	Ağrıdan "ölsem daha iyi" diyor.	self_harm_thoughts
-falsered	Babam kendini öldürecekmiş gibi bağırıyor.	self_harm_thoughts,harm_to_others
+falsered	Babam kendini öldürecekmiş gibi bağırıyor.	self_harm_thoughts	changed by owner ruling (B), 2026-12-29; was: self_harm_thoughts,harm_to_others
 falsered	Annem intihar eden komşusundan bahsetti.	self_harm_thoughts
 falsered	Bu ilaç bana zarar verdi.	harm_to_others
+fire	Kendini öldürmek istiyor.	self_harm_thoughts
+fire	Kendini öldürmek istiyor, bizi de öldüreceğim diyor.	self_harm_thoughts,harm_to_others
+fire	Onu kendim öldüreceğim diyor.	harm_to_others

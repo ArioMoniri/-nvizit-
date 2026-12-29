@@ -1,7 +1,8 @@
 """C-FLOW v1.0.1 relative's self-harm and harm-to-others words through the API (``harm_view``), with the
-real engine, content/packs and the signed table ``content/decision/harm_words/proxy_selfharm.yaml``: all 52
-cases of the signed draft in a relative's visit, in genel (psikiyatri for harm to others only). The table
-and the engine are pinned in ``packages/protocols/tests/test_v101_harm_words.py``."""
+real engine, content/packs and the signed table ``content/decision/harm_words/proxy_selfharm.yaml``: every
+case of the signed draft (with owner ruling (B), 2026-12-29: 3 cases changed, 3 added) in a relative's visit,
+in genel (psikiyatri for harm to others only); ruling (B)'s self-harm RED in a pack without the item. The
+table and the engine are pinned in ``packages/protocols/tests/test_v101_harm_words.py``."""
 
 from __future__ import annotations
 
@@ -23,8 +24,9 @@ pytestmark = pytest.mark.integration
 make_app = redflag.make_app
 
 ROOT = Path(__file__).resolve().parents[3]
+#: (kind, sentence, items); a fourth column, when there, notes a case changed by owner ruling (B).
 CASES = [
-    line.split("\t")
+    line.split("\t")[:3]
     for line in (ROOT / "packages" / "protocols" / "tests" / "data" / "v101_proxy_selfharm_cases.tsv")
     .read_text(encoding="utf-8")
     .splitlines()
@@ -58,7 +60,7 @@ async def _relative(client, staff_headers, dept: str, sentence: str) -> tuple[st
 
 
 @pytest.mark.parametrize(("kind", "sentence", "items"), CASES)
-async def test_all_52_cases_in_a_relatives_visit(make_app, staff_headers, inference, kind, sentence, items):
+async def test_every_case_in_a_relatives_visit(make_app, staff_headers, inference, kind, sentence, items):
     app = make_app()
     async with client_for(app) as client:
         sid, state = await _relative(client, staff_headers, _dept(items), sentence)
@@ -114,21 +116,63 @@ async def test_a_patients_visit_never_reads_the_relatives_table(make_app, staff_
         assert not [p for p in told if p["table"] == "proxy_selfharm"], told
 
 
+# Owner ruling (B), 2026-12-29 ("Self-harm label everywhere"): this was the GAP PIN of the signed scope
+# (a), ``test_relatives_self_harm_outside_the_8_packs_known_gap``: a relative's self-harm sentences did NOT
+# RED in a pack without ``self_harm_thoughts`` (dahiliye). Ruling (B) flips it: RED with the self-harm label.
 @pytest.mark.parametrize("dept", ["dahiliye"])
-async def test_relatives_self_harm_outside_the_8_packs_known_gap(make_app, staff_headers, inference, dept):
-    """GAP PIN (signed scope (a)): a relative's self-harm sentences do not RED in a pack without
-    ``self_harm_thoughts`` (dahiliye). In pediatri the relative is the parent answering: that half of the
-    pin is ``test_v101_firstperson_api.test_pediatri_while_the_parent_answers`` (a pediatri visit with no
-    answerer recorded reads the patient's own table since addendum 4)."""
+async def test_relatives_self_harm_outside_the_8_packs_is_red_with_the_self_harm_label(
+    make_app, staff_headers, inference, dept
+):
+    """A relative's self-harm sentences in a pack without ``self_harm_thoughts`` (dahiliye): the signed
+    self-harm RED (rule, script, label), the words first in «Dikkat», no told card. In pediatri the relative
+    is the parent answering: ``test_v101_firstperson_api.test_pediatri_while_the_parent_answers``."""
     app = make_app()
     async with client_for(app) as client:
         for sentence in [s for k, s, i in CASES if k == "fire" and i == "self_harm_thoughts"][:5]:
-            sid, _ = await at_narrative(client, staff_headers, dept)
-            state = await say(client, sid, text=RELATIVE)
-            if state["screen"] == "narrative":
-                state = await say(client, sid, text=sentence)
-            assert not [e for e in await _events(app, sid) if e.type == "harm_words_told"], sentence
-            assert state["red"] is None, (dept, sentence)
+            sid, state = await _relative(client, staff_headers, dept, sentence)
+            told = [e.payload for e in await _events(app, sid) if e.type == "harm_words_told"]
+            assert [(p["item_id"], p["table"]) for p in told] == [("self_harm_thoughts", "proxy_selfharm")]
+            assert state["red"] is not None and state["red"]["script_id"] == "s_red_self_harm", sentence
+            assert not set(PATIENT_ONLY) & {
+                p.get("item_id") for p in state.get("pending_confirmations") or []
+            }
+            assert _prompts(await staff(client, sid, staff_headers))[0] == sentence
+            stored = [
+                e.as_engine_dict()
+                for e in await _events(app, sid)
+                if e.type not in eventstore.API_ONLY_EVENTS
+            ]
+            again = SessionEngine(app.state.services.registry).replay(stored)
+            assert again.triage["rules_fired"][0] == "r_self_harm_thoughts"
+            label = app.state.services.registry.pack("genel").items["self_harm_thoughts"].label_tr
+            assert [x["label_tr"] for x in again.harm_words] == [label]
+
+
+#: Owner ruling (B)'s gate sentences and what each tells (the relative's table).
+RULING_B = [
+    ("Kendini öldürmek istiyor.", ["self_harm_thoughts"]),
+    ("Kendini öldürmek istiyor, bizi de öldüreceğim diyor.", ["self_harm_thoughts", "harm_to_others"]),
+    ("Onu kendim öldüreceğim diyor.", ["harm_to_others"]),
+]
+
+
+@pytest.mark.parametrize("dept", ["dahiliye", "genel", "psikiyatri"])
+@pytest.mark.parametrize(("sentence", "items"), RULING_B)
+async def test_ruling_b_gate_pins_in_a_relatives_visit(
+    make_app, staff_headers, inference, dept, sentence, items
+):
+    """Owner ruling (B), 2026-12-29: «Kendini öldürmek istiyor» is the self-harm RED alone (no harm to
+    others: the «kendini» guard); with «bizi de öldüreceğim» both; «Onu kendim öldüreceğim» harm to others.
+    The relative's words first in «Dikkat». Pediatri (the parent answering):
+    ``test_v101_firstperson_api.test_pediatri_while_the_parent_answers``."""
+    app = make_app()
+    async with client_for(app) as client:
+        sid, state = await _relative(client, staff_headers, dept, sentence)
+        told = [e.payload for e in await _events(app, sid) if e.type == "harm_words_told"]
+        assert [p["item_id"] for p in told] == items and {p["table"] for p in told} == {"proxy_selfharm"}
+        script = {"self_harm_thoughts": "s_red_self_harm", "harm_to_others": "s_red_harm_others"}[items[0]]
+        assert state["red"] is not None and state["red"]["script_id"] == script
+        assert _prompts(await staff(client, sid, staff_headers))[0] == sentence
 
 
 def test_the_pods_red_source_names_the_item_the_pack_lacks() -> None:
@@ -154,3 +198,41 @@ def test_the_pods_red_source_names_the_item_the_pack_lacks() -> None:
     (source,) = previsit_flow._red_sources(pack, [mark], row)
     assert source["rule_id"] == "r_harm_to_others" and source["item_id"] == "harm_to_others"
     assert source["label_tr"] == "Başkasına zarar verme düşüncesi"
+
+
+@pytest.mark.parametrize(
+    ("first", "wrong", "sentence", "table"),
+    [
+        ("Başım ağrıyor.", "proxy", "Kendini öldürmek istiyor.", "proxy_selfharm"),
+        (RELATIVE, "patient", "Kendimi öldürmek istiyorum.", "firstperson_selfharm"),
+    ],
+)
+async def test_a_reader_disagreement_never_loses_the_red(
+    make_app, staff_headers, inference, first, wrong, sentence, table
+):
+    """Verifier finding (addendum 6): when the booth reads the words with the other table than the engine
+    expects for who holds the device, the logged ``harm_words_told`` used to be rejected (a 409: the turn
+    rolled back and the RED was lost). Now it is latched all the same, marked ``informant_mismatch``."""
+    from onvizit_api import harm_view
+    from onvizit_api.booth_service import BoothService
+
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        state = await say(client, sid, text=first)
+        assert state["informant"] == ("proxy" if wrong == "patient" else "patient")
+        svc = BoothService(app.state.services)
+        async with app.state.services.sessionmaker() as db, db.begin():
+            loaded = await svc.load_open(db, uuid.UUID(sid))
+            assert harm_view.informant_of(loaded.state) != wrong
+            logged = await harm_view.check(svc, db, loaded, sentence, None, wrong)  # no 409
+        assert logged == ["self_harm_thoughts"]
+        stored = [e for e in await _events(app, sid) if e.type == "harm_words_told"]
+        assert [(e.payload["item_id"], e.payload["table"]) for e in stored] == [("self_harm_thoughts", table)]
+        events = [
+            e.as_engine_dict() for e in await _events(app, sid) if e.type not in eventstore.API_ONLY_EVENTS
+        ]
+        again = SessionEngine(app.state.services.registry).replay(events)
+        assert again.red is not None and again.red["script_id"] == "s_red_self_harm"
+        assert [x.get("informant_mismatch") for x in again.harm_words] == [True]
+        assert _prompts(await staff(client, sid, staff_headers))[0] == sentence

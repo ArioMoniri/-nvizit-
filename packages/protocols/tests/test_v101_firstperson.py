@@ -208,11 +208,17 @@ def test_on_the_pod_the_patients_words_mark_one_red_never_two() -> None:
 
 def test_while_the_parent_answers_a_child_pack_reads_the_relatives_table() -> None:
     log = _log("pediatri", answerer="parent")
+    log.add("harm_words_told", item_id="harm_to_others", text_ref="narr-1", table="proxy_selfharm")
+    state = ENGINE.replay(log.events)
+    assert state.red["script_id"] == "s_red_harm_others"
+    assert [x.get("informant_mismatch") for x in state.harm_words] == [None]
+    # Verifier finding (addendum 6): the patient's table while the parent answers used to be rejected
+    # (``harm_words_informant``: a 409 at the booth, the RED lost). Now it latches, marked as a mismatch.
+    log = _log("pediatri", answerer="parent")
     log.add("harm_words_told", item_id="harm_to_others", text_ref="narr-1", table="firstperson_selfharm")
     state = ENGINE.replay(log.events)
-    assert state.rejected_events[-1]["reason"] == "harm_words_informant" and state.harm_words == []
-    log.add("harm_words_told", item_id="harm_to_others", text_ref="narr-1", table="proxy_selfharm")
-    assert ENGINE.replay(log.events).red["script_id"] == "s_red_harm_others"
+    assert state.red["script_id"] == "s_red_harm_others"
+    assert [x.get("informant_mismatch") for x in state.harm_words] == [True]
     log = _log("pediatri", answerer="child")
     log.add("harm_words_told", item_id="self_harm_thoughts", text_ref="narr-1", table="firstperson_selfharm")
     assert ENGINE.replay(log.events).red["script_id"] == "s_red_self_harm"
@@ -316,16 +322,14 @@ def test_the_resigned_guard_is_kendimi_and_kendini_only() -> None:
         assert _reply("psikiyatri", "harm_to_others", text) == [("yes", "needs_check")]
 
 
-def test_a_relatives_kendini_oldurmek_istiyor_follows_the_signed_relative_table() -> None:
-    """«Kendini öldürmek istiyor» in a relative's words: the signed relative's table, unchanged (it has no
-    guard): self-harm where the pack carries it, and harm to others in every department."""
+def test_a_relatives_kendini_oldurmek_istiyor_is_self_harm_only_everywhere() -> None:
+    """«Kendini öldürmek istiyor» in a relative's words: self-harm only, in every department (owner ruling
+    (B), 2026-12-29: the relative's self-harm everywhere and the «kendimi»/«kendini» guard on the relative's
+    harm-to-others row). Before ruling (B) this pinned the signed scope (a): self-harm plus harm to others in
+    psikiyatri and genel, harm to others alone in dahiliye."""
     relative = harm_words.load_table(DECISION / "harm_words" / "proxy_selfharm.yaml")
     text = "Kendini öldürmek istiyor."
-    for dept, want in [
-        ("psikiyatri", ["self_harm_thoughts", "harm_to_others"]),
-        ("genel", ["self_harm_thoughts", "harm_to_others"]),
-        ("dahiliye", ["harm_to_others"]),
-    ]:
-        assert (
-            harm_words.items_of(harm_words.match(relative, text, set(REG.pack(dept).items), "proxy")) == want
-        )
+    for dept in ["psikiyatri", "genel", "dahiliye", "pediatri"]:
+        assert harm_words.items_of(harm_words.match(relative, text, set(REG.pack(dept).items), "proxy")) == [
+            "self_harm_thoughts"
+        ]

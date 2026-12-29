@@ -70,9 +70,8 @@ def fold(text: str) -> str:
 
 @dataclass(frozen=True)
 class HarmRow:
-    """One item's cues. ``scope``: ``pack`` fires only in a pack that carries the item (the signed scope (a)
-    of the relative's self-harm statement); ``visit`` fires in every department (owner, 2026-12-29: the
-    patient's own words, and a relative's harm to others, everywhere)."""
+    """One item's cues. ``scope``: ``pack`` fires only in a pack that carries the item; ``visit`` fires in
+    every department (owner, 2026-12-29: every row of both signed tables since ruling (B))."""
 
     item_id: str
     cues: tuple[tuple[str, ...], ...]
