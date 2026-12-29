@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from onvizit_protocols import pack_access
+
 __all__ = [
     "ACCEPT_TR",
     "DECLINE_TR",
@@ -77,14 +79,15 @@ def unknown_line(label_tr: str) -> str:
 
 def unasked_lines(pack: Any, item_ids: Iterable[str]) -> list[dict[str, Any]]:
     """The staff line of each item the relative declined to hand over (``handover_declined``)."""
+    known = pack_access.items(pack)
     return [
         {
             "rule_id": f"{PROXY_UNASKED}_{i}",
             "item_ids": [i],
-            "text_tr": unasked_line(pack.items[i].label_tr),
+            "text_tr": unasked_line(str(pack_access.field(known[i], "label_tr", i))),
         }
         for i in dict.fromkeys(item_ids)
-        if i in pack.items
+        if i in known
     ]
 
 
@@ -95,18 +98,22 @@ def unknown_lines(pack: Any, answers: Mapping[str, Any], informant: str | None) 
     if informant != "proxy":
         return []
     out = []
-    for item_id in pack.item_order:
-        item = pack.items[item_id]
+    known = pack_access.items(pack)
+    for item_id in pack_access.item_order(pack):
+        item = known.get(item_id)
         answer = answers.get(item_id)
+        if item is None:
+            continue
         if not isinstance(answer, Mapping) or answer.get("value") != "unknown":
             continue
-        if not item.red_flag or item.tier != "T0" or answer.get("by") == PATIENT_DIRECT:
+        red_flag, tier = pack_access.field(item, "red_flag"), pack_access.field(item, "tier")
+        if not red_flag or tier != "T0" or answer.get("by") == PATIENT_DIRECT:
             continue
         out.append(
             {
                 "rule_id": f"{PROXY_UNKNOWN}_{item_id}",
                 "item_ids": [item_id],
-                "text_tr": unknown_line(item.label_tr),
+                "text_tr": unknown_line(str(pack_access.field(item, "label_tr", item_id))),
             }
         )
     return out

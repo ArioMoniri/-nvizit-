@@ -14,7 +14,7 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from onvizit_protocols import harm_words
+from onvizit_protocols import harm_words, pack_access
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api.engine_adapter import department_code, get, to_plain
@@ -48,6 +48,20 @@ def informant_of(state: Any) -> harm_words.Informant:
     return "proxy" if (proxy and not open_) or get(state, "answerer") == "parent" else "patient"
 
 
+def pack_items(
+    svc: BoothService, dept: str, loaded_tables: dict[str, harm_words.HarmTable]
+) -> frozenset[str]:
+    """The item ids of ``dept``'s pack, read through ``onvizit_protocols.pack_access`` (a compiled pack or a
+    mapping pack). Addendum 8: no failure here may drop a matched harm RED, so when the pack cannot be read
+    every row is read as if the pack carried its item (the stricter reading): a match is logged and the engine
+    latches the item's signed RED and label (``harm_words.RED_OF``) whether or not the pack has the item."""
+    try:
+        return pack_access.item_ids(svc.s.registry.pack(dept))
+    except Exception as exc:  # noqa: BLE001 - a RED is never lost to a pack lookup
+        logger.warning("harm_words_pack_unreadable dept=%s error=%s", dept, type(exc).__name__)
+        return frozenset(row.item_id for table in loaded_tables.values() for row in table.rows)
+
+
 async def check(
     svc: BoothService, db: AsyncSession, loaded: Loaded, text: str, ref: str | None, informant: str
 ) -> list[str]:
@@ -57,9 +71,10 @@ async def check(
     if not dept or not isinstance(text, str) or not text.strip():
         return []
     told = {str(x.get("item_id")) for x in to_plain(get(loaded.state, "harm_words")) or []}
-    items = set(svc.s.registry.pack(dept).items)
+    loaded_tables = tables(svc.s.settings.packs_dir)
+    items = pack_items(svc, dept, loaded_tables)
     logged: list[str] = []
-    for table in tables(svc.s.settings.packs_dir).values():
+    for table in loaded_tables.values():
         for found in harm_words.match(table, text, items, informant):  # type: ignore[arg-type]
             if found.item_id in told:
                 continue

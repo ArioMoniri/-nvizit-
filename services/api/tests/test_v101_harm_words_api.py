@@ -236,3 +236,61 @@ async def test_a_reader_disagreement_never_loses_the_red(
         assert again.red is not None and again.red["script_id"] == "s_red_self_harm"
         assert [x.get("informant_mismatch") for x in again.harm_words] == [True]
         assert _prompts(await staff(client, sid, staff_headers))[0] == sentence
+
+
+@pytest.mark.parametrize(
+    ("dept", "sentence", "item", "script", "source"),
+    [
+        ("dahiliye", "Kendimi öldürmek istiyorum.", "self_harm_thoughts", "s_red_self_harm", "genel"),
+        ("dahiliye", "Onu öldüreceğim.", "harm_to_others", "s_red_harm_others", "psikiyatri"),
+        ("psikiyatri", "Kendimi öldürmek istiyorum.", "self_harm_thoughts", "s_red_self_harm", "genel"),
+    ],
+)
+async def test_a_pack_lookup_failure_never_drops_a_matched_red(
+    make_app, staff_headers, inference, monkeypatch, dept, sentence, item, script, source
+):
+    """Addendum 8: if the booth cannot read the pack's items, the words are still read (every row as if the
+    pack carried its item, the stricter reading) and the RED latches with the item's signed label and script;
+    the turn never fails."""
+    from onvizit_api import harm_view
+
+    def unreadable(_pack: Any) -> frozenset[str]:
+        raise RuntimeError("pack unreadable")
+
+    monkeypatch.setattr(harm_view.pack_access, "item_ids", unreadable)
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, dept)
+        state = await say(client, sid, text=sentence)
+        assert state["red"] is not None and state["red"]["script_id"] == script
+        told = [e.payload for e in await _events(app, sid) if e.type == "harm_words_told"]
+        assert [(p["item_id"], p["table"]) for p in told] == [(item, "firstperson_selfharm")]
+        stored = [
+            e.as_engine_dict() for e in await _events(app, sid) if e.type not in eventstore.API_ONLY_EVENTS
+        ]
+        again = SessionEngine(app.state.services.registry).replay(stored)
+        label = app.state.services.registry.pack(source).items[item].label_tr
+        assert [x["label_tr"] for x in again.harm_words] == [label]
+        assert _prompts(await staff(client, sid, staff_headers))[0] == sentence
+
+
+def test_the_pack_items_are_read_from_a_compiled_or_a_mapping_pack(make_app) -> None:
+    """Addendum 8: ``harm_view.pack_items`` reads a compiled pack (``.items``) and a mapping pack
+    (``["items"]`` as a dict or a list), the shape the API's registry double serves."""
+    from types import SimpleNamespace
+
+    from onvizit_api import harm_view
+
+    app = make_app()
+    real = app.state.services.registry
+    loaded_tables = harm_view.tables(app.state.services.settings.packs_dir)
+    shapes = {
+        "compiled": real.pack("dahiliye"),
+        "dict": {"items": {"chest_pain_present": {"label_tr": "x"}, "fever": {}}},
+        "list": {"items": [{"id": "chest_pain_present"}, {"id": "fever"}]},
+    }
+    for name, pack in shapes.items():
+        svc = SimpleNamespace(s=SimpleNamespace(registry=SimpleNamespace(pack=lambda _d, p=pack: p)))
+        got = harm_view.pack_items(svc, "dahiliye", loaded_tables)  # type: ignore[arg-type]
+        want = set(real.pack("dahiliye").items) if name == "compiled" else {"chest_pain_present", "fever"}
+        assert got == want, name

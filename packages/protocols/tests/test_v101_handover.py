@@ -362,3 +362,32 @@ def test_no_patient_only_question_on_the_relatives_screen_at_any_point(dept: str
         assert q["item_id"] not in PATIENT_ONLY or handed, (dept, q["item_id"], state.handover)
         log.answer(q["item_id"], _safe(q))
     assert state.screen not in ("question", "handover"), state.screen
+
+
+def test_the_staff_lines_read_a_compiled_or_a_mapping_pack() -> None:
+    """Addendum 8: the handover's staff lines read a pack through ``pack_access``, so a compiled pack and a
+    mapping pack (``["items"]`` as a dict or a list) give the same lines and neither raises."""
+    from onvizit_protocols import handover, pack_access
+
+    pack = REG.pack("dahiliye")
+    t0 = next(i for i in pack.item_order if pack.items[i].red_flag and pack.items[i].tier == "T0")
+    other = next(i for i in pack.item_order if i != t0)
+    answers = {t0: {"value": "unknown"}}
+    spec = {i: {"label_tr": pack.items[i].label_tr, "red_flag": True, "tier": "T0"} for i in (t0, other)}
+    shapes = [
+        pack,
+        {"items": spec, "item_order": [t0, other]},
+        {"items": [{"id": i, **v} for i, v in spec.items()]},
+    ]
+    for shape in shapes:
+        unasked = handover.unasked_lines(shape, [t0, "not_an_item"])
+        assert [x["item_ids"] for x in unasked] == [[t0]]
+        assert unasked[0]["text_tr"] == handover.unasked_line(pack.items[t0].label_tr)
+        unknown = handover.unknown_lines(shape, answers, "proxy")
+        assert [x["item_ids"] for x in unknown] == [[t0]]
+    assert pack_access.item_ids(object()) == frozenset()
+    assert pack_access.item_ids({"items": {}.items}) == frozenset()
+    assert (
+        handover.unasked_lines(object(), [t0]) == []
+        and handover.unknown_lines(object(), answers, "proxy") == []
+    )
