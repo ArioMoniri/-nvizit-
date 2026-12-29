@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the keys' frost gated on the frame check (f14bd0198, owner's "only on slow screens"): units; then on ONE runner in turn, the typing screen with the gate as shipped (the runner's own check), the frost forced on (what a screen that keeps up gets), and HF2 alone, styles and frame rate read back. Never merged.
+# PROOF ONLY (C-VIVA): report pill stills, round 2: C pushes her words down by its second row on a portrait kiosk and keeps the phone as A; the check now covers the speaker chip, her words, the Vivax mark, the keys and a cut key. A, B, C at 1080x1920 and 360x640 in AR, TR, RU. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,38 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
-  frames:
+  stills:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
-        with: { ref: f14bd01988a3b73c2fce577b902cfab2d41e95a8, path: trial }
-      - uses: actions/checkout@v5
-        with: { ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda, path: hf2 }
-      - run: |
-          python3 proof/.github/proof/inject6.py trial/apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts && python3 proof/.github/proof/inject12.py trial/apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts
-          python3 proof/.github/proof/inject6.py hf2/apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts
+        with: { ref: 1edd6fa563e82f2d951b64c2adb622414ee544da, path: app }
+      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject14.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
-        with: { package_json_file: trial/package.json }
+        with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: pnpm, cache-dependency-path: trial/pnpm-lock.yaml }
-      - name: install and build both
-        run: |
-          for d in trial hf2; do (cd $d && pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build); done
-          cd trial && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
-      - name: units
-        working-directory: trial/apps/patient-web
-        run: npx vitest run tests/unit/material.test.tsx tests/unit/glisseMaterial.test.ts 2>&1 | tail -8
-      - name: in turn, 4 rounds
+        with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+        working-directory: app
+      - name: three versions
+        working-directory: app/apps/patient-web
         run: |
           set +e
-          G='centred: (laptop 1440x900|landscape kiosk 1920x1080), ar'
-          for r in 1 2 3 4; do
-            for v in gated frost hf2; do
-              d=trial; k=""; [ "$v" = frost ] && k=on; [ "$v" = hf2 ] && d=hf2
-              out=$(cd $d/apps/patient-web && KEYFROST=$k npx playwright test tests/e2e/kbQuestionVisible.spec.ts -g "$G" --repeat-each=2 --project=booth --workers=1 --retries=0 --reporter=list --trace off 2>&1 || true)
-              echo "$out" | grep -E "KBQ-CSS|KBQ-TRACE| ✘ |[0-9]+ (passed|failed)" | sed "s/^/ROUND $r $v | /"
-            done
+          for v in A B C; do
+            RPV=$v DESIGN_FULL=1 DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots/$v npx playwright test tests/e2e/designRegression.spec.ts -g "(1080x1920|360x640)-(ar|tr|ru)-normal consent" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ | ✓ |[0-9]+ (passed|failed)" | sed "s/^/$v | /"
           done
+          true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rp-stills
+          path: shots/*/booth/*/1[2-8]-*.png
+          retention-days: 7
