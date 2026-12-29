@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): what the typing fit reads from page load (the screen coming in, before the tap), trial merge (4600fdacc) and HF2 alone (04fbf4a8e) on ONE runner, alternating. Spec trace injected into the checked-out copies only. Never merged.
+# PROOF ONLY (C-VIVA): the still-box fix (892428264 on the trial merge) against HF2 alone (04fbf4a8e): checks, then what the typing fit reads from page load and HF2 alone (04fbf4a8e) on ONE runner, alternating. Spec trace injected into the checked-out copies only. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -6,6 +6,29 @@ on:
 permissions:
   contents: read
 jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: 8924282641c33515321e6a0fecb0074735d8d5d1, path: app }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - name: typecheck and lint (patient-web)
+        working-directory: app
+        run: pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web typecheck && pnpm --filter @onvizit/patient-web exec eslint src/stage/place.ts src/stage/useStageLayout.ts tests/unit/stagePlace.test.ts
+      - name: patient-web units
+        working-directory: app
+        run: pnpm --filter @onvizit/patient-web test
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+        working-directory: app
+      - name: vivaPresence, layoutShifts, mascotClear
+        working-directory: app/apps/patient-web
+        run: npx playwright test tests/e2e/vivaPresence.spec.ts tests/e2e/layoutShifts.spec.ts tests/e2e/mascotClear.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off
   entry:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -13,7 +36,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
-        with: { ref: 4600fdacc5717bf3b1337edf11a3726e2c77191f, path: trial }
+        with: { ref: 8924282641c33515321e6a0fecb0074735d8d5d1, path: trial }
       - uses: actions/checkout@v5
         with: { ref: 04fbf4a8e9450b00ddc3f8e05a59709dcafcbeda, path: hf2 }
       - name: entry trace injected into the checked-out kbQuestionVisible specs only
