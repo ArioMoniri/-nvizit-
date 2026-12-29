@@ -52,7 +52,7 @@ const hold = (page: Page, f: number | null) =>
     }
   }, f);
 
-type Read = { off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+type Read = { line: string; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
 const read = (page: Page) =>
   page.evaluate((clear): Read => {
     const stage = document.querySelector<HTMLElement>(".stg")!;
@@ -68,6 +68,7 @@ const read = (page: Page) =>
     const nb = n.querySelector<HTMLElement>(".nb");
     const say = document.querySelector<HTMLElement>(".sg-say");
     return {
+      line: document.querySelector(".sg-say .sg-line")?.textContent ?? "",
       row: stage.hasAttribute("data-isl-row"),
       compact: n.classList.contains("is-compact"),
       shows: parseFloat(getComputedStyle(n).opacity) > 0.05 && r.width > 0,
@@ -151,7 +152,7 @@ for (const size of SIZES) {
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
       for (const [f, r] of Object.entries(at)) {
         expect(r.row, `${f}: in the row`).toBe(true);
         expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);
@@ -159,7 +160,8 @@ for (const size of SIZES) {
         // its words wholly in (the open hold, 0.3-0.68 of its time): never cut by its own box
         if (f === "0.5") expect(r.cut, `${f}: its words never cut`).toBe(0);
         expect(Math.abs(r.sayTop - after.sayTop), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
-        expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
+        // the question whole (frames where her line is still changing to it, e.g. "Teşekkürler." first, are logged only)
+        if (r.line === after.line) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
       }
       expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
       await ctx.close();
