@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): stills of the stage keys with the keys' frost on and off (claude/v101-keyfrost 696e5a013), 1280x800 and 360x640, TR, demo scenario, for C-MED. Never merged.
+# PROOF ONLY (C-VIVA): report pill, AR 1080x1920 settle check: A and C, no wait and 2.5 s wait before each look, x2. Round 2: C pushes her words down by its second row on a portrait kiosk and keeps the phone as A; the check now covers the speaker chip, her words, the Vivax mark, the keys and a cut key. A, B, C at 1080x1920 and 360x640 in AR, TR, RU. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -13,25 +13,24 @@ jobs:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
-        with: { ref: 696e5a013d59cacc42b2d2e6e7b3ac22c6965f24, path: app }
-      - run: python3 proof/.github/proof/inject15.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
+        with: { ref: 1edd6fa563e82f2d951b64c2adb622414ee544da, path: app }
+      - run: python3 proof/.github/proof/inject13.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject14.py app/apps/patient-web/tests/e2e/designRegression.spec.ts && python3 proof/.github/proof/inject16.py app/apps/patient-web/tests/e2e/designRegression.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: frost on and off
+      - name: three versions
         working-directory: app/apps/patient-web
         run: |
           set +e
-          for k in on off; do
-            KEYFROST=$k DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots/$k npx playwright test tests/e2e/designRegression.spec.ts -g "(1280x800|360x640)-tr-normal (opening|consent)" --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E " ✘ | ✓ |[0-9]+ (passed|failed)" | sed "s/^/$k | /"
-          done
-          ls $GITHUB_WORKSPACE/shots/on/booth/* | head -60
+          for v in A C; do for w in 0 2500; do
+            RPV=$v RPWAIT=$w DESIGN_FULL=1 DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots/$v-$w npx playwright test tests/e2e/designRegression.spec.ts -g "1080x1920-ar-normal consent" --repeat-each=2 --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "RPCHECK| ✘ | ✓ |[0-9]+ (passed|failed)" | sed "s/^/$v w$w | /"
+          done; done
           true
       - uses: actions/upload-artifact@v4
         with:
-          name: frost-stills
-          path: shots/
-          retention-days: 1
+          name: rp-stills
+          path: shots/*/booth/*/18-*.png
+          retention-days: 7
