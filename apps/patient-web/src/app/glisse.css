@@ -68,6 +68,16 @@
     linear-gradient(var(--gm-tint), var(--gm-tint)) padding-box,
     var(--gm-rim) border-box;
 }
+/* A segment of a surface that is already shaped and frosted stays part of it: the two halves of the text-size
+   pill (.glass-pill, clipped round) and the key that fills the call-to-action dock (the dock is the frosted pill).
+   Their families draw them square and borderless inside that shape; a second frost and rim on them made square
+   glass tiles inside the pill (designRegression `corner`, trial CI 52436835531). The pill and the dock keep the
+   material; a pressed half keeps its accent fill. */
+:is(.pw-textsize-pair > .pw-textsize, .sg-dock[data-d="cta"] .sg-key--pri) {
+  border: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 @media (prefers-reduced-transparency: reduce) {
   :is(.sg-key, .sg-opt, .sg-hist, .rp-entry, .sg-chip, .sg-storyfix, .fin-checklist__edit, .pw-textsize, .pw-speed__btn, .pw-choice, .ov-btn--secondary, .ov-btn--quiet, .ov-btn--primary, .ov-btn--accent, .sg-yes, .sg-no) {
     --gm-milk: #fff;
