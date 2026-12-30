@@ -1,0 +1,31 @@
+# PROOF ONLY (C-UI): stills of the capsule-name options (b, c, d) against the gate head, 360x640 and 960x960, TR and RU, for the owner's question. Demo fixture only. Never merged.
+name: capopt-proof
+on:
+  push:
+    branches: ["claude/v101-capopt-*"]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: run
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          mkdir -p capopt-out
+          CAPOPT_OUT=capopt-out npx playwright test tests/e2e/capsuleOptions2.spec.ts --project=booth --workers=2 --retries=1 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^CAPOPT2|✘|Error|passed|failed" out.txt
+          true
+      - uses: actions/upload-artifact@v4
+        with: { name: capopt2-stills, path: apps/patient-web/capopt-out, retention-days: 1 }
