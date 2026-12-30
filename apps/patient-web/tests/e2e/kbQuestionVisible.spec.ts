@@ -67,6 +67,19 @@ for (const size of LANDSCAPE) {
             if (e.classList?.contains("stg")) log.push(`${Math.round(performance.now())} ${m.attributeName}=${e.hasAttribute(m.attributeName!) ? "on" : "off"}`);
           }
         }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-island", "data-tip", "data-isl-row", "data-kb"] });
+        let lastF = "";
+        const fr = () => {
+          const st = document.querySelector<HTMLElement>(".stg");
+          const say = document.querySelector<HTMLElement>(".sg-say");
+          const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+          const sh = document.querySelector<HTMLElement>(".sg-dock.is-kb");
+          if (st && say && turn && st.hasAttribute("data-kb")) {
+            const f = `data-F top${Math.round(say.getBoundingClientRect().top)} hid${turn.scrollHeight - turn.clientHeight} cap${parseInt(st.style.getPropertyValue("--cap")) || 0} fit${st.style.getPropertyValue("--say-fit")} sheet${sh ? Math.round(sh.getBoundingClientRect().top) : -1} lend${st.style.getPropertyValue("--kb-lend")}`;
+            if (f !== lastF) { log.push(`${Math.round(performance.now())} ${f}`); lastF = f; }
+          }
+          requestAnimationFrame(fr);
+        };
+        requestAnimationFrame(fr);
       });
       page.on("console", (m) => { if (m.text().startsWith("FL ")) console.log(m.text()); });
       await open(page, lang);
@@ -161,7 +174,7 @@ for (const size of LANDSCAPE) {
         if (!t) return null;
         const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
         const st = document.querySelector<HTMLElement>(".stg"); const R = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
-        return { island: st?.hasAttribute("data-island") ?? null, tip: st?.hasAttribute("data-tip") ?? null, islRow: st?.hasAttribute("data-isl-row") ?? null, tipText: document.querySelector("[data-testid=mic-reason]")?.textContent ?? null, notch: (document.querySelector(".sg-chip.sg-notch")?.textContent ?? "").slice(0, 40), peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+        const W = window as unknown as { __fl?: string[]; __t0?: number }; return { t0: W.__t0 ?? null, muts: (W.__fl ?? []).filter((x) => x.includes("data-")).map((x) => { const [t, ...r] = x.split(" "); return `${Number(t) - (W.__t0 ?? 0)} ${r.join(" ")}`; }), island: st?.hasAttribute("data-island") ?? null, tip: st?.hasAttribute("data-tip") ?? null, islRow: st?.hasAttribute("data-isl-row") ?? null, tipText: document.querySelector("[data-testid=mic-reason]")?.textContent ?? null, notch: (document.querySelector(".sg-chip.sg-notch")?.textContent ?? "").slice(0, 40), peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
       }))}`);
       console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(rest)}`);
       console.log(`KBQ-WAIT ${size.name} ${lang} t:fit:hidden:gap:lend ${wait}`);
@@ -287,6 +300,19 @@ for (const size of LANDSCAPE) {
             if (e.classList?.contains("stg")) log.push(`${Math.round(performance.now())} ${m.attributeName}=${e.hasAttribute(m.attributeName!) ? "on" : "off"}`);
           }
         }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-island", "data-tip", "data-isl-row", "data-kb"] });
+        let lastF = "";
+        const fr = () => {
+          const st = document.querySelector<HTMLElement>(".stg");
+          const say = document.querySelector<HTMLElement>(".sg-say");
+          const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+          const sh = document.querySelector<HTMLElement>(".sg-dock.is-kb");
+          if (st && say && turn && st.hasAttribute("data-kb")) {
+            const f = `data-F top${Math.round(say.getBoundingClientRect().top)} hid${turn.scrollHeight - turn.clientHeight} cap${parseInt(st.style.getPropertyValue("--cap")) || 0} fit${st.style.getPropertyValue("--say-fit")} sheet${sh ? Math.round(sh.getBoundingClientRect().top) : -1} lend${st.style.getPropertyValue("--kb-lend")}`;
+            if (f !== lastF) { log.push(`${Math.round(performance.now())} ${f}`); lastF = f; }
+          }
+          requestAnimationFrame(fr);
+        };
+        requestAnimationFrame(fr);
       });
       page.on("console", (m) => { if (m.text().startsWith("FL ")) console.log(m.text()); });
       await open(page, lang);
@@ -348,7 +374,7 @@ for (const size of LANDSCAPE) {
         if (!t) return null;
         const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
         const st = document.querySelector<HTMLElement>(".stg"); const R = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
-        return { island: st?.hasAttribute("data-island") ?? null, tip: st?.hasAttribute("data-tip") ?? null, islRow: st?.hasAttribute("data-isl-row") ?? null, tipText: document.querySelector("[data-testid=mic-reason]")?.textContent ?? null, notch: (document.querySelector(".sg-chip.sg-notch")?.textContent ?? "").slice(0, 40), peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+        const W = window as unknown as { __fl?: string[]; __t0?: number }; return { t0: W.__t0 ?? null, muts: (W.__fl ?? []).filter((x) => x.includes("data-")).map((x) => { const [t, ...r] = x.split(" "); return `${Number(t) - (W.__t0 ?? 0)} ${r.join(" ")}`; }), island: st?.hasAttribute("data-island") ?? null, tip: st?.hasAttribute("data-tip") ?? null, islRow: st?.hasAttribute("data-isl-row") ?? null, tipText: document.querySelector("[data-testid=mic-reason]")?.textContent ?? null, notch: (document.querySelector(".sg-chip.sg-notch")?.textContent ?? "").slice(0, 40), peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
       }))}`);
       console.log(`KBQ-UNSETTLED ${size.name} ${lang} ${JSON.stringify(r)}`);
       expect(r.frames, "too few frames read").toBeGreaterThan(30);
