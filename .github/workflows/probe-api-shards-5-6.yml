@@ -1,0 +1,154 @@
+# C-FLOW probe for C-MED's gate on 0c9ed67f5 (never merged; lives only on its probe branch).
+# (a) The tests of api shards 5/6 and 6/6 run to completion on the exact SHA: each shard's files are split
+#     three ways, verbose, with the same coverage options as scripts/ci/coverage_gates.sh and a long timeout.
+# (b) The confirmations budget test runs alone, 3 times, on the head, the lexicon parent and proxy-child,
+#     and once in shard 6's own file order up to and including its file.
+name: probe-api-shards-5-6
+
+on:
+  push:
+    branches: [claude/flow-v101-lexicon-api-probe]
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  FORCE_COLOR: "0"
+  HEAD_SHA: 0c9ed67f56bb2585af02daa7d83581f447d0d4c4
+  BUDGET_TEST: tests/test_interactive_budget_routes.py::test_an_edit_at_the_confirmations_waits_no_longer_than_the_budget
+
+jobs:
+  shard-part:
+    name: api shard ${{ matrix.shard }}/6 part ${{ matrix.part }}/3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [5, 6]
+        part: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.HEAD_SHA }}" }
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: pytest (shard ${{ matrix.shard }}/6, part ${{ matrix.part }}/3)
+        working-directory: services/api
+        run: |
+          files=(); i=0; j=0
+          while IFS= read -r f; do
+            if (( i % 6 == ${{ matrix.shard }} - 1 )); then
+              (( j % 3 == ${{ matrix.part }} - 1 )) && files+=("$f")
+              j=$((j + 1))
+            fi
+            i=$((i + 1))
+          done < <(find tests -name 'test_*.py' -not -path '*/__pycache__/*' | LC_ALL=C sort)
+          echo "files: ${#files[@]} (shard has $j of $i)"; printf '  %s\n' "${files[@]}"
+          uv run --no-sync pytest -v -rfE --durations=40 \
+            --cov=onvizit_api --cov-branch --cov-report= --cov-fail-under=0 \
+            --junitxml="$GITHUB_WORKSPACE/junit.xml" "${files[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-shard-${{ matrix.shard }}-part-${{ matrix.part }}
+          path: junit.xml
+          if-no-files-found: warn
+
+  budget-alone:
+    name: budget test alone on ${{ matrix.sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        sha:
+          - 0c9ed67f56bb2585af02daa7d83581f447d0d4c4
+          - 3b309ca3a644ba42b90ad69d9594e22b8912158a
+          - c60ee8bd39ddc40a7de83fb5e115a0e832730519
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.sha }}" }
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: alone, 3 runs with coverage (as CI), 3 without
+        working-directory: services/api
+        run: |
+          rc=0
+          for mode in cov nocov; do
+            for n in 1 2 3; do
+              extra=(); [ "$mode" = cov ] && extra=(--cov=onvizit_api --cov-branch --cov-report= --cov-fail-under=0)
+              echo "=== RUN $mode $n"
+              s=$(date +%s.%N)
+              uv run --no-sync pytest -v -rfE --durations=0 -p no:cacheprovider "${extra[@]}" "$BUDGET_TEST" || rc=1
+              echo "=== WALL $mode $n $(echo "$(date +%s.%N) - $s" | bc)"
+            done
+          done
+          exit $rc
+
+  budget-in-shard-order:
+    name: budget test after shard 6's earlier files on the head
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.HEAD_SHA }}" }
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: shard 6 files up to the budget file, CI order, with coverage
+        working-directory: services/api
+        run: |
+          files=(); i=0
+          while IFS= read -r f; do
+            (( i % 6 == 5 )) && files+=("$f")
+            i=$((i + 1))
+            [ "$f" = tests/test_interactive_budget_routes.py ] && break
+          done < <(find tests -name 'test_*.py' -not -path '*/__pycache__/*' | LC_ALL=C sort)
+          printf '  %s\n' "${files[@]}"
+          uv run --no-sync pytest -v -rfE --durations=40 -p no:cacheprovider \
+            --cov=onvizit_api --cov-branch --cov-report= --cov-fail-under=0 "${files[@]}"
