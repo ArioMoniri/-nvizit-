@@ -138,13 +138,17 @@ def test_gogus_hastaliklari_keeps_its_signed_nefesim_kesil_cue() -> None:
 def test_nothing_is_pending_and_no_pack_changed() -> None:
     text = _text()
     pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip()
-    # Merged with proxy-child (revision 50, C-FLOW v1.0.1): Pending may hold other revisions' items
-    # (revisions 44 to 47, the relative's wording and its en/ar/ru drafts), never anything of revision 51.
-    assert pending.startswith("None.") or "revision 51" not in pending.lower()
+    # Merged with proxy-child (revision 50, C-FLOW v1.0.1): Pending may hold another revision's items (the
+    # relative's en/ar/ru drafts), never anything of revision 51: no mention, no table, no table hash.
+    assert "revision 51" not in pending.lower()
     assert all(f"content/decision/{name}.yaml" not in pending for name in R51_TABLE_HASHES)
+    assert all(digest not in pending for _version, digest in R51_TABLE_HASHES.values())
     assert "UNSIGNED DRAFT" not in pending
     reg = PackRegistry.load(REPO_PACKS)
     section = _section()
+    signed = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     for name in R51_TABLE_HASHES:
-        assert f"| `{name}` | `{reg.pack_hash(name)}` |" in text, name  # each pack signed, its hash unchanged
+        # Each pack signed (a row of the signed table, never a pending row); revision 51 changed no pack.
+        assert f"\n| `{name}` | `{reg.pack_hash(name)}` |\n" in signed, name
+        assert reg.pack_hash(name) not in pending, name
         assert reg.pack_hash(name) not in section, name

@@ -113,12 +113,15 @@ def test_psikiyatris_guard_is_the_signed_documents() -> None:
 
 
 def test_no_pack_changed_and_nothing_unsigned_went_in() -> None:
-    """Revision 50 records tables only: the pack hashes of the relative's wording and the en/ar/ru drafts stay
-    under Pending re-signoff; drafts 3 and 4 (child forms, handover texts) have their own signed sections."""
+    """Revision 50 records tables only. The pack hashes of the relative's Turkish wording are signed with
+    revisions 44 to 47 (C-MED gate and revision 45 signed, 2026-12-30); only the en/ar/ru drafts stay under
+    Pending re-signoff; drafts 3 and 4 (child forms, handover texts) have their own signed sections."""
     text = _text()
     pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
     reg = PackRegistry.load(REPO_PACKS)
-    assert f"| `dahiliye` | `{reg.pack_hash('dahiliye')}` | pending |" in pending
+    signed = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
+    assert f"\n| `dahiliye` | `{reg.pack_hash('dahiliye')}` |\n" in signed
+    assert reg.pack_hash("dahiliye") not in pending and "| pending |" not in pending
     # C-MED ruling 2026-12-29: draft 4 (handover and «Dikkat» texts) is signed, recorded on its own.
     assert "Sıradaki soruyu hastanın kendisine" not in pending and "Yakını bilmediğini" not in pending
     assert "## Handover, «Dikkat» lines and the relative's questions (C-MED draft 4, 2026-12-29)" in text

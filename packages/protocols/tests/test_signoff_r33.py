@@ -298,9 +298,12 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     assert [code for code, _ in rows[at + 2 : at + 28]] == sorted(hashes)
     last = dict(rows)
     assert all(last[code] == digest for code, digest in hashes.items())
-    # "None.", or only unsigned draft decision tables awaiting the owner (no pack among them).
-    assert pending_section().startswith("None.") or (
-        pending_table_hashes() and "content/packs/" not in pending_section()
+    # "None.", or only unsigned draft decision tables awaiting the owner (no pack among them), or only the
+    # relative's en/ar/ru drafts (C-FLOW v1.0.1, never shown; C-MED 2026-12-30): no pack hash is pending.
+    assert (
+        pending_section().startswith("None.")
+        or (pending_table_hashes() and "content/packs/" not in pending_section())
+        or "| pending |" not in pending_section()
     )
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     # 36: decision 167; 37: 169; 38: 201

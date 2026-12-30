@@ -155,10 +155,16 @@ def test_the_told_proxy_confirmations(item_id: str) -> None:
         assert REG.pack(dept).items[item_id].text_told_proxy_tr == TOLD_PROXY[item_id], dept
 
 
-def test_the_new_pack_hashes_are_pending_re_signoff() -> None:
+def test_the_new_pack_hashes_are_signed_and_only_the_translations_wait() -> None:
+    """The relative's Turkish wording was signed 2026-12-29 (C-MED drafts 1, 2 and 4); its pack hashes, shared
+    with revisions 44 to 47, moved to the signed table once C-MED's gate passed and revision 45 was signed
+    (2026-12-30). Only the en/ar/ru drafts stay under Pending re-signoff."""
     record = read_signoff_record(REPO_PACKS / "SIGNOFF.md")
     text = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
-    assert "C-FLOW v1.0.1 proxy wording" in pending and "2026-12-29" in pending
+    signed = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
+    assert "relative's wording in en/ar/ru" in pending and "i18n_drafts/proxy.yaml" in pending
+    assert "Revisions 44 to 47 and the relative's Turkish wording (C-FLOW v1.0.1)" in signed
     for dept in ADULT:
-        assert REG.pack_hash(dept) in record.pending.get(dept, frozenset()), dept
+        assert REG.pack_hash(dept) not in record.pending.get(dept, frozenset()), dept
+        assert f"\n| `{dept}` | `{REG.pack_hash(dept)}` |\n" in signed, dept
