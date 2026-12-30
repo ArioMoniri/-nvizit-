@@ -5,9 +5,11 @@ the data directory from creation to backup and restore."""
 from __future__ import annotations
 
 import os
+import queue
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -213,7 +215,15 @@ def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigter
     )  # fmt: skip
     try:
         assert keeper.stdout is not None
-        said = keeper.stdout.readline()  # the boot is done once it says so; then it keeps the container
+        # The boot is done once it says so; then it keeps the container. Read with a deadline, so a boot
+        # that never says it fails here instead of hanging the job.
+        lines: queue.Queue[str] = queue.Queue()
+        out = keeper.stdout
+        threading.Thread(target=lambda: lines.put(out.readline()), daemon=True).start()
+        try:
+            said = lines.get(timeout=180)
+        except queue.Empty:
+            pytest.fail("boot --foreground said nothing within 180 s")
         assert said.startswith("started (supervisor pid"), said
         first = supervisor.supervisor_pid(cfg.run_dir)
         assert cli.main(["--config", str(path), "stop"]) == 0  # maintenance: the pod stops ...
