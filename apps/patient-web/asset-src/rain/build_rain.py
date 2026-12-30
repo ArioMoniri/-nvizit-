@@ -528,13 +528,15 @@ for o in parts:
     for nm in [uv.name for uv in me.uv_layers]:
         if nm != keep and nm in me.uv_layers:
             me.uv_layers.remove(me.uv_layers[nm])
-    for a in list(me.attributes):
-        if a.name.startswith(".") or a.name in ("position", "sharp_face", "material_index") or a.domain == "CORNER" and a.data_type == "FLOAT2":
+    for nm in [a.name for a in me.attributes]:
+        a = me.attributes.get(nm)
+        if a is None or nm.startswith(".") or nm in ("position", "sharp_face", "material_index", keep):
             continue
         try:
             me.attributes.remove(a)
         except Exception:  # noqa: BLE001
             pass
+    print("ATTRS", o.name, [a.name for a in me.attributes if not a.name.startswith(".")])
     me.materials.clear()
     mat = bpy.data.materials.new("MAT_" + o.name)
     mat.use_nodes = True
