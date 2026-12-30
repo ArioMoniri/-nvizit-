@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): why 960x960 consent fails: full error text and trace, on the kit (5b4c96cf3) and the v1.0.0 tag candidate (41e238e70), with the design stills kept. Earlier: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
+# PROOF ONLY (C-VIVA): micLane kiosk-portrait (1080x1920): the microphone's reason against the report pill row, boxes dumped, on the v1.0.1 gate 98075bc37, pick C alone 8ad6a1c7a, and the head before C 9011ce9f5. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,28 +10,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [5b4c96cf375bb0ec9f49b8bc2e601134f10fec8d, 41e238e704d2ab4837f956f5334e024f95842581]
+        sha: [98075bc3749e7d89deedc0b096c6cd8c279a6e45, 8ad6a1c7acedebfa86c9ba1ff1fbd9bdb63818af, 9011ce9f5a0cccedd473981aef7a315cf5a2e78f]
     runs-on: ubuntu-24.04
-    timeout-minutes: 200
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
-      - run: true
+      - run: python3 proof/.github/proof/inject19.py app/apps/patient-web/tests/e2e/micLane.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: designRegression, every size and language, normal
+      - name: micLane x3
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots npx playwright test tests/e2e/designRegression.spec.ts -g "960x960-(tr|en|ru|ar)-normal consent" --project=booth --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
-          grep -vE "RPCHECK|LANECHECK|ROWDUMP" out.txt | tail -120
+          npx playwright test tests/e2e/micLane.spec.ts --project=booth --repeat-each=3 --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
+          grep -E "MICDUMP|B12|✘|✓|passed|failed" out.txt
           true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "shots-${{ matrix.sha }}", path: shots }
+        with: { name: "mic-${{ matrix.sha }}", path: app/apps/patient-web/test-results/proof }
