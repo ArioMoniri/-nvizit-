@@ -469,7 +469,7 @@
 /* the size sheet leaves the question whole above it (RB-68 round 13): a pull-up sheet otherwise cuts her words to
    one line; this one is short, so the question keeps its lines (her caption room, useStageLayout.ts, ends at the
    sheet's top) and the patient sees what the size is for */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 999/1000) {
   .stg[data-sheet="size"] .sg-say .sg-line {
     white-space: normal;
     overflow: visible;

@@ -1,0 +1,74 @@
+# PROOF ONLY (C-UI): the island in the top row's free gap ×20 per size with the keyboard's frost forced on, C-MED's pin, and the HF2 gate. Demo fixture only. Never merged.
+name: nrow-x20-proof
+on:
+  push:
+    branches: [claude/v101-notch-gap-x20-proof]
+permissions:
+  contents: read
+jobs:
+  x20:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ["1280x800", "1280x900", "1440x900", "1920x1080"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: unit
+        working-directory: apps/patient-web
+        run: npx vitest run tests/unit/notchRow.test.ts tests/unit/boothPolish.test.tsx
+      - name: x20
+        working-directory: apps/patient-web
+        env: { NOTCH_FROST: "on" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/notchRow.spec.ts --project=booth --workers=1 --retries=0 --repeat-each=20 -g "${{ matrix.size }}" --reporter=list --trace off > out.txt 2>&1
+          code=$?
+          grep -E "NOTCHROW|✘|Error:|Expected|Received|passed|failed|flaky" out.txt
+          echo "RESULT x20 ${{ matrix.size }} exit=$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x20-${{ matrix.size }}
+          retention-days: 1
+          path: |
+            apps/patient-web/notch-row-shots
+            apps/patient-web/test-results
+  hf2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: hf2
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx vitest run tests/unit/kbFit.test.ts
+          u=$?
+          npx playwright test tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
+          code=$?
+          grep -E "✘|✓|Error:|passed|failed|flaky" out.txt | tail -80
+          echo "RESULT hf2 unit=$u e2e=$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hf2-results
+          retention-days: 1
+          path: apps/patient-web/test-results
