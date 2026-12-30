@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): pick C capsule cap (d09beb641) on the gate (7427442a7) vs the gate 98075bc37: micLane x3 every size, the capsule name fit for the longest TR/RU/AR/EN section names (shown vs full width, text-overflow), boxes and pins. Never merged.
+# PROOF ONLY (C-VIVA): C-MED's condition on the pick C capsule cap (d09beb641): every section name TR/AR/RU/EN drawn in the capsule with the microphone's key on, at every micLane/layoutMatrix/booth size, on the v1.0.0 candidate 41e238e70, the gate 98075bc37 and gate + cap 7427442a7 (drawn width, full width, cut, the part seen). Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [7427442a73dda83519ffa38ca27d3a27fc1231be, 98075bc3749e7d89deedc0b096c6cd8c279a6e45]
+        sha: [41e238e704d2ab4837f956f5334e024f95842581, 98075bc3749e7d89deedc0b096c6cd8c279a6e45, 7427442a73dda83519ffa38ca27d3a27fc1231be]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -18,20 +18,17 @@ jobs:
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
-      - run: python3 proof/.github/proof/inject21.py app/apps/patient-web/tests/e2e/micLane.spec.ts
+      - run: cp proof/.github/proof/capsuleFit.spec.ts app/apps/patient-web/tests/e2e/capsuleFit.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: micLane x3
+      - name: capsule fit
         working-directory: app/apps/patient-web
         run: |
           set +e
-          npx playwright test tests/e2e/micLane.spec.ts --project=booth --repeat-each=3 --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
-          grep -E "MICDUMP|B12|✘|✓|passed|failed" out.txt
+          npx playwright test tests/e2e/capsuleFit.spec.ts --project=booth --workers=3 --retries=0 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^CAPFIT|✘|passed|failed|Error" out.txt
           true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "mic-${{ matrix.sha }}", path: app/apps/patient-web/test-results/proof }
