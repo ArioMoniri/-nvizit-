@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BM_MAX, bmShort, KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
+import { BM_MAX, bmShort, figHoldInitial, figureHold, KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
 
 /**
  * HF2 (C-MED, c6dde59cd): her words' size settles and holds when the room leaves only about a pixel to spare: it never
@@ -208,6 +208,45 @@ describe("HF2 her words' size at about a pixel to spare", () => {
     expect(s.lend).toBe(2);
   });
 
+  it("PIN C-UI HF2 traces 52661517297, 52663606228 (AR 1440x900): the sheet's room is given back only in a room that stands still", () => {
+    // a room read 20 px roomy on single passes amid others (a layout still moving) gave the sheet's room back, the
+    // words lacked 9 px, it was taken again: a swing every half second. Given back only after KB_SAME still reads.
+    const s = kbInitial();
+    s.kbf = 0.3;
+    // one roomy read, then the room it really is (4 px to spare at kbf 0.3)
+    kbStep(s, { bare: 170 + 20 + 40, underL: 40, need: 170, w: 900, now: 0 });
+    expect(s.kbf).toBe(0.3);
+    kbStep(s, { bare: 170 + 4 + 40, underL: 40, need: 170, w: 900, now: 16.7 });
+    expect(s.kbf).toBe(0.3);
+    // a room that stands roomy is given back to KB_AIM to spare
+    for (let i = 2; i < 12; i++) kbStep(s, { bare: 170 + 20 + 40, underL: 40, need: 170, w: 900, now: i * 16.7 });
+    expect(s.kbf).toBeLessThan(0.3);
+    // given back by the most the sheet gives (KB_GIVE_MAX), never more than what was to spare: on a screen where the
+    // sheet gives 89 px at kbf 1 (1920x1080), 7 px over KB_AIM gives back under 7 px
+    const g = kbInitial();
+    g.kbf = 0.3;
+    // the room as the sheet gives it: 11 px to spare at kbf 0.3, 89 px a unit of kbf
+    const roomAt = (k: number) => 194.3 + Number(k.toFixed(3)) * 89;
+    for (let i = 0; i < 60; i++) {
+      kbStep(g, { bare: roomAt(g.kbf), underL: 40, need: 170, w: 900, now: i * 16.7 });
+      expect(roomAt(g.kbf) - 40 - 170, `pass ${i}`).toBeGreaterThanOrEqual(3.9);
+    }
+    expect(g.kbf).toBeLessThan(0.3);
+    // what stands under her words gone for two frames (the "Dinle") gives nothing back
+    const u = kbInitial();
+    u.kbf = 0.3;
+    for (let i = 0; i < 40; i++) {
+      const gone = i % 12 === 8 || i % 12 === 9;
+      kbStep(u, { bare: 170 + 6 + 82, underL: gone ? 0 : 82, need: 170, w: 900, now: i * 16.7 });
+    }
+    expect(u.kbf).toBeGreaterThan(0.29);
+    // a pass reading the question 20 px short in a room that stands (mid re-render) gives nothing back
+    const t = kbInitial();
+    t.kbf = 0.3;
+    for (let i = 0; i < 12; i++) kbStep(t, { bare: 170 + 4 + 40, underL: 40, need: i === 8 ? 150 : 170, w: 900, now: i * 16.7 });
+    expect(t.kbf).toBe(0.3);
+  });
+
   it("right at a pixel to spare it never moves at all", () => {
     // the room leaves exactly 1 px under full size: no shrink, no grow, size 1 throughout
     const r = simulate(Math.round(FULL) + 1 - KB_GIVE, FULL, 0);
@@ -237,5 +276,30 @@ describe("bmShort: the body map's question whole above its tray", () => {
   it("room to spare: nothing; never past BM_MAX", () => {
     expect(bmShort(0, { trayTop0: 300, wordsTop: 112, need: 50 })).toBe(0);
     expect(bmShort(0, { trayTop0: 137, wordsTop: 112, need: 500 })).toBe(BM_MAX);
+  });
+
+  it("PIN C-UI HF2 traces 52664897833, 52669588440 (AR 1920x1080): the keyboard down and back up within 90 ms, her figure never moves", () => {
+    // passes every frame: up, down for 90 ms (her words' column gliding the whole time), up again
+    const h = figHoldInitial();
+    const moved: number[] = [];
+    for (let ms = 0; ms <= 600; ms += 16) {
+      const kb = !(ms >= 200 && ms < 290);
+      if (!figureHold(h, kb, true, !kb) && !kb) moved.push(ms);
+    }
+    expect(moved).toEqual([]);
+    // down for good: held while the column glides, placed once it has its width
+    const d = figHoldInitial();
+    figureHold(d, true, true, false);
+    expect(figureHold(d, false, true, true)).toBe(true);
+    expect(figureHold(d, false, true, true)).toBe(true);
+    expect(figureHold(d, false, true, false)).toBe(false);
+    expect(figureHold(d, false, true, true)).toBe(false);
+    // a portrait screen (the keyboard is the ordinary tray there) and a column that does not glide: never held
+    const q = figHoldInitial();
+    figureHold(q, true, false, false);
+    expect(figureHold(q, false, false, true)).toBe(false);
+    const r = figHoldInitial();
+    figureHold(r, true, true, false);
+    expect(figureHold(r, false, true, false)).toBe(false);
   });
 });
