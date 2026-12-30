@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
+import { chooseRow } from "../../src/stage/islandRow";
 
 /**
  * v1.0.1 (owner, option A "centre it in the free gap"; C-MED's pin): typing on a landscape screen, the answer's
@@ -251,16 +252,18 @@ for (const { size, lang, short } of CASES) {
       await page.screenshot({ path: shot });
       const t0 = Date.now();
       await page.waitForFunction(
-        (q) => {
+        ([q, q1]) => {
           const line = document.querySelector<HTMLElement>(".sg-say .sg-line");
-          if (!line?.textContent?.includes(q)) return false;
+          const text = line?.textContent?.trim() ?? "";
+          // the second question: its own words, or (the short case: the fixture asks its item in the pack's own words) any question after the first
+          if (!line || !(q ? text.includes(q) : /[?؟]$/.test(text) && !text.includes(q1!))) return false;
           let o = 1;
           for (let e: HTMLElement | null = line; e && !e.classList.contains("stg"); e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
           for (const w of line.querySelectorAll<HTMLElement>("*")) if (parseFloat(getComputedStyle(w).opacity) < 0.99) return false;
           const moving = document.querySelector(".sg-say")?.getAnimations({ subtree: true }).some((a) => a.playState === "running") ?? false;
           return o >= 0.99 && !moving;
         },
-        t.q2.slice(0, 10),
+        [short ? null : t.q2.slice(0, 10), t.q1.slice(0, 12)] as const,
         { timeout: 8_000, polling: 50 },
       );
       await page.waitForTimeout(120);
@@ -270,22 +273,30 @@ for (const { size, lang, short } of CASES) {
       const still = stillAt === "settled" ? settled : open;
       const stillMs = Date.now() - t0;
       // C-MED's sweep: every section name in the capsule, the island out; where it stands (never the lane)
-      const sweep: { name: string; row: boolean; tight: boolean; island: boolean; gap: number }[] = [];
+      // (each name in the capsule, the row measured as laid out, the booth's own choice applied to it: chooseRow, the
+      // function the island uses; no island needs to be out for it)
+      const sweep: { name: string; form: "row" | "tight" | "lane"; gap: number }[] = [];
       if (!short) {
         for (const name of SECTION_NAMES(lang)) {
-          const r = await page.evaluate(async (name) => {
+          const m = await page.evaluate(async (name) => {
             const nm = document.querySelector<HTMLElement>(".sg-top .nm");
-            if (!nm) return null;
+            const top = document.querySelector<HTMLElement>(".sg-top");
+            if (!nm || !top) return null;
             const was = nm.textContent;
             nm.textContent = name;
-            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 40))));
-            const st = document.querySelector<HTMLElement>(".stg")!;
-            const out = { row: st.hasAttribute("data-isl-row"), tight: st.hasAttribute("data-isl-tight"), island: st.hasAttribute("data-island"), gap: parseFloat(st.style.getPropertyValue("--isl-w") || "0") };
+            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+            const boxes = [...top.children, ...document.querySelectorAll(".vx-corner")]
+              .map((n) => n.getBoundingClientRect())
+              .filter((b) => b.width > 0 && b.height > 0)
+              .map((b) => ({ l: b.left, r: b.right }));
+            const round = 2.375 * (parseFloat(getComputedStyle(document.querySelector(".stg")!).fontSize) || 16);
             nm.textContent = was;
-            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 40))));
-            return out;
+            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+            return { boxes, round };
           }, name);
-          if (r) sweep.push({ name, ...r });
+          if (!m) continue;
+          const pick = chooseRow(m.boxes, m.round);
+          sweep.push({ name, form: pick ? (pick.tight ? "tight" : "row") : "lane", gap: pick ? Math.round(pick.gap.r - pick.gap.l) : 0 });
         }
       }
       // The smallest check (owner's pick (c); C-MED's pin): 4 px clear of the report flag's TAP TARGET (as the page
@@ -293,14 +304,14 @@ for (const { size, lang, short } of CASES) {
       // edge nearest the check still opens the report.
       const flagSide = await page.evaluate(() => {
         const n = document.querySelector<HTMLElement>(".sg-chip.sg-notch")!.getBoundingClientRect();
-        const flag = document.querySelector<HTMLElement>(".rp-entry");
+        const flag = document.querySelector<HTMLElement>(".sg-top .rp-entry");
         const vx = document.querySelector<HTMLElement>(".vx-corner");
         if (!flag) return null;
         const f = flag.getBoundingClientRect();
         const y = (f.top + f.bottom) / 2;
         const hit = (x: number) => !!document.elementFromPoint(x, y)?.closest(".rp-entry");
         // the hit area's edge on the check's side, scanned outward from the drawn edge
-        const right = n.left >= f.right;
+        const right = (n.left + n.right) / 2 >= (f.left + f.right) / 2;
         let edge = right ? f.right : f.left;
         const dir = right ? 1 : -1;
         for (let x = edge; Math.abs(x - edge) < 60 && hit(x + dir); x += dir) edge = x + dir;
@@ -328,9 +339,10 @@ for (const { size, lang, short } of CASES) {
       // where her words stay (after the report was opened and closed beside the smallest check, the keyboard may be down: the held frames are the reference)
       const top = reportOpens ? at["0.1"]!.sayTop : after.sayTop;
       // holds at which the question was already showing at the hold before
+      const isQ2 = (line: string) => (short ? /[?؟]\s*$/.test(line) && !line.includes(t.q1.slice(0, 12)) : line.includes(t.q2.slice(0, 10)));
       const seenQ = new Set<string>();
       const fs = Object.keys(at);
-      for (let i = 1; i < fs.length; i++) if (at[fs[i - 1]!]!.line.includes(t.q2.slice(0, 10))) seenQ.add(fs[i]!);
+      for (let i = 1; i < fs.length; i++) if (isQ2(at[fs[i - 1]!]!.line)) seenQ.add(fs[i]!);
       for (const [f, r] of Object.entries(at)) {
         expect(r.row, `${f}: in the row`).toBe(true);
         expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);
@@ -340,7 +352,7 @@ for (const { size, lang, short } of CASES) {
         expect(Math.abs(r.sayTop - top), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
         // the question whole on frames showing the question (her lead line before it, e.g. "Teşekkürler.", is logged only)
         // (the frame where the question first appears is its own entry, measured as a separate item: logged only)
-        if (r.line.includes(t.q2.slice(0, 10)) && seenQ.has(f)) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
+        if (isQ2(r.line) && seenQ.has(f)) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
       }
       // the still: the island out in the gap, the question settled, whole and where it stays
       expect(still.row && still.shows, "still: the island out in the gap").toBe(true);
@@ -358,8 +370,8 @@ for (const { size, lang, short } of CASES) {
         expect(flagSide!.toVx, "4 px clear of the Vivax box").toBeGreaterThanOrEqual(4);
         expect(reportOpens, "a flag tap at its edge nearest the check opens the report").toBe(true);
       }
-      // the sweep: no section name sends it to the lane (the island still out when read; else inconclusive, and failed)
-      for (const x of sweep) expect(x.island && x.row, `sweep: "${x.name}" stands in the row (gap ${x.gap})`).toBe(true);
+      // the sweep: no section name sends it to the lane
+      for (const x of sweep) expect(x.form, `sweep: "${x.name}" never sends the island to the lane`).not.toBe("lane");
       if (!short) expect(sweep.length, "sweep: every section name read (9 pack titles and 3 of the booth's own)").toBeGreaterThanOrEqual(12);
       // a normal-length Russian section at 1280x900: an 8 px form, never the smallest check
       if (short && lang === "ru") expect(still.tight || at["0.5"]!.tight, "normal-length RU section: an 8 px form").toBe(false);

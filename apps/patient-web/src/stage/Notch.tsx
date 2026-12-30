@@ -2,13 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Note } from "./Panels";
 import { MaterialLayer } from "./material";
+import { chooseRow, TIGHT_PX } from "./islandRow";
+export { ROW_CLEAR, rowGap, chooseRow, type Span } from "./islandRow";
 
 /** The compact pill and the room around its words when open, in rem (notch.css keeps the same sizes). */
 const COMPACT_W_REM = 5.75;
 const COMPACT_H_REM = 2.375;
-/** The smallest check (owner, v1.0.1, option (c); C-MED: 4 px clear): where not even the round check fits the gap with 8 px. */
-const TIGHT_H_REM = 1.625;
-const TIGHT_CLEAR = 4;
 const OPEN_H_REM = 3.25;
 const MOMENT_H_REM = 3.5;
 const WORDS_PAD_REM = 2.4;
@@ -93,33 +92,6 @@ export function notchKeyframes(rest: IslandBox, open: IslandBox, hold = false, t
  * fade, in ink, and a quiet section is only named; a non-answer gets the quiet form with a dash, never a tick
  * or a cross. Decorative: the same words are announced through the live region.
  */
-/** A box across the top row, px from the screen's left. */
-export interface Span {
-  l: number;
-  r: number;
-}
-
-/** v1.0.1 (owner, option A): px the island keeps clear of every control in the top row and the Vivax mark. */
-export const ROW_CLEAR = 8;
-
-/**
- * The top row's free gap (owner, v1.0.1, option A "centre it in the free gap"): the widest stretch between two of
- * the row's boxes (the journey, the round buttons, the report flag, the Vivax mark), less ROW_CLEAR px each side.
- * Measured as laid out, so a right-to-left row (mirrored) and a long section name are taken as they are. Null
- * when no gap lies between two boxes. Pure, for the unit test.
- */
-export function rowGap(boxes: readonly Span[], clear = ROW_CLEAR): Span | null {
-  const iv = boxes.filter((b) => b.r > b.l).map((b) => [b.l, b.r] as const).sort((a, b) => a[0] - b[0]);
-  let best: Span | null = null;
-  let at = iv.length ? iv[0]![1] : 0;
-  for (const [l, r] of iv.slice(1)) {
-    if (l - at > (best ? best.r - best.l : 0)) best = { l: at, r: l };
-    at = Math.max(at, r);
-  }
-  if (!best || best.r - best.l <= 2 * clear) return null;
-  return { l: best.l + clear, r: best.r - clear };
-}
-
 /** Typing on a landscape screen: the keyboard sheet is up and the screen is wider than tall. */
 /**
  * The width the open pill needs for one of its lines (the answer's words `.nh`, or the section's line `.sg-won`),
@@ -147,20 +119,21 @@ function typingLandscape(stage: HTMLElement | null) {
  * question (C-UI traces 52626474723, 52628942231). Sets the gap on the stage (notch.css [data-isl-row]) and returns
  * its width; elsewhere clears it and returns null (the lane, as before).
  */
+/** The top row's boxes as the island reads them: its controls and the Vivax mark, as laid out (px). */
+export function rowBoxes(top: HTMLElement) {
+  return [...top.children, ...document.querySelectorAll(".vx-corner")]
+    .map((n) => n.getBoundingClientRect())
+    .filter((b) => b.width > 0 && b.height > 0)
+    .map((b) => ({ l: b.left, r: b.right }));
+}
+
 function placeInRow(stage: HTMLElement | null, row: boolean): number | null {
   if (!stage) return null;
   const top = stage.querySelector<HTMLElement>(".sg-top");
-  const boxes = row && top ? [...top.children, ...document.querySelectorAll(".vx-corner")].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ l: b.left, r: b.right })) : [];
   const rem = parseFloat(getComputedStyle(stage).fontSize) || 16;
-  let g = row && top ? rowGap(boxes) : null;
-  let tight = false;
-  // not even the round check fits with 8 px: the smallest check, 4 px clear (owner's pick (c), C-MED); and only
-  // where not even that fits, the lane under the row, as before
-  if (row && top && (!g || g.r - g.l < COMPACT_H_REM * rem)) {
-    const t4 = rowGap(boxes, TIGHT_CLEAR);
-    g = t4 && t4.r - t4.l >= TIGHT_H_REM * rem - 0.5 ? t4 : null;
-    tight = !!g;
-  }
+  const pick = row && top ? chooseRow(rowBoxes(top), COMPACT_H_REM * rem) : null;
+  const g = pick?.gap ?? null;
+  const tight = !!pick?.tight;
   if (!g || !top) {
     stage.removeAttribute("data-isl-row");
     stage.removeAttribute("data-isl-tight");
@@ -299,7 +272,7 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     const compact = !fits(full);
     if (compact) c.classList.add("is-compact");
     // in the gap, the check alone is a small round mark (notch.css .is-compact), narrower than the pill
-    const ch = (stage?.hasAttribute("data-isl-tight") ? TIGHT_H_REM : COMPACT_H_REM) * rem;
+    const ch = stage?.hasAttribute("data-isl-tight") ? TIGHT_PX : COMPACT_H_REM * rem;
     const rest = compact ? { w: ch, h: ch } : pill;
     const h = (momentN ? MOMENT_H_REM : OPEN_H_REM) * rem;
     const cap = (w: number) => Math.min(window.innerWidth - 1.5 * rem, w);

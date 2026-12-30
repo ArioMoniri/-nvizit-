@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notchKeyframes, ROW_CLEAR, rowGap } from "../../src/stage/Notch";
+import { chooseRow, notchKeyframes, ROW_CLEAR, rowGap } from "../../src/stage/Notch";
 
 // v1.0.1 (owner, option A): typing on a landscape screen the island stands centred in the top row's free gap.
 // Boxes as measured in run 52630255091 (keyboard up, centred test, demo fixture).
@@ -68,5 +68,22 @@ describe("the moment's pill in the gap fits each of its lines (orchestrator, v1.
   });
   it("without a second line, the moment keeps one width (v1.0.0)", () => {
     expect(notchKeyframes({ w: 92, h: 38 }, { w: 380, h: 56 }, true).map((f) => f.width)).toEqual(["92px", "92px", "380px", "380px", "380px"]);
+  });
+});
+
+// The smallest check (owner's pick (c), C-MED: 4 px clear, only where no 8 px form fits). Boxes as measured in run
+// 52645005848 at RU 1280x900 with the longest section (the text unit there is 20.4 px: the round check is 48 px).
+describe("the island's form in the row", () => {
+  const ru1280x900 = [[24, 545], [555, 617], [627, 689], [718, 1146], [1180, 1256]].map(([l, r]) => ({ l: l!, r: r! }));
+  it("the round check with 8 px where it fits", () => {
+    const a = chooseRow(ru1280x900, 16);
+    expect(a?.tight).toBe(false);
+  });
+  it("only where no 8 px form fits: the smallest check, 4 px clear, between the report flag and the Vivax mark", () => {
+    const a = chooseRow(ru1280x900, 48);
+    expect(a).toEqual({ gap: { l: 1150, r: 1176 }, tight: true });
+  });
+  it("where not even that fits: none (the lane, which C-MED's sweep pins is never reached)", () => {
+    expect(chooseRow([{ l: 0, r: 500 }, { l: 520, r: 900 }], 48)).toBeNull();
   });
 });
