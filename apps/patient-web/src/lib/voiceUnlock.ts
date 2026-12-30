@@ -98,6 +98,10 @@ function onTouch(): void {
   // Never over a line that is playing (a line the browser refused waits in `waiting`, handled above).
   if (!a || !src || !a.paused) return;
   a.src = src;
+  // marks the element while it plays the unlock silence, so a check of what is heard can tell it apart; a check
+  // must also see the silence's blob: address (a line on this element has its own address, marked or not)
+  a.dataset.onvizitUnlock = "1";
+  const unmark = () => delete a.dataset.onvizitUnlock;
   try {
     const p = a.play() as Promise<void> | undefined;
     p?.then(
@@ -108,10 +112,12 @@ function onTouch(): void {
           a.removeAttribute("src");
           a.load();
         }
+        unmark();
       },
-      () => undefined,
+      unmark,
     );
   } catch {
+    unmark();
     // no sound here at all
   }
 }
