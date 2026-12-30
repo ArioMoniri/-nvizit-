@@ -76,12 +76,21 @@ describe("the moment's pill in the gap fits each of its lines (orchestrator, v1.
 describe("the island's form in the row", () => {
   const ru1280x900 = [[24, 545], [555, 617], [627, 689], [718, 1146], [1180, 1256]].map(([l, r]) => ({ l: l!, r: r! }));
   it("the round check with 8 px where it fits", () => {
-    const a = chooseRow(ru1280x900, 16);
+    const a = chooseRow(ru1280x900, 16, 288);
     expect(a?.tight).toBe(false);
+    expect(a?.form).toBe("check");
   });
   it("only where no 8 px form fits: the smallest check, 4 px clear, between the report flag and the Vivax mark", () => {
-    const a = chooseRow(ru1280x900, 48);
-    expect(a).toEqual({ gap: { l: 1150, r: 1176 }, tight: true });
+    const a = chooseRow(ru1280x900, 48, 288);
+    expect(a).toEqual({ gap: { l: 1150, r: 1176 }, tight: true, form: "small" });
+  });
+  // the owner's option A: the full line where it fits, else the check (TR 1440x900 longest section: 279 in 281)
+  const tr1440 = [{ l: 24, r: 600 }, { l: 897, r: 1416 }];
+  it("the full line first, where its open pill fits the gap", () => {
+    expect(chooseRow(tr1440, 48, 279)).toEqual({ gap: { l: 608, r: 889 }, tight: false, form: "full" });
+  });
+  it("the check where the full line does not fit", () => {
+    expect(chooseRow(tr1440, 48, 283)?.form).toBe("check");
   });
   it("where not even that fits: none (the lane, which C-MED's sweep pins is never reached)", () => {
     expect(chooseRow([{ l: 0, r: 500 }, { l: 520, r: 900 }], 48)).toBeNull();

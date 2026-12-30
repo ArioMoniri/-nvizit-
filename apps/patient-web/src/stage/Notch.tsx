@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Note } from "./Panels";
 import { MaterialLayer } from "./material";
-import { chooseRow, TIGHT_PX } from "./islandRow";
-export { ROW_CLEAR, rowGap, chooseRow, type Span } from "./islandRow";
+import { chooseRow, fitsLine, TIGHT_PX } from "./islandRow";
+export { ROW_CLEAR, rowGap, chooseRow, fitsLine, type RowForm, type Span } from "./islandRow";
 
 /** The compact pill and the room around its words when open, in rem (notch.css keeps the same sizes). */
 const COMPACT_W_REM = 5.75;
@@ -217,7 +217,7 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     };
     const lane = window.setTimeout(free, ms);
     // In the gap, the words only where the open pill fits it; otherwise the check alone.
-    const fits = (w: number) => gap === null || w <= gap + 0.5;
+    const fits = (w: number) => gap === null || fitsLine(gap, w);
     // In the gap, what it shows, as laid out: any of its words cut by the pill (the gap's width) means the check alone.
     // Read from the page, not added up: a section's moment shows its line, the answer's words step aside (notch.css).
     const overflows = () => {

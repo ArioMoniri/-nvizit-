@@ -91,6 +91,21 @@ const hold = (page: Page, f: number | null) =>
   }, f);
 
 type Read = { tight: boolean; inPlace: boolean; line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+/** The top row as laid out now, and the round check's width (2.375 text units), for chooseRow. */
+const rowNow = (page: Page) =>
+  page.evaluate(() => {
+    const top = document.querySelector<HTMLElement>(".sg-top");
+    const boxes = top
+      ? [...top.children, ...document.querySelectorAll(".vx-corner")]
+          .map((n) => n.getBoundingClientRect())
+          .filter((b) => b.width > 0 && b.height > 0)
+          .map((b) => ({ l: b.left, r: b.right }))
+      : [];
+    return { boxes, round: 2.375 * (parseFloat(getComputedStyle(document.querySelector(".stg")!).fontSize) || 16) };
+  });
+/** C-MED's live pin: the form the island shows equals chooseRow's verdict for the row as laid out and its line. */
+const formShown = (r: Read) => (r.tight ? "small" : r.compact ? "check" : "full");
+
 const read = (page: Page) =>
   page.evaluate((clear): Read => {
     const stage = document.querySelector<HTMLElement>(".stg")!;
@@ -249,6 +264,7 @@ for (const { size, lang, short } of CASES) {
       mkdirSync(SHOTS, { recursive: true });
       // first the open island as it is now (kept if it has gone before the question settles: a plain answer's time is short)
       const open = await read(page);
+      const openRow = await rowNow(page);
       await page.screenshot({ path: shot });
       const t0 = Date.now();
       await page.waitForFunction(
@@ -268,10 +284,14 @@ for (const { size, lang, short } of CASES) {
       );
       await page.waitForTimeout(120);
       const settled = await read(page);
+      const settledRow = await rowNow(page);
       const stillAt = settled.row && settled.shows ? "settled" : "open";
       if (stillAt === "settled") await page.screenshot({ path: shot });
       const still = stillAt === "settled" ? settled : open;
       const stillMs = Date.now() - t0;
+      const stillRow = stillAt === "settled" ? settledRow : openRow;
+      const verdict = chooseRow(stillRow.boxes, stillRow.round, still.lineW);
+      const live = { shown: formShown(still), verdict: verdict?.form ?? "lane", lineW: still.lineW, gap: verdict ? Math.round(verdict.gap.r - verdict.gap.l) : 0 };
       // C-MED's sweep: every section name in the capsule, the island out; where it stands (never the lane)
       // (each name in the capsule, the row measured as laid out, the booth's own choice applied to it: chooseRow, the
       // function the island uses; no island needs to be out for it)
@@ -335,7 +355,7 @@ for (const { size, lang, short } of CASES) {
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, sweep, flagSide, reportOpens, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, live, sweep, flagSide, reportOpens, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
       // where her words stay (after the report was opened and closed beside the smallest check, the keyboard may be down: the held frames are the reference)
       const top = reportOpens ? at["0.1"]!.sayTop : after.sayTop;
       // holds at which the question was already showing at the hold before
@@ -370,6 +390,10 @@ for (const { size, lang, short } of CASES) {
         expect(flagSide!.toVx, "4 px clear of the Vivax box").toBeGreaterThanOrEqual(4);
         expect(reportOpens, "a flag tap at its edge nearest the check opens the report").toBe(true);
       }
+      // C-MED's live pin: the island as shown is chooseRow's verdict (the full line where it fits, else the check;
+      // the smallest check only where no 8 px form fits). The line within 1 px of the gap is the measuring's own
+      // rounding: either form is then the booth's.
+      if (Math.abs(live.lineW - live.gap) > 1) expect(live.shown, `live: the island's form is chooseRow's (line ${live.lineW} px, gap ${live.gap} px)`).toBe(live.verdict);
       // the sweep: no section name sends it to the lane
       for (const x of sweep) expect(x.form, `sweep: "${x.name}" never sends the island to the lane`).not.toBe("lane");
       if (!short) expect(sweep.length, "sweep: every section name read (9 pack titles and 3 of the booth's own)").toBeGreaterThanOrEqual(12);

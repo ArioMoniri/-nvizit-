@@ -33,15 +33,24 @@ export function rowGap(boxes: readonly Span[], clear = ROW_CLEAR): Span | null {
 export const TIGHT_PX = 26;
 export const TIGHT_CLEAR = 4;
 
+/** The full line fits the gap (the open pill's width `linePx` against the gap's width), as the island decides it. */
+export const fitsLine = (gapPx: number, linePx: number) => linePx <= gapPx + 0.5;
+
+/** The island's form in the row: its full line, the round check, the smallest check. */
+export type RowForm = "full" | "check" | "small";
+
 /**
- * Where the island stands in the row: the widest gap with ROW_CLEAR px either side when at least the round check
- * (`roundPx` wide) fits it; else, only then, the smallest check with TIGHT_CLEAR px (`tight`); else null (the lane
- * under the row, a safety net only: C-MED's sweep pins that no section name reaches it).
+ * Where the island stands in the row, and in what form (owner, option A: "the full line where it fits, else the
+ * check"): the widest gap with ROW_CLEAR px either side; the full line there when its open pill (`linePx` wide)
+ * fits, else the round check (`roundPx` wide) when that fits; else, only then, the smallest check with TIGHT_CLEAR px
+ * (`tight`, owner's pick (c)); else null (the lane under the row, a safety net only: C-MED's sweep pins that no
+ * section name reaches it). Without `linePx` the full line is not weighed (the form is the check's).
  */
-export function chooseRow(boxes: readonly Span[], roundPx: number): { gap: Span; tight: boolean } | null {
+export function chooseRow(boxes: readonly Span[], roundPx: number, linePx?: number): { gap: Span; tight: boolean; form: RowForm } | null {
   const g = rowGap(boxes);
-  if (g && g.r - g.l >= roundPx) return { gap: g, tight: false };
+  if (g && linePx !== undefined && fitsLine(g.r - g.l, linePx)) return { gap: g, tight: false, form: "full" };
+  if (g && g.r - g.l >= roundPx) return { gap: g, tight: false, form: "check" };
   const t = rowGap(boxes, TIGHT_CLEAR);
-  if (t && t.r - t.l >= TIGHT_PX - 0.5) return { gap: t, tight: true };
+  if (t && t.r - t.l >= TIGHT_PX - 0.5) return { gap: t, tight: true, form: "small" };
   return null;
 }
