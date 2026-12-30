@@ -56,7 +56,7 @@ def unexclude(lc):
 unexclude(vl.layer_collection)
 parts = []
 for o in scene.objects:
-    if o.type != "MESH" or o.hide_render or any(s in o.name.lower() for s in SKIP):
+    if o.type != "MESH" or o.hide_render or not o.name.startswith("GEO-") or any(s in o.name.lower() for s in SKIP):
         continue
     if o.name not in vl.objects:
         continue
@@ -149,7 +149,7 @@ def metrics(H):
     return {
         "width": float(np.linalg.norm(g("cornerL") - g("cornerR"))),
         "cornerZ": float((g("cornerL")[2] + g("cornerR")[2]) / 2),
-        "open": float(g("upperIn")[2] - g("lowerIn")[2]),
+        "open": float(g("upperOut")[2] - g("lowerOut")[2]),
         "upperY": float(g("upperOut")[1]),
         "lowerY": float(g("lowerOut")[1]),
         "lidL": float(g("lidUpL")[2] - g("lidLoL")[2]),
@@ -165,15 +165,15 @@ report["neutral"] = M0
 # Atoms: one face control each (both sides where there are two), with the sign that moves her face the named way.
 ATOMS = {
     "J": dict(ctl=[("MSTR-Jaw", "rot", 0, 1)], amp=0.30, metric="open", want=+1),
-    "W": dict(ctl=[("ACT-Lips_Corner.L", "loc", 2, 1), ("ACT-Lips_Corner.R", "loc", 2, 1)], amp=0.035, metric="width", want=+1),
-    "S": dict(ctl=[("ACT-Lips_Corner.L", "loc", 1, 1), ("ACT-Lips_Corner.R", "loc", 1, 1)], amp=0.03, metric="cornerZ", want=+1),
+    "W": dict(ctl=[("ACT-Lips_Corner.L", "loc", 2, 1), ("ACT-Lips_Corner.R", "loc", 2, 1)], amp=0.012, metric="width", want=+1),
+    "S": dict(ctl=[("ACT-Lips_Corner.L", "loc", 1, 1), ("ACT-Lips_Corner.R", "loc", 1, 1)], amp=0.012, metric="cornerZ", want=+1),
     "P": dict(ctl=[("ACT-Lips_Corner.L", "loc", 0, 1), ("ACT-Lips_Corner.R", "loc", 0, -1)], amp=0.025, metric="width", want=-1),
     "RL": dict(ctl=[("ACT-Lip_Roll_Lower", "rot", 0, 1)], amp=0.6, metric="lowerY", want=+1),
     "RU": dict(ctl=[("ACT-Lip_Roll_Upper", "rot", 0, 1)], amp=0.6, metric="upperY", want=+1),
     "BL": dict(ctl=[("ACT-Eyelid_Upper.L", "loc", 1, 1)], amp=0.02, metric="lidL", want=-1),
     "BR": dict(ctl=[("ACT-Eyelid_Upper.R", "loc", 1, 1)], amp=0.02, metric="lidR", want=-1),
-    "SQ": dict(ctl=[("ACT-Eyelid_Lower.L", "loc", 1, 1), ("ACT-Eyelid_Lower.R", "loc", 1, 1)], amp=0.015, metric="lidLoZ", want=+1),
-    "BU": dict(ctl=[("MSTR-Eyebrow.L", "loc", 1, 1), ("MSTR-Eyebrow.R", "loc", 1, 1)], amp=0.02, metric="browZ", want=+1),
+    "SQ": dict(ctl=[("ACT-Eyelid_Lower.L", "loc", 1, 1), ("ACT-Eyelid_Lower.R", "loc", 1, 1)], amp=0.006, metric="lidLoZ", want=+1),
+    "BU": dict(ctl=[("MSTR-Eyebrow.L", "loc", 1, 1), ("MSTR-Eyebrow.R", "loc", 1, 1)], amp=0.01, metric="browZ", want=+1),
 }
 
 
@@ -241,7 +241,7 @@ for t, w in TARGETS.items():
             continue
         d = C[o.name] - N0[o.name]
         d[np.abs(d).max(1) < 2e-5] = 0
-        if np.abs(d).max() > 0 or t == "viseme_sil":
+        if d.size and (np.abs(d).max() > 0 or t == "viseme_sil"):
             DELTAS[o.name][t] = d
     report.setdefault("target_metrics", {})[t] = {k: round(v - M0[k], 5) for k, v in metrics(C[HEAD.name]).items()}
 restore()
