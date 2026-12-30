@@ -109,4 +109,24 @@ describe("charAlign: the spoken text's times on the shown text", () => {
     expect(presentMs(4990, 40, 1, 5000)).toBe(5000);
     expect(presentMs(1000, 30, 1, Number.NaN)).toBe(1030);
   });
+
+  it("a 50 ms frame at the clip's start lights nothing before the first letter is due, at every voice speed (C-MED v1.0.1)", () => {
+    const text = "Bir iki.";
+    const starts = Array.from(text, (_, k) => 150 + k * 52);
+    const t: CharTiming = { source: "provider", text, starts, ends: starts.map((s) => s + 52) };
+    const spans = wordSpans(text);
+    for (const rate of [0.8, 1, 1.2, 1.6]) {
+      // every frame worked out before the first letter's start less the most a frame is drawn ahead
+      for (let ms = 0; ms + PRESENT_MAX_MS * rate < starts[0]!; ms += 5) {
+        const p = positionAt(t, presentMs(ms, 50, rate, 5000), spans, [0]);
+        expect(p.char).toBe(-1);
+        expect(p.now[1]).toBeLessThan(p.now[0]);
+      }
+      // the clip's very first frame (no frame before it) is drawn for the clock as it is: nothing lit
+      expect(positionAt(t, presentMs(0, null, rate, 5000), spans, [0]).char).toBe(-1);
+      // and never more than one 50 ms frame of wall time ahead of the voice
+      expect(presentMs(400, 50, rate, 5000) - 400).toBeLessThanOrEqual(PRESENT_MAX_MS * rate);
+    }
+  });
 });
+
