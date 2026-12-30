@@ -1,0 +1,29 @@
+# PROOF ONLY (C-UI): micLane diagnostic boxes on the gate tree. Demo fixture only. Never merged.
+name: mld-proof
+on:
+  push:
+    branches: ["claude/v101-mld-*"]
+permissions:
+  contents: read
+jobs:
+  mld:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: mld
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/micLaneDiag.spec.ts --project=booth --retries=0 --reporter=list --trace off > out.txt 2>&1
+          code=$?
+          grep -E "MLDIAG|B12|✘|✓|Error:|passed|failed" out.txt | tail -40
+          echo "RESULT mld exit=$code"
