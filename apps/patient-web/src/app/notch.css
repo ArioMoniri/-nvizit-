@@ -230,6 +230,15 @@
     width var(--d-stage) var(--sp-smooth);
 }
 
+/* ... and when the keyboard comes up while the island is out, her words leave its lane for their place over the sheet
+   at once, with the sheet, not by a glide: gliding up under a sheet already up, the question was cut for most of a
+   second (C-UI HF2 trace 52660500861, Arabic 1280x800: 78 px). Their side and width still move as before. */
+.stg[data-kb][data-isl-row] .sg-say {
+  transition:
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    width var(--d-stage) var(--sp-smooth);
+}
+
 /* v1.0.1 (owner, option A "centre it in the free gap"): typing on a landscape screen the island stands in the top
    row's free gap, centred in it and on the row's middle, 8 px clear of every control and the Vivax mark
    (stage/Notch.tsx measures the gap: its middle --isl-c, width --isl-w, the row's middle --isl-y); her words do not step down for it (above), so the
