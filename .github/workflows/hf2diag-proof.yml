@@ -1,0 +1,29 @@
+# PROOF ONLY (C-UI): the HF2 gate ×3 on this tree, to compare a base with the notch head. Demo fixture only. Never merged.
+name: hf2diag-proof
+on:
+  push:
+    branches: [claude/v101-hf2diag]
+permissions:
+  contents: read
+jobs:
+  hf2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: hf2
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=2 --retries=0 -g ", ar" --repeat-each=5 --reporter=list --trace off > out.txt 2>&1
+          code=$?
+          grep -E "KBQ|✘|Error:|passed|failed|flaky" out.txt
+          echo "RESULT hf2 ${GITHUB_REF_NAME} exit=$code"
