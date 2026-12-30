@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
@@ -31,6 +32,27 @@ const SHOTS = "notch-row-shots";
 /** The dock's "answer by typing" key, as each language names it (src/i18n). */
 const TYPE_KEY = { tr: "Yazarak yanıtla", ar: "أجيبوا بالكتابة", ru: "Ответить текстом" } as const;
 const CLEAR = 8;
+
+/**
+ * Every section name a capsule can show, from the signed packs (C-MED's sweep: none may send the island to the lane):
+ * the Turkish packs' `sections` (title_tr) and each translation's `sections` map, adult and child.
+ */
+const PACKS = join(__dirname, "../../../../content/packs");
+const block = (text: string) => {
+  const out: string[] = [];
+  let on = false;
+  for (const line of text.split("\n")) {
+    if (/^sections:/.test(line)) on = true;
+    else if (/^[a-z_]+:/.test(line)) on = false;
+    else if (on) {
+      const m = line.match(/title_tr:\s*"([^"]+)"/) ?? line.match(/^\s+[a-z_]+:\s*(.+?)\s*$/);
+      if (m) out.push(m[1]!.replace(/^"|"$/g, ""));
+    }
+  }
+  return out;
+};
+const SECTION_NAMES = (lang: "tr" | "ar" | "ru") =>
+  [...new Set(["common.yaml", "common_cocuk.yaml"].flatMap((f) => block(readFileSync(lang === "tr" ? join(PACKS, f) : join(PACKS, "i18n", lang, f), "utf8"))))];
 
 const number = (id: string, text: string, label: string, unit: string) => ({
   item_id: id,
@@ -126,6 +148,19 @@ for (const { size, lang, short } of CASES) {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
+      // every change of the island's place on the stage, with its time (diagnostics: logged when it does not stand in the row)
+      await page.addInitScript(() => {
+        const log: string[] = [];
+        (window as unknown as { __isl: string[] }).__isl = log;
+        const t0 = performance.now();
+        new MutationObserver((ms) => {
+          for (const m of ms) {
+            const e = m.target as HTMLElement;
+            if (!e.classList?.contains("stg")) continue;
+            log.push(`${Math.round(performance.now() - t0)} ${m.attributeName}=${e.hasAttribute(m.attributeName!) ? "on" : "off"} kb=${e.hasAttribute("data-kb")} w=${e.style.getPropertyValue("--isl-w")}`);
+          }
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-island", "data-isl-row", "data-isl-tight", "data-kb"] });
+      });
       await page.addInitScript(() => {
         HTMLMediaElement.prototype.play = function () {
           return Promise.reject(new DOMException("forced failure (e2e)", "NotSupportedError"));
@@ -183,7 +218,7 @@ for (const { size, lang, short } of CASES) {
           return { gap: best, boxes: bs };
         }, CLEAR);
       const inRow = await page.locator(".stg[data-isl-row]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
-      if (!inRow) console.log(`NOTCHROW-NOROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ ...(await rowFree()), island: await page.locator(".stg[data-island]").count() })}`);
+      if (!inRow) console.log(`NOTCHROW-NOROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ ...(await rowFree()), island: await page.locator(".stg[data-island]").count(), rem: await page.evaluate(() => getComputedStyle(document.querySelector(".stg")!).fontSize), log: await page.evaluate(() => (window as unknown as { __isl: string[] }).__isl.slice(-30)) })}`);
       expect(inRow, "the island in the row's free gap (else: not even the round mark fits; for the owner)").toBe(true);
       // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
       // the held moments below rewind the island to each point of its time, so they are not lost
@@ -226,6 +261,25 @@ for (const { size, lang, short } of CASES) {
       if (stillAt === "settled") await page.screenshot({ path: shot });
       const still = stillAt === "settled" ? settled : open;
       const stillMs = Date.now() - t0;
+      // C-MED's sweep: every section name in the capsule, the island out; where it stands (never the lane)
+      const sweep: { name: string; row: boolean; tight: boolean; island: boolean; gap: number }[] = [];
+      if (!short) {
+        for (const name of SECTION_NAMES(lang)) {
+          const r = await page.evaluate(async (name) => {
+            const nm = document.querySelector<HTMLElement>(".sg-top .nm");
+            if (!nm) return null;
+            const was = nm.textContent;
+            nm.textContent = name;
+            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 40))));
+            const st = document.querySelector<HTMLElement>(".stg")!;
+            const out = { row: st.hasAttribute("data-isl-row"), tight: st.hasAttribute("data-isl-tight"), island: st.hasAttribute("data-island"), gap: parseFloat(st.style.getPropertyValue("--isl-w") || "0") };
+            nm.textContent = was;
+            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 40))));
+            return out;
+          }, name);
+          if (r) sweep.push({ name, ...r });
+        }
+      }
       // The smallest check (owner's pick (c); C-MED's pin): 4 px clear of the report flag's TAP TARGET (as the page
       // hit-tests it, through the check, which takes no taps) and of the Vivax box; and a tap on the flag at its
       // edge nearest the check still opens the report.
@@ -262,7 +316,7 @@ for (const { size, lang, short } of CASES) {
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, flagSide, reportOpens, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, sweep, flagSide, reportOpens, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
       // where her words stay (after the report was opened and closed beside the smallest check, the keyboard may be down: the held frames are the reference)
       const top = reportOpens ? at["0.1"]!.sayTop : after.sayTop;
       // holds at which the question was already showing at the hold before
@@ -296,6 +350,9 @@ for (const { size, lang, short } of CASES) {
         expect(flagSide!.toVx, "4 px clear of the Vivax box").toBeGreaterThanOrEqual(4);
         expect(reportOpens, "a flag tap at its edge nearest the check opens the report").toBe(true);
       }
+      // the sweep: no section name sends it to the lane (the island still out when read; else inconclusive, and failed)
+      for (const x of sweep) expect(x.island && x.row, `sweep: "${x.name}" stands in the row (gap ${x.gap})`).toBe(true);
+      if (!short) expect(sweep.length, "sweep: every section name read").toBeGreaterThanOrEqual(5);
       // a normal-length Russian section at 1280x900: an 8 px form, never the smallest check
       if (short && lang === "ru") expect(still.tight || at["0.5"]!.tight, "normal-length RU section: an 8 px form").toBe(false);
       if (!still.compact) expect(still.cut, "still: its words never cut").toBe(0);
