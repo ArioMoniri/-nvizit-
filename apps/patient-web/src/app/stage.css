@@ -225,7 +225,10 @@ vsc-controller,
   .stg[data-stage="call"][data-sheet] {
     --ax: 23vw;
     --sl: 42vw;
-    --sw: 27vw;
+    /* her words end 1rem before the inspector (its width and inline-end margin below, .sg-sheet): on a narrow
+       landscape or square screen the inspector's 320 px floor reached into 27vw (designRegression 960x960, the
+       collected sheet's key over the question's first line); wider screens keep 27vw */
+    --sw: min(27vw, calc(100vw - 1.25rem - clamp(320px, 28vw, 400px) - 1rem - 42vw));
   }
   /* typing on the kiosk: the keyboard sheet stands centred at the foot, her words one column of the same width
      centred over it; she stands WHOLE beside it, in the free strip at its inline start, as tall as that strip lets
