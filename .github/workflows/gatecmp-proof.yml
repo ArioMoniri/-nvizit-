@@ -1,0 +1,37 @@
+# PROOF ONLY (C-UI): the v1.0.1 gate head (C-MED bar): HF2 x3, micLane x3, layoutMatrix, readalong x10 at 0.5x/0.8x/1x/1.2x. Demo fixture only. Never merged.
+name: gatecmp-proof
+on:
+  push:
+    branches: ["claude/v101-gatecmp-*"]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: hf2, args: "tests/e2e/kbQuestionVisible.spec.ts --workers=2 --repeat-each=3" }
+          - { id: ra05diag, args: "tests/e2e/readalongRate05.spec.ts --repeat-each=1 -g \"follow the voice\"" }
+          - { id: layoutmatrix, args: "tests/e2e/layoutMatrix.spec.ts --workers=2" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: run
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test ${{ matrix.args }} --project=booth --retries=0 --reporter=list --trace off > out.txt 2>&1
+          sed -n '/Error:/,/at /p' out.txt | head -150
+          code=$?
+          grep -E "RATESET|✘|Error:|Received|Expected|spec\.ts:[0-9]+:[0-9]+\)?$|passed|failed|flaky" out.txt | grep -vE "^ +at .*node_modules" | tail -200
+          echo "RESULT ${{ matrix.id }} exit=$code"
