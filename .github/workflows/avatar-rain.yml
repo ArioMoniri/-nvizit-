@@ -25,14 +25,25 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+      - name: cache Blender and the Rain rig
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/dl/blender.tar.xz
+            ~/dl/rain.zip
+          key: blender-4.2.9-rain-v2-1033fad7
       - name: Blender 4.2 LTS and the Rain rig
+        shell: bash
         run: |
+          set -euo pipefail
+          mkdir -p ~/dl && cd ~/dl
+          get() { for u in "${@:2}"; do for i in 1 2 3; do curl -sSfL -A "Mozilla/5.0" --retry 3 "$u" -o "$1.part" && mv "$1.part" "$1" && return 0; sleep 5; done; done; return 1; }
+          [ -s blender.tar.xz ] || get blender.tar.xz "$BLENDER_URL" "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz" "https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz"
+          [ -s rain.zip ] || get rain.zip "$RAIN_URL"
           cd "$RUNNER_TEMP"
-          curl -sSfL "$BLENDER_URL" | tar -xJ && mv blender-4.2.*-linux-x64 blender
-          curl -sSfL -A "Mozilla/5.0" "$RAIN_URL" -o rain.zip && unzip -q rain.zip -d rain
+          tar -xJf ~/dl/blender.tar.xz && mv blender-4.2.*-linux-x64 blender
+          unzip -q ~/dl/rain.zip -d rain
           ./blender/blender --version | head -1
-          find rain -type f | sed 's/^/  /' | head -80
-          find rain -iname '*.txt' -o -iname '*license*' -o -iname '*readme*' | while read f; do echo "---- $f"; head -c 3000 "$f"; done
       - name: inspect
         run: |
           B=$(find "$RUNNER_TEMP/rain" -name '*.blend' | grep -vi backup | head -5); echo "$B"
