@@ -245,6 +245,22 @@ export function presentMs(ms: number, frameMs: number | null, rate: number, dura
   return Number.isFinite(durationMs) && durationMs > 0 ? Math.min(durationMs, ms + ahead) : ms + ahead;
 }
 
+/**
+ * presentMs over a reading, never going back: a short frame after a long one would otherwise draw an earlier time
+ * than the frame before and step the letters back. It goes back only when the clip itself does (a seek, a replay).
+ */
+export function presentClock(): (ms: number, frameMs: number | null, rate: number, durationMs: number) => number {
+  let lastMs = -Infinity;
+  let lastShown = -Infinity;
+  return (ms, frameMs, rate, durationMs) => {
+    const shown = presentMs(ms, frameMs, rate, durationMs);
+    const out = ms < lastMs ? shown : Math.max(shown, lastShown);
+    lastMs = ms;
+    lastShown = out;
+    return out;
+  };
+}
+
 export interface ReadPosition {
   /** The letter being said (-1 before the first). */
   char: number;

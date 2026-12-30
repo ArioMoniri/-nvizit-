@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignmentUrl, charAt, estimate, parseAlignment, positionAt, presentMs, PRESENT_MAX_MS, project, sentenceStartMs, wordSpans, type CharTiming } from "@/lib/charAlign";
+import { alignmentUrl, charAt, estimate, parseAlignment, positionAt, presentClock, presentMs, PRESENT_MAX_MS, project, sentenceStartMs, wordSpans, type CharTiming } from "@/lib/charAlign";
 import fixture from "../fixtures/readalong.json";
 
 /**
@@ -127,6 +127,16 @@ describe("charAlign: the spoken text's times on the shown text", () => {
       // and never more than one 50 ms frame of wall time ahead of the voice
       expect(presentMs(400, 50, rate, 5000) - 400).toBeLessThanOrEqual(PRESENT_MAX_MS * rate);
     }
+  });
+
+  it("the time drawn never goes back while the clip goes forward, only on a seek (readalong: the letters only move forward)", () => {
+    const c = presentClock();
+    expect(c(1000, 50, 1, 5000)).toBe(1050);
+    // a short frame right after a long one: the clock moved 10 ms, the frame ahead shrank from 50 to 16 ms
+    expect(c(1010, 16, 1, 5000)).toBe(1050);
+    expect(c(1060, 16, 1, 5000)).toBe(1076);
+    // a seek back (read again from a sentence): it follows the clip down
+    expect(c(200, 16, 1, 5000)).toBe(216);
   });
 });
 
