@@ -213,10 +213,10 @@ items:
     section: history
     label_tr: "Gebeliği önce yok dedi, sonra belirtti"
     text_tr: "Hamile olduğunuzu söylediniz mi?"
-  # C-MED (gate of e712bc1ff; wording pending the owner's re-signoff): never asked, staff only. Owner rulings
-  # of 2026-12-26: in a man's session (the appointment's sex or his answer "erkek") any words of a pregnancy,
-  # anyone's ("eşim hamile"), are kept here and open nothing; a woman's own statement opens the obstetric red
-  # flags at any age (a told fact, not this line).
+  # C-MED (gate of e712bc1ff); label signed as owner decision 222 (2026-12-26): never asked, staff only.
+  # Owner rulings of 2026-12-26: in a man's session (the appointment's sex or his answer "erkek") any words of a
+  # pregnancy, anyone's ("eşim hamile"), are kept here and open nothing; a woman's own statement opens the
+  # obstetric red flags at any age (a told fact, not this line).
   - id: pregnancy_stated_outside
     kind: free_text
     tier: T1

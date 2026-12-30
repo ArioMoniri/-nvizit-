@@ -198,7 +198,7 @@ The packs of revision 33 (owner decisions 151, 152 and 155, on-site sim items 2 
 
 The packs of revision 38 (the reconciliation of revisions 31 and 33) were signed by the owner in the clinician role on 2026-12-23 (decision 201); the signed wording is listed in docs/review/signoff-r38.md and the hashes are in the signed table of content/packs/SIGNOFF.md.
 
-## Pack revision 44 (2026-12-26): awaiting clinical re-signoff
+## Pack revision 44 (2026-12-26): signed; C-MED medical gate passed 2026-12-30
 
 Owner signed the wording, the new RED rule and the removal of `y_chest_pain_exertion` on 2026-12-26 (relayed by the
 orchestrator in chat); the pack hash waits for C-MED's medical gate.
@@ -210,11 +210,11 @@ C-SIM verify-5 finding 13 (C-MED ruling (a)): `kardiyoloji` `cp_rest_20min` gain
 
 AI-drafted en/ar/ru lines are under `told_duration` / `told_proxy_duration` in content/packs/i18n. C-MED's ruling on the answers: «Hayır» records `cp_rest_20min` no, and «Bilmiyorum» to this check is RED by the new rule `r_cp_told_20min_onset_unknown`. It reads the new staff-only, never-asked item `cp_told_20min` («Anlatımda 20 dakikadan uzun göğüs ağrısı»), which is recorded from the story's words when the check is answered, so the told duration stays in the staff summary. The new rule and the item's label also need the owner's sign-off. The exertional question asked about there is revision 47 below. No other item, rule, option or threshold changed. The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 44), awaiting the owner's sign-off in the clinician role.
 
-## Pack revision 45 (2026-12-26): awaiting clinical re-signoff
+## Pack revision 45 (2026-12-26): signed; C-MED medical gate passed 2026-12-30
 
 C-SIM verify-5 finding 10: in `kadin_dogum`, in a pregnancy, the signed pre-eclampsia warning signs (`obs_severe_headache_vision`, `obs_upper_abdominal_pain`, `obs_sudden_swelling`) and the signed week question (`gestation_weeks`) are asked before the severity, the allergies, the medicines and the history block (precedence rows; tiers unchanged). Ordering only: no wording, option, rule or threshold changed, and no translated text (en/ar/ru re-pinned). The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 45), awaiting the owner's sign-off in the clinician role.
 
-## Pack revision 46 (2026-12-26): awaiting clinical re-signoff
+## Pack revision 46 (2026-12-26): signed; C-MED medical gate passed 2026-12-30
 
 Owner signed the wording on 2026-12-26 (relayed by the orchestrator in chat); the hashes wait for C-MED's medical
 gate.
@@ -240,7 +240,7 @@ C-MED's gate of e712bc1ff (before READY):
   RED is never asked but its words are kept.
 - In a relative's session «hasta hamile» / «kızım hamile» is the patient's pregnancy; the relative's own
   «hamileyim» is not.
-- New staff-only item `pregnancy_stated_outside` (never asked; wording pending the owner), men only since the
+- New staff-only item `pregnancy_stated_outside` (never asked; Turkish label signed: owner decision 222, 2026-12-26, relayed by the orchestrator; recorded by C-FLOW; en/ar/ru pending), men only since the
   owner's ruling below: «Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı» — en
   "Mentioned a pregnancy; registered sex is male, pregnancy questions not asked" (ar/ru drafted). It opens nothing.
 - Owner rulings of 2026-12-26: a woman's own pregnancy statement opens the obstetric red flags at any age,
@@ -249,7 +249,7 @@ C-MED's gate of e712bc1ff (before READY):
   any words of a pregnancy, anyone's («eşim hamile»), reach the staff line only.
 
 
-## Pack revision 47 (2026-12-26): awaiting clinical re-signoff
+## Pack revision 47 (2026-12-26): signed; C-MED medical gate passed 2026-12-30
 
 The owner approved the wording exactly as drafted on 2026-12-26 (relayed by the orchestrator in chat); the pack hash
 (with revision 44) waits for C-MED's medical gate. C-MED ruling (b) on finding 13: a new `kardiyoloji` T0 red flag
