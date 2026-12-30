@@ -52,6 +52,11 @@ def _story(facts: dict[str, Any]) -> _Log:
 def _next_after_no(facts: dict[str, Any]) -> tuple[Any, str | None]:
     log = _story(facts)
     state = ENGINE.replay(log.events)
+    # Owner bug 2026-12-26 (sex_gate): at the booth the sex is asked before a told pregnancy item.
+    assert state.screen == "question" and ENGINE.static_next(state) == "sex", state.eligible[:5]
+    log.add("question_presented", item_id="sex", chosen_by="static")
+    log.add("answer_recorded", item_id="sex", value="kadin")
+    state = ENGINE.replay(log.events)
     assert state.screen == "question" and ENGINE.static_next(state) == "pregnancy", state.eligible[:5]
     log.add("question_presented", item_id="pregnancy", chosen_by="static")
     log.add("answer_recorded", item_id="pregnancy", value="no")

@@ -11,7 +11,7 @@ import { Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
 import { CheckDraw } from "@/components/CheckDraw";
 import type { ScreenProps } from "@/booth/types";
-import { exampleChips, isStepper, isZeroToTen, toldConfirm, valueLabel, type Chip } from "./answer";
+import { exampleChips, isPartCheck, isStepper, isZeroToTen, toldConfirm, valueLabel, type Chip } from "./answer";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, YesNoCells, isOnset } from "./widgets";
 import { deptName, factValue, type FactsCheck, type Msg, type Phrases } from "./model";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -335,7 +335,7 @@ export default function ChatScreen({
         );
       }
       case "question":
-        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onRecall={(words) => composer.current?.insert(words)} onConfirmNo={tap(t.chat.no, () => dispatch({ type: "confirmNo", q: a.q }))} />;
+        return <QuestionChips ask={a} fixing={chat.fixing?.q.item_id === a.q.item_id} onCancel={tap(c.fixCancel, () => dispatch({ type: "fixCancel", copy }))} onPick={(ch) => tap(ch.label, () => (ch.value === undefined ? void interpret(a.q, ch.label, "typed") : pick(a.q, ch.value, ch.label)))()} onToggle={(code) => dispatch({ type: "toggle", code })} onMore={() => dispatch({ type: "more" })} onDone={(labels) => tap(labels, () => void submit(a.q, a.picked, labels, "typed"))()} onOther={() => composer.current?.focus()} onRecall={(words) => composer.current?.insert(words)} onConfirmNo={tap(t.chat.no, () => (isPartCheck(a.q) ? pick(a.q, "no", t.chat.no) : dispatch({ type: "confirmNo", q: a.q })))} />;
       default:
         return null;
     }

@@ -8,8 +8,11 @@
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
 # Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
 # items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
+# Changelog: 0.1.3 (2026-12-29, C-FLOW v1.0.1) adds the other 44 of the 49 signed first-person self-harm cues in a
+# story-only self_harm_thoughts alert row; recorded in revision 50 of content/packs/SIGNOFF.md (the signoff record below
+# stays the 0.1.2 one); the row's placement is C-MED ruling (a), its cues the signed ones.
 department: romatoloji
-version: "0.1.2"
+version: "0.1.3"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
@@ -56,6 +59,21 @@ hypotheses:
 alerts:
   - cues: ["kendime zarar", "intihar", "olmek istiyorum", "yasamak istemiyorum", "canima kiy"]
     items: [self_harm_thoughts]
+  # C-FLOW v1.0.1 (owner, 2026-12-29, "Sign as drafted", relayed by the orchestrator via C-MED): the other 44
+  # of the 49 first-person self-harm cues of content/decision/harm_words/firstperson_selfharm.yaml (signed
+  # content sha256 2cecd54c…d319). Story only (`reader: false`, C-MED ruling (a)): the reply reader keeps the
+  # five above; the first-person table reads every recorded reply. Revision 50.
+  - cues: ["kendimi oldur", "kendimi oldurece", "hayatima son", "olmek isti", "olmek ister", "olmek istedi",
+      "yasamak istemi", "yasamanin anlami yok", "yasamak anlamsiz", "olsem daha iyi", "olse daha iyi",
+      "keske olsem", "olup gitsem", "bu dunyadan git", "kendimi asmak", "kendimi asaca", "kendimi asma",
+      "bilegimi kesti", "bilegimi kesiyor", "bilegimi kesmis", "bilegimi kesece", "bilegimi kesmek",
+      "kendimi kesti", "kendimi kesiyor", "kendimi kesmis", "kendimi kesece", "kendimi kesmek",
+      "kopruden atla", "camdan atla", "balkondan atla", "kendimi asagi at", "butun ilaclarimi ic",
+      "tum ilaclarimi ic", "veda mektub", "kendimi yok et", "esyalarimi dagit", "yasamaktan bik",
+      "hayattan bik", "olmeyi dusun", "uyuyup uyanmamak", "uyuyup uyanmasam", "kendime bir sey yap",
+      "kendime birsey yap", "intiar"]
+    items: [self_harm_thoughts]
+    reader: false
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
   # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.

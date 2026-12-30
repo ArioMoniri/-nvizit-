@@ -1,0 +1,37 @@
+# C-FLOW v1.0.1: a relative's own-words statement, in a proxy visit, that the patient has thought of harming
+# themselves or someone else. SIGNED by the owner on 2026-12-29 ("Sign as drafted", relayed by the orchestrator
+# via C-MED): C-FLOW draft 2 "third-person phrases for self-harm and harm to others (proxy visits)", sha256
+# 5b9ed52516828ab205b00084e0a0010dd8df797bd8cf9ea0783b09fb7d3ae9fb (the cues, the negation rule, the accepted
+# false REDs). Scope: both statements in every department, pediatri included (owner ruling (B), 2026-12-29,
+# "Self-harm label everywhere", relayed by the orchestrator via C-MED: it replaces the signed scope (a), which
+# kept the relative's self-harm to the packs that carry `self_harm_thoughts`; harm to others "Everywhere for
+# both" with the first-person table). With ruling (B) a harm-to-others cue right after «kendimi» or «kendini»
+# does not fire (no «kendim»). Read by `onvizit_protocols.harm_words` only while a relative answers; a patient
+# visit never reads this table. This file's sha256 is recorded in content/packs/SIGNOFF.md.
+table_id: proxy_selfharm
+informant: proxy
+denial:
+  words: [yok, degil]
+  prefixes: [degil]
+  stems: [bahset, soyle, dusun, iste, ver, yap, de]
+  # «-me/-ma» then «-di», «-z», «-miş», «-yecek/-yacak», «-sin», or «-miyor/-muyor» (folded).
+  negative: "^(m[ae](d|z|mis|yece|yaca|sin)|m[iu]yor)"
+items:
+  self_harm_thoughts:
+    scope: visit
+    cues: ["kendine zarar", "kendine bir sey yap", "kendine birsey yap", "kendini oldur", "intihar", "intiar",
+      "canina kiy", "hayatina son", "olmek isti", "olmek istedi", "yasamak istemi*", "yasamanin anlami yok",
+      "yasamak anlamsiz", "olse daha iyi", "olsem daha iyi", "keske olsem", "keske olse", "olup gitse",
+      "bu dunyadan git", "kendini asmak", "kendini asaca", "kendini asma", "bilegini kesti", "bilegini kesiyor",
+      "bilegini kesmis", "bilegini kesece", "bilegini kesmek", "kendini kesti", "kendini kesiyor",
+      "kendini kesmis", "kendini kesece", "kendini kesmek", "kopruden atla", "camdan atla", "balkondan atla",
+      "kendini asagi at", "butun ilaclarini ic", "tum ilaclarini ic", "veda mektub", "kendini yok et",
+      "esyalarini dagit", "yasamaktan bik", "hayattan bik", "olmeyi dusun", "uyuyup uyanmamak", "kendime zarar",
+      "kendimi oldur", "olmek istiyorum", "yasamak istemiyorum*", "canima kiy"]
+  harm_to_others:
+    scope: visit
+    not_after: [kendimi, kendini]
+    cues: ["birine zarar", "birilerine zarar", "baskalarina zarar", "insanlara zarar", "bize zarar", "bana zarar",
+      "cocuklara zarar", "esine zarar", "oldurece", "oldurmek", "birini oldur", "herkesi oldur", "saldiracag",
+      "saldirmak", "saldiriyor", "saldirdi", "saldirmaya", "bicak cek", "bicakla tehdit", "silahla tehdit",
+      "tehdit ediyor", "dovece", "vuraca", "oldurecegim"]

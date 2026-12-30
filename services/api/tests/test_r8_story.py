@@ -102,7 +102,8 @@ async def test_f1_p1_exertion_and_rest_relief_are_told_never_triaged(gate_app, s
     told = pending(state)
     assert told["cp_trigger"]["value"] == "exertion" and told["cp_relief_rest"]["value"] == "yes"
     assert told["cp_trigger"]["confidence"] == "needs_check"
-    # P2: told, never answered, so no rule read it (y_chest_pain_exertion reads cp_trigger).
+    # P2: told, never answered, so no rule read it (no triage rule reads cp_trigger since pack revision 44
+    # retired y_chest_pain_exertion; its triggers and protected rule read confirmed answers only).
     assert "cp_trigger" not in (state.get("answers") or {})
     assert state["question"]["item_id"] not in {"cp_trigger", "cp_relief_rest"}
     # F14: the complaint is the chest pain, not the smoking and blood pressure of the next turn.

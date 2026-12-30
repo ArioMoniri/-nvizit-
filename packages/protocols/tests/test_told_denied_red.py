@@ -53,7 +53,8 @@ CASES: dict[str, tuple[str, list[tuple[str, Any, str]], dict[str, Any], int]] = 
     "r_cp_breathless": (
         "kardiyoloji",
         [("pain_present", "yes", "ağrım var")],
-        {"pain_present": "no", "chest_pain_present": "yes", "cp_breathless": "yes"},
+        # Decision 218: an old pain, so the new exertional chest pain rule is not what fires here.
+        {"pain_present": "no", "chest_pain_present": "yes", "cp_breathless": "yes", "onset": "months"},
         60,
     ),
     "r_ectopic_signs": (

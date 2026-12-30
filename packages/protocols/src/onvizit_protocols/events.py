@@ -73,6 +73,11 @@ class Fact(BaseModel):
     #: retention question is the low urine output flag. Pending and urgent: asked next, directly, with its
     #: signed text (P6, P9); never covers the item and never reaches triage (P2). Older logs have none.
     flag_check: StrictBool = False
+    #: C-SIM verify-5 finding 13 (C-MED ruling (a)): the part of a two-part red flag the story told, when it
+    #: told only that part: ``"duration"`` is a chest pain told lasting 20 minutes or more with no word of
+    #: rest (``cp_rest_20min``). Wording only: the told check states that part and asks the other
+    #: (``text_told_duration_tr``). The value, the answers and triage are unchanged. Older logs have none.
+    told_part: Literal["duration", "restated"] | None = None
     #: C-MED re-ask ruling (owner-approved for v1.0.1): a red flag or complaint gate the patient answered
     #: «Hayır» earlier that the words of a later reply state plainly (read by a booth rule with the
     #: department's signed alert rows or the story's rules reader, never the model), with ``flag_check``.
@@ -409,6 +414,41 @@ class RedCoreEnded(_Base):
     reason: Literal["patient_stop", "staff_arrived", "time_limit"]
 
 
+class HandoverAccepted(_Base):
+    """C-FLOW v1.0.1: in a proxy visit the relative handed the device to the patient for the due
+    patient-only questions (``onvizit_protocols.handover``), «Hasta şimdi yanıtlayacak»."""
+
+    type: Literal["handover_accepted"]
+    item_ids: list[StrictStr]
+
+
+class HandoverDeclined(_Base):
+    """C-FLOW v1.0.1: the relative said the patient cannot answer now, «Hasta şu anda yanıt veremiyor»: the
+    due items stay unanswered (never RED) and the staff are asked to put them face to face."""
+
+    type: Literal["handover_declined"]
+    item_ids: list[StrictStr]
+
+
+class HandoverReturned(_Base):
+    """C-FLOW v1.0.1: after the patient's answers, the device is back with the relative."""
+
+    type: Literal["handover_returned"]
+
+
+class HarmWordsTold(_Base):
+    """C-FLOW v1.0.1 (owner, 2026-12-29): words that state the patient thinks of harming themselves or
+    someone else, read by the API with a signed table (``onvizit_protocols.harm_words``): the relative's
+    in a proxy visit (``proxy_selfharm``), the patient's own otherwise (``firstperson_selfharm``). RED by
+    itself, with the item's signed red rule, script and staff text, even where the pack has no such item;
+    replayed from this event alone (P15). ``text_ref``: the vaulted words (never the words themselves)."""
+
+    type: Literal["harm_words_told"]
+    item_id: Literal["self_harm_thoughts", "harm_to_others"]
+    text_ref: StrictStr
+    table: Literal["proxy_selfharm", "firstperson_selfharm"]
+
+
 Event = Annotated[
     SessionStarted
     | ConsentGiven
@@ -438,7 +478,11 @@ Event = Annotated[
     | RedCoreStarted
     | RedCoreEnded
     | IdentityVerified
-    | StoryDecided,
+    | StoryDecided
+    | HandoverAccepted
+    | HandoverDeclined
+    | HandoverReturned
+    | HarmWordsTold,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)

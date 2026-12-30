@@ -8,10 +8,14 @@
 # role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
 # speaker); no other translated text changed.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: 1135ef4ca99bb3d68f52bde80be7b548fff32eeab73e8056a56c7be5dcf4f5f1
+source_sha256: 10c9fad15e0518690404beb237736c5807102f6dfedebf0778b9148cfffb5d79
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Infectious Diseases

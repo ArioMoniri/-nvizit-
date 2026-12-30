@@ -14,6 +14,9 @@
 # the YELLOW rule `y_abd_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
@@ -48,6 +51,7 @@ items:
     # Pack revision 16 (sign-off item 7, sim review r17 m8): the label says what the question asks.
     label_tr: "Karın ağrısıyla bayılma ya da ayağa kalkınca bayılacak gibi olma"
     text_tr: "Karın ağrınızla birlikte bayıldınız mı, ya da ayağa kalkınca bayılacak gibi oldunuz mu?"
+    text_proxy_tr: "Hasta karın ağrısıyla birlikte bayıldı mı, ya da ayağa kalkınca bayılacak gibi oldu mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karın ağrınızla birlikte bayıldığınızı ya da ayağa kalkınca bayılacak gibi olduğunuzu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karın ağrısıyla birlikte bayıldığını ya da ayağa kalkınca bayılacak gibi olduğunu söylediniz. Doğru anladım mı?"

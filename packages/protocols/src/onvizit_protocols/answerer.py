@@ -92,6 +92,11 @@ _MEDICATIONS = "medications"
 CHILD_REPORTED_LABEL_TR = "çocuk bildirdi"
 CHILD_REPORTED_PARENT_LABEL_TR = "çocuk bildirdi, ebeveyn onayladı"
 
+#: Items always asked of the parent with the signed parent text, even when a child answers in child mode
+#: (C-FLOW v1.0.1, C-MED draft 3: the owner's option (a) for ``child_colour``, "always ask the parent";
+#: a child cannot judge their own skin or lip colour). Not an overlay entry: there is no child wording.
+PARENT_ONLY_ITEMS: frozenset[str] = frozenset({"child_colour"})
+
 #: The fixed safe emoji list, by topic. The server sends the topic and the character; a client shows
 #: nothing for a topic it does not know. Red-flag questions carry none.
 EMOJI: Mapping[str, str] = {
@@ -416,6 +421,8 @@ def select_wording(
     * ``patient``: the signed wording, as before.
     * ``parent``: the parent wording if present, else the signed relative's wording, else the signed one.
     * ``child``: the child wording if present, else the signed one.
+    * ``PARENT_ONLY_ITEMS`` (``child_colour``): always the parent's wording, addressed to the parent,
+      even when a child answers.
     * ``red_core``: the RED core is always adult wording addressed to the parent when one is present
       (a parent or a child answers), never the child wording.
 
@@ -429,7 +436,7 @@ def select_wording(
     plain = base_key == f"item:{item_id}:text"
     if answerer not in ("parent", "child"):
         return Wording(text, spoken, sha, "patient", "signed", signed_help)
-    as_parent = answerer == "parent" or red_core
+    as_parent = answerer == "parent" or red_core or (answerer == "child" and item_id in PARENT_ONLY_ITEMS)
     audience = "parent" if as_parent else "child"
     if not plain:
         return Wording(text, spoken, sha, audience, "signed", signed_help)

@@ -99,6 +99,11 @@ R38_KADIN_DOGUM = "c8ecf97f78dccff85b388ce5c6e61e35d05ced2807002e06a9d19f25ef394
 #: always-asked one.
 RETIRED_ITEMS = {("pediatri", "child_bilious_vomit"): "child_green_vomit"}
 RETIRED_RULES = {("pediatri", "r_child_bilious_vomit"): "r_child_green_vomit"}
+#: Pack revision 44 (owner, 2026-12-26; C-MED (a): no RED rule reads it): severity is RED or not-red only.
+#: Pack revision 44 (SIGNOFF.md row 44, owner 2026-12-26): retired since the snapshot, recorded in it.
+RETIRED_YELLOW = {
+    (d, r["id"]) for r in SNAPSHOT["retired"] if r["level"] == "YELLOW" for d in r["departments"]
+}
 #: The told confirmations of the split items (decision 201), word for word.
 TOLD = {
     "child_dehydration": (
@@ -220,6 +225,9 @@ def test_every_red_rule_of_both_revisions_fires_on_the_same_answers(repo: PackRe
 def test_every_yellow_rule_of_both_revisions_gives_at_least_its_level(repo: PackRegistry, side: str) -> None:
     for dept, rule_id, when in _rules(side, "YELLOW"):
         pack = repo.pack(dept)
+        if (dept, rule_id) in RETIRED_YELLOW:
+            assert rule_id not in {r.id for r in pack.yellow_rules}, (dept, rule_id)
+            continue
         assert rule_id in {r.id for r in pack.yellow_rules}, (side, dept, rule_id)
         answers = witness(when)
         result = evaluate(pack, _today(dept, answers))

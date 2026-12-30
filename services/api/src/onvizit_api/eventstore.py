@@ -48,6 +48,13 @@ ENGINE_EVENT_TYPES = frozenset(
         "red_core_ended",
         "identity_verified",
         "story_decided",
+        # C-FLOW v1.0.1: the proxy handover of the patient-only questions (onvizit_protocols.handover).
+        "handover_accepted",
+        "handover_declined",
+        "handover_returned",
+        # C-FLOW v1.0.1 (onvizit_protocols.harm_words): words a signed table reads as the patient thinking
+        # of harming themselves or someone else; RED on replay from this event alone.
+        "harm_words_told",
     }
 )
 # Appended by the API for staff/operational facts; never replayed through the protocol engine.

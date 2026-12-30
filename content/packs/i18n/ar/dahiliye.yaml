@@ -16,10 +16,14 @@
 # urine screen `urine_change_screen` and the module titles `urine_detail` and `nocturia_detail` (the
 # titles reuse the signed labels), signed by the owner in the clinician role on the AI-draft basis of decision 144 (AI
 # translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: fe5ea0ad86511e1ababcfb51a0814eba938b87bf29443fb29770e8bb062cfe78
+source_sha256: ddcd73b004bcbef76c00260eec3e6da0b35abe5d2840fd16d36407dd3cb0e445
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: الأمراض الباطنية

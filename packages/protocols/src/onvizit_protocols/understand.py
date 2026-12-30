@@ -4600,22 +4600,37 @@ _CUE_NEG_REST = re.compile(r"^m(?:[ae][dzmy]|[iu]yo)")
 _CUE_DENIAL = re.compile(r"^(?:degil\w*|yok(?:tu|du|mus|tur)?)$")
 
 
+class _GuardedCue(tuple):
+    """C-FLOW v1.0.1 (C-MED ruling (b)): a table cue with its row's ``not_after`` words
+    (``ItemTerms.cue_not_after``): a span right after one of them is no span of the cue."""
+
+    not_after: tuple[str, ...]
+
+    def __new__(cls, stems: Sequence[str], not_after: tuple[str, ...]) -> _GuardedCue:
+        cue = super().__new__(cls, stems)
+        cue.not_after = not_after
+        return cue
+
+
 def _flag_cues(item: ItemTerms) -> list[tuple[tuple[str, ...], bool]]:
     """(stems, ordered) per red-flag cue of ``item``: the decision table's alert cues (consecutive
     words) and the reader's own (``item_vocab.RED_FLAG_CUES``, any order in one clause)."""
     if not item.red_flag:
         return []
-    out = [(tuple(cue), True) for cue in item.cues if cue]
+    guard = item.cue_not_after
+    out = [(_GuardedCue(cue, guard) if guard else tuple(cue), True) for cue in item.cues if cue]
     return out + [(stems, False) for stems in RED_FLAG_CUES.get(item.item_id, ())]
 
 
 def _cue_spans(clause: Sequence[str], stems: Sequence[str], ordered: bool) -> list[list[int]]:
     if ordered:
         n = len(stems)
+        guard = getattr(stems, "not_after", ())
         return [
             list(range(i, i + n))
             for i in range(len(clause) - n + 1)
             if all(stem_said(clause[i + k], stems[k]) for k in range(n))
+            and not (guard and i > 0 and clause[i - 1].startswith(guard))
         ]
     span = [next((k for k, w in enumerate(clause) if stem_said(w, s)), -1) for s in stems]
     return [span] if -1 not in span else []
@@ -5499,7 +5514,95 @@ def understand(
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
     got = _severity_word_denied(item, text, got)
+    got = _pregnancy_in_reply(item, text, got)
     return _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
+
+
+#: C-SIM verify-5 finding 12: replies that state an ongoing pregnancy to questions asked of a woman who
+#: is not pregnant. "Hamileyim, 26 haftalığım" to the last-period days question was 26 (or 182) days;
+#: "Gebelik takibi" to the visit reason was "Gebelik isteği ya da gebe kalamama".
+_LMP_ITEM = "lmp_days_ago"
+_GYN_REASON_ITEM = "gyn_visit_reason"
+_FOLLOW_UP_WORDS = ("takib", "takip", "kontrol")
+
+
+#: Finding 12 (verifier): what may follow a pregnancy word and undo it: a denial ("hamile değilim"), a
+#: question ("hamile miyim"), the wish or plan to conceive ("gebe kalamıyorum", "gebelik istiyorum",
+#: "hamile olmak", "gebelik planlıyoruz"), a test said negative.
+_PREGNANCY_UNDONE = ("degil", "mi", "mu", "kal", "ol", "iste", "planl", "negatif", "yok")
+_PREGNANCY_STEMS = ("hamile", "gebe")
+#: "26 haftalığım", "haftalıkım": the week of the patient's own pregnancy (first person).
+_OWN_WEEKS = re.compile(r"^haftal[iı](?:g|k|y)?[iı]m$")
+
+
+def _pregnancy_now(words: Sequence[str]) -> bool:
+    """Finding 12 (verifier): the reply states a pregnancy now, in the patient's own words: a first-person
+    or bare pregnancy word ("hamileyim", "gebeyim", "26 haftalık gebe"), "26 haftalığım", or a pregnancy
+    noun with a follow-up word ("gebelik takibi"). Never with a denial, a question, the wish or plan to
+    conceive or a negative test anywhere after a pregnancy word; never "karnımda" alone."""
+    hits = [k for k, w in enumerate(words) if w.startswith(_PREGNANCY_STEMS)]
+    if any(w.startswith(_PREGNANCY_UNDONE) for k in hits for w in words[k + 1 : k + 3]):
+        return False
+    if any(w.startswith(("iste", "planl", "negatif")) for w in words):
+        return False
+    own = any(words[k] in ("hamile", "gebe", "hamileyim", "gebeyim", "hamiledir", "gebedir") for k in hits)
+    weeks = any(_OWN_WEEKS.match(w) for w in words)
+    follow = any(words[k].startswith(("gebelik", "hamilelik")) for k in hits) and any(
+        w.startswith(_FOLLOW_UP_WORDS) for w in words
+    )
+    return own or weeks or follow
+
+
+#: Finding 12 (verifier): someone else's pregnancy ("annem hamile", "kızım gebe", "eşim hamile").
+_OTHER_PERSON = re.compile(
+    r"^(?:anne|kiz|ogl|es(?:im|i)|kar[iı]m|kardes|abla|yenge|gelin|arkadas|komsu|baci|teyze|hala|kuzen|"
+    r"torun|yegen)\w*$"
+)
+
+
+def pregnancy_said(text: str) -> bool:
+    """Owner bug of 2026-12-26: the words speak of a pregnancy now, anyone's ("eşim hamile", "hamileyim").
+    For a man's session only: such words go to the staff line and open nothing."""
+    return _pregnancy_now([w for w in tokens(text) if w.isalnum()])
+
+
+def pregnancy_stated_now(text: str, proxy: bool = False) -> bool:
+    """Finding 12 (C-MED ruling (c)): the reply states the patient's pregnancy now (:func:`_pregnancy_now`):
+    the API puts a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»). The
+    patient's own reply: a first-person word ("hamileyim", "26 haftalığım") always counts; otherwise never
+    when it names another person ("annem hamile"), whose pregnancy is not the patient's. A relative's reply
+    (``proxy``, C-MED): it speaks of the patient, so "hasta hamile", "kızım hamile", "eşim gebe" count; the
+    relative's own first-person "hamileyim" is the relative's, never the patient's."""
+    words = [w for w in tokens(text) if w.isalnum()]
+    if not _pregnancy_now(words):
+        return False
+    own = any(w in ("hamileyim", "gebeyim") or _OWN_WEEKS.match(w) for w in words)
+    if proxy:
+        return not own or any(w in ("hamile", "gebe", "hamiledir", "gebedir") for w in words)
+    if own:
+        return True
+    return not any(_OTHER_PERSON.match(w) for w in words)
+
+
+def _pregnancy_in_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Finding 12: a reply stating the pregnancy ("hamileyim", "26 haftalığım", "gebelik takibi") gives
+    the last-period question no day count (the week of a pregnancy is no days since the last period: it
+    abstains, so the question is asked again), and to the visit reason never the wish to conceive; a
+    follow-up word ("takibi", "kontrolü") is the "Kontrol ya da tarama" option. The pregnancy itself is
+    told by the reply's own facts (``reply_facts_from_text``). Reading only, never triage."""
+    if item.item_id not in (_LMP_ITEM, _GYN_REASON_ITEM) or got.intent is not None:
+        return got
+    words = [w for w in tokens(text) if w.isalnum()]
+    ongoing = _pregnancy_now(words)
+    if not ongoing:
+        return got
+    if item.item_id == _LMP_ITEM:
+        return replace(got, candidates=(), abstain="premise_correction")
+    found = [u for u in got.candidates if u.value != "gebelik_istegi"]
+    if any(w.startswith(_FOLLOW_UP_WORDS) for w in words) and "kontrol" in item.options:
+        if not any(u.value == "kontrol" for u in found):
+            found.append(Understood("kontrol", text.strip(), "needs_check"))
+    return replace(got, candidates=tuple(found))
 
 
 #: Form audit 2026-12-24 (C-FORM item 4): a verbal severity word the reply denies ("az değil", "hiç az

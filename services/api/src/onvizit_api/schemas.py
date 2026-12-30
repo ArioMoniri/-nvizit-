@@ -658,6 +658,11 @@ class SessionState(BaseModel):
     # Pack revision 22 (sign-off item SC7): ``proxy`` when a relative types for the patient (revision 20
     # item 7, ``narrative_submitted.informant``); the booth then says the relative's RED-core bridge.
     informant: Literal["patient", "proxy"] = "patient"
+    # C-FLOW v1.0.1 (onvizit_protocols.handover), proxy visits only: screen ``handover`` carries the due
+    # patient-only items and its signed texts (``item_ids``, ``text_tr``, ``accept_tr``, ``decline_tr``;
+    # ``POST /handover/accept`` or ``/handover/decline``), screen ``handover_return`` its text (``text_tr``;
+    # ``POST /handover/return``); ``state`` and ``unasked`` as the engine has them. Null otherwise.
+    handover: dict[str, Any] | None = None
 
 
 class EditResult(BaseModel):
@@ -975,6 +980,9 @@ class StaffPrompt(BaseModel):
         "staff_line",
         # Owner decision 148: a red flag the story told and the patient then denied, both sides.
         "told_denied",
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): a proxy visit's «Dikkat» line: an item not handed
+        # to the patient (``proxy_unasked_*``) or the relative's «Bilmiyorum» (``proxy_unknown_*``).
+        "attention",
     ]
     text_tr: str
 

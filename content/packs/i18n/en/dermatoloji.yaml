@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: dermatoloji
 language: en
-source_sha256: fc9fa31b2f429e395c01dd3ffe825135d7e8b5f82a6b3ab8aa3b3d8d8683fb46
+source_sha256: cc2020c7fe782df7ca45eaeeb1326b88a82a26577fc67bf2729c54470a9da10e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Dermatology (Skin)

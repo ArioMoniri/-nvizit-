@@ -231,15 +231,29 @@ def _red(extras: Mapping[str, Any]) -> str:
     return f'<section class="red" data-red="true"><h2>KIRMIZI BULGU</h2><ul>{items}{more}</ul></section>'
 
 
+#: The ``rule_id`` prefixes of the staff lines «Dikkat» shows: decision 148's told-then-denied lines, the
+#: C-MED re-ask lines and (C-FLOW v1.0.1, ``onvizit_protocols.handover``) a proxy visit's unasked and
+#: unknown lines, and the words a harm-words table read.
+ATTENTION_PREFIXES: tuple[str, ...] = (
+    "told_denied_",
+    "retold_",
+    "proxy_unasked_",
+    "proxy_unknown_",
+    # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the words a signed harm-words table read, verbatim.
+    "proxy_said_",
+    "patient_said_",
+)
+
+
 def _attention(extras: Mapping[str, Any]) -> str:
     """Owner decision 148: each red flag the story told and the patient then denied, in its signed staff
     line, right after the severity (the red band, or its place on a non-red card). C-MED re-ask ruling:
     the approved line of each item the patient answered «Hayır» then described (``retold_*``) is shown
-    here too, after them. Absent when none."""
+    here too, after them. C-FLOW v1.0.1: a proxy visit's unasked and unknown lines too. Absent when none."""
     lines = [
         x
         for x in _entries(extras, "staff_lines")
-        if str(x.get("rule_id") or "").startswith(("told_denied_", "retold_"))
+        if str(x.get("rule_id") or "").startswith(ATTENTION_PREFIXES)
     ]
     if not lines:
         return ""

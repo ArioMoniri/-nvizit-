@@ -27,6 +27,9 @@
 # (`nocturia`, module `nocturia_detail`) only after frequent urination "yes". The reduced-urine red flag
 # `low_urine` is unchanged and asked before the screen; polydipsia, `t_hyperglycaemia` and
 # `y_hyperglycaemia_pattern` are unchanged.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: department
 pack_id: dahiliye
@@ -75,6 +78,7 @@ items:
     # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
     label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    text_proxy_tr: "Hastanın kusmuğunda kan veya dışkısında kan ya da kapkara renk görüldü mü?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"
@@ -140,6 +144,7 @@ items:
     section: warning_signs
     label_tr: "Ani ve çok şiddetli karın ağrısı"
     text_tr: "Karın ağrınız birden başladı ve çok mu şiddetli?"
+    text_proxy_tr: "Hastanın karın ağrısı birden başladı ve çok mu şiddetli?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karın ağrınızın birden başladığını ve çok şiddetli olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karın ağrısının birden başladığını ve çok şiddetli olduğunu söylediniz. Doğru anladım mı?"
@@ -223,6 +228,7 @@ items:
     section: warning_signs
     label_tr: "Hızlı ya da derin nefes alma"
     text_tr: "Son günlerde hızlı hızlı ya da derin derin nefes aldığınız oldu mu?"
+    text_proxy_tr: "Son günlerde hastanın hızlı hızlı ya da derin derin nefes aldığı oldu mu?"
   - id: drowsy_confused
     kind: yes_no
     tier: T0

@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols import dialogue, voices
+from onvizit_protocols.answer_support import CAREFUL_RED_INPUTS
 
 from onvizit_api import settings_store, traces, voice_identity
 from onvizit_api.canonical import iso, sha256_hex
@@ -108,7 +109,8 @@ async def _model_line(
 
     if previsit_flow.flow_of(loaded) != previsit_flow.FLOW or svc.s.previsit is None:
         return None
-    if svc.language_of(loaded) != "tr" or spec.get("red_flag") or get(loaded.state, "red") is not None:
+    careful = spec.get("red_flag") or spec.get("item_id") in CAREFUL_RED_INPUTS  # C-MED P3 on decision 218
+    if svc.language_of(loaded) != "tr" or careful or get(loaded.state, "red") is not None:
         return None
     if get(loaded.state, "screen") != "question":
         return None  # the RED core and every other screen: the signed line only

@@ -102,8 +102,9 @@ def test_the_shipped_overlay_is_signed_by_role_for_exactly_the_reviewed_words(sh
     # 34 since pack revision 31: the child form of the two-part dehydration question is out (decision 134,
     # L1) and the child forms of the new and split questions are in (decision 143); 33 since pack revision 38
     # (decision 201): the green-vomit child form is retired with its item; 34 since pack revision 40 (owner
-    # decision 212): the child form of revision 33's green-vomit question.
-    assert len(overlay.items) == 34
+    # decision 212): the child form of revision 33's green-vomit question; 37 since C-FLOW v1.0.1 (C-MED
+    # draft 3, owner 2026-12-29): the child forms of three revision-33 red flags.
+    assert len(overlay.items) == 37
     for entry in overlay.items.values():
         assert entry.approved_sha256 == an.wording_sha256(entry)
     assert shipped.answerer_overlay == overlay
@@ -141,7 +142,8 @@ def test_an_unapproved_draft_never_reaches_a_session(draft: PackRegistry, answer
         assert question is not None
         assert question["text_tr"] in signed_texts and question["text_tr"] not in drafts
         assert question["wording"] in ("signed", "proxy")
-        assert question["audience"] == answerer
+        # C-FLOW v1.0.1 (owner's option (a)): child_colour is always the parent's question.
+        assert question["audience"] == ("parent" if question["item_id"] in an.PARENT_ONLY_ITEMS else answerer)
         for option in question["options"]:
             assert option["text_tr"] in signed_texts
         item = pack.items[question["item_id"]]
@@ -248,14 +250,9 @@ def test_the_drafts_cover_every_question_a_paediatric_session_can_ask(shipped: P
     # parent (the RED core is never in child wording); the new questions have their signed child forms.
     r31 = {"red_core_anything_else"}
     no_child_form = set(askable) - {i for i, e in draft.items.items() if e.child_tr}
-    # Pack revision 33 (decision 160): the new red flags' child forms were not signed with it, not in the
-    # overlay yet.
-    r33 = {
-        "child_face_swelling",
-        "child_colour",
-        "child_testicular_pain",
-        "child_ingestion",
-    }
+    # Pack revision 33 (decision 160): the new red flags' child forms were not signed with it; C-FLOW v1.0.1
+    # (C-MED draft 3, owner 2026-12-29) signed three of them; `child_colour` is always asked of the parent.
+    r33 = {"child_colour"}
     assert no_child_form == {"infant_under_3_months"} | r23 | (r31 & set(askable)) | r33
     for item_id in askable:
         signed_text = pack.items[item_id].text_tr
@@ -307,15 +304,15 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
         "child_green_vomit": ("Yeşil", "kustun", "kusuyor"),
         "child_stiff_neck": ("Ateşinle", "ense", "sertleşti", "öne eğmekte"),
         "child_non_fading_rash": ("Ateşinle", "solmayan", "morumsu", "döküntü"),
+        # C-FLOW v1.0.1 (C-MED draft 3, signed by the owner 2026-12-29).
+        "child_face_swelling": ("Yüzün", "dudakların", "dilin", "şişti"),
+        "child_testicular_pain": ("torbada", "birden", "çok kötü", "ağrı"),
+        "child_ingestion": ("ilaç", "temizlik malzemesi", "pil", "yuttun", "yutmuş"),
     }
     pack = shipped.pack("pediatri")
-    # Pack revision 33 (decision 160): the new red flags have no signed child form (not part of decision 160).
-    r33 = {
-        "child_face_swelling",
-        "child_colour",
-        "child_testicular_pain",
-        "child_ingestion",
-    }
+    # Pack revision 33 (decision 160): the new red flags had no signed child form; `child_colour` never gets
+    # one (always asked of the parent, answerer.PARENT_ONLY_ITEMS).
+    r33 = {"child_colour"}
     assert set(must_name) == {i for i, item in pack.items.items() if item.red_flag} - r33
     for item_id, words in must_name.items():
         child = draft.items[item_id].child_tr
@@ -598,3 +595,9 @@ def test_r31_a_child_hears_the_signed_sen_form_and_a_parent_the_siz_form(signed:
     # The RED core is always adult wording, addressed to the parent, whoever answers.
     core = an.select_wording(loc, item_id, key, "child", signed.answerer_wordings, red_core=True)
     assert core.text == pack.items[item_id].text_tr
+
+
+def test_only_child_colour_is_asked_of_the_parent_whoever_answers() -> None:
+    """C-MED (addendum 7): the audience "parent" for a child answering applies to ``child_colour`` only (the
+    owner's option (a)); every other item keeps the answerer's audience."""
+    assert an.PARENT_ONLY_ITEMS == frozenset({"child_colour"})

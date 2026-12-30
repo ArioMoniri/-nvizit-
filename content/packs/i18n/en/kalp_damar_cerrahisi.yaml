@@ -7,10 +7,14 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: kalp_damar_cerrahisi
 language: en
-source_sha256: 6883e47572f2c6f76c52a4e1573a97776324ada02af1e16b857a772ffe12f61e
+source_sha256: f47bf6127c9a51276eba2aee66d6526f07cb76dbbd3d56b79e0b16fdbadaed9b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Cardiovascular Surgery

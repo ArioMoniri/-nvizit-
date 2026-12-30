@@ -226,6 +226,7 @@ def test_f1_crescendo_is_asked_before_breathlessness_and_the_follow_up_right_aft
             "cp_breathless": "yes",
             "cp_breathless_rest": "no",
             "pain_present": "no",
+            "onset": "months",  # decision 218: an exertional pain begun in the last days is RED by itself
         },
     )
     assert asked.index("cp_crescendo") < asked.index("cp_breathless") < asked.index("cp_breathless_rest")

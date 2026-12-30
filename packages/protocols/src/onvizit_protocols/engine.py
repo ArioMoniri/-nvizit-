@@ -25,6 +25,7 @@ from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip
 from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
+    ANSWERED_GATE_ONLY,
     Frontier,
     FrontierInput,
     active_modules,
@@ -38,11 +39,18 @@ from .frontier import may_hold as _may_hold
 from .frontier import module_shut as _module_shut_for_good
 from .frontier import red_completing_items as _red_completing
 from .frontier import told_yes as _told_yes_items
+from .handover import ACCEPT_TR as HANDOVER_ACCEPT_TR
+from .handover import DECLINE_TR as HANDOVER_DECLINE_TR
+from .handover import HANDOVER_TEXT_TR, PATIENT_DIRECT, PATIENT_ONLY_ITEMS
+from .handover import RETURN_TEXT_TR as HANDOVER_RETURN_TR
+from .handover import private_items as handover_private
+from .harm_words import RED_OF as HARM_RED_OF
 from .i18n import LocalizedPack
 from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
+from .sex_gate import SEX_ITEM, is_male, pregnancy_items, sex_pending
 from .summary import (
     TOLD_PATIENT_TEXT,
     build_collected,
@@ -73,6 +81,10 @@ Screen = Literal[
     "readback",
     "research",
     "done",
+    # C-FLOW v1.0.1 (onvizit_protocols.handover): a proxy visit hands the device to the patient for the
+    # patient-only questions, then back to the relative.
+    "handover",
+    "handover_return",
 ]
 _MODES = {"voice", "typed"}
 _SPECIAL = {"unknown", "not_understood"}
@@ -82,6 +94,14 @@ _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
 _SETTLED = frozenset({"superseded", "merged", "retracted"})
+#: Pack revision 47 (C-MED ruling (b) on finding 13): items asked directly only, never filled from the story,
+#: a reply or a rule, while no signed told check of theirs states only what was said (the finding-13 rule:
+#: never claim an untold part). Empty since revision 49 (decision 224): ``cp_exertion_20min`` has its signed
+#: told check («Anlattığınıza göre … 20 dakikadan uzun sürdü. Doğru mu?»).
+ASKED_ONLY_ITEMS: frozenset[str] = frozenset()
+#: Decision 218: urgent only as RED-rule inputs whose told value can still complete the rule (``onset``: the
+#: new exertional chest pain rules); every other urgent item keeps the base behaviour.
+VALUE_GATED_URGENT: frozenset[str] = frozenset({"onset"})
 #: Sim review r16 M4: a yes/no item that opens a told or answered list, and that list
 #: (``medicines.LIST_OPENERS``). Once the parent is no longer "yes" (its told "yes" rejected, or answered
 #: "no" after a "yes"), the list's answer and pending facts are dropped: the summary never shows
@@ -235,12 +255,27 @@ class EngineState(BaseModel):
     #: ``history``); ``current``, the answer now. Staff only; never triage, never shown to the patient.
     #: Left out of the serialised state when empty (a visit with no such words is serialised as before).
     retold_flags: list[dict[str, Any]] = []
+    #: C-FLOW v1.0.1 (``onvizit_protocols.handover``), proxy visits only: on the ``handover`` screen the due
+    #: patient-only items and the screen's signed texts (``item_ids``, ``text_tr``, ``accept_tr``,
+    #: ``decline_tr``); on ``handover_return`` its text (``text_tr``); ``state``: None (not yet), ``open``
+    #: (with the patient), ``declined`` or ``returned``; ``unasked``: the items the relative declined to hand
+    #: over. Left out of the serialised state when None (every patient visit).
+    handover: dict[str, Any] | None = None
+    #: C-FLOW v1.0.1 (``onvizit_protocols.harm_words``): each ``harm_words_told`` the visit kept, in order:
+    #: ``item_id``, ``table``, ``text_ref`` (the vaulted words, for the staff «Dikkat» line), ``rule_id``,
+    #: ``label_tr`` (the item's signed label, from its own pack) and ``seq``. Staff data; left out of the
+    #: serialised state when empty.
+    harm_words: list[dict[str, Any]] = []
 
     @model_serializer(mode="wrap")
     def _omit_empty_retold(self, handler: SerializerFunctionWrapHandler) -> Any:
         out = handler(self)
         if isinstance(out, dict) and not out.get("retold_flags"):
             out.pop("retold_flags", None)
+        if isinstance(out, dict) and out.get("handover") is None:
+            out.pop("handover", None)
+        if isinstance(out, dict) and not out.get("harm_words"):
+            out.pop("harm_words", None)
         return out
 
 
@@ -262,7 +297,9 @@ def _flag_module_gates(pack: CompiledPack) -> frozenset[str]:
         opened = set(trigger.activate_items) | {
             i for i, item in pack.items.items() if item.module in trigger.activate_modules
         }
-        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+        # Pack revision 47: a flag asked only while its gate is answered "yes" (ANSWERED_GATE_ONLY) never
+        # keeps its opener ahead of a "no" that shut the gate (a told cp_trigger after a denied chest pain).
+        if any(pack.items[i].red_flag and i not in ANSWERED_GATE_ONLY for i in opened if i in pack.items):
             found |= _predicate_items(trigger.when)
     result = frozenset(i for i in found if i in pack.items)
     _FLAG_MODULE_GATES[pack.hash] = result
@@ -378,6 +415,8 @@ class _Fact:
     appends: bool = False
     #: Told by the model's late reading of a story turn (``facts_extracted`` ``origin: "late"``, R6-M1).
     late: bool = False
+    #: Finding 13: the part of a two-part red flag the story told alone (``Fact.told_part``).
+    told_part: str | None = None
     #: C-MED re-ask ruling (draft, held for the owner): a red flag "yes" a later reply stated over the
     #: patient's earlier «Hayır» (``Fact.retold``, :meth:`SessionEngine._flag_retold`).
     retold: bool = False
@@ -399,6 +438,20 @@ class _Acc:
     #: RB-47: who answers (None: nobody chose) and every change, in order.
     answerer: str | None = None
     answerer_log: list[dict[str, Any]] = field(default_factory=list)
+    #: C-FLOW v1.0.1 (``onvizit_protocols.handover``): None, ``open``, ``declined`` or ``returned``; the
+    #: items handed over (or declined).
+    handover: str | None = None
+    handover_items: tuple[str, ...] = ()
+    #: The patient-only items the ``handover`` screen carries now (set by ``_derive``; empty: none due).
+    handover_due: tuple[str, ...] = ()
+    #: Patient-only items that became due after the handover was settled (declined or returned): never put
+    #: on the relative's screen; the staff read the unasked line for each (``handover.unasked_lines``). In
+    #: an en/ar/ru visit (no signed handover screen) the patient-only items asked as in v1.0.0.
+    handover_late: list[str] = field(default_factory=list)
+    #: C-FLOW v1.0.1 (``harm_words``): item → the ``harm_words_told`` that stated it (first only).
+    harm_told: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: The pack whose signed script the latched RED shows when the visit's pack has none (``RED_OF``).
+    red_pack: str | None = None
     narrative_ref: str | None = None
     narrative_voice: bool = False
     narrative_done: bool = False
@@ -461,6 +514,14 @@ class _Acc:
     waived: dict[str, list[str]] = field(default_factory=dict)
     #: Told items put to the patient now (``told_check_requested``, pack revision 11): asked as a check.
     early_checks: set[str] = field(default_factory=set)
+    #: Finding 12 (C-MED ruling (c)): items answered "no" that a later reply stated, put once again as a
+    #: check («Hamile olduğunuzu söylediniz…»); once per visit.
+    restated: set[str] = field(default_factory=set)
+    #: Owner bug 2026-12-26: the pregnancy facts set aside when the sex became "erkek" (checked again when it
+    #: is corrected to a woman's).
+    male_retracted: set[str] = field(default_factory=set)
+    #: The department's items never put to a man (:func:`sex_gate.pregnancy_items`).
+    male_items: frozenset[str] = frozenset()
     red_at: datetime | None = None
     red_seq: int | None = None
     core_slots: list[list[str]] | None = None
@@ -840,10 +901,12 @@ class SessionEngine:
         planned = set(self._panel_upcoming(acc, pack, frontier)) | {
             acc.facts[f].item_id for f in self._pending(acc)
         }
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): never a patient-only item in a proxy visit's panel.
+        private = PATIENT_ONLY_ITEMS if acc.proxy else frozenset()
         return {
-            "planned": [i for i in pack.item_order if i in planned],
-            "told": [i for i in pack.item_order if i in told],
-            "answers": {k: v["value"] for k, v in acc.answers.items()},
+            "planned": [i for i in pack.item_order if i in planned and i not in private],
+            "told": [i for i in pack.item_order if i in told and i not in private],
+            "answers": {k: v["value"] for k, v in acc.answers.items() if k not in private},
         }
 
     def _reject(self, acc: _Acc, e: Any, reason: str) -> None:
@@ -861,6 +924,34 @@ class SessionEngine:
             entry["related"] = related
         acc.rejected.append(entry)
 
+    def _sex_gate_drop(
+        self, acc: _Acc, pack: CompiledPack, e: Any, index: int, f: Any, ref: str | None = None
+    ) -> bool:
+        """Owner bug of 2026-12-26 (:mod:`sex_gate`): a told fact refused because of the sex. The sex the
+        appointment service gave is never re-read from words ("kızım", a misread "hamileyim"), and a man's
+        pregnancy facts open nothing: their staff line (a derived staff-only value the API attached, the
+        patient's words) is recorded and the fact dropped. True when dropped."""
+        if f.item_id == SEX_ITEM and acc.answers.get(SEX_ITEM, {}).get("source") == "appointment":
+            self._drop_fact(acc, e, index, "appointment_sex")
+            return True
+        if not is_male(acc.answers) or f.item_id not in pregnancy_items(pack):
+            return False
+        staff = [
+            (r.item_id, r.value)
+            for r in getattr(f, "related", None) or ()
+            if r.item_id in pack.items and pack.items[r.item_id].staff_only
+        ]
+        if staff:
+            ref = ref or getattr(e, "text_ref", None) or "reply"
+            evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s.start}-{s.end}"} for s in f.spans]
+            for item_id, value in staff:
+                self._record(acc, item_id, value, evidence, "narrative")
+            # Not refused (C-MED, pregnancy API tests on d69d20c81): the API stores only the facts the engine
+            # does not refuse, so a refusal lost his staff line at the booth. The fact opens nothing.
+            return True
+        self._drop_fact(acc, e, index, "male_patient")
+        return True
+
     def _record(
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
     ) -> None:
@@ -874,9 +965,29 @@ class SessionEngine:
         if acc.answerer is not None:
             # RB-47: an answer keeps who gave it (absent in every session with no answerer chosen).
             acc.answers[item_id]["by"] = acc.answerer
+        if acc.handover == "open" and item_id in acc.handover_items and source == "answer":
+            # C-FLOW v1.0.1: the patient answered on the device the relative handed over.
+            acc.answers[item_id]["by"] = PATIENT_DIRECT
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
                 fact.status = "superseded"
+        if item_id == SEX_ITEM and acc.department is not None:
+            excluded = pregnancy_items(self.registry.pack(acc.department))
+            if value == "erkek":
+                # Owner bug 2026-12-26: a man's pregnancy facts are never checked nor answered, and an answer
+                # given before the sex was known (a corrected sex) is no longer his record.
+                for fid, fact in acc.facts.items():
+                    if fact.item_id in excluded and fact.status == "pending":
+                        fact.status = "retracted"
+                        acc.male_retracted.add(fid)
+                for other in excluded:
+                    acc.answers.pop(other, None)
+            else:
+                # The sex corrected to a woman's: what was set aside for a man is checked again.
+                for fid in acc.male_retracted:
+                    if acc.facts[fid].status == "retracted":
+                        acc.facts[fid].status = "pending"
+                acc.male_retracted.clear()
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
         acc.premise_skips.pop(item_id, None)
@@ -950,6 +1061,10 @@ class SessionEngine:
             head.shown_related = head.shown_related or list(head.related)
             head.related = []
         head.value = merged
+        if head.told_part and new.told_part != head.told_part:
+            # Finding 13: another turn told the item whole (or another part): the check no longer states one
+            # part only.
+            head.told_part = None
         head.parts.append(new)
         new.status = "merged"
 
@@ -993,6 +1108,46 @@ class SessionEngine:
                         # Outside what this pack takes (an adult booked into a child clinic): the
                         # appointment still gave it, so its question is passed over, never asked.
                         acc.skipped.append(item_id)
+            case ev.HandoverAccepted() | ev.HandoverDeclined():
+                # C-FLOW v1.0.1 (onvizit_protocols.handover): only on the handover screen, for the items it
+                # carries; once per visit.
+                if not acc.proxy or acc.handover is not None or tuple(e.item_ids) != acc.handover_due:
+                    self._reject(acc, e, "handover_not_due")
+                elif isinstance(e, ev.HandoverAccepted):
+                    acc.handover, acc.handover_items = "open", tuple(e.item_ids)
+                else:
+                    acc.handover, acc.handover_items = "declined", tuple(e.item_ids)
+                    # Unanswered, never RED, never asked on the device again: the staff ask face to face.
+                    acc.skipped.extend(i for i in e.item_ids if i not in acc.skipped and i not in acc.answers)
+            case ev.HarmWordsTold():
+                # C-FLOW v1.0.1 (onvizit_protocols.harm_words): the relative's table while a relative holds
+                # the device (a proxy visit not handed over, or the parent answering in a child pack), the
+                # patient's own otherwise; one event per item (the first). Verifier finding (addendum 6):
+                # a matched harm statement is NEVER dropped. When the logged table disagrees with the
+                # engine's reading of who holds the device it is latched all the same (the RED of the item
+                # is the same whichever table matched) and marked ``informant_mismatch`` for the audit; a
+                # rejection here would be a 409 at the booth and the RED would be lost with the turn.
+                relative = (acc.proxy and acc.handover != "open") or acc.answerer == "parent"
+                if acc.department is None:
+                    self._reject(acc, e, "harm_words_informant")
+                elif e.item_id in acc.harm_told:
+                    self._reject(acc, e, "harm_words_repeat")
+                else:
+                    acc.harm_told[e.item_id] = {
+                        "table": e.table,
+                        "text_ref": e.text_ref,
+                        "seq": e.seq,
+                        "at": e.at,
+                    }
+                    if (e.table == "proxy_selfharm") != relative:
+                        acc.harm_told[e.item_id]["informant_mismatch"] = True
+            case ev.HandoverReturned():
+                if acc.handover != "open" or any(
+                    i not in acc.answers and i not in acc.skipped for i in acc.handover_items
+                ):
+                    self._reject(acc, e, "handover_not_open")
+                else:
+                    acc.handover = "returned"
             case ev.StoryDecided():
                 if acc.flow != 2 or not (acc.extraction_done and acc.frontier_stop) or self._pending(acc):
                     self._reject(acc, e, "story_not_ready")
@@ -1011,6 +1166,7 @@ class SessionEngine:
                     self._reject(acc, e, "unknown_department")
                 else:
                     acc.department = code
+                    acc.male_items = pregnancy_items(self.registry.pack(code))
             case ev.ModeSet():
                 if e.mode in _MODES:
                     acc.mode = e.mode
@@ -1068,14 +1224,21 @@ class SessionEngine:
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
                 for n, f in enumerate(e.facts):
+                    if self._sex_gate_drop(acc, pack, e, n, f, ref):
+                        continue
                     if pack.is_derived(f.item_id):
                         self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
-                    elif f.item_id in RED_CORE_ONLY_ITEMS:
+                    elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                         # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                        # Pack revision 47: asked directly only.
                         self._drop_fact(acc, e, n, "fact_dropped")
+                    elif acc.proxy and f.item_id in PATIENT_ONLY_ITEMS:
+                        # C-FLOW v1.0.1 (handover): a relative's words never tell a patient-only item (no
+                        # told card, check or re-ask on the relative's screens); the patient is asked.
+                        self._drop_fact(acc, e, n, "patient_only")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
-                        fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                        fact = _Fact(f.item_id, f.value, spans, ref, voice, told_part=f.told_part)
                         fact.related = self._story_related(acc, pack, e, n, f)
                         head = next(
                             (
@@ -1165,13 +1328,18 @@ class SessionEngine:
                     self._reject(acc, e, "related_dropped")
             case ev.QuestionPresented():
                 assert pack is not None
-                if e.item_id in pack.items:
+                if e.item_id in pack.items and is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never put to a man
+                elif e.item_id in pack.items:
                     acc.presented.append({"item_id": e.item_id, "chosen_by": e.chosen_by})
                     acc.open_presentation = e.item_id
                 else:
                     self._reject(acc, e, "unknown_item")
             case ev.AnswerRecorded():
                 assert pack is not None
+                if is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never answered for a man
+                    return
                 self._answer(acc, pack, e)
             case ev.ItemCovered():
                 assert pack is not None
@@ -1198,7 +1366,9 @@ class SessionEngine:
                     self._reject(acc, e, "not_pending")
             case ev.SummaryEdited():
                 assert pack is not None
-                if self._value_ok(pack, e.item_id, e.value):
+                if is_male(acc.answers) and e.item_id in pregnancy_items(pack):
+                    self._reject(acc, e, "male_patient")  # owner bug 2026-12-26: never recorded for a man
+                elif self._value_ok(pack, e.item_id, e.value):
                     self._record(
                         acc, e.item_id, e.value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "edit"
                     )
@@ -1340,16 +1510,39 @@ class SessionEngine:
             # Owner decision 203: the answer is the told value a pending told fact of the item holds (the
             # question put as the told check, "Evet"; or a told red flag asked again as itself).
             told = self._told_same(acc, e.item_id, e.value)
+            # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told («… 20
+            # dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?») states that part and asks the
+            # rest; whatever the answer, the told part stands, recorded from the story's own words (its
+            # derived values). Every answer to it, a corrected one too: recording the item again clears its
+            # derived values (verifier D1), so the told part is recorded again from the story's fact.
+            parted = next(
+                (f for f in acc.facts.values() if f.item_id == e.item_id and f.told_part and f.related),
+                None,
+            )
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if parted is not None:
+                for item_id, value in parted.related:
+                    self._record(acc, item_id, value, self._span_evidence(parted), "narrative")
+                if parted.told_part == "restated":
+                    self._drop_orphaned_follow_ups(acc, {e.item_id})
+                    if e.value != "yes":
+                        # Verifier (criterion 4): what the same reply told under the pregnancy ("26 haftalık")
+                        # is set aside on a «Hayır» or «Bilmiyorum»: never checked next to a pregnancy denied.
+                        self._set_aside_told_under(acc, self.registry.pack(acc.department), parted)
             if e.list_denied is not None:
                 acc.list_denied.add(e.item_id)  # C-MED re-ask ruling: a list's denial, not this question's
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:
                 self._mark_confirmed(acc, e.item_id, e.value, "told_check", e.seq)
-            if e.check and not (told and not e.uncertain):
+            if (
+                e.check
+                and not (told and not e.uncertain)
+                and not (acc.proxy and e.item_id in PATIENT_ONLY_ITEMS)
+            ):
                 # Owner decision 203: a told value the patient has just confirmed at its check is not put
-                # to them again in the end check; a hedged reply ("evet galiba") still is.
+                # to them again in the end check; a hedged reply ("evet galiba") still is. C-FLOW v1.0.1:
+                # never a patient-only answer in a proxy visit's end check (the relative holds the device).
                 self._answer_check(acc, e)
             if core:
                 acc.core_asked.append(e.item_id)
@@ -1645,6 +1838,8 @@ class SessionEngine:
             if item is None or not self._value_ok(pack, f.item_id, f.value) or _special(f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
                 continue
+            if self._sex_gate_drop(acc, pack, e, n, f):
+                continue
             head = next(
                 (h for h in acc.facts.values() if h.item_id == f.item_id and h.status == "pending"), None
             )
@@ -1816,11 +2011,18 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif self._sex_gate_drop(acc, pack, e, n, f):
+                pass
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
-            elif f.item_id in RED_CORE_ONLY_ITEMS:
+            elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif acc.proxy and f.item_id in PATIENT_ONLY_ITEMS:
+                # C-FLOW v1.0.1 (handover): a relative's words never tell a patient-only item (no told
+                # card, check or re-ask on the relative's screens); the patient is asked on the device.
+                self._drop_fact(acc, e, n, "patient_only")
             elif f.retold:
                 # C-MED re-ask ruling: asked again, or the words kept for staff; a retold fact is never
                 # refused (the booth's turn never fails on it): one the engine does not take is let go.
@@ -1829,6 +2031,8 @@ class SessionEngine:
                 self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
                 self._drop_fact(acc, e, n, "item_presented")
+            elif f.told_part == "restated":
+                self._restated(acc, pack, e, n, f, ref)
             elif f.appends and (item.kind not in _APPENDABLE or f.item_id not in acc.answers):
                 self._drop_fact(acc, e, n, "nothing_to_append")
             elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
@@ -1843,6 +2047,90 @@ class SessionEngine:
                 acc.facts[f.fact_id] = _Fact(
                     f.item_id, f.value, spans, ref, voice, origin="reply", appends=f.appends
                 )
+
+    @staticmethod
+    def _set_aside_told_under(acc: _Acc, pack: CompiledPack, parted: _Fact) -> None:
+        """Finding 12: the pending facts of the reply that stated the pregnancy (same text) whose item is not
+        open now (``gestation_weeks`` after a «Hayır») are set aside (``retracted``), so neither the end check
+        nor the summary shows them."""
+        modules, items = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        for f in acc.facts.values():
+            if f.status != "pending" or f.text_ref != parted.text_ref or f.item_id not in pack.items:
+                continue
+            module = pack.items[f.item_id].module
+            if module is not None and module not in modules and f.item_id not in items:
+                f.status = "retracted"
+
+    def _restated(
+        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, n: int, f: Any, ref: str
+    ) -> None:
+        """Finding 12 (C-MED ruling (c)): a reply states what the patient answered "no" to ("Hamileyim, 26
+        haftalığım" after "Hayır" to the pregnancy question). Its staff line (``Fact.related``: the derived
+        item that the item was denied and then stated, with the patient's words) is recorded whatever comes
+        next. The first time in the visit the answer is taken back and the item is put again at once as a
+        check of what was said (``told_part`` "restated": «Hamile olduğunuzu söylediniz…»): "Evet" is the
+        stated value, "Hayır" keeps "no", "Bilmiyorum" is unknown. A later statement is the staff line only.
+        Never triage of its own: the item's answer decides, as before (P2).
+
+        C-MED (gate of e712bc1ff): every statement keeps its words for staff, whose line the API joins
+        («1. kez: "…"; 2. kez: "…"»): a later one, one after RED (nothing is asked again: RED is latched)
+        record the staff line only. Owner rulings of 2026-12-26: a woman's statement while the item is outside
+        its age gate (a woman of 15 or 70) is a plain told fact, checked at the end, whose "yes" opens the
+        obstetric red flags (the API sends it so; this branch keeps it for a restated fact); a man's never
+        gets here (:meth:`_sex_gate_drop`)."""
+        related = [(r.item_id, r.value) for r in f.related if r.item_id in pack.items]
+        answered = acc.answers.get(f.item_id, {}).get("value")
+        modules, opened = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        module = pack.items[f.item_id].module
+        outside = (
+            answered is None
+            and f.item_id not in acc.skipped
+            and module is not None
+            and module not in modules
+            and f.item_id not in opened
+        )
+        if outside:
+            # Owner ruling of 2026-12-26: a woman's own pregnancy statement opens the obstetric red flags at
+            # any age (a man's never reaches here: :meth:`_sex_gate_drop`). Outside the age gate it is a told
+            # fact like the story's: pending, its value opening the obstetric modules until her end check.
+            if f.fact_id in acc.facts:
+                self._drop_fact(acc, e, n, "duplicate_fact")
+                return
+            spans = [{"start": s.start, "end": s.end} for s in f.spans]
+            acc.facts[f.fact_id] = _Fact(f.item_id, f.value, spans, ref, e.source == "voice", origin="reply")
+            return
+        if not related or not (answered == "no" or f.item_id in acc.restated):
+            self._drop_fact(acc, e, n, "item_covered")
+            return
+        spans = [{"start": s.start, "end": s.end} for s in f.spans]
+        evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s['start']}-{s['end']}"} for s in spans]
+        reason = (
+            "restated_once" if f.item_id in acc.restated else "after_red" if acc.red is not None else None
+        )
+        if reason is not None:
+            # The staff line only (the API's value holds every statement so far): never asked again. The fact
+            # is no pending told fact, but it is not refused either (C-MED, pregnancy API tests on d69d20c81):
+            # the API leaves refused facts out of the event it stores (``BoothService._admitted_facts``), so a
+            # refusal here lost the staff line at the booth; kept, the stored event records it on replay.
+            for item_id, value in related:
+                self._record(acc, item_id, value, evidence, "narrative")
+            return
+        acc.restated.add(f.item_id)
+        # The follow-ups of the "no" stay until the check is answered (never asked twice on a second "no");
+        # the answer then drops those it no longer opens (``_answer``).
+        del acc.answers[f.item_id]
+        for item_id, value in related:
+            self._record(acc, item_id, value, evidence, "narrative")
+        acc.facts[f.fact_id] = _Fact(
+            f.item_id,
+            f.value,
+            spans,
+            ref,
+            e.source == "voice",
+            origin="reply",
+            told_part="restated",
+            related=related,
+        )
 
     @staticmethod
     def _retold_open(acc: _Acc, item_id: str, pack: CompiledPack | None = None) -> str | None:
@@ -2004,11 +2292,18 @@ class SessionEngine:
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif self._sex_gate_drop(acc, pack, e, n, f):
+                pass
             elif item.derived_from is not None:
                 self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
-            elif f.item_id in RED_CORE_ONLY_ITEMS:
+            elif f.item_id in RED_CORE_ONLY_ITEMS or f.item_id in ASKED_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                # Pack revision 47: asked directly only.
                 self._drop_fact(acc, e, n, "fact_dropped")
+            elif acc.proxy and f.item_id in PATIENT_ONLY_ITEMS:
+                # C-FLOW v1.0.1 (handover): a relative's words never tell a patient-only item (no told
+                # card, check or re-ask on the relative's screens); the patient is asked on the device.
+                self._drop_fact(acc, e, n, "patient_only")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
                 self._drop_fact(acc, e, n, "item_covered")
             elif f.item_id == acc.open_presentation:
@@ -2072,6 +2367,16 @@ class SessionEngine:
             # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
             # are asked and r_anticoag_head_strike fires with the told Coumadin.
             return False
+        if fact.item_id in VALUE_GATED_URGENT and fact.item_id in self.urgent_items(pack):
+            # Decision 218 (owner story «birkaç aydır»): a told onset is asked first only while its told
+            # value, with the other told values and the answers, can still complete a RED rule reading it (a
+            # few days ago with a told exertional pain); a told onset of months waits for the end check.
+            told = {**self._told_values(acc), **answers, fact.item_id: fact.value}
+            return any(
+                fact.item_id in (reads := set(_predicate_items(rule.when)))
+                and _may_hold(rule.when, told, reads - set(told)) is not False
+                for rule in pack.red_rules
+            )
         return fact.item_id in self.urgent_items(pack)
 
     def _red_partner_known(
@@ -2090,10 +2395,20 @@ class SessionEngine:
             for i, item in pack.items.items()
             if i != item_id and any(src in known for src in derived_sources(item))
         }
+        denied = self._told_denied(acc) if TOLD_DENIED_RED else {}
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
-            if item_id in reads and (reads - {item_id}) & known:
+            if item_id not in reads or not (reads - {item_id}) & known:
+                continue
+            # Decision 218: never a rule the confirmed answers already rule out (a "no" to the chest pain
+            # leaves r_cp_exertion_new nothing the told cp_trigger could complete). A TOLD_DENIED_RED rule
+            # is judged over the told values too: it reads the told «evet» in place of the «hayır».
+            if _may_hold(rule.when, answers, reads - set(answers)) is not False:
                 return True
+            if rule.id in TOLD_DENIED_RED_RULES:
+                told_view = {**answers, **{k: v for k, v in denied.items() if k in reads}}
+                if _may_hold(rule.when, told_view, reads - set(told_view)) is not False:
+                    return True
         return bool(_red_completing(pack, {**told, **answers}, [item_id]))
 
     def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
@@ -2270,7 +2585,9 @@ class SessionEngine:
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
-            waived=self._waived(acc),
+            # Owner bug 2026-12-26 (sex_gate): never to a man, nor while the story's told "erkek" waits for
+            # its check (answered "Kadın" there, they are asked).
+            waived=self._waived(acc) | (pregnancy_items(pack) if self._male_now(acc) else frozenset()),
             told=told,
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
             # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
@@ -2279,6 +2596,13 @@ class SessionEngine:
             told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
         )
         frontier = compute_frontier(pack, inp)
+        if sex_pending(pack, acc.answers, acc.skipped) and not self._male_now(acc):
+            held = pregnancy_items(pack)
+            if held & frozenset(frontier.candidates or frontier.askable):
+                # Owner bug 2026-12-26 (sex_gate): a pregnancy item (a told pregnancy, its red flags) is next
+                # while the sex is not known (the booth asks it): the sex is asked first, then the item.
+                inp = replace(inp, pinned=(inp.pinned - held) | {SEX_ITEM})
+                frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
         if (
             opened & frozenset(frontier.eligible)
@@ -2290,6 +2614,15 @@ class SessionEngine:
             # before the optional questions can be settled away. Planning only: never triage (P2).
             frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
         return frontier
+
+    @staticmethod
+    def _male_now(acc: _Acc) -> bool:
+        """The sex answer is "erkek", or it is not answered and the story told "erkek" (pending)."""
+        if SEX_ITEM in acc.answers:
+            return is_male(acc.answers)
+        return any(
+            f.item_id == SEX_ITEM and f.status == "pending" and f.value == "erkek" for f in acc.facts.values()
+        )
 
     @staticmethod
     def _closing_flags(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
@@ -2348,6 +2681,114 @@ class SessionEngine:
             }
         return frozenset(out)
 
+    @staticmethod
+    def _handover_frontier(acc: _Acc, frontier: Frontier) -> Frontier:
+        """C-FLOW v1.0.1 (``onvizit_protocols.handover``), proxy visits only. A patient-only item NEVER
+        reaches the relative's screen: while the device is with the patient only the handed-over items are
+        eligible, back to back; at every other point (before the handover, after it was declined or the
+        device came back) patient-only items are taken out of the follow-up order and the ranker's slice.
+        Before the handover one at the head of the order makes the handover screen due
+        (``acc.handover_due``); once the handover is settled, one that becomes due later is kept in
+        ``acc.handover_late`` (never asked on the device; the staff read the unasked line)."""
+        acc.handover_due = ()
+        if acc.language != "tr":
+            # C-MED ruling (i), 2026-12-29: the handover screen and its buttons are signed in Turkish only.
+            # In en/ar/ru the patient-only items go as in v1.0.0 (asked in the visit's order, the signed
+            # patient wording), and the staff read the Turkish unasked line for each of them.
+            for i in frontier.eligible:
+                if i in PATIENT_ONLY_ITEMS and i not in acc.handover_late:
+                    acc.handover_late.append(i)
+            return frontier
+        if acc.handover == "open":
+            left = tuple(i for i in acc.handover_items if i not in acc.answers and i not in acc.skipped)
+            if left:
+                return replace(frontier, eligible=left, candidates=left, stop=False)
+        if acc.handover is None:
+            if acc.red is None and frontier.eligible and frontier.eligible[0] in PATIENT_ONLY_ITEMS:
+                acc.handover_due = tuple(i for i in frontier.eligible if i in PATIENT_ONLY_ITEMS)
+        elif acc.handover in ("declined", "returned"):
+            for i in frontier.eligible:
+                if (
+                    i in PATIENT_ONLY_ITEMS
+                    and i not in acc.handover_items
+                    and i not in acc.answers
+                    and i not in acc.handover_late
+                ):
+                    acc.handover_late.append(i)
+        eligible = tuple(i for i in frontier.eligible if i not in PATIENT_ONLY_ITEMS)
+        candidates = tuple(i for i in frontier.candidates if i not in PATIENT_ONLY_ITEMS)
+        if eligible == frontier.eligible and candidates == frontier.candidates:
+            return frontier
+        stop = frontier.stop or (not eligible and not acc.handover_due)
+        return replace(frontier, eligible=eligible, candidates=candidates, stop=stop)
+
+    def _latch_harm(self, acc: _Acc, pack: CompiledPack) -> None:
+        """C-FLOW v1.0.1 (``onvizit_protocols.harm_words``): a logged ``harm_words_told`` is RED with its
+        item's signed red rule and script (``RED_OF``), in every department: flow 1 latches ``acc.red``
+        (the first; the script from the item's own pack when this pack lacks it), flow 2 marks the rule.
+        Latched: a later «Hayır» or a declined handover clears nothing."""
+        for item_id, told in acc.harm_told.items():
+            rule_id, script_id, source = HARM_RED_OF[item_id]
+            if acc.flow == 2:
+                if rule_id not in acc.red_marks:
+                    label = self.registry.pack(source).items[item_id].label_tr
+                    if item_id in pack.items:
+                        label = pack.items[item_id].label_tr
+                    acc.red_marks[rule_id] = {
+                        "at": told["at"],
+                        "seq": told["seq"],
+                        "items": [item_id],
+                        "label_tr": label,
+                    }
+            elif acc.red is None:
+                acc.red = (rule_id, script_id)
+                acc.red_at, acc.red_seq = told["at"], told["seq"]
+                acc.red_pack = None if script_id in pack.red_scripts else source
+
+    def _harm_view(self, acc: _Acc) -> list[dict[str, Any]]:
+        out = []
+        for item_id, told in sorted(acc.harm_told.items(), key=lambda kv: kv[1]["seq"]):
+            rule_id, _, source = HARM_RED_OF[item_id]
+            pack = self.registry.pack(acc.department) if acc.department else None
+            if pack is None or item_id not in pack.items:
+                pack = self.registry.pack(source)
+            out.append(
+                {
+                    "item_id": item_id,
+                    "table": told["table"],
+                    "text_ref": told["text_ref"],
+                    "rule_id": rule_id,
+                    "label_tr": pack.items[item_id].label_tr,
+                    "seq": told["seq"],
+                }
+                | ({"informant_mismatch": True} if told.get("informant_mismatch") else {})
+            )
+        return out
+
+    @staticmethod
+    def _handover_view(acc: _Acc, screen: str) -> dict[str, Any] | None:
+        """``EngineState.handover`` (C-FLOW v1.0.1): None in every visit that never reached a handover."""
+        if not acc.proxy or (acc.handover is None and screen != "handover" and not acc.handover_late):
+            return None
+        view: dict[str, Any] = {
+            "state": acc.handover,
+            "unasked": [*(acc.handover_items if acc.handover == "declined" else ()), *acc.handover_late],
+        }
+        if screen == "handover":
+            view |= {
+                "item_ids": list(acc.handover_due),
+                "text_tr": HANDOVER_TEXT_TR,
+                "accept_tr": HANDOVER_ACCEPT_TR,
+                "decline_tr": HANDOVER_DECLINE_TR,
+            }
+        elif screen == "handover_return":
+            view |= {"item_ids": list(acc.handover_items), "text_tr": HANDOVER_RETURN_TR}
+        return view
+
+    @staticmethod
+    def _handover_left(acc: _Acc) -> tuple[str, ...]:
+        return tuple(i for i in acc.handover_items if i not in acc.answers and i not in acc.skipped)
+
     def _panel_upcoming(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> list[str]:
         """The panel's "still to ask" items (``EngineState.panel_upcoming``). While the story is open
         and has pending facts, the askable set of a preview frontier those facts plan, so the panel
@@ -2356,8 +2797,13 @@ class SessionEngine:
         if pack is None or frontier is None or acc.red is not None:
             return []
         if acc.extraction_done or not self._pending(acc):
-            return list(frontier.askable)
-        return list(self._frontier(acc, pack, preview=True).askable)
+            upcoming = list(frontier.askable)
+        else:
+            upcoming = list(self._frontier(acc, pack, preview=True).askable)
+        if acc.proxy:
+            # C-FLOW v1.0.1 (handover): the relative's panel never names a patient-only item.
+            upcoming = [i for i in upcoming if i not in PATIENT_ONLY_ITEMS]
+        return upcoming
 
     @staticmethod
     def _told_denied(acc: _Acc) -> dict[str, Any]:
@@ -2547,9 +2993,13 @@ class SessionEngine:
         elif acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
             acc.red_at, acc.red_seq = acc.last_at, acc.last_seq  # the event that decided RED
+        if acc.harm_told:
+            self._latch_harm(acc, pack)
         if acc.retold and acc.red is not None:
             self._settle_retold(acc)  # C-MED: a re-ask still waiting when RED arose (reason ``red``)
         frontier = self._frontier(acc, pack)
+        if acc.proxy:
+            frontier = self._handover_frontier(acc, frontier)
         acc.frontier_stop = frontier.stop
         questioning_done = self._questioning_done(acc, frontier)
         if acc.stop_at is None and (acc.red is not None or questioning_done):
@@ -2580,10 +3030,13 @@ class SessionEngine:
 
     @staticmethod
     def _pending(acc: _Acc, origin: str | None = None) -> list[str]:
+        # Owner bug 2026-12-26: while the story's told "erkek" waits for its check, a told pregnancy item is
+        # not checked beside it (confirmed "erkek", it is set aside; corrected, it is checked after).
+        held = acc.male_items if SessionEngine._male_now(acc) else frozenset()
         return [
             fid
             for fid, f in acc.facts.items()
-            if f.status == "pending" and (origin is None or f.origin == origin)
+            if f.status == "pending" and (origin is None or f.origin == origin) and f.item_id not in held
         ]
 
     def _questioning_done(self, acc: _Acc, frontier: Frontier) -> bool:
@@ -2614,8 +3067,12 @@ class SessionEngine:
             return "department"
         if not acc.extraction_done:
             return "narrative"
+        if acc.handover == "open" and not self._handover_left(acc):
+            return "handover_return"  # C-FLOW v1.0.1: the patient answered; the device goes back
         if acc.final_check and self._pending(acc):
             return "confirm"  # the end check, once begun, is finished before any question
+        if acc.handover_due and not frontier.stop:
+            return "handover"  # C-FLOW v1.0.1: the next question is the patient's own
         if not frontier.stop:
             return "question"  # narrative and reply facts wait (deferred) or are asked (urgent)
         if self._pending(acc):
@@ -2635,11 +3092,12 @@ class SessionEngine:
         return "done"
 
     def _summary_sections(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> list[dict[str, Any]]:
+        private = PATIENT_ONLY_ITEMS if acc.proxy else frozenset()
         summary = build_patient_summary(
             pack,
-            [i for i in frontier.active if i not in frontier.provisional_only],
-            acc.answers,
-            acc.skipped,
+            [i for i in frontier.active if i not in frontier.provisional_only and i not in private],
+            {k: v for k, v in acc.answers.items() if k not in private},
+            [i for i in acc.skipped if i not in private],
             acc.approved,
             "GREEN",
         )
@@ -2731,8 +3189,8 @@ class SessionEngine:
             )
         assert item_id is not None, "the question screen implies a non-empty frontier"
         item = pack.items[item_id]
-        text_key, clarified = self._text_key(acc, pack, item_id)
         loc = self._localized(pack.department_code, acc.language)
+        text_key, clarified = self._text_key(acc, pack, item_id, loc)
         told = self._told(acc, pack, item_id, loc)
         # RB-47: the one place a wording is picked for who answers. With no answerer chosen this is the
         # signed wording, byte for byte.
@@ -2848,7 +3306,9 @@ class SessionEngine:
         return text if text in SIGNED_TR else None  # only the signed table's words (C-MED gate 3f.2e)
 
     @staticmethod
-    def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:
+    def _text_key(
+        acc: _Acc, pack: CompiledPack, item_id: str, loc: LocalizedPack | None = None
+    ) -> tuple[str, bool]:
         """The clip key of the wording to show and whether it is a rephrasing ("Anlamadım").
 
         Pack revision 15: the first "not understood" shows the plain-language wording
@@ -2865,10 +3325,13 @@ class SessionEngine:
             if simple and (times == 1 or not clarify):
                 return f"item:{item_id}:simple", True
             return f"clarify:{item_id}", True
-        if acc.proxy and f"item:{item_id}:proxy" in pack.clips:
+        clips = pack.clips if loc is None else loc.clips
+        if acc.proxy and f"item:{item_id}:proxy" in clips:
             # Pack revision 20 (sign-off item 7): a relative types for the patient: the signed
             # third-person wording of the same question ("Hastanın yaşı kaç?"). Pack revision 23: before
             # a variant, which addresses the patient ("Anne ya da babanızda …"; none has a relative's form).
+            # C-MED ruling (i), 2026-12-29: only where the session language has that wording signed; else
+            # the signed patient wording of that language, as in v1.0.0.
             return f"item:{item_id}:proxy", False
         answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
         for n, variant in enumerate(pack.variants.get(item_id, ())):
@@ -2898,6 +3361,10 @@ class SessionEngine:
         own = self._told_wording(item, told, loc, acc)
         if own is not None:
             return own
+        if told.get("part"):
+            # Finding 13: the generic check would show the item's whole label ("Dinlenirken 20 dakikadan uzun
+            # göğüs ağrısı: Evet"), the untold part too: no check, the signed question is asked.
+            return None
         directory = getattr(self.registry, "phrases_dir", None)
         if directory is None:
             return None
@@ -2926,6 +3393,13 @@ class SessionEngine:
         keys = [f"item:{item.id}:told"]
         if acc is not None and acc.proxy:
             keys.insert(0, f"item:{item.id}:told_proxy")
+        part = told.get("part")
+        if part:
+            # C-SIM verify-5 finding 13 (C-MED ruling (a)): the story told only this part ("yarım saattir",
+            # no word of rest): the check states that part and asks the other ("… 20 dakikadan uzun
+            # sürdüğünü söylediniz. Dinlenirken mi başladı?"). Without that wording no check claims the
+            # untold part: the signed question is asked.
+            keys = [f"{k}_{part}" for k in keys]
         clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
         return None if clip is None else clip.text
 
@@ -2963,6 +3437,8 @@ class SessionEngine:
             # Pack revision 10 (F7): "Evet" to the check answers with this value; "Hayır" asks the question.
             "value": fact.value,
             "fact_id": fact_id,
+            # Finding 13: the story told only this part of the item (null: all of it).
+            "part": fact.told_part,
         }
 
     def _project(
@@ -2997,14 +3473,17 @@ class SessionEngine:
             if acc.red is not None:
                 level = "RED"
                 fired = list(dict.fromkeys([acc.red[0], *fired]))
-                loc = self._localized(pack.department_code, acc.language)
+                # C-FLOW v1.0.1: a RED from words (harm_words) in a pack without the item shows the signed
+                # script of the item's own pack.
+                script_pack = self.registry.pack(acc.red_pack) if acc.red_pack else pack
+                loc = self._localized(script_pack.department_code, acc.language)
                 clip = loc.clips[f"red:{acc.red[1]}"]
                 red = {
                     "script_id": acc.red[1],
                     "language": loc.language,
                     "text_tr": clip.text,  # shown and spoken to the patient, session language
                     "clip_sha256": clip.sha256,
-                    "staff_text_tr": pack.red_scripts[acc.red[1]],  # Turkish, for staff
+                    "staff_text_tr": script_pack.red_scripts[acc.red[1]],  # Turkish, for staff
                 }
             triage = {"level": level, "rules_fired": fired, "yellow_review": list(result.yellow_review)}
             if acc.flow == 2:
@@ -3115,6 +3594,8 @@ class SessionEngine:
             flow=acc.flow,
             red_marks=[
                 {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
+                # C-FLOW v1.0.1: a RED from words carries its item's signed label (harm_words).
+                | ({"label_tr": mark["label_tr"]} if "label_tr" in mark else {})
                 for rule_id, mark in acc.red_marks.items()
             ],
             unknown_marks=[
@@ -3146,6 +3627,8 @@ class SessionEngine:
             ),
             answerer=acc.answerer,
             answerer_log=[dict(row) for row in acc.answerer_log],
+            handover=self._handover_view(acc, screen),
+            harm_words=self._harm_view(acc),
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
@@ -3397,11 +3880,13 @@ class SessionEngine:
         answer; the summary screen itself comes only once nothing is pending. ``lists``: the entries
         recorded with list answers, read from the vault by the API, for the story brief's medicines."""
         pack = self._pack(state)
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): the relative's summary never shows a patient-only item.
+        private = handover_private(state.informant)
         return build_patient_summary(
             pack,
-            [i for i in state.active_items if i not in state.provisional_items],
-            state.answers,
-            state.skipped,
+            [i for i in state.active_items if i not in state.provisional_items and i not in private],
+            {k: v for k, v in state.answers.items() if k not in private},
+            [i for i in state.skipped if i not in private],
             set(state.approved_sections),
             # The pod (flow 2) has no level (owner decision 145); its callers show the clinical
             # severity instead, so the text the summary picks for a level is never read there.
@@ -3455,10 +3940,12 @@ class SessionEngine:
         asking = question.get("item_id") if state.screen == "question" else None
         upcoming = state.askable if state.panel_upcoming is None else state.panel_upcoming
         not_needed, added = self._panel_marks(state, pack, asking, upcoming)
+        # C-FLOW v1.0.1 (onvizit_protocols.handover): the relative's panel never shows a patient-only item.
+        private = handover_private(state.informant)
         return build_collected(
             pack,
-            state.answers,
-            state.skipped,
+            {k: v for k, v in state.answers.items() if k not in private},
+            [i for i in state.skipped if i not in private],
             asking=asking,
             upcoming=upcoming,
             pending=state.pending_confirmations,

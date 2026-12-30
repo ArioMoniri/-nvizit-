@@ -23,10 +23,13 @@ from .compiler import ClipText, CompiledPack, PackCompileError, UnsignedValue, c
 from .dsl import PackSpec
 from .i18n import (
     LANGUAGES,
+    PENDING_PROXY_KEYS,
     TRANSLATED_LANGUAGES,
     LanguageStatus,
     LocalizedPack,
     PackTranslation,
+    PendingProxy,
+    load_pending_proxy,
     load_translation,
     localize,
     translation_problems,
@@ -76,6 +79,7 @@ class PackRegistry:
         packs: dict[str, CompiledPack],
         specs: dict[str, PackSpec] | None = None,
         translations: dict[str, dict[str, PackTranslation]] | None = None,
+        pending_proxy: PendingProxy = frozenset(),
     ) -> None:
         self._packs = dict(sorted(packs.items()))
         #: The signed packs as loaded; ``_packs`` holds them with the signed structure revisions applied.
@@ -84,6 +88,9 @@ class PackRegistry:
         self._specs = dict(specs or {})
         found = translations or {}
         self._translations = {lang: dict(found.get(lang, {})) for lang in TRANSLATED_LANGUAGES}
+        #: C-MED ruling (i): the relative's lines whose translation waits for sign-off
+        #: (content/packs/i18n_drafts/proxy.yaml).
+        self._pending_proxy = pending_proxy
         self._status = {lang: self._check_language(lang) for lang in LANGUAGES}
         self._signed_localized: dict[tuple[str, str], LocalizedPack] = {}
         self._localized: dict[tuple[str, str], LocalizedPack] = {}
@@ -143,7 +150,12 @@ class PackRegistry:
             packs[compiled.department_code] = compiled
         if not packs:
             raise PackCompileError(f"{directory}: no department packs found")
-        registry = cls(packs, specs, _load_translations(directory / "i18n"))
+        registry = cls(
+            packs,
+            specs,
+            _load_translations(directory / "i18n"),
+            load_pending_proxy(directory / "i18n_drafts" / "proxy.yaml"),
+        )
         # content/phrases beside content/packs: the signed booth phrases (the told-confirm template).
         registry.phrases_dir = directory.parent / "phrases"
         # content/overlays beside content/packs: parent and child wordings, gated on their sign-off.
@@ -174,6 +186,18 @@ class PackRegistry:
 
     def has(self, department: str) -> bool:
         return department in self._packs
+
+    def translation_pending(self, department: str, language: str, key: str) -> bool:
+        """C-MED ruling (i): whether clip ``key`` (``item:<id>:proxy`` / ``item:<id>:told_proxy``) of
+        ``department`` is a relative's line whose ``language`` translation waits for sign-off. Keyed by pack
+        as strictly as the completeness check: only an entry listed under one of the packs ``department`` is
+        built from (``source_pack_ids``: the department, ``common``, its ddx modules) counts. Such a key has
+        no clip in that language; the session shows the signed patient wording instead."""
+        parts = key.split(":")
+        if len(parts) != 3 or parts[0] != "item" or parts[2] not in PENDING_PROXY_KEYS:
+            return False
+        sources = self._packs[department].source_pack_ids
+        return any((language, pack_id, parts[1], parts[2]) in self._pending_proxy for pack_id in sources)
 
     def resolve(self, department: str) -> str | None:
         """The department code a session uses: the code itself, or the pack whose code or Turkish
@@ -242,7 +266,7 @@ class PackRegistry:
             if tr is None:
                 problems.append(f"{lang}/{pack_id}: no translation")
             else:
-                problems += translation_problems(spec, tr)
+                problems += translation_problems(spec, tr, self._pending_proxy)
         problems += [f"{lang}/{p}: no Turkish pack of that id" for p in sorted(set(found) - set(self._specs))]
         complete = not problems
         reviewed = complete and all(t.reviewed for t in found.values())

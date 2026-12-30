@@ -633,14 +633,18 @@ async def test_a_red_flag_told_in_the_story_is_asked_at_once_and_red_on_yes(
 # ── v4 of the site retest: the first option of every choice, and the planner's additions ─────────────────
 
 
-def first_option(seen: list[str], yes: frozenset[str] = frozenset()) -> acceptance.Answer:
+def first_option(
+    seen: list[str], yes: frozenset[str] = frozenset(), picks: dict[str, Any] | None = None
+) -> acceptance.Answer:
     """The retest's answer policy: "no" to every yes/no (``yes`` excepted), the first option of every
-    choice, the lowest number."""
+    choice, the lowest number; ``picks`` gives an item's answer instead."""
 
     def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
         seen.append(q["item_id"])
         if skip:
             return {**body_of(q, None), "skipped": True}
+        if picks and q["item_id"] in picks:
+            return body_of(q, picks[q["item_id"]])
         if q["kind"] == "yes_no":
             return body_of(q, "yes" if q["item_id"] in yes else "no")
         if q["kind"] in ("single_choice", "multi_choice"):
@@ -656,9 +660,10 @@ def first_option(seen: list[str], yes: frozenset[str] = frozenset()) -> acceptan
 async def test_v4_no_chest_pain_question_after_a_no(pod_factory, planner: bool) -> None:
     """Visit v4: kardiyoloji, "no" to chest pain, the first option of every choice. The planner (the
     model) had added the chest pain's timing, character and relief; they were asked after the "no", and
-    the timing's first option ("Yürürken ya da merdiven çıkarken") raised ``y_chest_pain_exertion``: the
-    projection was YELLOW with nothing in the row. A planner item whose module the confirmed answers shut
-    (directly, or through an opener that is shut itself) is never asked."""
+    the timing's first option ("Yürürken ya da merdiven çıkarken") raised ``y_chest_pain_exertion``
+    (retired in pack revision 44: no YELLOW, owner rule): the projection was YELLOW with nothing in the
+    row. A planner item whose module the confirmed answers shut (directly, or through an opener that is
+    shut itself) is never asked."""
     inference = PodInference(rank_status=503, rank_plan_status=503)
     if planner:
         inference.plan_items = ["cp_trigger", "cp_character", "cp_relief_rest"]
@@ -698,7 +703,9 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         (unknown_case, policy(unknown=t0), acceptance.COMPLAINT, "non_red"),
         (
             choice_case,
-            first_option([], yes=frozenset({"chest_pain_present"})),
+            # Decision 218: exertional chest pain begun today is RED; a months onset keeps this the non-red
+            # case.
+            first_option([], yes=frozenset({"chest_pain_present"}), picks={"onset": "months"}),
             "Göğsümde ağrı var.",
             "non_red",
         ),

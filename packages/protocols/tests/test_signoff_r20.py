@@ -760,9 +760,23 @@ def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegis
     family = {"siblings_sisters", "siblings_brothers", "children_any", "children_daughters", "children_sons"}
     family |= {"children_health", "children_health_list", "family_history", "family_history_detail"}
     # Pack revision 43 (test_urine_screen): the urine screen has the relative's wording too.
+    # C-FLOW v1.0.1 (C-MED drafts 2 and 4, owner 2026-12-29): the first-tier red flags of dahiliye's packs
+    # gained the relative's wording (texts pinned in test_v101_proxy_texts).
+    v101 = {
+        "allergy_hives",
+        "sudden_face_swelling",
+        "breathless_at_rest",
+        "coughing_blood",
+        "severe_bleeding",
+    }
+    v101 |= {"blood_vomit_stool", "abd_sudden_severe", "rapid_breathing", "abd_faint", "cp_abrupt_tearing"}
+    v101 |= {"ha_thunderclap", "ha_fever_stiff_neck"}
     assert (
         have
-        == common | {"red_core_anything_else", "low_urine", "fever_present", "urine_change_screen"} | family
+        == common
+        | {"red_core_anything_else", "low_urine", "fever_present", "urine_change_screen"}
+        | family
+        | v101
     )
     for name in ("common", "dahiliye", "endokrinoloji", "ortopedi", "uroloji"):
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")

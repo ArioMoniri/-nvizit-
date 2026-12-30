@@ -222,7 +222,10 @@ async def test_an_illness_clause_never_tells_an_operation_sim_r27_n10(
         sid = await at_narrative(client, staff_headers, dept=dept)
         inference.extract_facts = []
         n = (await say(client, sid, text=story)).json()["narrative"]
-        assert n["follow_prompt"]["n"] == 1
+        # Owner final on the 218 side effects (CI 51944787337 finding 6): prompt 1 covers the onset, a
+        # RED-rule input in kardiyoloji since decision 218, so the signed exclusion keeps it out there; the
+        # onset is asked by tap. The patient's next words are then more of the story.
+        assert (n["follow_prompt"] or {}).get("n") == (None if dept == "kardiyoloji" else 1)
         state = (await say(client, sid, text=first, done=True)).json()
         state, asked = await _answer_until_story(client, sid, state, registry)
         assert state["narrative"]["follow_prompt"]["n"] == 2
@@ -311,3 +314,26 @@ async def test_a_told_verbal_severity_is_read_back_with_the_number_question_sim_
     finally:
         await app.state.services.db_engine.dispose()
         await net.aclose()
+
+
+async def test_kardiyoloji_asks_the_onset_and_severity_by_their_own_questions_without_prompt_1(
+    shipped_app, staff_headers, inference
+):
+    """Owner final (CI 51944787337 finding 6): with prompt 1 excluded in kardiyoloji (decision 218 made the
+    onset a RED-rule input), nothing covers the onset or the severity in the story, so each is asked by its
+    own question (never told, never skipped)."""
+    registry = shipped_app.state.services.registry
+    async with client_for(shipped_app) as client:
+        sid = await at_narrative(client, staff_headers, dept="kardiyoloji")
+        inference.extract_facts = []
+        n = (await say(client, sid, text="son zamanlarda çarpıntım oluyor")).json()["narrative"]
+        assert n["follow_prompt"] is None
+        state = (await say(client, sid, text="Başka yok.", done=True)).json()
+        questions: dict[str, dict] = {}
+        for _ in range(3):
+            state, asked = await _answer_until_story(client, sid, state, registry)
+            questions |= {i: {} for i in asked}
+            if state["screen"] != "narrative":
+                break
+            state = (await say(client, sid, text="Başka yok.", done=True)).json()
+        assert {"onset", "severity"} <= set(questions), sorted(questions)

@@ -5,10 +5,17 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner signed 2026-12-26 via the orchestrator):
+# the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
+# decision 144 (to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: a9556f6522ec04846af18e1db857be4f39c11e2d9a234eb54bf7c13f23ae89e8
+source_sha256: b8e9a3dbf485df639ec535c378319dafc7a009acafebeef831a9e90de3582690
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: أمراض القلب
@@ -23,15 +30,22 @@ modules:
   weight_gain_detail: "زيادة الوزن في وقت قصير"
   chest_pain: ألم الصدر
   cp_exertion: ألم الصدر
+  cp_exertion_20min_detail: "ألم الصدر"
+  cp_exertion_recent_detail: "ألم الصدر"
   cp_breathless_detail: ألم الصدر
   palpitation_detail: الخفقان
   hf_detail: "ضيق التنفّس والتورّم"
 items:
+  cp_told_20min:
+    label: "ألم صدر لأكثر من عشرين دقيقة ذُكر في الوصف"
+    text: "هل استمر ألم الصدر أكثر من عشرين دقيقة؟"
   cp_rest_20min:
     label: ألم صدر أثناء الراحة لأكثر من عشرين دقيقة
     text: هل بدأ ألم الصدر وأنتم في راحة واستمر أكثر من عشرين دقيقة؟
     told: "ذكرتم أن ألم الصدر بدأ وأنتم في راحة واستمر أكثر من عشرين دقيقة. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن ألم الصدر لدى المريض بدأ وهو في راحة واستمر أكثر من عشرين دقيقة. هل هذا صحيح؟"
+    told_duration: "ذكرتم أن ألم الصدر استمر أكثر من عشرين دقيقة. هل بدأ وأنتم في راحة؟"
+    told_proxy_duration: "ذكرتم أن ألم الصدر لدى المريض استمر أكثر من عشرين دقيقة. هل بدأ وهو في راحة؟"
     help: فكّروا في ألم بدأ وأنتم جالسون أو مستلقون ولم يزُل.
     clarify: هل أصابكم ألم في الصدر بدأ وأنتم دون حركة واستمر أكثر من عشرين دقيقة؟
   cp_cold_sweat:
@@ -68,6 +82,20 @@ items:
     label: مدة ألم الصدر
     text: عندما يأتي ألم الصدر، كم دقيقة يستمر عادةً؟
     unit: دقيقة
+  cp_exertion_20min:
+    label: "ألم صدر بدأ مع الجهد ولم يزل خلال عشرين دقيقة من الراحة"
+    text: "هل استمر ألم الصدر الذي بدأ أثناء المشي أو صعود الدرج أكثر من عشرين دقيقة رغم توقفكم وراحتكم؟"
+    proxy: "هل استمر ألم الصدر لدى المريض الذي بدأ أثناء المشي أو صعود الدرج أكثر من عشرين دقيقة رغم توقفه وراحته؟"
+    told: "بحسب ما ذكرتم، استمر ألم الصدر الذي بدأ أثناء المشي أو صعود الدرج أكثر من عشرين دقيقة رغم توقفكم وراحتكم. هل هذا صحيح؟"
+    told_proxy: "بحسب ما ذكرتم، استمر ألم الصدر لدى المريض الذي بدأ أثناء المشي أو صعود الدرج أكثر من عشرين دقيقة رغم توقفه وراحته. هل هذا صحيح؟"
+  cp_exertion_lt2wk:
+    label: "ألم مع الجهد منذ أقل من أسبوعين"
+    text: "هل بدأ هذا الألم منذ أقل من أسبوعين؟"
+    proxy: "هل بدأ ألم المريض منذ أقل من أسبوعين؟"
+  cp_exertion_ongoing:
+    label: "ألم مع الجهد ما زال يحدث في الأيام الأخيرة"
+    text: "هل ما زال هذا الألم يحدث في الأيام الأخيرة؟"
+    proxy: "هل ما زال ألم المريض يحدث في الأيام الأخيرة؟"
   cp_relief_rest:
     label: ألم صدر يزول بالراحة
     text: عندما تتوقفون وترتاحون، هل يزول ألم صدركم خلال بضع دقائق؟

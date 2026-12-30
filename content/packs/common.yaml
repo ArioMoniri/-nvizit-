@@ -44,10 +44,13 @@
 # The family block follows revision 33 (decision 151: `doctor_completes` here, asked only where a department's
 # `tier_overrides` asks it); revision 31's D6 tier (T2) is kept on the sister, brother and children counts, which
 # only matters where a department asks them without naming a tier. No wording changed.
+# C-FLOW v1.0.1 proxy wording (owner "Sign as drafted", relayed by C-MED, 2026-12-29; C-MED drafts 1, 2 and 4):
+# the relative's question (`text_proxy_tr`) for the first-tier red flags that had none. No rule, order, option
+# or patient text changed.
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.19"
+version: "0.1.20"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -194,7 +197,34 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın şu anda hamile olma ihtimali var mı?"
+    # Finding 12 (C-MED ruling (c); owner signed 2026-12-26 via the orchestrator, SIGNOFF.md row 46): put once, at once, when a
+    # later reply states a pregnancy the patient answered "no" to ("Hamileyim, 26 haftalığım").
+    text_told_restated_tr: "Hamile olduğunuzu söylediniz. Şu anda hamile misiniz?"
+    text_told_restated_proxy_tr: "Hastanın hamile olduğunu söylediniz. Hasta şu anda hamile mi?"
     help_tr: "Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz."
+  # Finding 12 (C-MED ruling (c); owner signed 2026-12-26 via the orchestrator): never asked, staff only. A pregnancy answered
+  # "no" and stated in a later reply: the patient's words, recorded whatever the answer to the check («Önce
+  # gebeliği yok dedi, sonra belirtti»); it opens the obstetric red flags on a "Bilmiyorum" too.
+  - id: pregnancy_stated_later
+    kind: free_text
+    tier: T1
+    derived_from: pregnancy
+    staff_only: true
+    section: history
+    label_tr: "Gebeliği önce yok dedi, sonra belirtti"
+    text_tr: "Hamile olduğunuzu söylediniz mi?"
+  # C-MED (gate of e712bc1ff; wording pending the owner's re-signoff): never asked, staff only. Owner rulings
+  # of 2026-12-26: in a man's session (the appointment's sex or his answer "erkek") any words of a pregnancy,
+  # anyone's ("eşim hamile"), are kept here and open nothing; a woman's own statement opens the obstetric red
+  # flags at any age (a told fact, not this line).
+  - id: pregnancy_stated_outside
+    kind: free_text
+    tier: T1
+    derived_from: pregnancy
+    staff_only: true
+    section: history
+    label_tr: "Gebelikten söz etti; kayıtlı cinsiyeti erkek, gebelik soruları sorulmadı"
+    text_tr: "Hamile olduğunuzu söylediniz mi?"
   - id: allergies
     kind: yes_no
     tier: T0
@@ -280,6 +310,7 @@ items:
     section: warning_signs
     label_tr: "Şu anda kurdeşen"
     text_tr: "Şu anda vücudunuzda kurdeşen, yani kaşıntılı kabarıklıklar var mı?"
+    text_proxy_tr: "Şu anda hastanın vücudunda kurdeşen, yani kaşıntılı kabarıklıklar var mı?"
   - id: sudden_face_swelling
     kind: yes_no
     tier: T0
@@ -288,6 +319,7 @@ items:
     section: warning_signs
     label_tr: "Yüzde, dudakta veya dilde ani şişlik"
     text_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik var mı?"
+    text_proxy_tr: "Hastanın yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik var mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
@@ -299,6 +331,7 @@ items:
     section: warning_signs
     label_tr: "Dinlenirken ağır nefes darlığı"
     text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+    text_proxy_tr: "Hasta şu anda otururken bile nefes almakta çok zorlanıyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Şu anda otururken bile nefes almakta çok zorlandığınızı söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın şu anda otururken bile nefes almakta çok zorlandığını söylediniz. Doğru anladım mı?"
@@ -312,6 +345,7 @@ items:
     section: warning_signs
     label_tr: "Öksürükle kan gelmesi"
     text_tr: "Öksürürken ağzınızdan kan geldi mi?"
+    text_proxy_tr: "Hastanın öksürürken ağzından kan geldi mi?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Öksürürken ağzınızdan kan geldiğini söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın öksürürken ağzından kan geldiğini söylediniz. Doğru anladım mı?"
@@ -335,6 +369,7 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
+    text_proxy_tr: "Şu anda hastanın vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Şu anda vücudunuzun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Şu anda hastanın vücudunun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
@@ -1021,8 +1056,15 @@ triggers:
   - id: t_surgery_detail
     when: {item: previous_surgery, eq: "yes"}
     activate_modules: [surgery_detail]
+  # Finding 12 (C-MED ruling (c), rule 3): a pregnancy stated after a "no" opens the obstetric red flags on
+  # "Bilmiyorum" too (over-asking, never a hidden RED path).
   - id: t_obstetric
-    when: {item: pregnancy, eq: "yes"}
+    when:
+      any:
+        - {item: pregnancy, eq: "yes"}
+        - all:
+            - {item: pregnancy, eq: "unknown"}
+            - {item: pregnancy_stated_later, answered: true}
     activate_modules: [obstetric]
   # Revision 11 (ddx-depth): the onset number only when no number was said; menstrual questions for
   # a woman whose pregnancy is not known; LMP also when she is unsure; diabetes treatment; Rh-negative.

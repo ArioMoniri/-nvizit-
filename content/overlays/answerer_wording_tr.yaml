@@ -320,3 +320,18 @@ items:
     source_sha256: 42c907a491d19c4de7e819ccbf1b48c0c23cd5bf14eeb7dafe6f9defc1602c1f
     approved_sha256: 1aa51c25b477af3934d7def677832edb34d83b44262608ae162b6fe1f06b893a
     child_tr: "Yeşil renkli kustun mu ya da kusuyor musun?"
+  # C-FLOW v1.0.1 (C-MED draft 3, signed by the owner "Sign as drafted", relayed by C-MED, 2026-12-29; clinician
+  # role, recorded by role only): the child forms of three pediatric red flags. child_colour has none: it is always
+  # asked of the parent (answerer.PARENT_ONLY_ITEMS, the owner's option (a)). Turkish only (child mode is Turkish only).
+  child_face_swelling:
+    source_sha256: c989ff73e81ec4d4011c20d8a0950c17fd6ee93b24c977686f7525cd2e433045
+    approved_sha256: 2bc4ba22470ce1dcb276aaa469f73b0e57a058e32aee7b8f2a7bdd0ca7751f9e
+    child_tr: "Yüzün, dudakların ya da dilin birden şişti mi?"
+  child_testicular_pain:
+    source_sha256: 5d8dec0c88a8b587938d397f8e8c018508b2eaa08d62f1a768a535e73d4fb825
+    approved_sha256: 99979d8152a29677491aa87665e321a6239ac2adc3b49d4b61a3dec06e35f490
+    child_tr: "Pipinin altındaki torbada birden başlayan, çok kötü bir ağrı var mı?"
+  child_ingestion:
+    source_sha256: 6f2a7fc2790a5a261631f98ce6875e19068e93f846c6bd171232c5037df6ba75
+    approved_sha256: 4de0d185abaa905fbe6a14611c1182896f59cca601813c96449adcb03d3754e7
+    child_tr: "Bir ilaç, temizlik malzemesi gibi bir şey ya da küçük yuvarlak bir pil yuttun mu, ya da yutmuş olabilir misin?"

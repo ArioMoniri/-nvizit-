@@ -718,6 +718,7 @@ def content(
     degraded: Mapping[str, Any] | None = None,
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
+    attention_lines: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -737,7 +738,10 @@ def content(
     ``model_note`` (owner decision 207): the model's note that came after the template texts the patient
     approved, for staff, marked as model-written (:data:`MODEL_NOTE_LABEL`); present only when there is
     one. ``model_alerts``: the items a late story reading found once the patient could no longer be
-    asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
+    asked, one staff line each after the others (:func:`model_story_lines`); never a change to red.
+    ``attention_lines`` (C-FLOW v1.0.1): the proxy visit's «Dikkat» lines (``onvizit_protocols.handover``:
+    ``proxy_unasked_*``, ``proxy_unknown_*``), each ``{"rule_id", "item_ids", "text_tr"}``, after the
+    told-denied and re-ask lines and before the signed staff lines; never a change to red."""
     rows = list(rows)
     unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
@@ -774,10 +778,11 @@ def content(
                 "staff_lines": [
                     *told_denied_lines(told_denied_entries),
                     *retold_lines(retold_entries),
+                    *(dict(x) for x in attention_lines),
                     *(dict(x) for x in staff_lines),
                 ]
             }
-            if staff_lines or told_denied_entries or retold_lines(retold_entries)
+            if staff_lines or told_denied_entries or retold_lines(retold_entries) or attention_lines
             else {}
         ),
         # C-MED re-ask ruling: every red flag or gate answered «Hayır» that the patient's own words later

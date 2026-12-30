@@ -4,10 +4,14 @@
 # block is asked only where the department needs it (decision 151); no translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# Re-pinned to the C-FLOW v1.0.1 Turkish pack (the relative's Turkish wording, owner-signed 2026-12-29): no
+# translated line is new or changed. The relative's lines of v1.0.1 have no signed translation in this language, so a
+# relative's session shows the signed patient wording here, as in v1.0.0 (C-MED ruling (i), 2026-12-29); their AI
+# drafts are kept unwired in content/packs/i18n_drafts/proxy.yaml until the owner signs them.
 translation_version: 1
 pack_id: hematoloji
 language: en
-source_sha256: d18427523316eb5accf4db37500ffb1bab4d9eb4c477342e519a2edc757069cd
+source_sha256: eed72c1c4192548d437a7a5996864bcebfbb95181d3ea9727231fdde72f7cb24
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Haematology (Blood)

@@ -138,7 +138,10 @@ def test_gogus_hastaliklari_keeps_its_signed_nefesim_kesil_cue() -> None:
 def test_nothing_is_pending_and_no_pack_changed() -> None:
     text = _text()
     pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip()
-    assert pending.startswith("None.")
+    # Merged with proxy-child (revision 50, C-FLOW v1.0.1): Pending may hold other revisions' items
+    # (revisions 44 to 47, the relative's wording and its en/ar/ru drafts), never anything of revision 51.
+    assert pending.startswith("None.") or "revision 51" not in pending.lower()
+    assert all(f"content/decision/{name}.yaml" not in pending for name in R51_TABLE_HASHES)
     assert "UNSIGNED DRAFT" not in pending
     reg = PackRegistry.load(REPO_PACKS)
     section = _section()

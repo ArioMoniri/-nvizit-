@@ -25,8 +25,10 @@ from onvizit_protocols import PackRegistry, SessionEngine, previsit
 from onvizit_protocols.decision_model import parse_table, validate_table
 from onvizit_protocols.dsl import PackSpec
 from onvizit_protocols.frontier import red_rule_inputs
-from onvizit_protocols.i18n import load_translation, source_sha256, translation_problems
+from onvizit_protocols.i18n import load_pending_proxy, load_translation, source_sha256, translation_problems
 from onvizit_protocols.triage import evaluate
+
+PENDING = load_pending_proxy(REPO_PACKS / "i18n_drafts" / "proxy.yaml")
 
 REG = PackRegistry.load(REPO_PACKS)
 ENGINE = SessionEngine(REG)
@@ -79,7 +81,8 @@ def _flow2(answers: dict[str, Any]) -> Any:
 def test_each_rule_reads_the_signed_threshold_or_a_bilmiyorum_to_the_week() -> None:
     raw = _raw(DEPT)
     # 0.1.9: combined at integration with revision 33 (decision 160) on the hospital line, no wording change
-    assert raw["version"] == "0.1.9"
+    # 0.1.10: pack revision 45 (C-SIM verify-5 finding 10) asks the pre-eclampsia signs first, ordering only
+    assert raw["version"] == "0.1.10"
     text = (REPO_PACKS / f"{DEPT}.yaml").read_text(encoding="utf-8")
     assert "Pack revision 35" in text and "decision 158" in text
     rules = {r["id"]: r for r in raw["red_rules"]}
@@ -187,7 +190,8 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
         assert "Re-pinned to pack revision 35 (owner decision 158, 2026-12-23)" in raw, lang
         tr = load_translation(path)
         assert tr.source_sha256 == source_sha256(spec), lang
-        assert translation_problems(spec, tr) == [], lang
+        # C-MED ruling (i), 2026-12-29: the relative's lines listed as pending may be missing, nothing else.
+        assert translation_problems(spec, tr, PENDING) == [], lang
 
 
 def test_signoff_records_revision_35() -> None:

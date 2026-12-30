@@ -6,7 +6,7 @@ import { uploadIntake } from "@/lib/intake";
 import type { ConfirmedEntry, Department, Interpretation, Mode, Question, SttWord } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
 import type { ScreenProps } from "@/booth/types";
-import { candidateOf, confidentLocal, intentOf, isZeroToTen, localCandidates, readNumber, replyYesNo, isPlainYes, toldConfirm, valueLabel, type Intent } from "./answer";
+import { candidateOf, confidentLocal, intentOf, isZeroToTen, localCandidates, readNumber, replyYesNo, isPlainYes, isPartCheck, toldConfirm, valueLabel, type Intent } from "./answer";
 import { asksConfirm, chatReducer, deptName, factDecisions, factsReady, initialChat, type Ask, type Candidate, type Copy, type FactsCheck, type Phrases } from "./model";
 import type { Outgoing } from "./Composer";
 import { applyToText, displayName, toConfirmed, type EntryDraft } from "./entries";
@@ -554,7 +554,7 @@ export function useConversation(
         const absent = !!check && a.q.kind === "yes_no" && check.value === "no";
         const plainYes = !absent || isPlainYes(m.text, t, lang);
         if (check && local === "yes" && plainYes) return void submit(a.q, check.value, check.label, mode, false, m.text);
-        if (check && local === "no") return dispatch({ type: "confirmNo", q: a.q });
+        if (check && local === "no") return isPartCheck(a.q) ? void submit(a.q, "no", t.chat.no, mode, false, m.text) : dispatch({ type: "confirmNo", q: a.q });
         void interpret(a.q, m.text, mode, m.words, absent);
         return;
       }

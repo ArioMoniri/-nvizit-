@@ -33,7 +33,9 @@ from onvizit_protocols.understand import fall_only_denied, understand
 AFFECTED = {
     "uroloji": {"pain_score": "severity"},
     "pediatri": {"child_fever": "child_fever_max"},
-    "kardiyoloji": {"pain_present": "headache_present"},
+    # Decision 218: the exertional chest pain rules read the chest pain gate; no code derivation fills it
+    # (a pain item, never a derivation's source or target here), so it stays asked.
+    "kardiyoloji": {"pain_present": "headache_present", "chest_pain_present": "(none)"},
     "noroloji": {"diabetes": "chronic_illness"},
     "beyin_cerrahisi": {"diabetes": "chronic_illness"},
     "dahiliye": {"abd_vomiting": "dka_vomiting", "dka_vomiting": "abd_vomiting"},
@@ -90,6 +92,7 @@ def test_r1_a_signed_implication_naming_the_pair_may_fill_a_triage_input(repo: P
         ("uroloji", {"severity": 7, "pain_present": "yes"}, "pain_score"),
         ("pediatri", {"child_fever_max": 39.0}, "child_fever"),
         ("kardiyoloji", {"headache_present": "yes"}, "pain_present"),
+        ("kardiyoloji", {"pain_present": "yes", "pain_sites": ["gogus"]}, "chest_pain_present"),
         ("noroloji", {"chronic_illness": "no"}, "diabetes"),
         ("beyin_cerrahisi", {"chronic_illness": "no"}, "diabetes"),
         ("dahiliye", {"dka_vomiting": "no"}, "abd_vomiting"),
