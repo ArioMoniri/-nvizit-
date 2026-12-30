@@ -118,6 +118,22 @@ export function rowGap(boxes: readonly Span[], clear = ROW_CLEAR): Span | null {
 }
 
 /** Typing on a landscape screen: the keyboard sheet is up and the screen is wider than tall. */
+/**
+ * The width the open pill needs for one of its lines (the answer's words `.nh`, or the section's line `.sg-won`),
+ * as laid out: a copy of the island, open, at its natural width, off screen, the other line out of it.
+ */
+function lineWidth(c: HTMLElement, part: ".nh" | ".sg-won"): number {
+  const copy = c.cloneNode(true) as HTMLElement;
+  copy.classList.remove("is-compact", "is-on");
+  for (const o of copy.querySelectorAll<HTMLElement>(part === ".nh" ? ".sg-won" : ".nh")) o.style.display = "none";
+  for (const n of copy.querySelectorAll<HTMLElement>(".nb")) n.style.maxWidth = "none";
+  Object.assign(copy.style, { position: "fixed", left: "-9999px", top: "0", width: "max-content", maxWidth: "none", translate: "none", transform: "none", opacity: "0", pointerEvents: "none" });
+  c.parentElement?.appendChild(copy);
+  const w = copy.getBoundingClientRect().width;
+  copy.remove();
+  return w;
+}
+
 function typingLandscape(stage: HTMLElement | null) {
   return !!stage && stage.dataset.kb !== undefined && window.innerWidth > window.innerHeight;
 }
@@ -261,8 +277,9 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     // each line's own width: in the gap the pill fits the one it shows (owner: a pill that fits its words);
     // elsewhere it keeps one width, the widest (v1.0.0)
     const own = (n: HTMLElement | null) => Math.max(pill.w, icon + (n?.scrollWidth ?? 0) + pad);
-    const wNb = own(nb);
-    const wWon = momentN ? own(won) : 0;
+    // in the gap, each line measured as laid out (its words, gaps and padding); elsewhere as before
+    const wNb = gap !== null ? Math.max(pill.w, lineWidth(c, ".nh")) : own(nb);
+    const wWon = momentN ? (gap !== null ? Math.max(pill.w, lineWidth(c, ".sg-won")) : own(won)) : 0;
     const full = Math.max(wNb, wWon);
     const compact = !fits(full);
     if (compact) c.classList.add("is-compact");

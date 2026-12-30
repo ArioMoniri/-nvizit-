@@ -74,13 +74,14 @@ const read = (page: Page) =>
     const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
     const say = document.querySelector<HTMLElement>(".sg-say");
     // the full line's own width, whatever form shows: a copy of the island, open, unclamped, off screen
+    // (the line that shows: the section's line in a moment, else the answer's words; the other taken out of the copy)
     const copy = n.cloneNode(true) as HTMLElement;
-    copy.classList.remove("is-compact");
-    Object.assign(copy.style, { position: "fixed", left: "-9999px", top: "0", maxWidth: "none", width: "max-content", translate: "none", opacity: "0" });
+    copy.classList.remove("is-compact", "is-on");
+    for (const o of copy.querySelectorAll<HTMLElement>(n.dataset.tier ? ".nh" : ".sg-won")) o.style.display = "none";
+    for (const o of copy.querySelectorAll<HTMLElement>(".nb")) o.style.maxWidth = "none";
+    Object.assign(copy.style, { position: "fixed", left: "-9999px", top: "0", maxWidth: "none", width: "max-content", translate: "none", transform: "none", opacity: "0" });
     n.parentElement!.appendChild(copy);
-    const part = copy.querySelector<HTMLElement>(copy.dataset.tier ? ".sg-won" : ".nh");
-    const cs = getComputedStyle(copy);
-    const lineW = Math.round(Math.max(part?.scrollWidth ?? 0, ...[...(part?.children ?? [])].map((e) => (e as HTMLElement).scrollWidth)) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
+    const lineW = Math.round(copy.getBoundingClientRect().width);
     copy.remove();
     return {
       lineW,
@@ -164,7 +165,21 @@ for (const { size, lang, short } of CASES) {
           await page.touchscreen.tap(b2!.x + b2!.width / 2, b2!.y + b2!.height / 2);
         } else await page.getByRole("button", { name: TYPE_KEY[lang] }).first().dispatchEvent("click", undefined, { timeout: 10_000 });
       }
-      await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
+      // the row's widest free gap, as the island reads it (minus 8 px each side): logged when it does not stand there
+      const rowFree = () =>
+        page.evaluate((clear) => {
+          const bs = [...(document.querySelector(".sg-top")?.children ?? []), ...document.querySelectorAll(".vx-corner")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((b) => b.width > 0)
+            .map((b) => [Math.round(b.left), Math.round(b.right)] as const)
+            .sort((a, b) => a[0] - b[0]);
+          let best = 0;
+          for (let i = 1; i < bs.length; i++) best = Math.max(best, bs[i]![0] - Math.max(...bs.slice(0, i).map((b) => b[1])) - 2 * clear);
+          return { gap: best, boxes: bs };
+        }, CLEAR);
+      const inRow = await page.locator(".stg[data-isl-row]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
+      if (!inRow) console.log(`NOTCHROW-NOROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ ...(await rowFree()), island: await page.locator(".stg[data-island]").count() })}`);
+      expect(inRow, "the island in the row's free gap (else: not even the round mark fits; for the owner)").toBe(true);
       // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
       // the held moments below rewind the island to each point of its time, so they are not lost
       const early = await page.evaluate(() => {
@@ -181,6 +196,11 @@ for (const { size, lang, short } of CASES) {
       // The still (orchestrator: the owner sees the question unmoved): the island held open at the middle of its
       // time while her words settle on the second question, at full opacity and with nothing of hers still moving.
       await hold(page, 0.5);
+      const shot = `${SHOTS}/${size.width}x${size.height}-${lang}${short ? "-short" : ""}.png`;
+      mkdirSync(SHOTS, { recursive: true });
+      // first the open island as it is now (kept if it has gone before the question settles: a plain answer's time is short)
+      const open = await read(page);
+      await page.screenshot({ path: shot });
       const t0 = Date.now();
       await page.waitForFunction(
         (q) => {
@@ -196,15 +216,16 @@ for (const { size, lang, short } of CASES) {
         { timeout: 8_000, polling: 50 },
       );
       await page.waitForTimeout(120);
-      const still = await read(page);
-      mkdirSync(SHOTS, { recursive: true });
-      await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}${short ? "-short" : ""}.png` });
+      const settled = await read(page);
+      const stillAt = settled.row && settled.shows ? "settled" : "open";
+      if (stillAt === "settled") await page.screenshot({ path: shot });
+      const still = stillAt === "settled" ? settled : open;
       const stillMs = Date.now() - t0;
       await hold(page, null);
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillMs, still, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
       // holds at which the question was already showing at the hold before
       const seenQ = new Set<string>();
       const fs = Object.keys(at);
@@ -222,8 +243,10 @@ for (const { size, lang, short } of CASES) {
       }
       // the still: the island out in the gap, the question settled, whole and where it stays
       expect(still.row && still.shows, "still: the island out in the gap").toBe(true);
-      expect(still.hidden, "still: the question whole").toBeLessThanOrEqual(1);
+      if (stillAt === "settled") expect(still.hidden, "still: the question whole").toBeLessThanOrEqual(1);
       expect(Math.abs(still.sayTop - after.sayTop), "still: her words where they stay").toBeLessThanOrEqual(1);
+      // the settled question, whole, wherever the island is by then
+      expect(settled.hidden, "settled question whole").toBeLessThanOrEqual(1);
       expect(Math.abs(still.off), "still: centred in its gap").toBeLessThanOrEqual(1);
       for (const x of still.near) expect(x.dx, `still: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
       if (!still.compact) expect(still.cut, "still: its words never cut").toBe(0);
