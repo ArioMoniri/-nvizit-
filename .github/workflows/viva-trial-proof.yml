@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the pick C capsule cap (d09beb641) on the v1.0.1 gate (merge 7427442a7) against the gate 98075bc37: micLane x3 every size with boxes and pins (hint on screen, clear of the pill and the Vivax mark, a tap on the pill reaches it, symmetric), layoutMatrix, kbQuestionVisible. Never merged.
+# PROOF ONLY (C-VIVA): pick C capsule cap (d09beb641) on the gate (7427442a7) vs the gate 98075bc37: micLane x3 every size, the capsule name fit for the longest TR/RU/AR/EN section names (shown vs full width, text-overflow), boxes and pins. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
-      - run: python3 proof/.github/proof/inject20.py app/apps/patient-web/tests/e2e/micLane.spec.ts
+      - run: python3 proof/.github/proof/inject21.py app/apps/patient-web/tests/e2e/micLane.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
@@ -31,8 +31,6 @@ jobs:
           set +e
           npx playwright test tests/e2e/micLane.spec.ts --project=booth --repeat-each=3 --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
           grep -E "MICDUMP|B12|✘|✓|passed|failed" out.txt
-          npx playwright test tests/e2e/layoutMatrix.spec.ts tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off > out2.txt 2>&1
-          grep -E "✘|passed|failed|flaky|Error:" out2.txt | head -60
           true
       - uses: actions/upload-artifact@v4
         if: always()
