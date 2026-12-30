@@ -54,6 +54,34 @@ for (const size of LANDSCAPE) {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
+      // diagnostics (C-UI): each font face as it loads, with its time from navigation
+      await page.addInitScript(() => {
+        const log: string[] = [];
+        (window as unknown as { __fl: string[] }).__fl = log;
+        document.fonts.addEventListener("loadingdone", (e) => {
+          for (const f of (e as FontFaceSetLoadEvent).fontfaces) log.push(`${Math.round(performance.now())} ${f.family} ${f.weight}`);
+        });
+        new MutationObserver((ms) => {
+          for (const m of ms) {
+            const e = m.target as HTMLElement;
+            if (e.classList?.contains("stg")) log.push(`${Math.round(performance.now())} ${m.attributeName}=${e.hasAttribute(m.attributeName!) ? "on" : "off"}`);
+          }
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-island", "data-tip", "data-isl-row", "data-kb"] });
+        let lastF = "";
+        const fr = () => {
+          const st = document.querySelector<HTMLElement>(".stg");
+          const say = document.querySelector<HTMLElement>(".sg-say");
+          const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+          const sh = document.querySelector<HTMLElement>(".sg-dock.is-kb");
+          if (st && say && turn && st.hasAttribute("data-kb")) {
+            const f = `data-F top${Math.round(say.getBoundingClientRect().top)} hid${turn.scrollHeight - turn.clientHeight} cap${parseInt(st.style.getPropertyValue("--cap")) || 0} fit${st.style.getPropertyValue("--say-fit")} sheet${sh ? Math.round(sh.getBoundingClientRect().top) : -1} lend${st.style.getPropertyValue("--kb-lend")} echo${say.querySelector<HTMLElement>(".sg-echo")?.offsetHeight ?? -1} in${document.querySelector<HTMLElement>(".sg-dock:not(.is-gone) > .sg-in")?.offsetHeight ?? -1} db${Math.round(document.querySelector<HTMLElement>(".sg-dock:not(.is-gone)")?.getBoundingClientRect().bottom ?? -1)} sy${Math.round(scrollY)} stg${Math.round(st.getBoundingClientRect().top)} ot${say.offsetTop} hd${document.querySelector(".sg-heard:not(.is-gone)") ? 1 : 0} kbf${st.style.getPropertyValue("--kbf")} n${turn.scrollHeight} mx${Math.round(parseFloat(getComputedStyle(turn).maxHeight) || -1)} L${(() => { const l = say.querySelector<HTMLElement>(".sg-listen"); return l ? l.offsetHeight + (parseFloat(getComputedStyle(l).marginTop) || 0) : 0; })()} alt${say.querySelector(".sg-alt--inline:not(.sg-listen)") ? 1 : 0}`;
+            if (f !== lastF) { log.push(`${Math.round(performance.now())} ${f}`); lastF = f; }
+          }
+          requestAnimationFrame(fr);
+        };
+        requestAnimationFrame(fr);
+      });
+      page.on("console", (m) => { if (m.text().startsWith("FL ")) console.log(m.text()); });
       await open(page, lang);
       const field = page.locator(".sg-field");
       await expect(field).toBeVisible({ timeout: 30_000 });
@@ -67,6 +95,7 @@ for (const size of LANDSCAPE) {
         (a) =>
           new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number; waitHidden: number; waitGap: number; wait: string; maxLend: number; endLend: number; listenBad: number }>((done) => {
             const t0 = performance.now();
+            (window as unknown as { __t0: number }).__t0 = Math.round(t0);
             // C-MED (fc7218577, the fit waits for the room to stand still): every frame of the first 0.8 s, how much of
             // her words is out of sight (scrollHeight over clientHeight: a cut line) and how far the column's foot (her
             // words, the «Dinle») stands above the keyboard sheet (negative: under it). Logged, side by side with before.
@@ -140,6 +169,13 @@ for (const size of LANDSCAPE) {
       if (lang === "tr") for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
       const tr = await trace; // the sheet's slide, her step aside, the layout's passes
       const { wait, ...rest } = tr;
+      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
+        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        if (!t) return null;
+        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
+        const st = document.querySelector<HTMLElement>(".stg"); const R = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
+        const W = window as unknown as { __fl?: string[]; __t0?: number }; return { t0: W.__t0 ?? null, muts: (W.__fl ?? []).filter((x) => x.includes("data-")).map((x) => { const [t, ...r] = x.split(" "); return `${Number(t) - (W.__t0 ?? 0)} ${r.join(" ")}`; }), island: st?.hasAttribute("data-island") ?? null, tip: st?.hasAttribute("data-tip") ?? null, islRow: st?.hasAttribute("data-isl-row") ?? null, tipText: document.querySelector("[data-testid=mic-reason]")?.textContent ?? null, notch: (document.querySelector(".sg-chip.sg-notch")?.textContent ?? "").slice(0, 40), peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+      }))}`);
       console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(rest)}`);
       console.log(`KBQ-WAIT ${size.name} ${lang} t:fit:hidden:gap:lend ${wait}`);
       expect(tr.minFit, "her words dipped smaller than where they settle (a jump)").toBeGreaterThanOrEqual(tr.endFit - 0.02);
@@ -234,6 +270,7 @@ for (const size of LANDSCAPE) {
       expect(m.viva && !m.viva.hidden, "Viva hidden").toBe(true);
       const v = m.viva as { l: number; t: number; r: number; b: number };
       expect(v.r <= m.sheet!.l + 1 || v.l >= m.sheet!.r - 1 || v.b <= m.sheet!.t + 1, "Viva behind the sheet").toBe(true);
+      console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
   }
@@ -250,6 +287,34 @@ for (const size of LANDSCAPE) {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
+      // diagnostics (C-UI): each font face as it loads, with its time from navigation
+      await page.addInitScript(() => {
+        const log: string[] = [];
+        (window as unknown as { __fl: string[] }).__fl = log;
+        document.fonts.addEventListener("loadingdone", (e) => {
+          for (const f of (e as FontFaceSetLoadEvent).fontfaces) log.push(`${Math.round(performance.now())} ${f.family} ${f.weight}`);
+        });
+        new MutationObserver((ms) => {
+          for (const m of ms) {
+            const e = m.target as HTMLElement;
+            if (e.classList?.contains("stg")) log.push(`${Math.round(performance.now())} ${m.attributeName}=${e.hasAttribute(m.attributeName!) ? "on" : "off"}`);
+          }
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-island", "data-tip", "data-isl-row", "data-kb"] });
+        let lastF = "";
+        const fr = () => {
+          const st = document.querySelector<HTMLElement>(".stg");
+          const say = document.querySelector<HTMLElement>(".sg-say");
+          const turn = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+          const sh = document.querySelector<HTMLElement>(".sg-dock.is-kb");
+          if (st && say && turn && st.hasAttribute("data-kb")) {
+            const f = `data-F top${Math.round(say.getBoundingClientRect().top)} hid${turn.scrollHeight - turn.clientHeight} cap${parseInt(st.style.getPropertyValue("--cap")) || 0} fit${st.style.getPropertyValue("--say-fit")} sheet${sh ? Math.round(sh.getBoundingClientRect().top) : -1} lend${st.style.getPropertyValue("--kb-lend")} echo${say.querySelector<HTMLElement>(".sg-echo")?.offsetHeight ?? -1} in${document.querySelector<HTMLElement>(".sg-dock:not(.is-gone) > .sg-in")?.offsetHeight ?? -1} db${Math.round(document.querySelector<HTMLElement>(".sg-dock:not(.is-gone)")?.getBoundingClientRect().bottom ?? -1)} sy${Math.round(scrollY)} stg${Math.round(st.getBoundingClientRect().top)} ot${say.offsetTop} hd${document.querySelector(".sg-heard:not(.is-gone)") ? 1 : 0} kbf${st.style.getPropertyValue("--kbf")} n${turn.scrollHeight} mx${Math.round(parseFloat(getComputedStyle(turn).maxHeight) || -1)} L${(() => { const l = say.querySelector<HTMLElement>(".sg-listen"); return l ? l.offsetHeight + (parseFloat(getComputedStyle(l).marginTop) || 0) : 0; })()} alt${say.querySelector(".sg-alt--inline:not(.sg-listen)") ? 1 : 0}`;
+            if (f !== lastF) { log.push(`${Math.round(performance.now())} ${f}`); lastF = f; }
+          }
+          requestAnimationFrame(fr);
+        };
+        requestAnimationFrame(fr);
+      });
+      page.on("console", (m) => { if (m.text().startsWith("FL ")) console.log(m.text()); });
       await open(page, lang);
       const field = page.locator(".sg-field");
       await expect(field).toBeVisible({ timeout: 30_000 });
@@ -258,6 +323,7 @@ for (const size of LANDSCAPE) {
         (a) =>
           new Promise<{ frames: number; scroll: number; under: number; fieldOff: number; overlap: number; firstBadAt: number; fit: string }>((done) => {
             const t0 = performance.now();
+            (window as unknown as { __t0: number }).__t0 = Math.round(t0);
             let frames = 0, scroll = 0, under = 0, fieldOff = 0, overlap = 0, firstBadAt = -1, k = 0;
             const f = () => {
               const t = performance.now() - t0;
@@ -303,12 +369,20 @@ for (const size of LANDSCAPE) {
       await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
       const r = await run;
+      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
+        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        if (!t) return null;
+        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
+        const st = document.querySelector<HTMLElement>(".stg"); const R = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
+        const W = window as unknown as { __fl?: string[]; __t0?: number }; return { t0: W.__t0 ?? null, muts: (W.__fl ?? []).filter((x) => x.includes("data-")).map((x) => { const [t, ...r] = x.split(" "); return `${Number(t) - (W.__t0 ?? 0)} ${r.join(" ")}`; }), island: st?.hasAttribute("data-island") ?? null, tip: st?.hasAttribute("data-tip") ?? null, islRow: st?.hasAttribute("data-isl-row") ?? null, tipText: document.querySelector("[data-testid=mic-reason]")?.textContent ?? null, notch: (document.querySelector(".sg-chip.sg-notch")?.textContent ?? "").slice(0, 40), peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+      }))}`);
       console.log(`KBQ-UNSETTLED ${size.name} ${lang} ${JSON.stringify(r)}`);
       expect(r.frames, "too few frames read").toBeGreaterThan(30);
       expect(r.scroll, `her words scrolled (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(1);
       expect(r.under, `the question under the sheet (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(0.5);
       expect(r.fieldOff, "the field off screen").toBe(0);
       expect(r.overlap, "her figure over the question").toBe(0);
+      console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
   }
