@@ -230,6 +230,21 @@ export function project(timing: CharTiming, shown: string): CharTiming {
 /** How far ahead of the voice the "now" letters reach (the letters being said this instant). */
 export const NOW_AHEAD_MS = 90;
 
+/** The most a frame's letters are drawn ahead of the clock for the moment the frame is shown (one frame at 20 fps). */
+export const PRESENT_MAX_MS = 50;
+
+/**
+ * The media time a frame's letters should stand for: a frame is worked out when it starts and seen when it is
+ * shown, about one frame later, so the letters are drawn for that moment (the clip's time plus the last frame's
+ * length, at the voice speed, never more than PRESENT_MAX_MS of wall time, never past the clip's end). The first
+ * frame, with no frame before it, is drawn for the clock as it is.
+ */
+export function presentMs(ms: number, frameMs: number | null, rate: number, durationMs: number): number {
+  if (frameMs === null || !(frameMs > 0)) return ms;
+  const ahead = Math.min(frameMs, PRESENT_MAX_MS) * Math.max(0, rate);
+  return Number.isFinite(durationMs) && durationMs > 0 ? Math.min(durationMs, ms + ahead) : ms + ahead;
+}
+
 export interface ReadPosition {
   /** The letter being said (-1 before the first). */
   char: number;
