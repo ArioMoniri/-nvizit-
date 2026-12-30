@@ -179,11 +179,12 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     if (!stage) return;
     const read = () => {
       const r = typingLandscape(stage);
-      // The island already out when the keyboard comes up (or goes down): into the row's gap (or back to its lane) in
-      // this same frame, from the observer, not a render later: a render later her words had stepped down into the
-      // lane under a sheet that was already up, and the Arabic question lost its last lines for most of a second
-      // (C-UI HF2 trace 52660500861: the sheet up at 508 ms, the row only at 707 ms, 78 px cut).
-      if (stage.hasAttribute("data-island")) placeInRow(stage, r);
+      // The island already out when the keyboard comes up: into the row's gap in this same frame, from the observer,
+      // not a render later: a render later her words had stepped down into the lane under a sheet that was already up,
+      // and the Arabic question lost its last lines for most of a second (C-UI HF2 trace 52660500861: the sheet up at
+      // 508 ms, the row only at 707 ms, 78 px cut). Back to its lane when the keyboard goes down: with the render, as
+      // before (there it lies over nothing; moved at once it left the row before its form was read, ×20 52668876148).
+      if (r && stage.hasAttribute("data-island")) placeInRow(stage, true);
       setRow(r);
     };
     read();
