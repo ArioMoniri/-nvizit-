@@ -9,8 +9,9 @@ import { useEffect, useRef } from "react";
  *   (ease-out), out over 400 ms (ease-in-out) from wherever it stands.
  * - Her voice: the moment one of her voices sounds or is asked for, the glow goes in 150 ms and stays off.
  * - Only the layer's opacity and one var (--mic-lv) are written, from rAF, on the element itself (no React state
- *   per frame). Reduced motion, low power or the key frost off (a slow screen): a steady low glow while they talk,
- *   in and out over 150 ms, with no level following. Nothing is ever turned off.
+ *   per frame), so a slow screen (the key frost off) pays for one composited opacity and nothing else: it keeps
+ *   the same motion, by time. Reduced motion or low power: a steady low glow while they talk, in and out over
+ *   150 ms, with no level following. Nothing is ever turned off.
  */
 const FLOOR = 0.06;
 const KNEE = 0.08;
@@ -55,7 +56,7 @@ export function useEdgeGlow(input: { level: number; speech: boolean; hush: boole
     let el: HTMLElement | null = null;
     const slow = () => {
       const root = el?.closest<HTMLElement>(".stg");
-      return root?.dataset.power === "low" || document.documentElement.dataset.keyFrost === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      return root?.dataset.power === "low" || matchMedia("(prefers-reduced-motion: reduce)").matches;
     };
     const to = (target: number, t: number, dur: number, ease: (p: number) => number) => {
       if (fade.to === target) return;
