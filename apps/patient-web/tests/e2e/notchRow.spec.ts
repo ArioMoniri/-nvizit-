@@ -59,7 +59,7 @@ const hold = (page: Page, f: number | null) =>
     }
   }, f);
 
-type Read = { inPlace: boolean; line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+type Read = { tight: boolean; inPlace: boolean; line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
 const read = (page: Page) =>
   page.evaluate((clear): Read => {
     const stage = document.querySelector<HTMLElement>(".stg")!;
@@ -84,6 +84,8 @@ const read = (page: Page) =>
     const lineW = Math.round(copy.getBoundingClientRect().width);
     copy.remove();
     return {
+      // the smallest check, 4 px clear (owner's pick (c), C-MED), where not even the round check fits with 8 px
+      tight: stage.hasAttribute("data-isl-tight"),
       inPlace: n.classList.contains("is-still"),
       lineW,
       line: document.querySelector(".sg-say .sg-line")?.textContent ?? "",
@@ -115,6 +117,8 @@ const read = (page: Page) =>
 const CASES = [
   ...SIZES.flatMap((size) => (["tr", "ar", "ru"] as const).map((lang) => ({ size, lang, short: false }))),
   { size: SIZES[2]!, lang: "tr" as const, short: true },
+  // C-MED: a normal-length Russian section at 1280x900 still gets an 8 px form (the smallest check only where none fits)
+  { size: SIZES[1]!, lang: "ru" as const, short: true },
 ];
 for (const { size, lang, short } of CASES) {
   {
@@ -222,11 +226,45 @@ for (const { size, lang, short } of CASES) {
       if (stillAt === "settled") await page.screenshot({ path: shot });
       const still = stillAt === "settled" ? settled : open;
       const stillMs = Date.now() - t0;
+      // The smallest check (owner's pick (c); C-MED's pin): 4 px clear of the report flag's TAP TARGET (as the page
+      // hit-tests it, through the check, which takes no taps) and of the Vivax box; and a tap on the flag at its
+      // edge nearest the check still opens the report.
+      const flagSide = await page.evaluate(() => {
+        const n = document.querySelector<HTMLElement>(".sg-chip.sg-notch")!.getBoundingClientRect();
+        const flag = document.querySelector<HTMLElement>(".rp-entry");
+        const vx = document.querySelector<HTMLElement>(".vx-corner");
+        if (!flag) return null;
+        const f = flag.getBoundingClientRect();
+        const y = (f.top + f.bottom) / 2;
+        const hit = (x: number) => !!document.elementFromPoint(x, y)?.closest(".rp-entry");
+        // the hit area's edge on the check's side, scanned outward from the drawn edge
+        const right = n.left >= f.right;
+        let edge = right ? f.right : f.left;
+        const dir = right ? 1 : -1;
+        for (let x = edge; Math.abs(x - edge) < 60 && hit(x + dir); x += dir) edge = x + dir;
+        const v = vx?.getBoundingClientRect();
+        return {
+          pe: getComputedStyle(document.querySelector(".sg-chip.sg-notch")!).pointerEvents,
+          toFlagHit: Math.round(right ? n.left - edge : edge - n.right),
+          toFlagDrawn: Math.round(right ? n.left - f.right : f.left - n.right),
+          toVx: v ? Math.round(Math.max(v.left - n.right, n.left - v.right)) : 99,
+          tapAt: { x: edge - dir * 2, y },
+          hitH: Math.round(f.height),
+        };
+      }, null);
+      let reportOpens: boolean | null = null;
+      if (still.tight && flagSide) {
+        await page.touchscreen.tap(flagSide.tapAt.x, flagSide.tapAt.y);
+        reportOpens = await page.locator("dialog.rp-sheet[open]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
+        if (reportOpens) await page.locator("dialog.rp-sheet[open] .rp-btn--secondary").click();
+      }
       await hold(page, null);
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillAt, stillMs, flagSide, reportOpens, still, settled: { row: settled.row, hidden: settled.hidden, sayTop: settled.sayTop }, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      // where her words stay (after the report was opened and closed beside the smallest check, the keyboard may be down: the held frames are the reference)
+      const top = reportOpens ? at["0.1"]!.sayTop : after.sayTop;
       // holds at which the question was already showing at the hold before
       const seenQ = new Set<string>();
       const fs = Object.keys(at);
@@ -234,10 +272,10 @@ for (const { size, lang, short } of CASES) {
       for (const [f, r] of Object.entries(at)) {
         expect(r.row, `${f}: in the row`).toBe(true);
         expect(Math.abs(r.off), `${f}: centred in its gap`).toBeLessThanOrEqual(1);
-        for (const x of r.near) expect(x.dx, `${f}: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
+        for (const x of r.near) expect(x.dx, `${f}: ${r.tight ? 4 : CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(r.tight ? 4 : CLEAR);
         // its words wholly in (the open hold, 0.3-0.68 of its time): never cut by its own box
         if (f === "0.5") expect(r.cut, `${f}: its words never cut`).toBe(0);
-        expect(Math.abs(r.sayTop - after.sayTop), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
+        expect(Math.abs(r.sayTop - top), `${f}: her words never move for it`).toBeLessThanOrEqual(1);
         // the question whole on frames showing the question (her lead line before it, e.g. "Teşekkürler.", is logged only)
         // (the frame where the question first appears is its own entry, measured as a separate item: logged only)
         if (r.line.includes(t.q2.slice(0, 10)) && seenQ.has(f)) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
@@ -245,11 +283,21 @@ for (const { size, lang, short } of CASES) {
       // the still: the island out in the gap, the question settled, whole and where it stays
       expect(still.row && still.shows, "still: the island out in the gap").toBe(true);
       if (stillAt === "settled") expect(still.hidden, "still: the question whole").toBeLessThanOrEqual(1);
-      expect(Math.abs(still.sayTop - after.sayTop), "still: her words where they stay").toBeLessThanOrEqual(1);
+      expect(Math.abs(still.sayTop - top), "still: her words where they stay").toBeLessThanOrEqual(1);
       // the settled question, whole, wherever the island is by then
       expect(settled.hidden, "settled question whole").toBeLessThanOrEqual(1);
       expect(Math.abs(still.off), "still: centred in its gap").toBeLessThanOrEqual(1);
-      for (const x of still.near) expect(x.dx, `still: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
+      for (const x of still.near) expect(x.dx, `still: ${still.tight ? 4 : CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(still.tight ? 4 : CLEAR);
+      // the smallest check: the check alone, clearly drawn (the green disc and its tick), and only where the round one cannot stand
+      if (still.tight) {
+        expect(still.compact && still.notch[2]! - still.notch[0]! >= 25, "still: the smallest check, whole").toBe(true);
+        expect(flagSide?.pe, "the smallest check takes no taps").toBe("none");
+        expect(flagSide!.toFlagHit, "4 px clear of the flag's tap target").toBeGreaterThanOrEqual(4);
+        expect(flagSide!.toVx, "4 px clear of the Vivax box").toBeGreaterThanOrEqual(4);
+        expect(reportOpens, "a flag tap at its edge nearest the check opens the report").toBe(true);
+      }
+      // a normal-length Russian section at 1280x900: an 8 px form, never the smallest check
+      if (short && lang === "ru") expect(still.tight || at["0.5"]!.tight, "normal-length RU section: an 8 px form").toBe(false);
       if (!still.compact) expect(still.cut, "still: its words never cut").toBe(0);
       expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
       await ctx.close();

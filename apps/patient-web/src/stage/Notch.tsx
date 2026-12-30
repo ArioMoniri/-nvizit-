@@ -6,6 +6,9 @@ import { MaterialLayer } from "./material";
 /** The compact pill and the room around its words when open, in rem (notch.css keeps the same sizes). */
 const COMPACT_W_REM = 5.75;
 const COMPACT_H_REM = 2.375;
+/** The smallest check (owner, v1.0.1, option (c); C-MED: 4 px clear): where not even the round check fits the gap with 8 px. */
+const TIGHT_H_REM = 1.625;
+const TIGHT_CLEAR = 4;
 const OPEN_H_REM = 3.25;
 const MOMENT_H_REM = 3.5;
 const WORDS_PAD_REM = 2.4;
@@ -147,13 +150,23 @@ function typingLandscape(stage: HTMLElement | null) {
 function placeInRow(stage: HTMLElement | null, row: boolean): number | null {
   if (!stage) return null;
   const top = stage.querySelector<HTMLElement>(".sg-top");
-  const g = row && top ? rowGap([...top.children, ...document.querySelectorAll(".vx-corner")].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ l: b.left, r: b.right }))) : null;
-  // not even the check alone fits the gap: the lane under the row, as before (reported to the owner, v1.0.1)
+  const boxes = row && top ? [...top.children, ...document.querySelectorAll(".vx-corner")].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ l: b.left, r: b.right })) : [];
   const rem = parseFloat(getComputedStyle(stage).fontSize) || 16;
-  if (!g || !top || g.r - g.l < COMPACT_H_REM * rem) {
+  let g = row && top ? rowGap(boxes) : null;
+  let tight = false;
+  // not even the round check fits with 8 px: the smallest check, 4 px clear (owner's pick (c), C-MED); and only
+  // where not even that fits, the lane under the row, as before
+  if (row && top && (!g || g.r - g.l < COMPACT_H_REM * rem)) {
+    const t4 = rowGap(boxes, TIGHT_CLEAR);
+    g = t4 && t4.r - t4.l >= TIGHT_H_REM * rem - 0.5 ? t4 : null;
+    tight = !!g;
+  }
+  if (!g || !top) {
     stage.removeAttribute("data-isl-row");
+    stage.removeAttribute("data-isl-tight");
     return null;
   }
+  stage.toggleAttribute("data-isl-tight", tight);
   const t = top.getBoundingClientRect();
   const y = [...top.children].map((n) => n.getBoundingClientRect()).find((b) => b.height > 0);
   // centred on the gap's middle (an absolute box sized to its content is not centred by auto margins)
@@ -227,6 +240,7 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       window.clearTimeout(lane);
       stage?.removeAttribute("data-island");
       stage?.removeAttribute("data-isl-row");
+      stage?.removeAttribute("data-isl-tight");
     };
     const lane = window.setTimeout(free, ms);
     // In the gap, the words only where the open pill fits it; otherwise the check alone.
@@ -285,7 +299,8 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     const compact = !fits(full);
     if (compact) c.classList.add("is-compact");
     // in the gap, the check alone is a small round mark (notch.css .is-compact), narrower than the pill
-    const rest = compact ? { w: COMPACT_H_REM * rem, h: COMPACT_H_REM * rem } : pill;
+    const ch = (stage?.hasAttribute("data-isl-tight") ? TIGHT_H_REM : COMPACT_H_REM) * rem;
+    const rest = compact ? { w: ch, h: ch } : pill;
     const h = (momentN ? MOMENT_H_REM : OPEN_H_REM) * rem;
     const cap = (w: number) => Math.min(window.innerWidth - 1.5 * rem, w);
     const fitEach = gap !== null && !!momentN && !compact;

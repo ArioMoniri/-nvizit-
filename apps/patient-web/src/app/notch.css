@@ -247,6 +247,17 @@
   translate: -50% -50%;
   max-width: var(--isl-w, calc(100vw - 1.5rem));
 }
+/* the smallest check (owner, v1.0.1, option (c), C-MED: 4 px clear): only where not even the round check fits
+   the gap with 8 px; the green disc with its white tick on the dark pill, never a button */
+.stg[data-isl-row][data-isl-tight] .sg-chip.sg-notch.is-compact {
+  --nh: 1.625rem;
+  width: 1.625rem;
+  pointer-events: none;
+}
+.stg[data-isl-row][data-isl-tight] .sg-chip.sg-notch.is-compact .nk {
+  width: 1.125rem;
+  height: 1.125rem;
+}
 /* shown in place in the gap (no flight: the keyboard came up mid-show, reduced motion): its one line only, so the
    pill fits its words; the other line shares the cell and, even faded out, would size it */
 .stg[data-isl-row] .sg-chip.sg-notch.is-still[data-tier] .nh,
