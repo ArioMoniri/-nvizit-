@@ -1995,10 +1995,14 @@ vsc-controller,
 .sg-say:has(.sg-alt--inline) .sg-say__turn {
   max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
 }
-/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+/* a pull-up sheet is open (portrait, and a square screen): her words without the "Dinle", and its room given back
+   to her words (it was still taken off their box: the question's last line hidden at 960x960, run 52652356520) */
 @media (max-aspect-ratio: 1/1) {
   .stg[data-sheet] .sg-say .sg-listen {
     display: none;
+  }
+  .stg[data-sheet] .sg-say {
+    --under-l: 0px;
   }
 }
 .sg-say .sg-listen {
