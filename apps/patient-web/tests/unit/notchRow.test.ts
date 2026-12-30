@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { notchKeyframes, ROW_CLEAR, rowGap } from "../../src/stage/Notch";
+
+// v1.0.1 (owner, option A): typing on a landscape screen the island stands centred in the top row's free gap.
+// Boxes as measured in run 52630255091 (keyboard up, centred test, demo fixture).
+describe("rowGap: the top row's free gap", () => {
+  it("takes the widest stretch between two boxes, 8 px clear each side (TR 1280x800)", () => {
+    const g = rowGap([
+      { l: 23, r: 294 },
+      { l: 303, r: 362 },
+      { l: 371, r: 431 },
+      { l: 874, r: 1171 },
+      { l: 1190, r: 1262 },
+    ]);
+    expect(g).toEqual({ l: 431 + ROW_CLEAR, r: 874 - ROW_CLEAR });
+  });
+
+  it("reads a mirrored row as laid out (AR 1920x1080: a long section name past the centre)", () => {
+    const g = rowGap([
+      { l: 1174, r: 1748 },
+      { l: 1082, r: 1162 },
+      { l: 989, r: 1070 },
+      { l: 147, r: 559 },
+      { l: 1790, r: 1880 },
+    ]);
+    expect(g).toEqual({ l: 559 + ROW_CLEAR, r: 989 - ROW_CLEAR });
+  });
+
+  it("never counts the screen's edges as a gap", () => {
+    expect(rowGap([{ l: 400, r: 800 }])).toBeNull();
+    expect(rowGap([])).toBeNull();
+  });
+
+  it("overlapping boxes leave no gap between them", () => {
+    expect(rowGap([
+      { l: 100, r: 500 },
+      { l: 300, r: 700 },
+    ])).toBeNull();
+  });
+
+  it("a gap no wider than its two margins is none", () => {
+    expect(rowGap([
+      { l: 0, r: 100 },
+      { l: 116, r: 300 },
+    ])).toBeNull();
+    expect(rowGap([
+      { l: 0, r: 100 },
+      { l: 117, r: 300 },
+    ])).toEqual({ l: 108, r: 109 });
+  });
+
+  it("skips empty boxes (a control laid out with no width)", () => {
+    expect(rowGap([
+      { l: 0, r: 100 },
+      { l: 500, r: 500 },
+      { l: 900, r: 1000 },
+    ])).toEqual({ l: 108, r: 892 });
+  });
+});
+
+describe("the moment's pill in the gap fits each of its lines (orchestrator, v1.0.1)", () => {
+  it("opens to the answer's words, then turns to the section's line, and closes from there", () => {
+    const k = notchKeyframes({ w: 38, h: 38 }, { w: 240, h: 56 }, true, { box: { w: 170, h: 56 }, turn: 0.36 });
+    const offs = k.map((f) => f.offset as number);
+    expect([...offs].sort((a, b) => a - b)).toEqual(offs);
+    expect(k.map((f) => f.width)).toEqual(["38px", "38px", "240px", "240px", "170px", "170px", "170px"]);
+    expect(k.every((f) => f.borderRadius === `${Math.round(parseFloat(String(f.height)) / 2)}px`)).toBe(true);
+  });
+  it("without a second line, the moment keeps one width (v1.0.0)", () => {
+    expect(notchKeyframes({ w: 92, h: 38 }, { w: 380, h: 56 }, true).map((f) => f.width)).toEqual(["92px", "92px", "380px", "380px", "380px"]);
+  });
+});
