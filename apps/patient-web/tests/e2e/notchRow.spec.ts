@@ -90,7 +90,7 @@ const hold = (page: Page, f: number | null) =>
     }
   }, f);
 
-type Read = { tight: boolean; inPlace: boolean; line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+type Read = { tick: number; tight: boolean; inPlace: boolean; line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
 /** The top row as laid out now, and the round check's width (2.375 text units), for chooseRow. */
 const rowNow = (page: Page) =>
   page.evaluate(() => {
@@ -129,7 +129,18 @@ const read = (page: Page) =>
     n.parentElement!.appendChild(copy);
     const lineW = Math.round(copy.getBoundingClientRect().width);
     copy.remove();
+    // the tick's disc as drawn (display and opacity of it and its line): 0 where it does not show
+    const nk = n.querySelector<HTMLElement>(".nk");
+    const seen = (e: HTMLElement | null) => {
+      for (let x = e; x && x !== n; x = x.parentElement) {
+        const cs = getComputedStyle(x);
+        if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.5) return false;
+      }
+      return !!e;
+    };
+    const tick = nk && seen(nk) ? Math.round(nk.getBoundingClientRect().width) : 0;
     return {
+      tick,
       // the smallest check, 4 px clear (owner's pick (c), C-MED), where not even the round check fits with 8 px
       tight: stage.hasAttribute("data-isl-tight"),
       inPlace: n.classList.contains("is-still"),
@@ -403,6 +414,8 @@ for (const { size, lang, short } of CASES) {
       expect(Math.abs(still.off), "still: centred in its gap").toBeLessThanOrEqual(1);
       for (const x of still.near) expect(x.dx, `still: ${still.tight ? 4 : CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(still.tight ? 4 : CLEAR);
       // the smallest check: the check alone, clearly drawn (the green disc and its tick), and only where the round one cannot stand
+      // the check alone shows its tick (the green disc with its white tick), never an empty pill
+      if (still.compact) expect(still.tick, "still: the check shows its tick").toBeGreaterThanOrEqual(14);
       if (still.tight) {
         expect(still.compact && still.notch[2]! - still.notch[0]! >= 25, "still: the smallest check, whole").toBe(true);
         expect(flagSide?.pe, "the smallest check takes no taps").toBe("none");

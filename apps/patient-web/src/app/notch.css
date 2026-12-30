@@ -261,8 +261,9 @@
   height: 18px;
 }
 /* shown in place in the gap (no flight: the keyboard came up mid-show, reduced motion): its one line only, so the
-   pill fits its words; the other line shares the cell and, even faded out, would size it */
-.stg[data-isl-row] .sg-chip.sg-notch.is-still[data-tier] .nh,
+   pill fits its words; the other line shares the cell and, even faded out, would size it. The check alone keeps
+   its tick (.nk, in .nh): a moment's check hid both lines and showed an empty pill (run 52647091856 stills) */
+.stg[data-isl-row] .sg-chip.sg-notch.is-still[data-tier]:not(.is-compact) .nh,
 .stg[data-isl-row] .sg-chip.sg-notch.is-still:not([data-tier]) .sg-won {
   display: none;
 }
