@@ -173,3 +173,23 @@ export function bmShort(was: number, r: { trayTop0: number; wordsTop: number; ne
   const lack = Math.ceil(r.need - (r.trayTop0 - r.wordsTop - BM_GAP) - KB_HAIR);
   return Math.min(BM_MAX, Math.max(was, lack, 0));
 }
+
+/** Her figure while the keyboard goes down on a landscape screen: whether it was up at the last pass, and whether she
+ *  is held at its size and place. */
+export type FigHold = { was: boolean; hold: boolean };
+export const figHoldInitial = (): FigHold => ({ was: false, hold: false });
+
+/**
+ * One layout pass: true while she stays where the keyboard put her. The keyboard gone down (landscape), she is held
+ * until her words' column has its new width (it glides there, stage.css .sg-say: `reflowing`); moved at once she grew
+ * into a question line still as wide as the keyboard's column (C-UI HF2 traces 52664897833, 52669588440: up to
+ * 56149 px² at 1920x1080, Arabic). The keyboard back up before that (between two typed questions, within 90 ms): she
+ * never moved. Nothing is hidden: she keeps the place and size she had a moment before.
+ */
+export function figureHold(s: FigHold, kbNow: boolean, landscape: boolean, reflowing: boolean): boolean {
+  if (s.was && !kbNow && landscape) s.hold = true;
+  if (kbNow) s.hold = false;
+  s.was = kbNow;
+  if (s.hold && !reflowing) s.hold = false;
+  return s.hold;
+}

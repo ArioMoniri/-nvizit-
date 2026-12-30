@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { bmShort, KB_STILL, kbInitial, kbStep } from "./kbFit";
+import { bmShort, figHoldInitial, figureHold, KB_STILL, kbInitial, kbStep } from "./kbFit";
 import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, stillBox, stillGone, wordsFirst, wordsSqueezed, type Box, type LeftFor, type StillBox } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
@@ -19,6 +19,12 @@ const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.le
  * of a transition), at most once per frame. The result is written as CSS variables on the root; the
  * stylesheet animates her to it with the sheet's own curve (reduced motion: at once).
  */
+/** Her words' column's glides to a new width or place still running (stage.css .sg-say: inset-inline-start, width). */
+export function sayReflowing(say: HTMLElement): Animation[] {
+  if (typeof say.getAnimations !== "function" || typeof CSSTransition === "undefined") return [];
+  return say.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running" && (a.transitionProperty === "width" || a.transitionProperty === "inset-inline-start"));
+}
+
 export function useStageLayout(character: "host" | "colleague", key: string): RefObject<HTMLDivElement | null> {
   const root = useRef<HTMLDivElement | null>(null);
   const who = useRef(character);
@@ -44,6 +50,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   /** She left the screen for her words (wordsFirst) in this viewport and on this screen (`key`): see `gone` below. */
   const left = useRef<LeftFor | null>(null);
   const keyNow = useRef(key);
+  /** The keyboard was up at the last pass, and she is held where it put her while her words' column widens back. */
+  const figHold = useRef(figHoldInitial());
   // Before paint and before any measure a new screen schedules (layout effects run in order, ahead of the frame
   // callbacks): the first measure of a new question reads its own key, so she is decided afresh on it (C-UI review).
   useLayoutEffect(() => {
@@ -272,6 +280,14 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         }
       }
 
+      // The keyboard gone down: she stays at its size and place until her words' column has its new width, then takes
+      // her place (kbFit.ts figureHold). Back up before that, she never moved.
+      const gliding = say && W > H ? sayReflowing(say) : [];
+      if (figureHold(figHold.current, el.dataset.kb !== undefined, W > H, gliding.length > 0)) {
+        // measured again once the glide ends (or is cut short by the keyboard coming back), not every frame
+        void Promise.allSettled(gliding.map((a) => a.finished)).then(() => schedule());
+        return;
+      }
       const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
       const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
       if (wordsFirst(p, anchors, ceiling, need, room, bare, gone)) {

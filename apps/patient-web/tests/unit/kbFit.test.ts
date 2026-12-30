@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BM_MAX, bmShort, KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
+import { BM_MAX, bmShort, figHoldInitial, figureHold, KB_GIVE, KB_LEND, KB_LEND_MAX_SHORT, kbInitial, kbStep } from "../../src/stage/kbFit";
 
 /**
  * HF2 (C-MED, c6dde59cd): her words' size settles and holds when the room leaves only about a pixel to spare: it never
@@ -276,5 +276,30 @@ describe("bmShort: the body map's question whole above its tray", () => {
   it("room to spare: nothing; never past BM_MAX", () => {
     expect(bmShort(0, { trayTop0: 300, wordsTop: 112, need: 50 })).toBe(0);
     expect(bmShort(0, { trayTop0: 137, wordsTop: 112, need: 500 })).toBe(BM_MAX);
+  });
+
+  it("PIN C-UI HF2 traces 52664897833, 52669588440 (AR 1920x1080): the keyboard down and back up within 90 ms, her figure never moves", () => {
+    // passes every frame: up, down for 90 ms (her words' column gliding the whole time), up again
+    const h = figHoldInitial();
+    const moved: number[] = [];
+    for (let ms = 0; ms <= 600; ms += 16) {
+      const kb = !(ms >= 200 && ms < 290);
+      if (!figureHold(h, kb, true, !kb) && !kb) moved.push(ms);
+    }
+    expect(moved).toEqual([]);
+    // down for good: held while the column glides, placed once it has its width
+    const d = figHoldInitial();
+    figureHold(d, true, true, false);
+    expect(figureHold(d, false, true, true)).toBe(true);
+    expect(figureHold(d, false, true, true)).toBe(true);
+    expect(figureHold(d, false, true, false)).toBe(false);
+    expect(figureHold(d, false, true, true)).toBe(false);
+    // a portrait screen (the keyboard is the ordinary tray there) and a column that does not glide: never held
+    const q = figHoldInitial();
+    figureHold(q, true, false, false);
+    expect(figureHold(q, false, false, true)).toBe(false);
+    const r = figHoldInitial();
+    figureHold(r, true, true, false);
+    expect(figureHold(r, false, true, false)).toBe(false);
   });
 });
