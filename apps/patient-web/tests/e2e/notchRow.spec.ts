@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
@@ -37,7 +38,7 @@ const CLEAR = 8;
  * Every section name a capsule can show, from the signed packs (C-MED's sweep: none may send the island to the lane):
  * the Turkish packs' `sections` (title_tr) and each translation's `sections` map, adult and child.
  */
-const PACKS = join(__dirname, "../../../../content/packs");
+const PACKS = fileURLToPath(new URL("../../../../content/packs", import.meta.url));
 const block = (text: string) => {
   const out: string[] = [];
   let on = false;
@@ -51,8 +52,15 @@ const block = (text: string) => {
   }
   return out;
 };
+// The capsule's name is the current section's title (journeyOf(collected): build_collected walks the compiled pack's
+// sections, and only common.yaml and common_cocuk.yaml declare any; department packs add none), or, before the
+// sections are known, the booth's own words for the screen (i18n chat.sections: story, questions, summary).
+const BOOTH_NAMES = (lang: "tr" | "ar" | "ru") => {
+  const m = readFileSync(fileURLToPath(new URL(`../../src/i18n/${lang}.ts`, import.meta.url)), "utf8").match(/sections: \{ story: "([^"]+)", questions: "([^"]+)", summary: "([^"]+)" \}/);
+  return m ? [m[1]!, m[2]!, m[3]!] : [];
+};
 const SECTION_NAMES = (lang: "tr" | "ar" | "ru") =>
-  [...new Set(["common.yaml", "common_cocuk.yaml"].flatMap((f) => block(readFileSync(lang === "tr" ? join(PACKS, f) : join(PACKS, "i18n", lang, f), "utf8"))))];
+  [...new Set([...["common.yaml", "common_cocuk.yaml"].flatMap((f) => block(readFileSync(lang === "tr" ? join(PACKS, f) : join(PACKS, "i18n", lang, f), "utf8"))), ...BOOTH_NAMES(lang)])];
 
 const number = (id: string, text: string, label: string, unit: string) => ({
   item_id: id,
@@ -352,7 +360,7 @@ for (const { size, lang, short } of CASES) {
       }
       // the sweep: no section name sends it to the lane (the island still out when read; else inconclusive, and failed)
       for (const x of sweep) expect(x.island && x.row, `sweep: "${x.name}" stands in the row (gap ${x.gap})`).toBe(true);
-      if (!short) expect(sweep.length, "sweep: every section name read").toBeGreaterThanOrEqual(5);
+      if (!short) expect(sweep.length, "sweep: every section name read (9 pack titles and 3 of the booth's own)").toBeGreaterThanOrEqual(12);
       // a normal-length Russian section at 1280x900: an 8 px form, never the smallest check
       if (short && lang === "ru") expect(still.tight || at["0.5"]!.tight, "normal-length RU section: an 8 px form").toBe(false);
       if (!still.compact) expect(still.cut, "still: its words never cut").toBe(0);
