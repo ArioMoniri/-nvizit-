@@ -1,0 +1,39 @@
+# Rain-based host demo (side track, off by default; for the owner's approval only). Bakes the open CC-BY Rain rig
+# (Blender Studio) into a web figure in CI only, then runs the demo checks. Runs only on its own branch and by hand.
+name: avatar-rain
+
+on:
+  push:
+    branches: [claude/avatar-rain-demo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avatar-rain-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz
+  RAIN_URL: https://studio.blender.org/download-source/files/10/1033fad76f67bba3e362065d68c85791/1033fad76f67bba3e362065d68c85791.zip
+
+jobs:
+  inspect:
+    name: inspect the Rain rig
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Blender 4.2 LTS and the Rain rig
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL "$BLENDER_URL" | tar -xJ && mv blender-4.2.*-linux-x64 blender
+          curl -sSfL -A "Mozilla/5.0" "$RAIN_URL" -o rain.zip && unzip -q rain.zip -d rain
+          ./blender/blender --version | head -1
+          find rain -type f | sed 's/^/  /' | head -80
+          find rain -iname '*.txt' -o -iname '*license*' -o -iname '*readme*' | while read f; do echo "---- $f"; head -c 3000 "$f"; done
+      - name: inspect
+        run: |
+          B=$(find "$RUNNER_TEMP/rain" -name '*.blend' | grep -vi backup | head -5); echo "$B"
+          for f in $B; do "$RUNNER_TEMP/blender/blender" -b "$f" --python-exit-code 1 --python apps/patient-web/asset-src/rain/inspect_rain.py 2>&1 | grep -v "^Read\|^Fra:\|^Blender quit" | head -400; done
