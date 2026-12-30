@@ -213,6 +213,12 @@ for (const { size, lang, short } of CASES) {
         language: lang as Lang,
       } as Scenario);
       await api.install(page);
+      // every answer the booth sends, with its time (diagnostics: logged where the fixture went past the second question)
+      const sent: string[] = [];
+      const tStart = Date.now();
+      page.on("request", (r) => {
+        if (r.method() === "POST" && /\/answers(\?|$)/.test(r.url())) sent.push(`${Date.now() - tStart}ms ${(r.postData() ?? "").slice(0, 120)}`);
+      });
       await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
       await page.goto("/");
       await expect(page.locator(".sg-line")).toContainText(t.q1.slice(0, 12), { timeout: 60_000 });
@@ -278,21 +284,26 @@ for (const { size, lang, short } of CASES) {
       const openRow = await rowNow(page);
       await page.screenshot({ path: shot });
       const t0 = Date.now();
-      await page.waitForFunction(
-        ([q, q1]) => {
-          const line = document.querySelector<HTMLElement>(".sg-say .sg-line");
-          const text = line?.textContent?.trim() ?? "";
-          // the second question: its own words, or (the short case: the fixture asks its item in the pack's own words) any question after the first
-          if (!line || !(q ? text.includes(q) : /[?؟]$/.test(text) && !text.includes(q1!))) return false;
-          let o = 1;
-          for (let e: HTMLElement | null = line; e && !e.classList.contains("stg"); e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
-          for (const w of line.querySelectorAll<HTMLElement>("*")) if (parseFloat(getComputedStyle(w).opacity) < 0.99) return false;
-          const moving = document.querySelector(".sg-say")?.getAnimations({ subtree: true }).some((a) => a.playState === "running") ?? false;
-          return o >= 0.99 && !moving;
-        },
-        [short ? null : t.q2.slice(0, 10), t.q1.slice(0, 12)] as const,
-        { timeout: 8_000, polling: 50 },
-      );
+      try {
+        await page.waitForFunction(
+          ([q, q1]) => {
+            const line = document.querySelector<HTMLElement>(".sg-say .sg-line");
+            const text = line?.textContent?.trim() ?? "";
+            // the second question: its own words, or (the short case: the fixture asks its item in the pack's own words) any question after the first
+            if (!line || !(q ? text.includes(q) : /[?؟]$/.test(text) && !text.includes(q1!))) return false;
+            let o = 1;
+            for (let e: HTMLElement | null = line; e && !e.classList.contains("stg"); e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
+            for (const w of line.querySelectorAll<HTMLElement>("*")) if (parseFloat(getComputedStyle(w).opacity) < 0.99) return false;
+            const moving = document.querySelector(".sg-say")?.getAnimations({ subtree: true }).some((a) => a.playState === "running") ?? false;
+            return o >= 0.99 && !moving;
+          },
+          [short ? null : t.q2.slice(0, 10), t.q1.slice(0, 12)] as const,
+          { timeout: 8_000, polling: 50 },
+        );
+      } catch (e) {
+        console.log(`NOTCHROW-PASTQ2 ${size.name} ${lang} ${JSON.stringify({ sent, line: await page.locator(".sg-say .sg-line").textContent() })}`);
+        throw e;
+      }
       await page.waitForTimeout(120);
       const settled = await read(page);
       const settledRow = await rowNow(page);
