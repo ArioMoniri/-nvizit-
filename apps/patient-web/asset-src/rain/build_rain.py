@@ -286,13 +286,19 @@ for o in parts:
     cen = np.zeros((len(ls), 2), "f4")
     np.add.at(cen, poly, uv)
     tile = np.floor(cen / lt[:, None])
+    # Several tiles: side by side in the one texture (a tile's faces never overlap another's).
+    keys = sorted({(int(x), int(y)) for x, y in tile})
+    slot = np.array([keys.index((int(x), int(y))) for x, y in tile], "f4")
     uv = uv - tile[poly]
+    if len(keys) > 1:
+        uv[:, 0] = (uv[:, 0] + slot[poly]) / len(keys)
     bk.data.foreach_set("uv", uv.ravel())
     me0.uv_layers.active = bk
     src.active_render = True
     if np.abs(tile).max() > 0:
         print("UDIM", o.name, sorted({(int(x), int(y)) for x, y in tile}))
-    img = bpy.data.images.new("TEX_" + o.name, SIZE(n), SIZE(n), alpha=False)
+    side = SIZE(n) * (2 if len(keys) > 1 else 1)
+    img = bpy.data.images.new("TEX_" + o.name, side, SIZE(n), alpha=False)
     img.colorspace_settings.name = "sRGB"
     for slot in o.material_slots:
         m = slot.material
@@ -512,9 +518,9 @@ for o in parts:
             vg.add([int(i)], float(acc[i, j]), "REPLACE")
     # Only the baked UV map, so the texture's coordinates are TEXCOORD_0.
     keep = "BAKEUV" if "BAKEUV" in me.uv_layers else next((uv.name for uv in o.data.uv_layers if uv.active_render), o.data.uv_layers[0].name if o.data.uv_layers else None)
-    for uv in list(me.uv_layers):
-        if uv.name != keep:
-            me.uv_layers.remove(uv)
+    for nm in [uv.name for uv in me.uv_layers]:
+        if nm != keep and nm in me.uv_layers:
+            me.uv_layers.remove(me.uv_layers[nm])
     for a in list(me.attributes):
         if a.name.startswith(".") or a.name in ("position", "sharp_face", "material_index") or a.domain == "CORNER" and a.data_type == "FLOAT2":
             continue
