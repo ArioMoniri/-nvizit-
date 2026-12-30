@@ -1,0 +1,33 @@
+# PROOF ONLY (C-UI): readalong in-step and right-letter x10 at 1x, 0.8x (slowest) and 1.2x (default), C-MED v1.0.1. Demo fixture only. Never merged.
+name: rr-proof
+on:
+  push:
+    branches: ["claude/v101-rr-*"]
+permissions:
+  contents: read
+jobs:
+  rr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [readalongRate08.spec.ts, readalongRate12.spec.ts]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: rr
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/${{ matrix.spec }} --project=booth --retries=0 --repeat-each=2 -g "follow the voice" --reporter=list --trace off > out.txt 2>&1
+          code=$?
+          grep -E "RATESET|✘|✓|Received|> 1[34][0-9] \||passed|failed" out.txt | tail -80
+          echo "RESULT rr ${{ matrix.spec }} exit=$code"
