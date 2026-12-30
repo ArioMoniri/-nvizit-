@@ -150,6 +150,13 @@ for (const size of LANDSCAPE) {
       if (lang === "tr") for (const k of ["1", "0", "0"]) await page.locator(`.sg-osk .sg-key[data-k="${k}"]`).click();
       const tr = await trace; // the sheet's slide, her step aside, the layout's passes
       const { wait, ...rest } = tr;
+      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
+        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        if (!t) return null;
+        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
+        const st = document.querySelector<HTMLElement>(".stg"); const R = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
+        return { peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+      }))}`);
       console.log(`KBQ-TRACE ${size.name} ${lang} ${JSON.stringify(rest)}`);
       console.log(`KBQ-WAIT ${size.name} ${lang} t:fit:hidden:gap:lend ${wait}`);
       expect(tr.minFit, "her words dipped smaller than where they settle (a jump)").toBeGreaterThanOrEqual(tr.endFit - 0.02);
@@ -244,12 +251,6 @@ for (const size of LANDSCAPE) {
       expect(m.viva && !m.viva.hidden, "Viva hidden").toBe(true);
       const v = m.viva as { l: number; t: number; r: number; b: number };
       expect(v.r <= m.sheet!.l + 1 || v.l >= m.sheet!.r - 1 || v.b <= m.sheet!.t + 1, "Viva behind the sheet").toBe(true);
-      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
-        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
-        if (!t) return null;
-        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
-        return { sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
-      }))}`);
       console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
@@ -330,18 +331,19 @@ for (const size of LANDSCAPE) {
       await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
       const r = await run;
+      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
+        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        if (!t) return null;
+        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
+        const st = document.querySelector<HTMLElement>(".stg"); const R = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
+        return { peek: st?.dataset.peek ?? null, kb: st?.dataset.kb ?? null, say: R(document.querySelector(".sg-say")), turnR: R(t), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")), vivaVis: getComputedStyle(document.querySelector(".sg-viva:not(.sg-rest)") ?? document.body).visibility, sheet: R(document.querySelector(".sg-dock.is-kb")), lend: st?.style.getPropertyValue("--kb-lend"), maxH: getComputedStyle(t).maxHeight, sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+      }))}`);
       console.log(`KBQ-UNSETTLED ${size.name} ${lang} ${JSON.stringify(r)}`);
       expect(r.frames, "too few frames read").toBeGreaterThan(30);
       expect(r.scroll, `her words scrolled (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(1);
       expect(r.under, `the question under the sheet (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(0.5);
       expect(r.fieldOff, "the field off screen").toBe(0);
       expect(r.overlap, "her figure over the question").toBe(0);
-      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
-        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
-        if (!t) return null;
-        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
-        return { sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
-      }))}`);
       console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
