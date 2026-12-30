@@ -11,6 +11,12 @@ const STEP_TZ = [1, 1.15, 1.3] as const;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
+/** Her words' column's glides to a new width or place still running (stage.css .sg-say: inset-inline-start, width). */
+export function sayReflowing(say: HTMLElement): Animation[] {
+  if (typeof say.getAnimations !== "function" || typeof CSSTransition === "undefined") return [];
+  return say.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running" && (a.transitionProperty === "width" || a.transitionProperty === "inset-inline-start"));
+}
+
 /**
  * Measures the stage and places the character on it (stage/place.ts): the viewport, the header, the
  * character's resting place, her words, and the union outline of whatever covers her now. Nothing is
@@ -19,12 +25,6 @@ const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.le
  * of a transition), at most once per frame. The result is written as CSS variables on the root; the
  * stylesheet animates her to it with the sheet's own curve (reduced motion: at once).
  */
-/** Her words' column's glides to a new width or place still running (stage.css .sg-say: inset-inline-start, width). */
-export function sayReflowing(say: HTMLElement): Animation[] {
-  if (typeof say.getAnimations !== "function" || typeof CSSTransition === "undefined") return [];
-  return say.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running" && (a.transitionProperty === "width" || a.transitionProperty === "inset-inline-start"));
-}
-
 export function useStageLayout(character: "host" | "colleague", key: string): RefObject<HTMLDivElement | null> {
   const root = useRef<HTMLDivElement | null>(null);
   const who = useRef(character);
