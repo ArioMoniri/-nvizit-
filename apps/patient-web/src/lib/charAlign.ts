@@ -260,7 +260,9 @@ export function positionAt(timing: CharTiming, ms: number, spans: readonly [numb
   if (!word && char >= 0) word = [...spans].reverse().find((s) => s[1] <= char) ?? null;
   let sentence = 0;
   for (let i = 0; i < sentenceStarts.length; i += 1) if ((sentenceStarts[i] as number) <= Math.max(0, char)) sentence = i;
-  return { char, now: [Math.max(0, char), ahead], word, sentence, ms };
+  // Before the voice reaches the first letter nothing is being said: no letter lit (the look-ahead reached letter 0
+  // up to NOW_AHEAD_MS early, before the clip had started saying it; C-MED v1.0.1 gate, readalong right-letter).
+  return { char, now: char < 0 ? [0, -1] : [char, ahead], word, sentence, ms };
 }
 
 /** The media time (ms) a sentence starts at: its first letter's start. */
