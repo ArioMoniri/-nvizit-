@@ -295,6 +295,7 @@ for o in parts:
     bk.data.foreach_set("uv", uv.ravel())
     me0.uv_layers.active = bk
     src.active_render = True
+    me0.update()
     if np.abs(tile).max() > 0:
         print("UDIM", o.name, sorted({(int(x), int(y)) for x, y in tile}))
     side = SIZE(n) * (2 if len(keys) > 1 else 1)
@@ -335,7 +336,12 @@ for o in parts:
     print("BAKED", o.name, SIZE(n))
 
 # ── 4. the web figure: one mesh per part, skinned to a small skeleton ──
+for o in parts:
+    o.data.update()
+    o.update_tag(refresh={"DATA"})
+vl.update()
 dg = bpy.context.evaluated_depsgraph_get()
+dg.update()
 col = bpy.data.collections.new("WEB")
 scene.collection.children.link(col)
 defb = [b for b in arm.data.bones if b.use_deform]
@@ -518,6 +524,7 @@ for o in parts:
             vg.add([int(i)], float(acc[i, j]), "REPLACE")
     # Only the baked UV map, so the texture's coordinates are TEXCOORD_0.
     keep = "BAKEUV" if "BAKEUV" in me.uv_layers else next((uv.name for uv in o.data.uv_layers if uv.active_render), o.data.uv_layers[0].name if o.data.uv_layers else None)
+    print("UVKEEP", o.name, keep, [uv.name for uv in me.uv_layers])
     for nm in [uv.name for uv in me.uv_layers]:
         if nm != keep and nm in me.uv_layers:
             me.uv_layers.remove(me.uv_layers[nm])
