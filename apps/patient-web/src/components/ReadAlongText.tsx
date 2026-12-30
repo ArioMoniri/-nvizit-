@@ -116,19 +116,12 @@ export function ReadAlongText({
   useEffect(() => {
     if (!subscribe) return;
     let last = "";
-    let lastWord: Element | null = null;
     return subscribe((p) => {
       // the media time this frame's letters stand for (read by the e2e check of the ±80 ms follow)
       root.current?.setAttribute("data-ra-ms", String(Math.round(p.ms)));
-      // A new word's letters arrive with React's render, a frame or more after the voice reached it, and carry
-      // the letters as they stood at that render: when the word on the page changes, they are set again from this
-      // frame's position, not left at the render's until the next letter (C-MED v1.0.1 gate: the letter lit was
-      // the render's, not the voice's, on about 5% of frames).
-      const word = root.current?.querySelector("[data-ra-cur]") ?? null;
       const key = `${p.now[0]}:${p.now[1]}`;
-      if (key === last && word === lastWord) return;
+      if (key === last) return;
       last = key;
-      lastWord = word;
       root.current?.querySelectorAll<HTMLElement>("[data-ra-cur] [data-k]").forEach((el) => {
         const k = Number(el.dataset.k);
         el.className = k < p.now[0] ? "pw-ra-said" : k <= p.now[1] ? "pw-ra-letters" : "";
