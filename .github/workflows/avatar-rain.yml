@@ -36,4 +36,4 @@ jobs:
       - name: inspect
         run: |
           B=$(find "$RUNNER_TEMP/rain" -name '*.blend' | grep -vi backup | head -5); echo "$B"
-          for f in $B; do "$RUNNER_TEMP/blender/blender" -b "$f" --python-exit-code 1 --python apps/patient-web/asset-src/rain/inspect_rain.py 2>&1 | grep -v "^Read\|^Fra:\|^Blender quit" | head -400; done
+          for f in $B; do "$RUNNER_TEMP/blender/blender" -b "$f" --python-exit-code 1 --python apps/patient-web/asset-src/rain/inspect_face.py 2>&1 | grep -v "^Read\|^Fra:\|^Blender quit" | head -400; done
