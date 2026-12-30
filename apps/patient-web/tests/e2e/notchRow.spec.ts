@@ -59,7 +59,7 @@ const hold = (page: Page, f: number | null) =>
     }
   }, f);
 
-type Read = { line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
+type Read = { inPlace: boolean; line: string; lineW: number; off: number; gap: number; row: boolean; compact: boolean; shows: boolean; notch: number[]; near: { c: string; dx: number }[]; sayTop: number; hidden: number; cut: number; fit: string };
 const read = (page: Page) =>
   page.evaluate((clear): Read => {
     const stage = document.querySelector<HTMLElement>(".stg")!;
@@ -84,6 +84,7 @@ const read = (page: Page) =>
     const lineW = Math.round(copy.getBoundingClientRect().width);
     copy.remove();
     return {
+      inPlace: n.classList.contains("is-still"),
       lineW,
       line: document.querySelector(".sg-say .sg-line")?.textContent ?? "",
       row: stage.hasAttribute("data-isl-row"),

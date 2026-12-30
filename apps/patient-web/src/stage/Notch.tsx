@@ -252,16 +252,17 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     if (!fly) {
       // State only: a plain fade (a transition, so reduced motion still shows it), then gone.
       void c.offsetWidth;
-      c.classList.add("is-on");
+      // in place, its one line only: the other shares its cell and would size the pill (a moment: the section's line)
+      c.classList.add("is-on", "is-still");
       if (overflows()) c.classList.add("is-compact");
       const ro = watchRow((g) => {
         if (g !== null && !c.classList.contains("is-compact") && overflows()) c.classList.add("is-compact");
       });
-      const id = window.setTimeout(() => c.classList.remove("is-on", "is-compact"), ms);
+      const id = window.setTimeout(() => c.classList.remove("is-on", "is-compact", "is-still"), ms);
       return () => {
         ro?.disconnect();
         window.clearTimeout(id);
-        c.classList.remove("is-on", "is-compact");
+        c.classList.remove("is-on", "is-compact", "is-still");
         free();
       };
     }
