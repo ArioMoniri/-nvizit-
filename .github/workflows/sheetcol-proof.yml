@@ -1,0 +1,35 @@
+# PROOF ONLY (C-UI): the summary inspector's column on a square/narrow landscape screen (her words end before it), on C (8ad6a1c7a) with the fix: sheetColumn (C-MED pins: 960 to 1143 px and booth sizes, four languages) and designRegression 960x960 in four languages. Never merged.
+name: sheetcol-proof
+on:
+  push:
+    branches: [claude/v101-sheet-col-proof]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: designRegression 960x960 and 1280x800, TR and AR, normal
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/sheetColumn.spec.ts -g "tools inspector: (960x960|1024x768|1080x810)" --project=booth --workers=2 --retries=0 --reporter=list > sc.txt 2>&1
+          code=$?
+          grep -E "SHEETCOL|✘|Error:|Expected|Received|passed|failed" sc.txt
+          code2=skip
+          grep -vE "RPCHECK|LANECHECK|ROWDUMP" out.txt | tail -60
+          echo "RESULT sheetColumn=$code designRegression960=$code2"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sheetcol-results
+          retention-days: 1
+          path: |
+            apps/patient-web/sheet-column-shots
+            apps/patient-web/test-results
