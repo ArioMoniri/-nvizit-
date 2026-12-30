@@ -225,7 +225,10 @@ vsc-controller,
   .stg[data-stage="call"][data-sheet] {
     --ax: 23vw;
     --sl: 42vw;
-    --sw: 27vw;
+    /* her words end max(8px, 0.5rem) before the inspector (its width and inline-end margin below,
+       .sg-sheet): on a narrow landscape or square screen the inspector's 320 px floor reached into 27vw
+       (designRegression 960x960, the sheet's key over the question's first line); wider screens keep 27vw */
+    --sw: min(27vw, calc(100vw - 1.25rem - clamp(320px, 28vw, 400px) - max(8px, 0.5rem) - 42vw));
   }
   /* typing on the kiosk: the keyboard sheet stands centred at the foot, her words one column of the same width
      centred over it; she stands WHOLE beside it, in the free strip at its inline start, as tall as that strip lets
@@ -506,8 +509,9 @@ vsc-controller,
 .sg-say__turn.is-long .sg-pre {
   font-size: calc(var(--t-m) * 0.92);
 }
-/* a pull-up sheet is open: her words collapse to one line above it */
-@media (max-aspect-ratio: 1/1) {
+/* a pull-up sheet is open: her words collapse to one line above it. Upright only: a square screen is laid out as
+   landscape (the inspector at the inline end, her words wrapping beside it), and 1/1 matches both queries */
+@media (max-aspect-ratio: 999/1000) {
   .stg[data-sheet] .sg-say :is(.sg-pre, .sg-won, .sg-who, .pw-redcore, .sg-echo) {
     display: none;
   }
@@ -1991,10 +1995,14 @@ vsc-controller,
 .sg-say:has(.sg-alt--inline) .sg-say__turn {
   max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
 }
-/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+/* a pull-up sheet is open (portrait, and a square screen): her words without the "Dinle", and its room given back
+   to her words (it was still taken off their box: the question's last line hidden at 960x960, run 52652356520) */
 @media (max-aspect-ratio: 1/1) {
   .stg[data-sheet] .sg-say .sg-listen {
     display: none;
+  }
+  .stg[data-sheet] .sg-say {
+    --under-l: 0px;
   }
 }
 .sg-say .sg-listen {
