@@ -244,6 +244,12 @@ for (const size of LANDSCAPE) {
       expect(m.viva && !m.viva.hidden, "Viva hidden").toBe(true);
       const v = m.viva as { l: number; t: number; r: number; b: number };
       expect(v.r <= m.sheet!.l + 1 || v.l >= m.sheet!.r - 1 || v.b <= m.sheet!.t + 1, "Viva behind the sheet").toBe(true);
+      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
+        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        if (!t) return null;
+        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
+        return { sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+      }))}`);
       console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
@@ -330,6 +336,12 @@ for (const size of LANDSCAPE) {
       expect(r.under, `the question under the sheet (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(0.5);
       expect(r.fieldOff, "the field off screen").toBe(0);
       expect(r.overlap, "her figure over the question").toBe(0);
+      console.log(`KBQ-TURN ${JSON.stringify(await page.evaluate(() => {
+        const t = document.querySelector<HTMLElement>(".sg-say .sg-say__turn");
+        if (!t) return null;
+        const kids = [...t.querySelectorAll<HTMLElement>("*")].filter((e) => e.parentElement === t || e.parentElement?.parentElement === t).map((e) => ({ c: e.className.toString().slice(0, 60), h: Math.round(e.getBoundingClientRect().height), d: getComputedStyle(e).display, o: getComputedStyle(e).opacity, pos: getComputedStyle(e).position, tx: (e.textContent ?? "").slice(0, 40) }));
+        return { sh: t.scrollHeight, ch: t.clientHeight, cap: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--cap"), fit: document.querySelector<HTMLElement>(".stg")?.style.getPropertyValue("--say-fit"), kids };
+      }))}`);
       console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
