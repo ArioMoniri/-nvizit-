@@ -7,6 +7,11 @@
 /** How far the keyboard sheet can give way, in px, at --kbf 1 (stage.css: keys 49.6 → 48 px, the gaps, the padding and the
  *  bottom margin): the measured shortfall is turned into --kbf by this. */
 export const KB_GIVE = 60;
+/** The most the sheet can give way, in px, at --kbf 1, on the largest screen (its keys, gaps and padding are in rem: about
+ *  65 px at 1280x800, 74 at 1440x900, 89 at 1920x1080, C-UI HF2 trace 52665896944). Its room is given back by this, so a
+ *  give-back never takes more than the room to spare (by KB_GIVE it took 11 px for 7 at 1920x1080 and left none, and
+ *  the next pixel of measure cut the question): it takes by the least (KB_GIVE) and gives back by the most. */
+export const KB_GIVE_MAX = 110;
 /** The fit aims for KB_AIM px to spare under her words; the sheet's room is given back only past KB_SLACK px spare: in between it
  *  holds still, so a pixel of text measure (Arabic lines move by one or two between passes) never sets it swinging. */
 export const KB_AIM = 4;
@@ -85,7 +90,10 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   // than a pixel a frame, and three whole-pixel reads agreed there and shrank Arabic before the room had grown its
   // last pixel (run 52149168410, 0.987 at 9 ms, the room whole at 278 ms). Until then only the sheet gives way.
   // A room that never settles still gets fitted: past KB_WAIT ms of lacking room it is taken as it is read.
-  const read = `${r.bare.toFixed(2)}:${r.w}`;
+  // (what stands under her words is part of the room: the "Dinle" left the page for a frame or two every few hundred
+  // ms, and a pass that read the room without it gave the sheet's room all back, to take it again a frame later, a
+  // 12 px cut each time: C-UI HF2 trace 52668117856, Arabic at 1280x800 and 1920x1080)
+  const read = `${r.bare.toFixed(2)}:${r.underL.toFixed(2)}:${r.w}`;
   if (spare >= 0 || s.kbf < 1) s.short = 0;
   else if (!s.short) s.short = r.now;
   if (read !== s.last) s.sameAt = r.now;
@@ -137,8 +145,15 @@ export function kbStep(s: KbState, r: KbRead): boolean {
   if (s.sayFit < 1 && to > s.sayFit + 0.0005) {
     if (!held) return true;
     s.sayFit = to;
-  } else if (s.sayFit >= 1 && spare > KB_SLACK && s.kbf > 0) {
-    s.kbf = Math.max(0, s.kbf - (spare - KB_AIM) / KB_GIVE);
+  } else if (s.sayFit >= 1 && fits - s.peak > KB_SLACK && s.kbf > 0) {
+    // The sheet's room is given back only in a room that stands still, and by what the tallest read in it leaves to
+    // spare, not this pass's: given back on single passes (a room still moving, or the question read a few lines short
+    // mid re-render) it swung, taken, given back, taken, every half second, a 9 to 12 px cut each time (C-UI HF2 traces
+    // 52661517297, 52663606228: Arabic at 1280x800, 1440x900 and 1920x1080). Not read again for it: a room that keeps
+    // jittering keeps the sheet as it is and never sets the pass running every frame; the next pass the layout calls
+    // gives it back once the room stands.
+    if (!still) return false;
+    s.kbf = Math.max(0, s.kbf - (fits - s.peak - KB_AIM) / KB_GIVE_MAX);
   }
   return false;
 }
