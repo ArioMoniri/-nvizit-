@@ -104,11 +104,15 @@
     margin-inline: auto;
     margin-top: 0.5rem;
   }
+  /* the capsule leaves the first row room for every round control it holds (--t-hist: 3.75 rem each, one to four,
+     stage.css), not for one or two: with the microphone's key on, four keys and a capsule capped for two wrapped
+     the first row onto a second line and pushed the pill a row lower, onto the island's lane (micLane
+     kiosk-portrait 1080x1920: the reason over the pill, proof run 52700185676) */
   .stg .sg-top:has(> .rp-slot) > .sg-bar .sg-in {
-    max-width: max(3.95rem, calc(100cqi - 3.75rem - 1.25rem));
+    max-width: max(3.95rem, calc(100cqi - var(--t-hist, 3.75rem) - 1.25rem));
   }
   .stg .sg-top:has(> .rp-slot):has(.sg-hist ~ .sg-hist) > .sg-bar .sg-in {
-    max-width: max(3.95rem, calc(100cqi - 7.5rem - 1.25rem));
+    max-width: max(3.95rem, calc(100cqi - var(--t-hist, 7.5rem) - 1.25rem));
   }
   .stg .sg-top:has(> .rp-slot) .rp-entry {
     max-inline-size: 100cqi;
