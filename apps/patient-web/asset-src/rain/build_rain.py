@@ -263,6 +263,20 @@ for tree in [m.node_tree for m in bpy.data.materials if m.use_nodes] + list(bpy.
             for l in list(nd.inputs["Subsurface Weight"].links):
                 tree.links.remove(l)
             nd.inputs["Subsurface Weight"].default_value = 0.0
+for mname in ("MAT-rain.body", "MAT-rain.hair", "MAT-rain.eyebrows"):
+    m = bpy.data.materials.get(mname)
+    if not m:
+        continue
+    for l in m.node_tree.links:
+        a, b = l.from_node, l.to_node
+        extra = getattr(a, "layer_name", "") or (a.image.filepath + f" {tuple(a.image.size)} data={a.image.has_data}" if getattr(a, "image", None) else "")
+        print("GRAPH", mname, f"{a.bl_idname}:{a.name}.{l.from_socket.name} -> {b.bl_idname}:{b.name}.{l.to_socket.name}", extra)
+    for nd in m.node_tree.nodes:
+        if nd.bl_idname == "ShaderNodeMix":
+            print("GRAPH", mname, "MIX", nd.name, nd.data_type, nd.blend_type, [(i.name, tuple(i.default_value) if hasattr(i.default_value, "__len__") else i.default_value) for i in nd.inputs if i.enabled and not i.is_linked][:6])
+        if nd.bl_idname == "ShaderNodeBsdfPrincipled":
+            print("GRAPH", mname, "BSDF unlinked base", tuple(nd.inputs["Base Color"].default_value))
+print("HEAD ATTRS", [(a.name, a.domain, a.data_type) for a in HEAD.data.attributes])
 TEX = {}
 for o in parts:
     n = o.name.lower()
