@@ -94,6 +94,10 @@ describe("charAlign: the spoken text's times on the shown text", () => {
     expect(p.now[0]).toBe(text.indexOf("ü"));
     expect(p.now[1]).toBeGreaterThanOrEqual(p.now[0]);
     expect(positionAt(t, 0, spans, [0, 5]).char).toBe(-1);
+    // before the first letter's start, nothing is lit, even inside the look-ahead (readalong right-letter, v1.0.1)
+    const early = positionAt(t, t.starts[0]! - 1, spans, [0, 5]);
+    expect(early.char).toBe(-1);
+    expect(early.now[1]).toBeLessThan(early.now[0]);
     expect(sentenceStartMs(t, 4)).toBe(t.starts[5]);
   });
 });
