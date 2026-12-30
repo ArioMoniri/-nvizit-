@@ -93,6 +93,15 @@ for (const size of [...NARROW, ...BOOTH]) {
           cutH: line.scrollHeight - line.clientHeight,
           cutW: line.scrollWidth - line.clientWidth,
           turnCut: turn ? turn.scrollHeight - turn.clientHeight : 0,
+          // diagnostics: what bounds her words' box (useStageLayout's --cap, her place, the box's own limits)
+          diag: (() => {
+            const st = document.querySelector<HTMLElement>(".stg");
+            const cs = turn ? getComputedStyle(turn) : null;
+            const sayEl = document.querySelector<HTMLElement>(".sg-say");
+            const viva = document.querySelector<HTMLElement>(".sg-viva");
+            const r = (e: Element | null | undefined) => (e ? [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().right), Math.round(e.getBoundingClientRect().bottom)] : null);
+            return { cap: st?.style.getPropertyValue("--cap"), peek: st?.dataset.peek ?? null, maxH: cs?.maxHeight, sh: turn?.scrollHeight, ch: turn?.clientHeight, say: r(sayEl), sayMaxH: sayEl ? getComputedStyle(sayEl).maxHeight : null, turn: r(turn), viva: r(viva), vivaVis: viva ? getComputedStyle(viva).visibility : null, long: turn?.classList.contains("is-long") ?? null };
+          })(),
           lines: Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight || "1")),
           line: (line.textContent ?? "").slice(0, 60),
           controls,
