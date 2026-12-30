@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): why 960x960 consent fails: full error text and trace, on C (8ad6a1c7a) and the base before the pill work (c6f8221ad). Earlier: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
+# PROOF ONLY (C-VIVA): why 960x960 consent fails: full error text and trace, on the v1.0.0 tag candidate (41e238e70). Earlier: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [8ad6a1c7acedebfa86c9ba1ff1fbd9bdb63818af, c6f8221ade881bb3821a113f23f2fb441dfaf083]
+        sha: [41e238e704d2ab4837f956f5334e024f95842581]
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     steps:
@@ -29,7 +29,7 @@ jobs:
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "960x960-(tr|ar)-normal consent" --project=booth --workers=2 --retries=0 --reporter=list --trace on > out.txt 2>&1
+          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "960x960-(tr|en|ru|ar)-normal consent" --project=booth --workers=2 --retries=0 --reporter=list --trace on > out.txt 2>&1
           grep -vE "RPCHECK|LANECHECK|ROWDUMP" out.txt | tail -120
           true
       - uses: actions/upload-artifact@v4
