@@ -475,7 +475,7 @@ for o in parts:
         for i in sel:
             vg.add([int(i)], float(acc[i, j]), "REPLACE")
     # Only the baked UV map, so the texture's coordinates are TEXCOORD_0.
-    keep = o.data.uv_layers.active_render.name if o.data.uv_layers.active_render else None
+    keep = next((uv.name for uv in o.data.uv_layers if uv.active_render), o.data.uv_layers[0].name if o.data.uv_layers else None)
     for uv in list(me.uv_layers):
         if uv.name != keep:
             me.uv_layers.remove(uv)
