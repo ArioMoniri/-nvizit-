@@ -17,7 +17,40 @@ const LETTER: Record<string, Viseme> = {
   b: "PP", p: "PP", m: "PP", f: "FF", v: "FF", t: "DD", d: "DD", n: "nn", l: "nn", r: "RR",
   s: "SS", z: "SS", ş: "CH", c: "CH", ç: "CH", j: "CH", k: "kk", g: "kk", h: "kk", y: "I",
   q: "kk", w: "U", x: "kk",
+  // Russian (Cyrillic): spoken close to how it is written; unstressed о is left as о.
+  а: "aa", я: "aa", о: "O", ё: "O", у: "U", ю: "U", ы: "I", и: "I", й: "I", е: "E", э: "E",
+  б: "PP", п: "PP", м: "PP", ф: "FF", в: "FF", т: "DD", д: "DD", н: "nn", л: "nn", р: "RR",
+  с: "SS", з: "SS", ц: "SS", ш: "CH", ж: "CH", щ: "CH", ч: "CH", к: "kk", г: "kk", х: "kk",
+  // Arabic: consonants and long vowels; short vowels are rarely written (see arabicVowels).
+  "\u0627": "aa", "\u0622": "aa", "\u0623": "aa", "\u0625": "I", "\u0649": "aa", "\u0629": "aa", "\u0648": "U", "\u064A": "I",
+  "\u0628": "PP", "\u0645": "PP", "\u0641": "FF", "\u062B": "TH", "\u0630": "TH", "\u0638": "TH",
+  "\u062A": "DD", "\u062F": "DD", "\u0637": "DD", "\u0636": "DD", "\u0646": "nn", "\u0644": "nn", "\u0631": "RR",
+  "\u0633": "SS", "\u0632": "SS", "\u0635": "SS", "\u0634": "CH", "\u062C": "CH",
+  "\u0643": "kk", "\u0642": "kk", "\u062E": "kk", "\u063A": "kk", "\u0647": "kk", "\u062D": "kk", "\u0639": "aa",
+  // Arabic short-vowel marks, when a text carries them.
+  "\u064E": "aa", "\u0650": "I", "\u064F": "U",
 };
+
+const AR_LONG = new Set(["\u0627", "\u0622", "\u0649", "\u0629", "\u0648", "\u064A"]);
+const AR_MARKS = /[\u064B-\u0652]/;
+
+/**
+ * Arabic text is mostly written without its short vowels: after a consonant not followed by a long vowel or a
+ * vowel mark, a short "a" is put in, so the mouth opens between consonants as the voice does. A text that carries
+ * its marks is left as written.
+ */
+export function arabicVowels(text: string): string {
+  if (!/[\u0600-\u06FF]/.test(text) || AR_MARKS.test(text)) return text;
+  const chars = [...text];
+  let out = "";
+  chars.forEach((ch, i) => {
+    out += ch;
+    const v = LETTER[ch];
+    const next = chars[i + 1] ?? "";
+    if (v && /[\u0600-\u06FF]/.test(ch) && !AR_LONG.has(ch) && next !== "" && /[\u0600-\u06FF]/.test(next) && !AR_LONG.has(next)) out += "\u064E";
+  });
+  return out;
+}
 const VOWEL: ReadonlySet<Viseme> = new Set<Viseme>(["aa", "E", "I", "O", "U"]);
 const STOP: ReadonlySet<Viseme> = new Set<Viseme>(["PP", "DD", "kk"]);
 
@@ -37,7 +70,7 @@ interface Token {
 /** The line's sounds, with relative lengths; a comma is a short pause, a full stop a longer one. */
 export function tokens(text: string): Token[] {
   const out: Token[] = [];
-  const s = text.toLocaleLowerCase("tr-TR");
+  const s = arabicVowels(text).toLocaleLowerCase("tr-TR");
   for (const ch of s) {
     if (ch === "ğ") {
       const last = out[out.length - 1];
