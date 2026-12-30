@@ -40,6 +40,14 @@ NOVERDICT=1 EXPECT_NONE=1 SCREENS=2 MIC_FILE=/tmp/mic/noise.wav pnpm exec playwr
 - **kit-3f1 @ f2160fdd** (#271 8016162586): passes, except the lost question after a tapped answer. That is now fixed by **`claude/tap-voice-3f1` @ de0e4add**: **PASS**, 20/20 with the beeping mic and 20/20 with steady noise, also with c6d52cf8 (#271 8016954865 and 8017602530). **To do: merge it into kit-3f1, then rerun `final.sh` on the new head.**
 - **PASS:** voice-p0 03da04d4 (the hearing order), k3f1-intro e248f4ba, viva-motion e0957dab, stt-carryover 4cdd3fb0/c6d52cf8, voice-meter 2f815815, tc-paste 9190bda9, booth-review b0c3b089, booth-design 607865e2/11639635, booth-dinle 3ccf5fe8, bargein e161cd0e, rev41 d545f562.
 - **Chromium only, Safari still to check on the on-site Mac:** booth-scroll 56b04e7d (#468) and booth-blend c17c72ab.
+- **Later heads (all on #271):**
+  - kit-3f1: PASS at 64bf1a58 (8021710992), 81188d35 (8023407024), a3e3638e (8025012695) and df49e35d (8026620614). df49e35d carries over to de15e52f.
+  - release-v1.0.0 @ 5191cf40 (8035799402): FAIL on the first touch. Also, `mascotClear` "the visit" fails in every project.
+  - hotfix-100a: 72bf220a (8041401944) fixed the first touch, but Vida's told line played under Vela's badge (FAIL). 5107b062 (8079596563) fixed the badge. 450dc4af (8079687620) fixed the unit test.
+  - H1 1fefa383 (8104404146): a tap in the first ~0.5 s stops her voice with no answer sent, and a spoken answer is held ~20 s with the beeping mic.
+  - fb85e831, the v1.0.1 beep fix (8107532724): PASS, 24/24 spoken picks.
+  - **Installed H1.2 merged head 5b4c96cf (8208932912): PASS for H1.2.** The held answer with the beeping mic is still there until the v1.0.1 beep fix lands.
+- **Spec known red (mine, not the booth):** carryBC B looks for the old `.sg-field`; the release shows the words as a «Düzenle» tile.
 - **Open:**
   - A1(a), the pod's live fallback, from the clip-cache path with the real gateway headers. I couldn't test it, because Playwright's routing turns off the HTTP cache. On-site's test-install capture is that check.
   - #467, the dashboard showing a red visit as green: no builder.
