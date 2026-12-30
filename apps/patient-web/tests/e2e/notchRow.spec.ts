@@ -292,6 +292,43 @@ for (const { size, lang, short } of CASES) {
       const stillRow = stillAt === "settled" ? settledRow : openRow;
       const verdict = chooseRow(stillRow.boxes, stillRow.round, still.lineW);
       const live = { shown: formShown(still), verdict: verdict?.form ?? "lane", lineW: still.lineW, gap: verdict ? Math.round(verdict.gap.r - verdict.gap.l) : 0 };
+      // The smallest check (owner's pick (c); C-MED's pin): 4 px clear of the report flag's TAP TARGET (as the page
+      // hit-tests it, through the check, which takes no taps) and of the Vivax box; and a tap on the flag at its
+      // edge nearest the check still opens the report.
+      // (read at once, the island still where the still was taken: `n` logs where it stood)
+      const flagSide = await page.evaluate(() => {
+        const n = document.querySelector<HTMLElement>(".sg-chip.sg-notch")!.getBoundingClientRect();
+        const inRow = !!document.querySelector(".stg[data-isl-row]");
+        const flag = document.querySelector<HTMLElement>(".sg-top .rp-entry");
+        const vx = document.querySelector<HTMLElement>(".vx-corner");
+        if (!flag) return null;
+        const f = flag.getBoundingClientRect();
+        const y = (f.top + f.bottom) / 2;
+        const hit = (x: number) => !!document.elementFromPoint(x, y)?.closest(".rp-entry");
+        // the hit area's edge on the check's side, scanned outward from the drawn edge
+        const right = (n.left + n.right) / 2 >= (f.left + f.right) / 2;
+        const drawn = right ? f.right : f.left;
+        const dir = right ? 1 : -1;
+        let edge = drawn;
+        while (Math.abs(edge - drawn) < 60 && hit(edge + dir)) edge += dir;
+        const v = vx?.getBoundingClientRect();
+        return {
+          pe: getComputedStyle(document.querySelector(".sg-chip.sg-notch")!).pointerEvents,
+          toFlagHit: Math.round(right ? n.left - edge : edge - n.right),
+          toFlagDrawn: Math.round(right ? n.left - f.right : f.left - n.right),
+          toVx: v ? Math.round(Math.max(v.left - n.right, n.left - v.right)) : 99,
+          tapAt: { x: edge - dir * 2, y },
+          hitH: Math.round(f.height),
+          inRow,
+          n: [Math.round(n.left), Math.round(n.right)],
+        };
+      }, null);
+      let reportOpens: boolean | null = null;
+      if (still.tight && flagSide) {
+        await page.touchscreen.tap(flagSide.tapAt.x, flagSide.tapAt.y);
+        reportOpens = await page.locator("dialog.rp-sheet[open]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
+        if (reportOpens) await page.locator("dialog.rp-sheet[open] .rp-btn--secondary").click();
+      }
       // C-MED's sweep: every section name in the capsule, the island out; where it stands (never the lane)
       // (each name in the capsule, the row measured as laid out, the booth's own choice applied to it: chooseRow, the
       // function the island uses; no island needs to be out for it)
@@ -302,54 +339,37 @@ for (const { size, lang, short } of CASES) {
             const nm = document.querySelector<HTMLElement>(".sg-top .nm");
             const top = document.querySelector<HTMLElement>(".sg-top");
             if (!nm || !top) return null;
+            // the capsule eases to its new width (Glass fit: a width transition): wait until the row stands still
+            const settle = async () => {
+              const sig = () => [...top.children].map((n) => Math.round(n.getBoundingClientRect().right)).join(",");
+              let last = "";
+              let same = 0;
+              const t0 = performance.now();
+              while (same < 4 && performance.now() - t0 < 2500) {
+                await new Promise((res) => requestAnimationFrame(res));
+                const now = sig();
+                same = now === last ? same + 1 : 0;
+                last = now;
+              }
+            };
             const was = nm.textContent;
             nm.textContent = name;
-            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+            await new Promise((res) => setTimeout(res, 60));
+            await settle();
             const boxes = [...top.children, ...document.querySelectorAll(".vx-corner")]
               .map((n) => n.getBoundingClientRect())
               .filter((b) => b.width > 0 && b.height > 0)
               .map((b) => ({ l: b.left, r: b.right }));
             const round = 2.375 * (parseFloat(getComputedStyle(document.querySelector(".stg")!).fontSize) || 16);
             nm.textContent = was;
-            await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+            await new Promise((res) => setTimeout(res, 60));
+            await settle();
             return { boxes, round };
           }, name);
           if (!m) continue;
           const pick = chooseRow(m.boxes, m.round);
           sweep.push({ name, form: pick ? (pick.tight ? "tight" : "row") : "lane", gap: pick ? Math.round(pick.gap.r - pick.gap.l) : 0 });
         }
-      }
-      // The smallest check (owner's pick (c); C-MED's pin): 4 px clear of the report flag's TAP TARGET (as the page
-      // hit-tests it, through the check, which takes no taps) and of the Vivax box; and a tap on the flag at its
-      // edge nearest the check still opens the report.
-      const flagSide = await page.evaluate(() => {
-        const n = document.querySelector<HTMLElement>(".sg-chip.sg-notch")!.getBoundingClientRect();
-        const flag = document.querySelector<HTMLElement>(".sg-top .rp-entry");
-        const vx = document.querySelector<HTMLElement>(".vx-corner");
-        if (!flag) return null;
-        const f = flag.getBoundingClientRect();
-        const y = (f.top + f.bottom) / 2;
-        const hit = (x: number) => !!document.elementFromPoint(x, y)?.closest(".rp-entry");
-        // the hit area's edge on the check's side, scanned outward from the drawn edge
-        const right = (n.left + n.right) / 2 >= (f.left + f.right) / 2;
-        let edge = right ? f.right : f.left;
-        const dir = right ? 1 : -1;
-        for (let x = edge; Math.abs(x - edge) < 60 && hit(x + dir); x += dir) edge = x + dir;
-        const v = vx?.getBoundingClientRect();
-        return {
-          pe: getComputedStyle(document.querySelector(".sg-chip.sg-notch")!).pointerEvents,
-          toFlagHit: Math.round(right ? n.left - edge : edge - n.right),
-          toFlagDrawn: Math.round(right ? n.left - f.right : f.left - n.right),
-          toVx: v ? Math.round(Math.max(v.left - n.right, n.left - v.right)) : 99,
-          tapAt: { x: edge - dir * 2, y },
-          hitH: Math.round(f.height),
-        };
-      }, null);
-      let reportOpens: boolean | null = null;
-      if (still.tight && flagSide) {
-        await page.touchscreen.tap(flagSide.tapAt.x, flagSide.tapAt.y);
-        reportOpens = await page.locator("dialog.rp-sheet[open]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
-        if (reportOpens) await page.locator("dialog.rp-sheet[open] .rp-btn--secondary").click();
       }
       await hold(page, null);
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
