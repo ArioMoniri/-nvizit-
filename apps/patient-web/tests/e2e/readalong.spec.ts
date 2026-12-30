@@ -36,9 +36,13 @@ const TOLERANCE_MS = 80;
 
 async function stubVoice(page: Page) {
   await page.addInitScript((dur) => {
-    const w = window as unknown as { __read: { t: number; lit: number; ms: number; rate: number }[]; __el: HTMLMediaElement | null };
+    const w = window as unknown as { __read: { t: number; lit: number; ms: number; rate: number; clock: number }[]; __el: HTMLMediaElement | null; __unlocks: string[]; __clocks: number };
     w.__read = [];
     w.__el = null;
+    // the page's touch unlock (lib/voiceUnlock: a short silence, marked, on a blob: address) is not the voice:
+    // it plays for real and is not sampled; each sampled element is its own clock
+    w.__unlocks = [];
+    w.__clocks = 0;
     const runs = new WeakMap<HTMLMediaElement, number>();
     const own = (el: HTMLMediaElement, k: string, get: () => unknown) => Object.defineProperty(el, k, { configurable: true, get });
     const litIndex = () => {
@@ -52,6 +56,7 @@ async function stubVoice(page: Page) {
     };
     const start = (el: HTMLMediaElement) => {
       w.__el = el;
+      const clock = (w.__clocks += 1);
       let t = 0;
       let on = true;
       let last = performance.now();
@@ -73,7 +78,7 @@ async function stubVoice(page: Page) {
       const sample = () => {
         if (!on) return;
         const shown = Number(document.querySelector(".pw-readalong-lines")?.getAttribute("data-ra-ms") ?? Number.NaN);
-        w.__read.push({ t: now(), lit: litIndex(), ms: shown, rate: el.playbackRate });
+        w.__read.push({ t: now(), lit: litIndex(), ms: shown, rate: el.playbackRate, clock });
         requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
@@ -94,6 +99,11 @@ async function stubVoice(page: Page) {
     };
     const { play, pause } = HTMLMediaElement.prototype;
     HTMLMediaElement.prototype.play = function stubPlay(this: HTMLMediaElement) {
+      const src = String(this.currentSrc || this.src);
+      if (this instanceof HTMLAudioElement && this.dataset.onvizitUnlock === "1" && src.startsWith("blob:")) {
+        w.__unlocks.push(src);
+        return play.call(this);
+      }
       return this instanceof HTMLAudioElement ? start(this) : play.call(this);
     };
     HTMLMediaElement.prototype.pause = function stubPause(this: HTMLMediaElement) {
@@ -104,7 +114,8 @@ async function stubVoice(page: Page) {
   }, CLIP_S);
 }
 
-const samples = (page: Page) => page.evaluate(() => (window as unknown as { __read: { t: number; lit: number; ms: number; rate: number }[] }).__read);
+const samples = (page: Page) => page.evaluate(() => (window as unknown as { __read: { t: number; lit: number; ms: number; rate: number; clock: number }[] }).__read);
+const unlocks = (page: Page) => page.evaluate(() => (window as unknown as { __unlocks: string[] }).__unlocks.length);
 
 async function open(page: Page) {
   await page.addInitScript(() => {
@@ -131,6 +142,10 @@ test("research consent: the letters lit follow the voice within ±80 ms at 1×",
   await expect.poll(async () => (await samples(page)).filter((s) => s.lit >= 0).length, { timeout: 25_000 }).toBeGreaterThan(20);
   const read = (await samples(page)).filter((s) => s.lit >= 0 && Number.isFinite(s.ms));
   expect(new Set(read.map((s) => s.rate))).toEqual(new Set([1]));
+  // what is sampled is the read-along clip and only it: the one touch unlock (the «Dinle» tap) left out, one clock
+  expect(await unlocks(page)).toBe(1);
+  expect(read.length).toBeGreaterThan(0);
+  expect(new Set((await samples(page)).map((s) => s.clock)).size).toBe(1);
   // 1. The letter lit is the one the clip's timing gives for the media time it was drawn at, within ±80 ms.
   const right = read.filter((s) => s.lit >= Math.max(0, charAt(timing, s.ms - TOLERANCE_MS)) && s.lit <= charAt(timing, s.ms + TOLERANCE_MS));
   expect(right.length / read.length).toBeGreaterThanOrEqual(0.98);

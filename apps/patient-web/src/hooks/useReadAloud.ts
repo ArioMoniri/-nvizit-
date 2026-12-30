@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applySpeechRate } from "@/lib/speechRate";
-import { alignmentUrl, estimate, parseAlignment, positionAt, project, sentenceStartMs, wordSpans, type AlignmentSource, type CharTiming, type ReadPosition } from "@/lib/charAlign";
+import { alignmentUrl, estimate, parseAlignment, positionAt, presentClock, project, sentenceStartMs, wordSpans, type AlignmentSource, type CharTiming, type ReadPosition } from "@/lib/charAlign";
 import { splitSentences } from "@/lib/readAlong";
 import { startReading, type ReadScreen, type ReadingTracker } from "@/lib/readingLog";
 
@@ -108,14 +108,23 @@ export function useReadAloud({ text, fetchClip, reading = null, fetchTiming = de
 
   const follow = useCallback(
     (a: HTMLAudioElement) => {
+      let lastFrame: number | null = null;
+      const present = presentClock();
       const tick = () => {
-        if (audio.current !== a || a.paused || a.ended) return;
+        if (audio.current !== a || a.paused || a.ended) {
+          lastFrame = null;
+          return;
+        }
         const ms = a.currentTime * 1000;
         if (ms > played.current.last) played.current.ms += Math.min(250 * Math.max(1, a.playbackRate), ms - played.current.last);
         played.current.last = ms;
+        const now = performance.now();
+        const frameMs = lastFrame === null ? null : now - lastFrame;
+        lastFrame = now;
         const tm = timing.current;
         if (tm) {
-          const p = positionAt(tm, ms, spans, sentenceStarts);
+          // drawn for the moment this frame is seen, about a frame from now (lib/charAlign presentMs, never going back: presentClock)
+          const p = positionAt(tm, present(ms, frameMs, a.playbackRate, a.duration * 1000), spans, sentenceStarts);
           // React follows the word (a render a word, never a frame); the letters follow every frame, outside React.
           const key = `${p.sentence}:${p.word?.[0] ?? -1}`;
           if (key !== shownKey.current) {
