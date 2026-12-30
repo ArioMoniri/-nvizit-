@@ -183,6 +183,8 @@ for (const { size, lang, short } of CASES) {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
+      // the keyboard's frost forced on (the ×20 proof: NOTCH_FROST=on), as on a booth that draws it
+      if (process.env.NOTCH_FROST === "on") await page.addInitScript(() => ((window as unknown as { __ONVIZIT_KEYFROST__: string }).__ONVIZIT_KEYFROST__ = "on"));
       // every change of the island's place on the stage, with its time (diagnostics: logged when it does not stand in the row)
       await page.addInitScript(() => {
         const log: string[] = [];
