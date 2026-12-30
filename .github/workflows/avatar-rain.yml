@@ -19,12 +19,15 @@ env:
   RAIN_URL: https://studio.blender.org/download-source/files/10/1033fad76f67bba3e362065d68c85791/1033fad76f67bba3e362065d68c85791.zip
 
 jobs:
-  inspect:
-    name: inspect the Rain rig
+  bake:
+    name: bake the Rain figure
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: cache Blender and the Rain rig
         uses: actions/cache@v4
         with:
@@ -44,11 +47,32 @@ jobs:
           tar -xJf ~/dl/blender.tar.xz && mv blender-4.2.*-linux-x64 blender
           unzip -q ~/dl/rain.zip -d rain
           ./blender/blender --version | head -1
-      - name: inspect the face and render test poses
+      - name: bake (face shapes from the rig's own controls, colour textures, web skeleton)
+        shell: bash
         run: |
-          "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 --python apps/patient-web/asset-src/rain/inspect_face.py -- "$RUNNER_TEMP/face" 2>&1 | grep -E "^(MST|MOUTHCTL|ACTC|RENDERS|Traceback|  File|[A-Za-z]*Error)" | head -600
+          set -o pipefail
+          mkdir -p out/renders
+          "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 --python apps/patient-web/asset-src/rain/build_rain.py -- "$RUNNER_TEMP/rain-raw.glb" out/renders 2>&1 | grep -E "^(PARTS|ATOMS|SKELETON|TRIANGLES|BAKED|BAKE FAILED|NO UVS|UNWEIGHTED|TOPOLOGY|MISSING|WROTE|DEFORM|Traceback|  File|[A-Za-z]*Error)" | cut -c1-6000
+          test -s "$RUNNER_TEMP/rain-raw.glb"
+      # Quantized geometry, not meshopt: the meshopt decoder is WebAssembly, which the kiosk's Content Security Policy
+      # does not allow.
+      - name: compress (1024 WebP textures, sparse morph targets, quantized geometry)
+        run: |
+          T="npx -y @gltf-transform/cli@4"
+          $T resize "$RUNNER_TEMP/rain-raw.glb" "$RUNNER_TEMP/a.glb" --width 1024 --height 1024
+          $T webp "$RUNNER_TEMP/a.glb" "$RUNNER_TEMP/b.glb" --quality 85
+          $T sparse "$RUNNER_TEMP/b.glb" "$RUNNER_TEMP/c.glb"
+          $T quantize "$RUNNER_TEMP/c.glb" out/rain.glb
+          $T inspect out/rain.glb --format md > out/rain-inspect.md
+          {
+            echo "## Rain figure"
+            echo "Before compression $(stat -c %s "$RUNNER_TEMP/rain-raw.glb") bytes, shipped $(stat -c %s out/rain.glb) bytes, gzip $(gzip -9c out/rain.glb | wc -c) bytes."
+            echo
+            cat out/rain-inspect.md
+          } | tee -a "$GITHUB_STEP_SUMMARY" | head -60
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: rain-face-tests
-          path: ${{ runner.temp }}/face/
-          retention-days: 7
+          name: rain-figure
+          path: out/
+          retention-days: 14
