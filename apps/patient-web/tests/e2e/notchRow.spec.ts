@@ -224,14 +224,17 @@ for (const { size, lang, short } of CASES) {
       await expect(page.locator(".sg-line")).toContainText(t.q1.slice(0, 12), { timeout: 60_000 });
       const field = page.locator(".sg-field");
       await expect(field).toBeVisible({ timeout: 30_000 });
-      const fb = await field.boundingBox();
-      await page.touchscreen.tap(fb!.x + fb!.width / 2, fb!.y + fb!.height / 2);
+      // tapped where it stands once still (a tap at a box read mid-move hit the "don't know" key: run 52649179353,
+      // Arabic 1920, the first question answered "unknown" and the digits sent to the second)
+      await field.tap();
       await expect(page.locator(".sg-dock.is-kb .sg-osk")).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator(".sg-line"), "the first question still asked (the tap reached its field)").toContainText(t.q1.slice(0, 12));
+      expect(sent, "no answer sent by the tap").toHaveLength(0);
       // two digit keys, in the keyboard's own digits (Arabic-Indic on the Arabic sheet)
       const ks = await page.locator(".sg-osk .sg-key[data-k]").evaluateAll((els) => els.map((e) => e.getAttribute("data-k") ?? ""));
       const digits = ks.map((k, i) => [k, i] as const).filter(([k]) => /^\p{Nd}$/u.test(k)).slice(1, 3);
       // the demo fixture reads only ASCII digits: in Arabic they go in through the field (a real answer, so the island shows)
-      if (lang === "ar") await page.keyboard.type("12");
+      if (lang === "ar") await page.locator(".sg-dock.is-kb").getByRole("textbox").first().pressSequentially("12");
       else for (const [, i] of digits) await page.locator(".sg-osk .sg-key[data-k]").nth(i).click();
       const send = page.locator(".sg-dock.is-kb .sg-key--pri");
       if (await send.isVisible()) await send.click();
