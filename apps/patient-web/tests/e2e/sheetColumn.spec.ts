@@ -25,21 +25,38 @@ const LANGS: Lang[] = ["tr", "ar", "ru", "en"];
 const SHOTS = "sheet-column-shots";
 mkdirSync(SHOTS, { recursive: true });
 
+// the two inspectors over a question: the summary (the journey capsule) and the reading speed with the way to finish
+// early (its round key; designRegression's 19-collected-sheet opened this one: the first key of the top row)
+const SHEETS = [
+  { name: "summary", open: ".sg-top .sg-bar button" },
+  { name: "tools", open: ".sg-top .sg-pace button" },
+] as const;
+
 for (const size of [...NARROW, ...BOOTH]) {
   for (const lang of LANGS) {
+   for (const sh of SHEETS) {
     const booth = BOOTH.includes(size);
-    test(`her words beside the summary inspector: ${size.width}x${size.height}, ${lang}`, async ({ browser }) => {
+    test(`her words beside the ${sh.name} inspector: ${size.width}x${size.height}, ${lang}`, async ({ browser }) => {
       const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", timezoneId: "Europe/Istanbul", serviceWorkers: "block" });
       const page = await ctx.newPage();
       await new FixtureApi({ resumeAt: "question_3", presentation: { host: { intro_lines: [] } }, collected: true, language: lang }).install(page);
       await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
       await page.goto("/");
       await expect(page.locator(".sg-dock .sg-opt").first()).toBeVisible({ timeout: 60_000 });
-      await page.locator(".sg-hist button, .sg-journey button").first().click();
-      await expect(page.locator(".stg[data-sheet]")).toHaveCount(1, { timeout: 10_000 });
+      // the question itself (her lead line, "Kaldığımız yerden devam edelim", comes first)
+      await page.waitForFunction(() => /[?؟]\s*$/.test(document.querySelector(".sg-say .sg-line")?.textContent?.trim() ?? ""), null, { timeout: 30_000 });
+      await page.locator(sh.open).first().click();
+      // (the summary may open on her notepad instead, where her words step back by design: nothing beside it to check)
+      const opened = await page.locator(".stg[data-sheet]").waitFor({ timeout: 10_000 }).then(() => "sheet", async () => ((await page.locator(".stg[data-notepad]").count()) ? "notepad" : "none"));
+      if (opened === "notepad") {
+        console.log(`SHEETCOL ${size.width}x${size.height} ${lang} ${sh.name} notepad`);
+        await ctx.close();
+        return;
+      }
+      expect(opened, "the inspector opens").toBe("sheet");
       // the inspector and her words settled (the inspector slides in, her words step aside)
       await page.waitForTimeout(900);
-      await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}.png` });
+      await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}-${sh.name}.png` });
       const m = await page.evaluate(() => {
         const say = document.querySelector<HTMLElement>(".sg-say")!.getBoundingClientRect();
         const line = document.querySelector<HTMLElement>(".sg-say .sg-line")!;
@@ -81,7 +98,7 @@ for (const size of [...NARROW, ...BOOTH]) {
           controls,
         };
       });
-      console.log(`SHEETCOL ${size.width}x${size.height} ${lang} ${JSON.stringify(m)}`);
+      console.log(`SHEETCOL ${size.width}x${size.height} ${lang} ${sh.name} ${JSON.stringify(m)}`);
       // (1) the question whole, wrapped, 8 px or more before the inspector
       expect(m.cutH, "the question: no line clamped away").toBeLessThanOrEqual(1);
       expect(m.cutW, "the question: no ellipsis").toBeLessThanOrEqual(1);
@@ -95,5 +112,6 @@ for (const size of [...NARROW, ...BOOTH]) {
       if (booth) expect(Math.abs(m.sayW - 0.27 * m.vw), "the booth: her column 27vw, unchanged").toBeLessThanOrEqual(1);
       await ctx.close();
     });
+   }
   }
 }
