@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): micLane kiosk-portrait (1080x1920): the microphone's reason against the report pill row, boxes dumped, on the v1.0.1 gate 98075bc37, pick C alone 8ad6a1c7a, and the head before C 9011ce9f5. Never merged.
+# PROOF ONLY (C-VIVA): the pick C capsule cap (d09beb641) on the v1.0.1 gate (merge 7427442a7) against the gate 98075bc37: micLane x3 every size with boxes and pins (hint on screen, clear of the pill and the Vivax mark, a tap on the pill reaches it, symmetric), layoutMatrix, kbQuestionVisible. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,15 +10,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [98075bc3749e7d89deedc0b096c6cd8c279a6e45, 8ad6a1c7acedebfa86c9ba1ff1fbd9bdb63818af, 9011ce9f5a0cccedd473981aef7a315cf5a2e78f]
+        sha: [7427442a73dda83519ffa38ca27d3a27fc1231be, 98075bc3749e7d89deedc0b096c6cd8c279a6e45]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
         with: { path: proof }
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
-      - run: python3 proof/.github/proof/inject19.py app/apps/patient-web/tests/e2e/micLane.spec.ts
+      - run: python3 proof/.github/proof/inject20.py app/apps/patient-web/tests/e2e/micLane.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
@@ -31,6 +31,8 @@ jobs:
           set +e
           npx playwright test tests/e2e/micLane.spec.ts --project=booth --repeat-each=3 --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
           grep -E "MICDUMP|B12|✘|✓|passed|failed" out.txt
+          npx playwright test tests/e2e/layoutMatrix.spec.ts tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off > out2.txt 2>&1
+          grep -E "✘|passed|failed|flaky|Error:" out2.txt | head -60
           true
       - uses: actions/upload-artifact@v4
         if: always()
