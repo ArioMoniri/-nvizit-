@@ -702,10 +702,12 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
     hypertension: { label: ["Aşıları", "التطعيمات"] },
   };
   type Row = { item_id: string; label_tr: string; value_tr: string | null; chips?: string[]; at: number; told?: boolean; ar: { label: string; value?: string; chips?: string[] } };
-  const sections: { section_id: string; title_tr: string; title_ar: string; rows: Row[] }[] = [
+  // title_ru: the signed Russian pack's section titles (content/packs/i18n/ru/common.yaml), so a Russian booth shows Russian
+  const sections: { section_id: string; title_tr: string; title_ar: string; title_ru: string; rows: Row[] }[] = [
     {
       section_id: "complaint",
       title_tr: "Şikâyetiniz",
+      title_ru: "Ваша жалоба",
       title_ar: "شكواكم",
       rows: [
         { item_id: "chief_complaint", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var, merdiven çıkınca artıyor", at: 1, ar: { label: "الشكوى الرئيسية", value: "أشعر بضغط في صدري، ويزداد عندما أصعد الدرج" } },
@@ -716,6 +718,7 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
     {
       section_id: "pain",
       title_tr: "Ağrınız",
+      title_ru: "Ваша боль",
       title_ar: "الألم لديكم",
       rows: [
         { item_id: "chest_pain", label_tr: "Göğüs ağrısı", value_tr: "Evet", at: 5, told: true, ar: { label: "ألم الصدر", value: "نعم" } },
@@ -726,6 +729,7 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
     {
       section_id: "medications",
       title_tr: "İlaçlarınız ve alerjileriniz",
+      title_ru: "Ваши лекарства и аллергии",
       title_ar: "أدويتكم والحساسية لديكم",
       rows: [
         { item_id: "current_medicines", label_tr: "Düzenli kullanılan ilaç", value_tr: "Evet", at: 1, ar: { label: "دواء يُستخدم بانتظام", value: "نعم" } },
@@ -737,6 +741,7 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
     {
       section_id: "history",
       title_tr: "Sağlık bilgileriniz",
+      title_ru: "Сведения о Вашем здоровье",
       title_ar: "معلوماتكم الصحية",
       rows: [
         { item_id: "assoc_symptoms", label_tr: "Eşlik eden belirtiler", value_tr: null, at: 4, ar: { label: "أعراض مصاحبة" } },
@@ -758,7 +763,7 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
     const d = items.filter((i) => i.status === "done").length;
     done += d;
     total += items.length;
-    const title = child && kid[sec.section_id] ? kid[sec.section_id]![ar ? 1 : 0] : ar ? sec.title_ar : sec.title_tr;
+    const title = child && kid[sec.section_id] ? kid[sec.section_id]![ar ? 1 : 0] : ar ? sec.title_ar : s.language === "ru" ? sec.title_ru : sec.title_tr;
     return { section_id: sec.section_id, title_tr: title, items, progress: { done: d, total: items.length } };
   });
   return { language: ar ? "ar" : "tr", sections: out, progress: { done, total } };
