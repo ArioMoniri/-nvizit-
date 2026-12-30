@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { bmShort, KB_STILL, kbInitial, kbStep } from "./kbFit";
+import { bmShort, figHoldInitial, figureHold, KB_STILL, kbInitial, kbStep } from "./kbFit";
 import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
@@ -10,6 +10,12 @@ const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
 const STEP_TZ = [1, 1.15, 1.3] as const;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
+
+/** Her words' column's glides to a new width or place still running (stage.css .sg-say: inset-inline-start, width). */
+export function sayReflowing(say: HTMLElement): Animation[] {
+  if (typeof say.getAnimations !== "function" || typeof CSSTransition === "undefined") return [];
+  return say.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running" && (a.transitionProperty === "width" || a.transitionProperty === "inset-inline-start"));
+}
 
 /**
  * Measures the stage and places the character on it (stage/place.ts): the viewport, the header, the
@@ -22,6 +28,8 @@ const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.le
 export function useStageLayout(character: "host" | "colleague", key: string): RefObject<HTMLDivElement | null> {
   const root = useRef<HTMLDivElement | null>(null);
   const who = useRef(character);
+  /** The keyboard was up at the last pass, and she is held where it put her while her words' column widens back. */
+  const figHold = useRef(figHoldInitial());
   useEffect(() => {
     who.current = character;
   });
@@ -256,6 +264,14 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         }
       }
 
+      // The keyboard gone down: she stays at its size and place until her words' column has its new width, then takes
+      // her place (kbFit.ts figureHold). Back up before that, she never moved.
+      const gliding = say && W > H ? sayReflowing(say) : [];
+      if (figureHold(figHold.current, el.dataset.kb !== undefined, W > H, gliding.length > 0)) {
+        // measured again once the glide ends (or is cut short by the keyboard coming back), not every frame
+        void Promise.allSettled(gliding.map((a) => a.finished)).then(() => schedule());
+        return;
+      }
       const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
       const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
       if (wordsFirst(p, anchors, ceiling, need, room, bare)) {

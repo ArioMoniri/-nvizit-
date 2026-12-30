@@ -246,6 +246,17 @@ vsc-controller,
      48 px), closer rows, a thinner rim and a lower foot */
   .stg[data-kb] .sg-dock.is-kb {
     bottom: calc(1.25rem - 0.75rem * var(--kbf, 0));
+    /* its foot moves with its keys, in one step (the keys' height is not eased): eased over a morph's time (.sg-glass
+       `bottom`), the room over the sheet was read 11 px short for half a second each time it gave way, and the Arabic
+       question was cut or shrunk for it (C-UI HF2 trace 52661517297). The rest of the glass's morph as .sg-glass. */
+    transition:
+      width var(--d-morph) var(--sp-soft),
+      height var(--d-morph) var(--sp-soft),
+      border-radius var(--d-morph) var(--sp-soft),
+      transform var(--d-morph) var(--e-emph),
+      opacity var(--d-quick) linear,
+      inset-inline-start var(--d-stage) var(--sp-smooth),
+      margin-inline-start var(--d-morph) var(--sp-soft);
   }
   .stg[data-kb] .sg-dock.is-kb > .sg-in {
     padding: calc(0.8rem - 0.4rem * var(--kbf, 0));
