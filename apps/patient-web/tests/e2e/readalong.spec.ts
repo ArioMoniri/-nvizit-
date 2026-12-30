@@ -94,6 +94,9 @@ async function stubVoice(page: Page) {
     };
     const { play, pause } = HTMLMediaElement.prototype;
     HTMLMediaElement.prototype.play = function stubPlay(this: HTMLMediaElement) {
+      // the page's touch unlock (lib/voiceUnlock: a 50 ms silence on a blob: address) is not the voice: it plays
+      // for real and is not sampled (sampling it as a 40 s clip put its clock beside the clip's in __read)
+      if (this instanceof HTMLAudioElement && String(this.currentSrc || this.src).startsWith("blob:")) return play.call(this);
       return this instanceof HTMLAudioElement ? start(this) : play.call(this);
     };
     HTMLMediaElement.prototype.pause = function stubPause(this: HTMLMediaElement) {

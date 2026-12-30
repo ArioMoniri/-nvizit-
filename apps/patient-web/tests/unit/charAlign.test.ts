@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignmentUrl, charAt, estimate, parseAlignment, positionAt, project, sentenceStartMs, wordSpans, type CharTiming } from "@/lib/charAlign";
+import { alignmentUrl, charAt, estimate, parseAlignment, positionAt, presentClock, presentMs, PRESENT_MAX_MS, project, sentenceStartMs, wordSpans, type CharTiming } from "@/lib/charAlign";
 import fixture from "../fixtures/readalong.json";
 
 /**
@@ -94,6 +94,49 @@ describe("charAlign: the spoken text's times on the shown text", () => {
     expect(p.now[0]).toBe(text.indexOf("ü"));
     expect(p.now[1]).toBeGreaterThanOrEqual(p.now[0]);
     expect(positionAt(t, 0, spans, [0, 5]).char).toBe(-1);
+    // before the first letter's start, nothing is lit, even inside the look-ahead (readalong right-letter, v1.0.1)
+    const early = positionAt(t, t.starts[0]! - 1, spans, [0, 5]);
+    expect(early.char).toBe(-1);
+    expect(early.now[1]).toBeLessThan(early.now[0]);
     expect(sentenceStartMs(t, 4)).toBe(t.starts[5]);
   });
+
+  it("draws a frame's letters for the moment it is seen: a frame ahead, capped, never past the end (readalong in-step, v1.0.1)", () => {
+    expect(presentMs(1000, null, 1, 5000)).toBe(1000);
+    expect(presentMs(1000, 16, 1, 5000)).toBe(1016);
+    expect(presentMs(1000, 200, 1, 5000)).toBe(1000 + PRESENT_MAX_MS);
+    expect(presentMs(1000, 20, 1.5, 5000)).toBe(1030);
+    expect(presentMs(4990, 40, 1, 5000)).toBe(5000);
+    expect(presentMs(1000, 30, 1, Number.NaN)).toBe(1030);
+  });
+
+  it("a 50 ms frame at the clip's start lights nothing before the first letter is due, at every voice speed (C-MED v1.0.1)", () => {
+    const text = "Bir iki.";
+    const starts = Array.from(text, (_, k) => 150 + k * 52);
+    const t: CharTiming = { source: "provider", text, starts, ends: starts.map((s) => s + 52) };
+    const spans = wordSpans(text);
+    for (const rate of [0.8, 1, 1.2, 1.6]) {
+      // every frame worked out before the first letter's start less the most a frame is drawn ahead
+      for (let ms = 0; ms + PRESENT_MAX_MS * rate < starts[0]!; ms += 5) {
+        const p = positionAt(t, presentMs(ms, 50, rate, 5000), spans, [0]);
+        expect(p.char).toBe(-1);
+        expect(p.now[1]).toBeLessThan(p.now[0]);
+      }
+      // the clip's very first frame (no frame before it) is drawn for the clock as it is: nothing lit
+      expect(positionAt(t, presentMs(0, null, rate, 5000), spans, [0]).char).toBe(-1);
+      // and never more than one 50 ms frame of wall time ahead of the voice
+      expect(presentMs(400, 50, rate, 5000) - 400).toBeLessThanOrEqual(PRESENT_MAX_MS * rate);
+    }
+  });
+
+  it("the time drawn never goes back while the clip goes forward, only on a seek (readalong: the letters only move forward)", () => {
+    const c = presentClock();
+    expect(c(1000, 50, 1, 5000)).toBe(1050);
+    // a short frame right after a long one: the clock moved 10 ms, the frame ahead shrank from 50 to 16 ms
+    expect(c(1010, 16, 1, 5000)).toBe(1050);
+    expect(c(1060, 16, 1, 5000)).toBe(1076);
+    // a seek back (read again from a sentence): it follows the clip down
+    expect(c(200, 16, 1, 5000)).toBe(216);
+  });
 });
+

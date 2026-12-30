@@ -230,6 +230,37 @@ export function project(timing: CharTiming, shown: string): CharTiming {
 /** How far ahead of the voice the "now" letters reach (the letters being said this instant). */
 export const NOW_AHEAD_MS = 90;
 
+/** The most a frame's letters are drawn ahead of the clock for the moment the frame is shown (one frame at 20 fps). */
+export const PRESENT_MAX_MS = 50;
+
+/**
+ * The media time a frame's letters should stand for: a frame is worked out when it starts and seen when it is
+ * shown, about one frame later, so the letters are drawn for that moment (the clip's time plus the last frame's
+ * length, at the voice speed, never more than PRESENT_MAX_MS of wall time, never past the clip's end). The first
+ * frame, with no frame before it, is drawn for the clock as it is.
+ */
+export function presentMs(ms: number, frameMs: number | null, rate: number, durationMs: number): number {
+  if (frameMs === null || !(frameMs > 0)) return ms;
+  const ahead = Math.min(frameMs, PRESENT_MAX_MS) * Math.max(0, rate);
+  return Number.isFinite(durationMs) && durationMs > 0 ? Math.min(durationMs, ms + ahead) : ms + ahead;
+}
+
+/**
+ * presentMs over a reading, never going back: a short frame after a long one would otherwise draw an earlier time
+ * than the frame before and step the letters back. It goes back only when the clip itself does (a seek, a replay).
+ */
+export function presentClock(): (ms: number, frameMs: number | null, rate: number, durationMs: number) => number {
+  let lastMs = -Infinity;
+  let lastShown = -Infinity;
+  return (ms, frameMs, rate, durationMs) => {
+    const shown = presentMs(ms, frameMs, rate, durationMs);
+    const out = ms < lastMs ? shown : Math.max(shown, lastShown);
+    lastMs = ms;
+    lastShown = out;
+    return out;
+  };
+}
+
 export interface ReadPosition {
   /** The letter being said (-1 before the first). */
   char: number;
@@ -260,7 +291,9 @@ export function positionAt(timing: CharTiming, ms: number, spans: readonly [numb
   if (!word && char >= 0) word = [...spans].reverse().find((s) => s[1] <= char) ?? null;
   let sentence = 0;
   for (let i = 0; i < sentenceStarts.length; i += 1) if ((sentenceStarts[i] as number) <= Math.max(0, char)) sentence = i;
-  return { char, now: [Math.max(0, char), ahead], word, sentence, ms };
+  // Before the voice reaches the first letter nothing is being said: no letter lit (the look-ahead reached letter 0
+  // up to NOW_AHEAD_MS early, before the clip had started saying it; C-MED v1.0.1 gate, readalong right-letter).
+  return { char, now: char < 0 ? [0, -1] : [char, ahead], word, sentence, ms };
 }
 
 /** The media time (ms) a sentence starts at: its first letter's start. */
