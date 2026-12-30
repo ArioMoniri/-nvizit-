@@ -237,6 +237,8 @@
    check alone (.is-compact). It grows from its centre as before: the row's middle by `translate`, which its scale
    (an animated `transform`) does not touch. */
 .stg[data-isl-row] .sg-chip.sg-notch {
+  /* a little less room either side of its words in the gap (orchestrator, v1.0.1: the full line where it fits) */
+  padding-inline: 1rem;
   inset-inline: auto;
   left: var(--isl-c, 50vw);
   right: auto;

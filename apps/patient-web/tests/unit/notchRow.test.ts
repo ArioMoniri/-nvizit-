@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROW_CLEAR, rowGap } from "../../src/stage/Notch";
+import { notchKeyframes, ROW_CLEAR, rowGap } from "../../src/stage/Notch";
 
 // v1.0.1 (owner, option A): typing on a landscape screen the island stands centred in the top row's free gap.
 // Boxes as measured in run 52630255091 (keyboard up, centred test, demo fixture).
@@ -55,5 +55,18 @@ describe("rowGap: the top row's free gap", () => {
       { l: 500, r: 500 },
       { l: 900, r: 1000 },
     ])).toEqual({ l: 108, r: 892 });
+  });
+});
+
+describe("the moment's pill in the gap fits each of its lines (orchestrator, v1.0.1)", () => {
+  it("opens to the answer's words, then turns to the section's line, and closes from there", () => {
+    const k = notchKeyframes({ w: 38, h: 38 }, { w: 240, h: 56 }, true, { box: { w: 170, h: 56 }, turn: 0.36 });
+    const offs = k.map((f) => f.offset as number);
+    expect([...offs].sort((a, b) => a - b)).toEqual(offs);
+    expect(k.map((f) => f.width)).toEqual(["38px", "38px", "240px", "240px", "170px", "170px", "170px"]);
+    expect(k.every((f) => f.borderRadius === `${Math.round(parseFloat(String(f.height)) / 2)}px`)).toBe(true);
+  });
+  it("without a second line, the moment keeps one width (v1.0.0)", () => {
+    expect(notchKeyframes({ w: 92, h: 38 }, { w: 380, h: 56 }, true).map((f) => f.width)).toEqual(["92px", "92px", "380px", "380px", "380px"]);
   });
 });

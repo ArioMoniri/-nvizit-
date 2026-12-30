@@ -11,6 +11,11 @@ import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
  * second question's keyboard is up; that question sits in the longest section, so the journey capsule is at its widest. Held still at each moment of its morph, measured, and shot (demo fixture only).
  */
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
+/** The items' labels in each language (the signed packs: content/packs/i18n), as the api serves them. */
+const LABEL = {
+  onset: { tr: "Başlangıç zamanı", ar: "وقت البدء", ru: "Когда началось" },
+  allergies: { tr: "Alerji", ar: "الحساسية", ru: "Аллергия" },
+} as const;
 const TEXT: Record<"tr" | "ar" | "ru", { q1: string; q2: string; unit: string }> = {
   tr: { q1: "Yaklaşık kaç ay önce başladı? Bir yıldan uzunsa, yılı aya çevirmeden de söyleyebilirsiniz.", q2: "Günde kaç kez oluyor?", unit: "ay" },
   ar: { q1: "قبل كم شهرًا تقريبًا بدأت الشكوى؟ إن كانت أكثر من سنة، يمكنكم ذكرها بالسنوات.", q2: "كم مرة يحدث ذلك في اليوم؟", unit: "شهر" },
@@ -123,10 +128,10 @@ for (const { size, lang, short } of CASES) {
       const t = TEXT[lang];
       const api = new FixtureApi({
         resumeAt: "question_1",
-        firstQuestion: number("onset", t.q1, "Başlangıç zamanı", t.unit),
+        firstQuestion: number("onset", t.q1, LABEL.onset[lang], t.unit),
         // the second item sits in the longest section ("İlaçlarınız ve alerjileriniz"): the capsule at its widest, the gap at its narrowest
         // or, for the short case, in "Şikâyetiniz" (the full line where it fits)
-        secondQuestion: short ? number("cp_radiation_arm", t.q2, "Kola yayılan ağrı", t.unit) : number("allergies", t.q2, "Alerji", t.unit),
+        secondQuestion: short ? number("cp_radiation_arm", t.q2, "Kola yayılan ağrı", t.unit) : number("allergies", t.q2, LABEL.allergies[lang], t.unit),
         presentation: { host: { intro_lines: [] } },
         collected: true,
         language: lang as Lang,
@@ -157,7 +162,7 @@ for (const { size, lang, short } of CASES) {
         if (await f2.isVisible()) {
           const b2 = await f2.boundingBox();
           await page.touchscreen.tap(b2!.x + b2!.width / 2, b2!.y + b2!.height / 2);
-        } else await page.locator(`.sg-dock button[aria-label="${TYPE_KEY[lang]}"]`).first().dispatchEvent("click", undefined, { timeout: 10_000 });
+        } else await page.getByRole("button", { name: TYPE_KEY[lang] }).first().dispatchEvent("click", undefined, { timeout: 10_000 });
       }
       await expect(page.locator(".stg[data-isl-row]")).toHaveCount(1, { timeout: 5_000 });
       // the new question's own entry settles first (its fit's passes; measured as a separate item, kbEntryCut.spec.ts):
@@ -172,16 +177,34 @@ for (const { size, lang, short } of CASES) {
         await hold(page, f);
         await page.waitForTimeout(60);
         at[f] = await read(page);
-        if (f === 0.5) {
-          mkdirSync(SHOTS, { recursive: true });
-          await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}${short ? "-short" : ""}.png` });
-        }
       }
+      // The still (orchestrator: the owner sees the question unmoved): the island held open at the middle of its
+      // time while her words settle on the second question, at full opacity and with nothing of hers still moving.
+      await hold(page, 0.5);
+      const t0 = Date.now();
+      await page.waitForFunction(
+        (q) => {
+          const line = document.querySelector<HTMLElement>(".sg-say .sg-line");
+          if (!line?.textContent?.includes(q)) return false;
+          let o = 1;
+          for (let e: HTMLElement | null = line; e && !e.classList.contains("stg"); e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
+          for (const w of line.querySelectorAll<HTMLElement>("*")) if (parseFloat(getComputedStyle(w).opacity) < 0.99) return false;
+          const moving = document.querySelector(".sg-say")?.getAnimations({ subtree: true }).some((a) => a.playState === "running") ?? false;
+          return o >= 0.99 && !moving;
+        },
+        t.q2.slice(0, 10),
+        { timeout: 8_000, polling: 50 },
+      );
+      await page.waitForTimeout(120);
+      const still = await read(page);
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-${lang}${short ? "-short" : ""}.png` });
+      const stillMs = Date.now() - t0;
       await hold(page, null);
       await expect(page.locator(".stg[data-island]")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(400);
       const after = await read(page);
-      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
+      console.log(`NOTCHROW ${size.name} ${lang}${short ? "-short" : ""} ${JSON.stringify({ early, stillMs, still, at, after: { sayTop: after.sayTop, hidden: after.hidden, fit: after.fit, line: after.line.slice(0, 40) } })}`);
       // holds at which the question was already showing at the hold before
       const seenQ = new Set<string>();
       const fs = Object.keys(at);
@@ -197,6 +220,13 @@ for (const { size, lang, short } of CASES) {
         // (the frame where the question first appears is its own entry, measured as a separate item: logged only)
         if (r.line.includes(t.q2.slice(0, 10)) && seenQ.has(f)) expect(r.hidden, `${f}: the question whole`).toBeLessThanOrEqual(1);
       }
+      // the still: the island out in the gap, the question settled, whole and where it stays
+      expect(still.row && still.shows, "still: the island out in the gap").toBe(true);
+      expect(still.hidden, "still: the question whole").toBeLessThanOrEqual(1);
+      expect(Math.abs(still.sayTop - after.sayTop), "still: her words where they stay").toBeLessThanOrEqual(1);
+      expect(Math.abs(still.off), "still: centred in its gap").toBeLessThanOrEqual(1);
+      for (const x of still.near) expect(x.dx, `still: ${CLEAR} px clear of ${x.c}`).toBeGreaterThanOrEqual(CLEAR);
+      if (!still.compact) expect(still.cut, "still: its words never cut").toBe(0);
       expect(parseFloat(after.fit), "her words never sent toward the floor").toBeGreaterThanOrEqual(0.9);
       await ctx.close();
     });

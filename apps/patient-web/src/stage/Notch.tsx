@@ -9,6 +9,8 @@ const COMPACT_H_REM = 2.375;
 const OPEN_H_REM = 3.25;
 const MOMENT_H_REM = 3.5;
 const WORDS_PAD_REM = 2.4;
+/** In the top row's free gap (v1.0.1): a little less room either side of the words (notch.css, 1rem each side). */
+const ROW_PAD_REM = 2;
 
 /** A section completed (the moment): its line ("Şikâyetiniz tamam"), and whether it may celebrate. */
 export interface NotchMoment {
@@ -36,9 +38,10 @@ export const ISLAND_SPRING = "cubic-bezier(.32,1.42,.52,1)";
  * with a spring (width, height and scale together; it stays a pill: its radius is always half its height),
  * holds open while its words show, springs back to the compact pill and fades. Nothing translates, so
  * nothing jumps: it grows from its centre. With `hold` (a section's moment) it opens and stays open to the
- * end. Pure, for the unit test.
+ * end. Pure, for the unit test. With `then` (in the top row's free gap, v1.0.1) a moment's pill fits each of its
+ * lines in turn: open to the answer's words, then to the section's line at `turn` (a fraction of its time).
  */
-export function notchKeyframes(rest: IslandBox, open: IslandBox, hold = false): Keyframe[] {
+export function notchKeyframes(rest: IslandBox, open: IslandBox, hold = false, then?: { box: IslandBox; turn: number }): Keyframe[] {
   const px = (n: number) => `${Math.round(n)}px`;
   const box = (b: IslandBox, o: number, scale: number, offset: number, easing?: string): Keyframe => ({
     opacity: o,
@@ -50,6 +53,16 @@ export function notchKeyframes(rest: IslandBox, open: IslandBox, hold = false): 
     ...(easing ? { easing } : {}),
   });
   const settle = "cubic-bezier(.4,0,.2,1)";
+  if (hold && then)
+    return [
+      box(rest, 0, 0.72, 0, ISLAND_SPRING),
+      box(rest, 1, 1, 0.06, ISLAND_SPRING),
+      box(open, 1, 1, 0.2, settle),
+      box(open, 1, 1, Math.max(0.21, then.turn - 0.04), settle),
+      box(then.box, 1, 1, Math.min(0.89, then.turn + 0.06), settle),
+      box(then.box, 1, 1, 0.9, settle),
+      box(then.box, 0, 0.96, 1),
+    ];
   if (hold)
     return [
       box(rest, 0, 0.72, 0, ISLAND_SPRING),
@@ -243,15 +256,23 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     const nb = c.querySelector<HTMLElement>(".nh .nb");
     const won = c.querySelector<HTMLElement>(".sg-won span");
     const icon = (c.querySelector<HTMLElement>(".nk")?.offsetWidth ?? 0) + 0.6 * rem;
-    const widest = icon + Math.max(nb?.scrollWidth ?? 0, won?.scrollWidth ?? 0);
+    const pad = (gap !== null ? ROW_PAD_REM : WORDS_PAD_REM) * rem;
     const pill = { w: COMPACT_W_REM * rem, h: COMPACT_H_REM * rem };
-    const full = Math.max(pill.w, widest + WORDS_PAD_REM * rem);
+    // each line's own width: in the gap the pill fits the one it shows (owner: a pill that fits its words);
+    // elsewhere it keeps one width, the widest (v1.0.0)
+    const own = (n: HTMLElement | null) => Math.max(pill.w, icon + (n?.scrollWidth ?? 0) + pad);
+    const wNb = own(nb);
+    const wWon = momentN ? own(won) : 0;
+    const full = Math.max(wNb, wWon);
     const compact = !fits(full);
     if (compact) c.classList.add("is-compact");
     // in the gap, the check alone is a small round mark (notch.css .is-compact), narrower than the pill
     const rest = compact ? { w: COMPACT_H_REM * rem, h: COMPACT_H_REM * rem } : pill;
-    const open = compact ? rest : { w: Math.min(window.innerWidth - 1.5 * rem, full), h: (momentN ? MOMENT_H_REM : OPEN_H_REM) * rem };
-    const words = Math.max(0, open.w - WORDS_PAD_REM * rem - icon);
+    const h = (momentN ? MOMENT_H_REM : OPEN_H_REM) * rem;
+    const cap = (w: number) => Math.min(window.innerWidth - 1.5 * rem, w);
+    const fitEach = gap !== null && !!momentN && !compact;
+    const open = compact ? rest : { w: cap(fitEach ? wNb : full), h };
+    const words = Math.max(0, open.w - pad - icon);
     const all = { duration: ms, fill: "both" as const };
     const fade = (on: [number, number], off: [number, number] | null): Keyframe[] => [
       { opacity: 0, offset: 0 },
@@ -273,7 +294,7 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       { maxWidth: off ? "0px" : `${Math.round(words)}px`, opacity: off ? 0 : 1, offset: 1 },
     ];
     const runs = [
-      c.animate(notchKeyframes(rest, open, !!momentN), all),
+      c.animate(notchKeyframes(rest, open, !!momentN, fitEach && turn ? { box: { w: cap(wWon), h }, turn } : undefined), all),
       compact ? undefined : nb?.animate(turn ? room([0.12, 0.2], [turn - 0.06, turn]) : room([0.22, 0.3], [0.68, 0.8]), all),
       turn ? c.querySelector(".nh")?.animate(fade([0.04, 0.08], [turn - 0.06, turn]), all) : undefined,
       c.querySelector(".nh .ck")?.animate(
@@ -288,7 +309,7 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       turn ? c.querySelector(".sg-won")?.animate(fade([turn, turn + 0.08], null), all) : undefined,
     ];
     const ro = watchRow((g) => {
-      if (compact || g === null || open.w <= g + 0.5 || c.classList.contains("is-compact")) return;
+      if (compact || g === null || full <= g + 0.5 || c.classList.contains("is-compact")) return;
       runs.forEach((a) => a?.cancel());
       c.classList.add("is-compact", "is-on");
     });
