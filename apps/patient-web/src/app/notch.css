@@ -222,12 +222,63 @@
     --isl-floor: 9.25rem;
   }
 }
-.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]):is([data-island], [data-tip]) .sg-say {
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]):is([data-island]:not([data-isl-row]), [data-tip]) .sg-say {
   top: max(var(--st), var(--isl-floor));
   transition:
     inset-inline-start var(--d-stage) var(--sp-smooth),
     top 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
     width var(--d-stage) var(--sp-smooth);
+}
+
+/* v1.0.1 (owner, option A "centre it in the free gap"): typing on a landscape screen the island stands in the top
+   row's free gap, centred in it and on the row's middle, 8 px clear of every control and the Vivax mark
+   (stage/Notch.tsx measures the gap: its middle --isl-c, width --isl-w, the row's middle --isl-y); her words do not step down for it (above), so the
+   question above the keyboard sheet never moves. Its words show where they fit the gap; where they do not it is the
+   check alone (.is-compact). It grows from its centre as before: the row's middle by `translate`, which its scale
+   (an animated `transform`) does not touch. */
+.stg[data-isl-row] .sg-chip.sg-notch {
+  /* a little less room either side of its words in the gap (orchestrator, v1.0.1: the full line where it fits) */
+  padding-inline: 1rem;
+  inset-inline: auto;
+  left: var(--isl-c, 50vw);
+  right: auto;
+  margin-inline: 0;
+  top: var(--isl-y, 2.625rem);
+  translate: -50% -50%;
+  max-width: var(--isl-w, calc(100vw - 1.5rem));
+}
+/* the smallest check (owner, v1.0.1, option (c), C-MED: 4 px clear): only where not even the round check fits
+   the gap with 8 px; the green disc with its white tick on the dark pill, never a button */
+.stg[data-isl-row][data-isl-tight] .sg-chip.sg-notch.is-compact {
+  --nh: 26px;
+  width: 26px;
+  min-width: 0;
+  height: 26px;
+  pointer-events: none;
+}
+.stg[data-isl-row][data-isl-tight] .sg-chip.sg-notch.is-compact .nk {
+  width: 18px;
+  height: 18px;
+}
+/* shown in place in the gap (no flight: the keyboard came up mid-show, reduced motion): its one line only, so the
+   pill fits its words; the other line shares the cell and, even faded out, would size it */
+.stg[data-isl-row] .sg-chip.sg-notch.is-still[data-tier] .nh,
+.stg[data-isl-row] .sg-chip.sg-notch.is-still:not([data-tier]) .sg-won {
+  display: none;
+}
+/* the check alone in the gap: a small round mark, smaller than the round buttons beside it */
+.stg[data-isl-row] .sg-chip.sg-notch.is-compact {
+  --nh: 2.375rem;
+  min-width: 0;
+  width: 2.375rem;
+  padding: 0;
+}
+.stg .sg-chip.sg-notch.is-compact .nb,
+.stg .sg-chip.sg-notch.is-compact .sg-won {
+  display: none;
+}
+.stg .sg-chip.sg-notch.is-compact .nh {
+  opacity: 1;
 }
 
 /* #425's inline "Dinle": its layout lives in stage.css (beside .sg-alt--inline). */
