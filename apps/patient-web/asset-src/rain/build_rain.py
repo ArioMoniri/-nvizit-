@@ -263,26 +263,35 @@ for tree in [m.node_tree for m in bpy.data.materials if m.use_nodes] + list(bpy.
             for l in list(nd.inputs["Subsurface Weight"].links):
                 tree.links.remove(l)
             nd.inputs["Subsurface Weight"].default_value = 0.0
-for mname in ("MAT-rain.body", "MAT-rain.hair", "MAT-rain.eyebrows"):
-    m = bpy.data.materials.get(mname)
-    if not m:
-        continue
-    for l in m.node_tree.links:
-        a, b = l.from_node, l.to_node
-        extra = getattr(a, "layer_name", "") or (a.image.filepath + f" {tuple(a.image.size)} data={a.image.has_data}" if getattr(a, "image", None) else "")
-        print("GRAPH", mname, f"{a.bl_idname}:{a.name}.{l.from_socket.name} -> {b.bl_idname}:{b.name}.{l.to_socket.name}", extra)
-    for nd in m.node_tree.nodes:
-        if nd.bl_idname == "ShaderNodeMix":
-            print("GRAPH", mname, "MIX", nd.name, nd.data_type, nd.blend_type, [(i.name, tuple(i.default_value) if hasattr(i.default_value, "__len__") else i.default_value) for i in nd.inputs if i.enabled and not i.is_linked][:6])
-        if nd.bl_idname == "ShaderNodeBsdfPrincipled":
-            print("GRAPH", mname, "BSDF unlinked base", tuple(nd.inputs["Base Color"].default_value))
-print("HEAD ATTRS", [(a.name, a.domain, a.data_type) for a in HEAD.data.attributes])
 TEX = {}
 for o in parts:
     n = o.name.lower()
     if not o.data.uv_layers:
         print("NO UVS", o.name)
         continue
+    # Her textures are UDIM tiles (UVs past 0..1): a copy of the UVs with each face moved back into the first tile
+    # is the bake target, while her materials keep reading their own UVs.
+    me0 = o.data
+    src = next((uv for uv in me0.uv_layers if uv.active_render), me0.uv_layers[0])
+    bk = me0.uv_layers.get("BAKEUV") or me0.uv_layers.new(name="BAKEUV", do_init=False)
+    src = next((uv for uv in me0.uv_layers if uv.active_render and uv.name != "BAKEUV"), me0.uv_layers[0])
+    uv = np.empty(len(me0.loops) * 2, "f4")
+    src.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    ls = np.empty(len(me0.polygons), "i4")
+    lt = np.empty(len(me0.polygons), "i4")
+    me0.polygons.foreach_get("loop_start", ls)
+    me0.polygons.foreach_get("loop_total", lt)
+    poly = np.repeat(np.arange(len(ls)), lt)
+    cen = np.zeros((len(ls), 2), "f4")
+    np.add.at(cen, poly, uv)
+    tile = np.floor(cen / lt[:, None])
+    uv = uv - tile[poly]
+    bk.data.foreach_set("uv", uv.ravel())
+    me0.uv_layers.active = bk
+    src.active_render = True
+    if np.abs(tile).max() > 0:
+        print("UDIM", o.name, sorted({(int(x), int(y)) for x, y in tile}))
     img = bpy.data.images.new("TEX_" + o.name, SIZE(n), SIZE(n), alpha=False)
     img.colorspace_settings.name = "sRGB"
     for slot in o.material_slots:
@@ -502,7 +511,7 @@ for o in parts:
         for i in sel:
             vg.add([int(i)], float(acc[i, j]), "REPLACE")
     # Only the baked UV map, so the texture's coordinates are TEXCOORD_0.
-    keep = next((uv.name for uv in o.data.uv_layers if uv.active_render), o.data.uv_layers[0].name if o.data.uv_layers else None)
+    keep = "BAKEUV" if "BAKEUV" in me.uv_layers else next((uv.name for uv in o.data.uv_layers if uv.active_render), o.data.uv_layers[0].name if o.data.uv_layers else None)
     for uv in list(me.uv_layers):
         if uv.name != keep:
             me.uv_layers.remove(uv)
