@@ -44,7 +44,11 @@ jobs:
           tar -xJf ~/dl/blender.tar.xz && mv blender-4.2.*-linux-x64 blender
           unzip -q ~/dl/rain.zip -d rain
           ./blender/blender --version | head -1
-      - name: inspect
+      - name: inspect the face and render test poses
         run: |
-          B=$(find "$RUNNER_TEMP/rain" -name '*.blend' | grep -vi backup | head -5); echo "$B"
-          for f in $B; do "$RUNNER_TEMP/blender/blender" -b "$f" --python-exit-code 1 --python apps/patient-web/asset-src/rain/inspect_face.py 2>&1 | grep -v "^Read\|^Fra:\|^Blender quit" | head -400; done
+          "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 --python apps/patient-web/asset-src/rain/inspect_face.py -- "$RUNNER_TEMP/face" 2>&1 | grep -E "^(MST|MOUTHCTL|ACTC|RENDERS|Traceback|  File|[A-Za-z]*Error)" | head -600
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rain-face-tests
+          path: ${{ runner.temp }}/face/
+          retention-days: 7
