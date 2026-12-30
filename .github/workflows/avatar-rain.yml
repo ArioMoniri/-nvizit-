@@ -52,7 +52,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p out/renders
-          "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 --python apps/patient-web/asset-src/rain/build_rain.py -- "$RUNNER_TEMP/rain-raw.glb" out/renders 2>&1 | grep -E "^(PARTS|ATOMS|SKELETON|TRIANGLES|BAKED|BAKE FAILED|NO UVS|UNWEIGHTED|TOPOLOGY|MISSING|WROTE|DEFORM|Traceback|  File|[A-Za-z]*Error)" | cut -c1-6000
+          "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 --python apps/patient-web/asset-src/rain/build_rain.py -- "$RUNNER_TEMP/rain-raw.glb" out/renders 2>&1 | grep -E "^(DARK BAKE|PARTS|ATOMS|SKELETON|TRIANGLES|BAKED|BAKE FAILED|NO UVS|UNWEIGHTED|TOPOLOGY|MISSING|WROTE|DEFORM|Traceback|  File|[A-Za-z]*Error)" | cut -c1-6000
           test -s "$RUNNER_TEMP/rain-raw.glb"
       # Quantized geometry, not meshopt: the meshopt decoder is WebAssembly, which the kiosk's Content Security Policy
       # does not allow.

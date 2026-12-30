@@ -16,6 +16,7 @@ What it does:
   5. renders check stills of the result and exports GLB (skins, morph targets, no clips: the scene moves her).
 """
 import json
+import re
 import math
 import os
 import sys
@@ -253,6 +254,15 @@ scene.cycles.device = "CPU"
 scene.cycles.samples = 4
 scene.render.bake.margin = 8
 SIZE = lambda n: 1024 if any(k in n for k in ("head", "body", "hair_main", "top", "jeans")) else 512
+# The colour pass leaves out subsurface scattering: her skin (all subsurface) would bake black. Off for the bake.
+for tree in [m.node_tree for m in bpy.data.materials if m.use_nodes] + list(bpy.data.node_groups):
+    if not hasattr(tree, "nodes"):
+        continue
+    for nd in tree.nodes:
+        if nd.type == "BSDF_PRINCIPLED" and "Subsurface Weight" in nd.inputs:
+            for l in list(nd.inputs["Subsurface Weight"].links):
+                tree.links.remove(l)
+            nd.inputs["Subsurface Weight"].default_value = 0.0
 TEX = {}
 for o in parts:
     n = o.name.lower()
@@ -285,6 +295,9 @@ for o in parts:
         navy = np.array([0.11, 0.15, 0.27], "f4")
         px[:, :3] = np.clip(navy[None] * (0.55 + 1.1 * lum[:, None]), 0, 1)
         img.pixels = px.ravel().tolist()
+    mean = np.array(img.pixels[:], "f4").reshape(-1, 4)[:, :3].mean(0)
+    if mean.max() < 0.06:
+        print("DARK BAKE", o.name, mean.round(3).tolist(), [(sl.material.name, sorted({nd.bl_idname for nd in sl.material.node_tree.nodes})) for sl in o.material_slots if sl.material and sl.material.use_nodes])
     path = os.path.join(TEXDIR, o.name + ".png")
     img.filepath_raw = path
     img.file_format = "PNG"
@@ -386,7 +399,7 @@ for s, side in (("Left", ".L"), ("Right", ".R")):
 bpy.ops.object.mode_set(mode="OBJECT")
 NEW = [b.name for b in ad.bones]
 SEG = {b.name: (np.array(b.head_local), np.array(b.tail_local)) for b in ad.bones}
-FACE = ("head", "face", "lip", "jaw", "teeth", "tooth", "tongue", "cheek", "brow", "lid", "nose", "ear", "chin", "mouth", "sneer", "eyering", "lash", "hair", "skull", "pony", "strand", "temple", "forehead", "jowl", "gum")
+FACE = ("head", "face", "lip", "jaw", "teeth", "tooth", "tongue", "cheek", "brow", "lid", "nose", "laugh", "nostril", "chin", "mouth", "sneer", "eyering", "lash", "hair", "skull", "pony", "strand", "temple", "forehead", "jowl", "gum")
 
 
 def seg_nearest(p, allowed=None):
@@ -408,7 +421,7 @@ def target_of(b):
     mid = (np.array(bw(b)) + np.array(bw(b, True))) / 2
     if "eye" in n and not any(k in n for k in ("lid", "brow", "ring", "lash", "socket")):
         return "Eye" + side if side else "Head"
-    if any(k in n for k in FACE):
+    if any(k in n for k in FACE) or re.search(r"(^|[-_.])ear", n):
         return "Head"
     if "neck" in n:
         return "Neck"
