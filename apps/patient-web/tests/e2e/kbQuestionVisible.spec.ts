@@ -54,6 +54,15 @@ for (const size of LANDSCAPE) {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
+      // diagnostics (C-UI): each font face as it loads, with its time from navigation
+      await page.addInitScript(() => {
+        const log: string[] = [];
+        (window as unknown as { __fl: string[] }).__fl = log;
+        document.fonts.addEventListener("loadingdone", (e) => {
+          for (const f of (e as FontFaceSetLoadEvent).fontfaces) log.push(`${Math.round(performance.now())} ${f.family} ${f.weight}`);
+        });
+      });
+      page.on("console", (m) => { if (m.text().startsWith("FL ")) console.log(m.text()); });
       await open(page, lang);
       const field = page.locator(".sg-field");
       await expect(field).toBeVisible({ timeout: 30_000 });
@@ -67,6 +76,7 @@ for (const size of LANDSCAPE) {
         (a) =>
           new Promise<{ n: number; minFit: number; endFit: number; lateScroll: number; firstFits: string; overlap: number; overlapAt: number; waitHidden: number; waitGap: number; wait: string; maxLend: number; endLend: number; listenBad: number }>((done) => {
             const t0 = performance.now();
+            (window as unknown as { __t0: number }).__t0 = Math.round(t0);
             // C-MED (fc7218577, the fit waits for the room to stand still): every frame of the first 0.8 s, how much of
             // her words is out of sight (scrollHeight over clientHeight: a cut line) and how far the column's foot (her
             // words, the «Dinle») stands above the keyboard sheet (negative: under it). Logged, side by side with before.
@@ -234,6 +244,7 @@ for (const size of LANDSCAPE) {
       expect(m.viva && !m.viva.hidden, "Viva hidden").toBe(true);
       const v = m.viva as { l: number; t: number; r: number; b: number };
       expect(v.r <= m.sheet!.l + 1 || v.l >= m.sheet!.r - 1 || v.b <= m.sheet!.t + 1, "Viva behind the sheet").toBe(true);
+      console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
   }
@@ -250,6 +261,15 @@ for (const size of LANDSCAPE) {
       test.setTimeout(120_000);
       const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
       const page = await ctx.newPage();
+      // diagnostics (C-UI): each font face as it loads, with its time from navigation
+      await page.addInitScript(() => {
+        const log: string[] = [];
+        (window as unknown as { __fl: string[] }).__fl = log;
+        document.fonts.addEventListener("loadingdone", (e) => {
+          for (const f of (e as FontFaceSetLoadEvent).fontfaces) log.push(`${Math.round(performance.now())} ${f.family} ${f.weight}`);
+        });
+      });
+      page.on("console", (m) => { if (m.text().startsWith("FL ")) console.log(m.text()); });
       await open(page, lang);
       const field = page.locator(".sg-field");
       await expect(field).toBeVisible({ timeout: 30_000 });
@@ -258,6 +278,7 @@ for (const size of LANDSCAPE) {
         (a) =>
           new Promise<{ frames: number; scroll: number; under: number; fieldOff: number; overlap: number; firstBadAt: number; fit: string }>((done) => {
             const t0 = performance.now();
+            (window as unknown as { __t0: number }).__t0 = Math.round(t0);
             let frames = 0, scroll = 0, under = 0, fieldOff = 0, overlap = 0, firstBadAt = -1, k = 0;
             const f = () => {
               const t = performance.now() - t0;
@@ -309,6 +330,7 @@ for (const size of LANDSCAPE) {
       expect(r.under, `the question under the sheet (first bad frame ${r.firstBadAt} ms)`).toBeLessThanOrEqual(0.5);
       expect(r.fieldOff, "the field off screen").toBe(0);
       expect(r.overlap, "her figure over the question").toBe(0);
+      console.log(`KBQ-FONTS ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), (window as unknown as { __t0?: number }).__t0 ?? -1, ...((window as unknown as { __fl?: string[] }).__fl ?? [])]))}`);
       await ctx.close();
     });
   }
