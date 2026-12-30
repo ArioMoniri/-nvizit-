@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): why 960x960 consent fails: full error text and trace, on the v1.0.0 tag candidate (41e238e70). Earlier: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
+# PROOF ONLY (C-VIVA): why 960x960 consent fails: full error text and trace, on the kit (5b4c96cf3) and the v1.0.0 tag candidate (41e238e70), with the design stills kept. Earlier: the report pill, owner's pick C with the island lane lowered (3416a6f28), with the lane forced (data-island, data-tip) on every upright look, against the head before it (9011ce9f5, pick A's draft): designRegression in every size and language (normal mode) with the pill check on every look (on screen, row height, lines, and clear of the Vivax mark, Vela's chip, her words, the cards and keys, no key cut), symmetryLogo, kbQuestionVisible, mapReplayKey (MAPQ), ownerDoctorQuestion. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [41e238e704d2ab4837f956f5334e024f95842581]
+        sha: [5b4c96cf375bb0ec9f49b8bc2e601134f10fec8d, 41e238e704d2ab4837f956f5334e024f95842581]
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     steps:
@@ -29,9 +29,9 @@ jobs:
         working-directory: app/apps/patient-web
         run: |
           set +e
-          DESIGN_FULL=1 npx playwright test tests/e2e/designRegression.spec.ts -g "960x960-(tr|en|ru|ar)-normal consent" --project=booth --workers=2 --retries=0 --reporter=list --trace on > out.txt 2>&1
+          DESIGN_FULL=1 DESIGN_SHOTS_DIR=$GITHUB_WORKSPACE/shots npx playwright test tests/e2e/designRegression.spec.ts -g "960x960-(tr|en|ru|ar)-normal consent" --project=booth --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
           grep -vE "RPCHECK|LANECHECK|ROWDUMP" out.txt | tail -120
           true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "trace-${{ matrix.sha }}", path: app/apps/patient-web/test-results }
+        with: { name: "shots-${{ matrix.sha }}", path: shots }
