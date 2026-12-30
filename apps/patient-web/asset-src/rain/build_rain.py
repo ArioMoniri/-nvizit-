@@ -314,8 +314,16 @@ def find(keys, side=None, tail=False, lowest=True):
 
 hz = float(H0[:, 2].max())
 P = {}
-P["neck"] = find(["neck"]) or Vector((0, -0.02, hz * 0.80))
-P["head"] = find(["head"]) or Vector((0, -0.03, hz * 0.86))
+def exact(n):
+    b = arm.data.bones.get(n)
+    return bw(b) if b else None
+
+
+P["neck"] = exact("DEF-Neck") or find(["neck"]) or Vector((0, -0.02, hz * 0.80))
+P["head"] = exact("DEF-Head") or Vector((0, P["neck"].y, P["neck"].z + 0.11))
+if not (P["neck"].z + 0.04 < P["head"].z < hz - 0.12):
+    print("HEAD PIVOT GUESSED, the rig's was", tuple(P["head"]))
+    P["head"] = Vector((0, P["neck"].y, P["neck"].z + 0.11))
 P["top"] = Vector((P["head"].x, P["head"].y, hz))
 for side, s in ((".L", "Left"), (".R", "Right")):
     sg = 1 if side == ".L" else -1
@@ -372,8 +380,8 @@ for name, h, t, par in SPEC:
         eb.parent = ad.edit_bones[par]
 for s, side in (("Left", ".L"), ("Right", ".R")):
     eb = ad.edit_bones.new("Eye" + s)
-    eb.head = P["Eye" + side]
-    eb.tail = P["Eye" + side] + Vector((0, -0.03, 0))
+    eb.head = P["Eye" + s]
+    eb.tail = P["Eye" + s] + Vector((0, -0.03, 0))
     eb.parent = ad.edit_bones["Head"]
 bpy.ops.object.mode_set(mode="OBJECT")
 NEW = [b.name for b in ad.bones]
