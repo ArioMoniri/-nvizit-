@@ -2,7 +2,7 @@
 name: hf2diag-proof
 on:
   push:
-    branches: [claude/v101-hf2diag]
+    branches: ["claude/v101-hf2diag*"]
 permissions:
   contents: read
 jobs:
