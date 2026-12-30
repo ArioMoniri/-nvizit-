@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignmentUrl, charAt, estimate, parseAlignment, positionAt, project, sentenceStartMs, wordSpans, type CharTiming } from "@/lib/charAlign";
+import { alignmentUrl, charAt, estimate, parseAlignment, positionAt, presentMs, PRESENT_MAX_MS, project, sentenceStartMs, wordSpans, type CharTiming } from "@/lib/charAlign";
 import fixture from "../fixtures/readalong.json";
 
 /**
@@ -94,6 +94,19 @@ describe("charAlign: the spoken text's times on the shown text", () => {
     expect(p.now[0]).toBe(text.indexOf("ü"));
     expect(p.now[1]).toBeGreaterThanOrEqual(p.now[0]);
     expect(positionAt(t, 0, spans, [0, 5]).char).toBe(-1);
+    // before the first letter's start, nothing is lit, even inside the look-ahead (readalong right-letter, v1.0.1)
+    const early = positionAt(t, t.starts[0]! - 1, spans, [0, 5]);
+    expect(early.char).toBe(-1);
+    expect(early.now[1]).toBeLessThan(early.now[0]);
     expect(sentenceStartMs(t, 4)).toBe(t.starts[5]);
+  });
+
+  it("draws a frame's letters for the moment it is seen: a frame ahead, capped, never past the end (readalong in-step, v1.0.1)", () => {
+    expect(presentMs(1000, null, 1, 5000)).toBe(1000);
+    expect(presentMs(1000, 16, 1, 5000)).toBe(1016);
+    expect(presentMs(1000, 200, 1, 5000)).toBe(1000 + PRESENT_MAX_MS);
+    expect(presentMs(1000, 20, 1.5, 5000)).toBe(1030);
+    expect(presentMs(4990, 40, 1, 5000)).toBe(5000);
+    expect(presentMs(1000, 30, 1, Number.NaN)).toBe(1030);
   });
 });
