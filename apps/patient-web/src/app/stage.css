@@ -314,41 +314,27 @@ vsc-controller,
   transform-origin: 50% 100%;
   opacity: calc(0.6 + var(--lv) * 0.4);
 }
-/* v1.0.1 (owner, through the orchestrator): while the patient talks the screen's four edges glow, the
-   microphone's live cue. The stage's one accent (never a red, which is a triage flag here), the same on every edge,
-   on the page's own layer under every control, word and figure (no halo around her: the glow keeps to the edges).
-   Only its opacity moves, on its own layer: it comes in with their voice (data-talk), follows its level (--lv,
-   smoothed by the short transition) and goes when they stop or she speaks. */
+/* v1.0.1 (owner, through the orchestrator): while the patient talks the screen's four edges glow, the microphone's
+   live cue (edgeGlow.ts writes this layer's opacity and --mic-lv from the voice, by time). Four pre-drawn gradients of
+   the same depth, one per edge, inside the safe area: the same on every side and in either direction. The stage's
+   one accent (the glass palette's blue; never a red, which is a triage flag here). On the page's own layer, under
+   every control, word and figure, so nothing is covered; only its opacity ever moves. */
 .sg-edge {
+  --eg-d: max(1.5rem, 3.2vmin);
+  --eg-c: rgba(26, 102, 224, 0.34);
   position: absolute;
-  inset: 0;
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: env(safe-area-inset-left, 0px);
   pointer-events: none;
-  box-shadow:
-    inset 0 0 3.5vmin 0.5vmin rgba(26, 102, 224, 0.26),
-    inset 0 0 1.1vmin 0.12vmin rgba(120, 170, 255, 0.42);
   opacity: 0;
   will-change: opacity;
-  transition: opacity 320ms cubic-bezier(0.4, 0, 1, 1);
-}
-.stg[data-talk] .sg-edge {
-  opacity: calc(0.45 + min(var(--lv), 1) * 0.55);
-  transition: opacity 160ms cubic-bezier(0, 0, 0.2, 1);
-}
-/* a slow screen (the key frost off, html[data-key-frost], or low power): no blur, a thin line at the edge, and it
-   only comes and goes, steady while they talk, so nothing repaints with the voice; the cue stays */
-html[data-key-frost="off"] .sg-edge,
-.stg[data-power="low"] .sg-edge {
-  box-shadow: inset 0 0 0 0.35vmin rgba(26, 102, 224, 0.34);
-  will-change: auto;
-}
-html[data-key-frost="off"] .stg[data-talk] .sg-edge,
-.stg[data-power="low"][data-talk] .sg-edge {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .stg[data-talk] .sg-edge {
-    opacity: 0.8;
-  }
+  background:
+    linear-gradient(to bottom, var(--eg-c), transparent) top / 100% var(--eg-d) no-repeat,
+    linear-gradient(to top, var(--eg-c), transparent) bottom / 100% var(--eg-d) no-repeat,
+    linear-gradient(to right, var(--eg-c), transparent) left / var(--eg-d) 100% no-repeat,
+    linear-gradient(to left, var(--eg-c), transparent) right / var(--eg-d) 100% no-repeat;
 }
 /* she stands in the page, so there is no box at any size. 3f.1: the clip's white is brought to the page's own
    tone by a filter, not by blending (a multiply by the flat page, #f5f5f3, is a scale to 96 %; Safari
