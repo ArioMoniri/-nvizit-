@@ -610,6 +610,24 @@ export default function StageScreen({
   // sound stops none of her lines: only words (the turn) or a tap do.
   const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : !turn.wordsOnly && overHer(stt.level, sustained, settings));
   const sayingSomething = speech.sounding !== null || speech.speaking !== null;
+  // v1.0.1 (owner, through the orchestrator): the screen's edges glow while the patient is talking, the
+  // microphone's live cue: the mic open, the voice detector hearing speech, and none of her voices sounding (so it
+  // never looks as if the patient talks over her; the glow goes the moment she speaks). The detector's speech is
+  // held 350 ms past its last frame, so the gaps between syllables do not make it flicker.
+  const talkNow = micLive && vadSpeech && !sayingSomething;
+  const [talking, setTalking] = useState(false);
+  useEffect(() => {
+    if (talkNow) {
+      setTalking(true);
+      return;
+    }
+    if (sayingSomething || !micLive) {
+      setTalking(false);
+      return;
+    }
+    const t = window.setTimeout(() => setTalking(false), 350);
+    return () => window.clearTimeout(t);
+  }, [talkNow, sayingSomething, micLive]);
   useEffect(() => {
     if (patientOver && sayingSomething) hush();
   }, [patientOver, sayingSomething, hush]);
@@ -2126,7 +2144,7 @@ export default function StageScreen({
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? (turnOn ? "turn" : undefined) }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, talk: talking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? (turnOn ? "turn" : undefined) }}
     >
       {({ lens, still }) => (
         <>
