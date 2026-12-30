@@ -138,5 +138,24 @@ describe("charAlign: the spoken text's times on the shown text", () => {
     // a seek back (read again from a sentence): it follows the clip down
     expect(c(200, 16, 1, 5000)).toBe(216);
   });
+
+  it("a long frame at the clip's start, drawn ahead through the reading's clock, lights nothing before letter 0 is due (C-MED v1.0.1)", () => {
+    const text = "Bir iki.";
+    const starts = Array.from(text, (_, k) => 150 + k * 52);
+    const t: CharTiming = { source: "provider", text, starts, ends: starts.map((s) => s + 52) };
+    const spans = wordSpans(text);
+    for (const rate of [0.5, 0.8, 1, 1.2, 1.6]) {
+      for (const frame of [50, 120, 250, 1000]) {
+        const c = presentClock();
+        expect(positionAt(t, c(0, null, rate, 5000), spans, [0]).char).toBe(-1);
+        // a long frame is drawn at most 50 ms of wall time ahead: still nothing lit while that lands before letter 0
+        for (let ms = 5; ms + PRESENT_MAX_MS * rate < starts[0]!; ms += 5) {
+          const p = positionAt(t, c(ms, frame, rate, 5000), spans, [0]);
+          expect(p.char).toBe(-1);
+          expect(p.now[1]).toBeLessThan(p.now[0]);
+        }
+      }
+    }
+  });
 });
 
