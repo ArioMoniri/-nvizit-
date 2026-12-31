@@ -195,10 +195,14 @@ test("the pre-visit: Viva floats blended into the page, with no orb and no halo"
     const cs = getComputedStyle(el);
     const before = getComputedStyle(el, "::before");
     const after = getComputedStyle(el, "::after");
-    return { blend: cs.mixBlendMode, shadow: cs.boxShadow, outline: cs.outlineStyle, border: cs.borderStyle, before: before.content, after: after.content, bg: cs.backgroundImage };
+    return { blend: cs.mixBlendMode, filter: cs.filter, shadow: cs.boxShadow, outline: cs.outlineStyle, border: cs.borderStyle, before: before.content, after: after.content, bg: cs.backgroundImage };
   });
-  // Blended into the page as before: the clip's white multiplies away; no ring, glow or frame around her.
-  expect(look).toEqual({ blend: "multiply", shadow: "none", outline: "none", border: "none", before: "none", after: "none", bg: "none" });
+  // In the page with no box (Kit 3f.1, ce88dffa6): the clip's white is brought to the page's tone by a filter, not by
+  // blending (Safari may not blend a video layer, which left a white box), as boothBlend.spec requires; no ring, glow
+  // or frame around her.
+  const { filter, ...rest } = look;
+  expect(filter).toContain("brightness(");
+  expect(rest).toEqual({ blend: "normal", shadow: "none", outline: "none", border: "none", before: "none", after: "none", bg: "none" });
   await expectNoAxeViolations(page, "pre-visit");
   // Through the first question: still no orb and no halo.
   await page.getByRole("button", { name: "Hazırım" }).click();
