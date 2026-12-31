@@ -70,8 +70,8 @@ describe("edge glow steps", () => {
     const a = run(83);
     const b = run(16);
     for (const t of [1200, 2000, 2700, 3300, 4500]) {
-      const near = (o: { t: number }[]) => o.reduce((p, c) => (Math.abs(c.t - t) < Math.abs(p.t - t) ? c : p));
-      expect(Math.abs((near(a) as { op: number }).op - (near(b) as { op: number }).op)).toBeLessThan(0.12);
+      const near = (o: { t: number; op: number }[]) => o.reduce((p, c) => (Math.abs(c.t - t) < Math.abs(p.t - t) ? c : p));
+      expect(Math.abs(near(a).op - near(b).op)).toBeLessThan(0.12);
     }
   });
   it("her line: out within 150 ms of being asked for, and nothing on any frame while she sounds", () => {
