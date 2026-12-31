@@ -1,0 +1,53 @@
+# PROOF ONLY (C-UI): mic edge glow films and stills (synthetic voice ramp, stop, Viva's line) at 1280x800, 1080x1920 and 1440x900; Chromium, Chromium CPU-throttled, Chromium with the key frost off, WebKit, reduced motion; per-frame JSONL. Demo fixture only. Never merged.
+name: edge-glow-proof
+on:
+  push:
+    branches: ["claude/v101-egproof*"]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tag: chromium, project: booth, throttle: "0", frost: "" }
+          - { tag: throttled, project: booth, throttle: "6", frost: "" }
+          - { tag: frostoff, project: booth, throttle: "0", frost: "off" }
+          - { tag: webkit, project: booth, throttle: "0", frost: "", engine: webkit, novideo: "1" }
+          - { tag: webkit-mac, project: booth, throttle: "0", frost: "", engine: webkit, novideo: "1", os: macos-latest }
+          - { tag: reduced, project: booth, throttle: "0", frost: "", reduced: "1" }
+    env:
+      R: ${{ matrix.os && 'cs' || '.' }}
+    steps:
+      # macOS: the runner's disk ignores case and the repo holds Mascot.ts beside mascot.ts, so the checkout goes on a
+      # case-sensitive volume there
+      - if: matrix.os
+        run: |
+          hdiutil create -size 12g -fs "Case-sensitive APFS" -volname cs -type SPARSE "$RUNNER_TEMP/cs"
+          mkdir -p "$GITHUB_WORKSPACE/cs"
+          hdiutil attach "$RUNNER_TEMP/cs.sparseimage" -mountpoint "$GITHUB_WORKSPACE/cs"
+      - uses: actions/checkout@v5
+        with: { path: "${{ env.R }}" }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: "${{ env.R }}/package.json" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: "${{ matrix.os && '' || 'pnpm' }}", cache-dependency-path: "${{ env.R }}/pnpm-lock.yaml" }
+      - name: build
+        working-directory: ${{ env.R }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium webkit
+      - name: run
+        working-directory: ${{ env.R }}/apps/patient-web
+        run: |
+          set +e
+          mkdir -p eg-out
+          EG_OUT=eg-out EG_TAG=${{ matrix.tag }} EG_THROTTLE=${{ matrix.throttle }} EG_FROST=${{ matrix.frost }} EG_REDUCED=${{ matrix.reduced }} EG_ENGINE=${{ matrix.engine }} EG_NOVIDEO=${{ matrix.novideo }} npx playwright test tests/e2e/edgeGlow.spec.ts --project=${{ matrix.project }} --workers=1 --retries=1 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^EGLOW|✘|Error|passed|failed" out.txt
+          true
+      - uses: actions/upload-artifact@v4
+        with: { name: "eg-${{ matrix.tag }}", path: "${{ env.R }}/apps/patient-web/eg-out", retention-days: 1 }
