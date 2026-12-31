@@ -429,8 +429,12 @@ for name, h, t, par in SPEC:
 for s, side in (("Left", ".L"), ("Right", ".R")):
     eb = ad.edit_bones.new("Eye" + s)
     eb.head = P["Eye" + s]
-    eb.tail = P["Eye" + s] + Vector((0, -0.03, 0))
-    eb.parent = ad.edit_bones["Head"]
+    # Same direction and roll as the head bone: no rest rotation of its own, so the scene's gaze (rotation x/y on
+    # the eye node) turns it about the head's own axes.
+    hb = ad.edit_bones["Head"]
+    eb.tail = P["Eye" + s] + (hb.tail - hb.head).normalized() * 0.03
+    eb.roll = hb.roll
+    eb.parent = hb
 bpy.ops.object.mode_set(mode="OBJECT")
 NEW = [b.name for b in ad.bones]
 SEG = {b.name: (np.array(b.head_local), np.array(b.tail_local)) for b in ad.bones}
