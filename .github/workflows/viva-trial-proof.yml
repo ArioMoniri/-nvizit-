@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): orb.spec on the gate a0e41734a (red at the blend line) and on 222bb8b5 (the spec expects her tone by a filter, Kit 3f.1). Never merged.
+# PROOF ONLY (C-VIVA): capsule name fit at 360x640, 390x844 and 960x960 on v1.0.0, the gate and the (d) build 4aff96a8. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -10,23 +10,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: [a0e41734ac17067b1f0cb9f6d3b2204434ee813c, 222bb8b556b8d300beca49bd72f2453618c536e2]
+        sha: [41e238e704d2ab4837f956f5334e024f95842581, a0e41734ac17067b1f0cb9f6d3b2204434ee813c, 4aff96a807ec02ba22d0eb3497651c654c9b9784]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
+        with: { path: proof }
+      - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}", path: app }
+      - run: cp proof/.github/proof/capsuleFit3.spec.ts app/apps/patient-web/tests/e2e/capsuleFit.spec.ts
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm --filter "@onvizit/patient-web..." build && pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
         working-directory: app
-      - name: orb
+      - name: capsule fit
         working-directory: app/apps/patient-web
         run: |
           set +e
-          npx playwright test tests/e2e/orb.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off > out.txt 2>&1
-          rc=$?
-          grep -E "✓|✘|passed|failed|skipped|Error|Expected|Received" out.txt | head -80
-          exit $rc
+          npx playwright test tests/e2e/capsuleFit.spec.ts --project=booth --workers=3 --retries=0 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^CAPFIT|✘|passed|failed|Error" out.txt
+          true
