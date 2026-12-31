@@ -10,8 +10,8 @@ import { useEffect, useRef } from "react";
  *   stood when the fade began, so two falling curves never compound.
  * - The written opacity is slew-limited by time: it rises at most 1.2 and falls at most 1.3 per second (at 12 fps
  *   no step over 0.11; at 60 fps none over 0.03), so a cough is a soft swell, never a flash.
- * - Her voice: the moment one of her voices is asked for, the glow goes in 150 ms (not slew-limited); while one is
- *   sounding it is out on every frame.
+ * - Her voice: the moment one of her voices is asked for, the glow goes in 150 ms (not slew-limited, and never up
+ *   first); while one is sounding it is out on every frame.
  * - Only the layer's opacity and one var (--mic-lv) are written, from rAF, on the element itself (no React state
  *   per frame), so a slow screen (the key frost off) pays for one composited opacity and nothing else: it keeps
  *   the same motion, by time. Reduced motion or low power: a steady low glow while they talk, in and out over
@@ -108,7 +108,9 @@ export function glowStep(st: GlowState, inp: GlowInput, t: number, still: boolea
   const lf = 0.35 + 0.65 * (f.to === 0 ? st.frozen : st.s);
   const target = still ? st.g * STILL_OP : st.g * lf;
   if (sounding) st.op = 0;
-  else if (hushed || still) st.op = target;
+  // the cut only ever takes it down: a hush that comes while it is still rising does not first lift it to the target
+  else if (hushed) st.op = Math.min(st.op, target);
+  else if (still) st.op = target;
   else st.op = Math.min(st.op + RISE * dt, Math.max(st.op - FALL * dt, target));
   if (st.op < 0.002) st.op = 0;
   return st.g === 0 && f.to === 0 && p >= 1 && st.op === 0 && st.s < 0.001 && !(live && speech);

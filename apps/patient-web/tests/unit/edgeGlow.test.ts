@@ -87,4 +87,20 @@ describe("edge glow steps", () => {
     glowStep(st2, { level: 0.5, speech: true, hush: true, sounding: true, live: true }, t, false);
     expect(st2.op).toBe(0);
   });
+  it("a hush while it is still rising only takes it down", () => {
+    const st = glowState();
+    let t = 16;
+    // speech starts loud: the target leaps, the written opacity climbs at the rise limit
+    for (; t < 300; t += 16) glowStep(st, { level: 0.9, speech: true, hush: false, sounding: false, live: true }, t, false);
+    const before = st.op;
+    expect(before).toBeGreaterThan(0);
+    // her line is asked for mid-rise: from here on it never goes up, and is out within the cut
+    let last = before;
+    for (const end = t + 200; t < end; t += 16) {
+      glowStep(st, { level: 0.9, speech: true, hush: true, sounding: false, live: true }, t, false);
+      expect(st.op).toBeLessThanOrEqual(last + 1e-9);
+      last = st.op;
+    }
+    expect(st.op).toBe(0);
+  });
 });
