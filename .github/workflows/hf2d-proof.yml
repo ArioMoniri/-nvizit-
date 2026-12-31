@@ -1,0 +1,39 @@
+# PROOF ONLY (C-UI): HF2 x3 (kbQuestionVisible, with 960x960 added for C-MED's (d) bar) on the gate and on the (d) head. Demo fixture only. Never merged.
+name: hf2d-proof
+on:
+  push:
+    branches: ["claude/v101-hf2dproof*"]
+permissions:
+  contents: read
+jobs:
+  hf2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ref: gate, sha: a0e41734ac17067b1f0cb9f6d3b2204434ee813c }
+          - { ref: new, sha: 4aff96a807ec02ba22d0eb3497651c654c9b9784 }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.sha }}" }
+      - uses: actions/checkout@v5
+        with: { path: proof }
+      - run: cp proof/proof/kbQuestionVisible.spec.ts apps/patient-web/tests/e2e/kbQuestionVisible.spec.ts && rm -rf proof
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: hf2
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx playwright test tests/e2e/kbQuestionVisible.spec.ts --project=booth --workers=2 --retries=0 --repeat-each=3 --reporter=list --trace off > out.txt 2>&1
+          code=$?
+          grep -E "✘|✓.*960|Error:|passed|failed|flaky" out.txt | tail -120
+          echo "RESULT hf2 ${{ matrix.ref }} exit=$code"
