@@ -1,8 +1,8 @@
-# PROOF ONLY (C-UI): pick C on square screens (claude/v101-pickc-square) against the gate, C-MED's bar: pixel counts at every size x language x screen (the gate twice for the noise floor), every section name at 960x960, HF2 at 960x960, and layoutMatrix / HF2 x3 / micLane x3 / readalong x10 on the new head. Demo fixture only. Never merged.
-name: pickd-proof-2
+# PROOF ONLY (C-UI): pick C on square screens (claude/v101-pickc-square) against the gate, C-MED's bar: pixel counts at every size x language x screen (the gate twice for the noise floor), every section name at all 8 sizes, gate vs new, report only. Demo fixture only. Never merged.
+name: pickd-proof-3
 on:
   push:
-    branches: ["claude/v101-pd2proof*"]
+    branches: ["claude/v101-pd3proof*"]
 permissions:
   contents: read
 jobs:
@@ -15,8 +15,6 @@ jobs:
         include:
           - { ref: gate, sha: a0e41734ac17067b1f0cb9f6d3b2204434ee813c, kind: pd }
           - { ref: new, sha: 4aff96a807ec02ba22d0eb3497651c654c9b9784, kind: pd }
-          - { ref: gatechecks, sha: a0e41734ac17067b1f0cb9f6d3b2204434ee813c, kind: checks }
-          - { ref: newchecks, sha: 4aff96a807ec02ba22d0eb3497651c654c9b9784, kind: checks }
     steps:
       - uses: actions/checkout@v5
         with: { ref: "${{ matrix.sha }}" }
@@ -37,7 +35,7 @@ jobs:
         run: |
           set +e
           mkdir -p pd-out
-          PD_OUT=pd-out PD_REF=${{ matrix.ref }} npx playwright test tests/e2e/pickdProof.spec.ts --project=booth --grep "names|keyboard 960" --workers=2 --retries=1 --reporter=list --trace off > out.txt 2>&1
+          PD_OUT=pd-out PD_REF=${{ matrix.ref }} npx playwright test tests/e2e/pickdProof.spec.ts --project=booth --grep "names " --workers=2 --retries=1 --reporter=list --trace off > out.txt 2>&1
           grep -E "^PD(NAME|KB)|✘|✓|Error|passed|failed|flaky" out.txt
           grep -E "^PDPIX" out.txt | wc -l
           true

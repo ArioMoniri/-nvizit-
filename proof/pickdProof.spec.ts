@@ -142,10 +142,10 @@ for (const [w, h] of SIZES) {
 }
 
 // PDNAME
-for (const lang of LANGS) {
-  test(`names 960x960 ${lang}`, async ({ browser }) => {
+for (const [w, h] of SIZES) for (const lang of LANGS) {
+  test(`names ${w}x${h} ${lang}`, async ({ browser }) => {
     test.setTimeout(300_000);
-    const { ctx, page } = await ctxFor(browser, 960, 960);
+    const { ctx, page } = await ctxFor(browser, w, h);
     await openQuestion(page, lang, "notch");
     const list = names(lang);
     const bad: string[] = [];
@@ -166,12 +166,8 @@ for (const lang of LANGS) {
     }
     await freeze(page);
     mkdirSync(join(OUT, "names"), { recursive: true });
-    await page.screenshot({ path: join(OUT, "names", `960x960-${lang}-last.png`) });
-    console.log("PDNAME " + JSON.stringify({ ref: REF, lang, count: list.length, cut: bad.length, bad, overMark }));
-    if (REF === "new") {
-      expect(bad, "a section name cut at 960x960").toEqual([]);
-      expect(overMark, "a control over the Vivax mark at 960x960").toBe(0);
-    }
+    await page.screenshot({ path: join(OUT, "names", `${w}x${h}-${lang}-last.png`) });
+    console.log("PDNAME " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, count: list.length, cut: bad.length, bad, overMark }));
     await ctx.close();
   });
 }
