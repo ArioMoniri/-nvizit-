@@ -92,7 +92,7 @@ export function StageRoot({
       onScroll={holdSideways}
     >
       <div className="sg-light" aria-hidden="true" />
-      {/* the edges' glow while the patient talks (StageScreen: data-talk; stage.css) */}
+      {/* the edges' glow while the patient talks (edgeGlow.ts writes its opacity; stage.css) */}
       <div className="sg-edge" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
       {/* her corner place in the video hand-over, measured by the view (useStageLayout.ts) */}

@@ -611,8 +611,8 @@ export default function StageScreen({
   // sound stops none of her lines: only words (the turn) or a tap do.
   const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : !turn.wordsOnly && overHer(stt.level, sustained, settings));
   const sayingSomething = speech.sounding !== null || speech.speaking !== null;
-  // v1.0.1 (owner): the edges glow while the patient talks (edgeGlow.ts; never while one of her voices sounds)
-  useEdgeGlow({ level: micLive ? Math.min(1, stt.level * 2.2) : 0, speech: vadSpeech, hush: sayingSomething, live: micLive });
+  // v1.0.1 (owner): the edges glow while the patient talks (edgeGlow.ts): out within 150 ms of her line being asked for, and on no frame while one of her voices sounds
+  useEdgeGlow({ level: micLive ? Math.min(1, stt.level * 2.2) : 0, speech: vadSpeech, hush: sayingSomething, sounding: speech.sounding !== null, live: micLive });
   useEffect(() => {
     if (patientOver && sayingSomething) hush();
   }, [patientOver, sayingSomething, hush]);
