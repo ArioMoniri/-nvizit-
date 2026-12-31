@@ -106,8 +106,18 @@ test("Rain: the Turkish line's text timeline, the whole tour", async ({ page }, 
   expect(errors).toEqual([]);
   // Under the app's own Content Security Policy, and offline: nothing from another host.
   expect(policy).not.toBe("");
-  expect(csp).toEqual([]);
+  // Nothing the figure needs is refused (scripts, WebAssembly, fetches, images). Inline <style> refusals are the
+  // app's own, page-wide: counted against the home page for the report.
+  expect(csp.filter((t) => !/apply a stylesheet/.test(t))).toEqual([]);
   expect([...new Set(offsite)]).toEqual([]);
+});
+
+test("baseline: the app's own CSP messages on its home page (for comparison)", async ({ page }) => {
+  const msgs: string[] = [];
+  page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && msgs.push(m.text().slice(0, 200)));
+  await page.goto("/");
+  await page.waitForTimeout(2500);
+  writeFileSync(`${OUT}/${test.info().project.name}-csp-baseline.json`, JSON.stringify(msgs, null, 2));
 });
 
 test("Rain: one Russian line", async ({ page }, info) => {
