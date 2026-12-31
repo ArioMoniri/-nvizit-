@@ -1,0 +1,71 @@
+# PROOF ONLY (C-UI): pick C on square screens (claude/v101-pickc-square) against the gate, C-MED's bar: pixel counts at every size x language x screen (the gate twice for the noise floor), every section name at 960x960, HF2 at 960x960, and layoutMatrix / HF2 x3 / micLane x3 / readalong x10 on the new head. Demo fixture only. Never merged.
+name: pickd-proof
+on:
+  push:
+    branches: ["claude/v101-pdproof*"]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ref: gate, sha: a0e41734ac17067b1f0cb9f6d3b2204434ee813c, kind: pd }
+          - { ref: gate2, sha: a0e41734ac17067b1f0cb9f6d3b2204434ee813c, kind: pd }
+          - { ref: new, sha: 449ea6b173b89d0eaac1b732f5ac986f7ea13628, kind: pd }
+          - { ref: checks, sha: 449ea6b173b89d0eaac1b732f5ac986f7ea13628, kind: checks }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.sha }}" }
+      - uses: actions/checkout@v5
+        with: { path: proof }
+      - run: cp proof/proof/pickdProof.spec.ts apps/patient-web/tests/e2e/pickdProof.spec.ts && cp proof/proof/pdcmp.py /tmp/pdcmp.py && rm -rf proof
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - name: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: proof
+        if: matrix.kind == 'pd'
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          mkdir -p pd-out
+          PD_OUT=pd-out PD_REF=${{ matrix.ref }} npx playwright test tests/e2e/pickdProof.spec.ts --project=booth --workers=2 --retries=1 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^PD(NAME|KB)|✘|✓|Error|passed|failed|flaky" out.txt
+          grep -E "^PDPIX" out.txt | wc -l
+          true
+      - name: checks
+        if: matrix.kind == 'checks'
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          for s in "layoutMatrix 1" "kbQuestionVisible 3" "micLane 3" "readalong 10"; do
+            set -- $s
+            npx playwright test tests/e2e/$1.spec.ts --project=booth --repeat-each=$2 --workers=2 --retries=0 --reporter=list --trace off > out-$1.txt 2>&1
+            echo "== $1 x$2: $(grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped)' out-$1.txt | tr -s ' ' | tr '\n' ';')"
+            grep -E "✘" out-$1.txt | head -20
+          done
+          true
+      - uses: actions/upload-artifact@v4
+        if: matrix.kind == 'pd'
+        with: { name: "pd-${{ matrix.ref }}", path: apps/patient-web/pd-out, retention-days: 2 }
+  cmp:
+    needs: p
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - run: |
+          pip install --quiet pillow
+          python3 proof/pdcmp.py art/pd-gate/pix art/pd-gate2/pix art/pd-new/pix > cmp.txt
+          cat cmp.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: pd-cmp, path: cmp.txt, retention-days: 2 }
