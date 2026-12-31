@@ -13,6 +13,7 @@
  */
 import * as THREE from "three";
 import { voiceLevel } from "@/lib/voiceClock";
+import { liveVisemes, type LiveVisemes } from "./liveVisemes";
 import { loadGlb, type Rig, type Side } from "./rig";
 import { buildStandIn } from "./standin";
 import { envelope, timeline, VISEMES, weightsAt, type Segment, type Viseme } from "./visemes";
@@ -60,6 +61,8 @@ export interface AvatarLine {
   text: string;
   /** The element that plays the line's voice: its clock drives the mouth. */
   audio: HTMLAudioElement;
+  /** Mouth shapes from the live sound of the voice (live speech, no text timing) instead of from the text. */
+  live?: boolean;
 }
 
 export interface AvatarScene {
@@ -115,7 +118,7 @@ export function gpuInfo(gl: WebGLRenderingContext | WebGL2RenderingContext): { g
 
 const noise = (t: number, seed: number) => Math.sin(t * 0.91 + seed) * 0.6 + Math.sin(t * 2.13 + seed * 2.7) * 0.3 + Math.sin(t * 4.7 + seed * 5.1) * 0.1;
 
-export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?: string | null; reducedMotion?: boolean; onSlow?: (fps: number) => void; background?: string | null } = {}): Promise<AvatarScene> {
+export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?: string | null; reducedMotion?: boolean; onSlow?: (fps: number) => void; background?: string | null; maxFps?: number } = {}): Promise<AvatarScene> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", premultipliedAlpha: true });
   // Transparent over the stage; an opaque colour only for the demo's recording (a video has no alpha).
   if (opts.background) renderer.setClearColor(opts.background, 1);
@@ -214,6 +217,8 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
   let segsFor = "";
   let listenLevel: (() => number) | null = null;
   const weights = new Map<string, number>();
+  let live: LiveVisemes | null = null;
+  let liveFor: HTMLMediaElement | null = null;
   let shown: { v: string; w: number } = { v: "sil", w: 1 };
 
   /** The line's timeline: from its text over its audio, refined by the clip's envelope once decoded. */
@@ -258,6 +263,8 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     if (disposed) return;
     raf = requestAnimationFrame(tick);
     if (document.hidden) return;
+    // Demo only: a frame cap, to see her at a slow kiosk's frame rate.
+    if (opts.maxFps && now - last < 1000 / opts.maxFps - 4) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     frames++;
@@ -270,7 +277,18 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     // ── mouth ──
     const want: Partial<Record<Viseme, number>> = {};
     let talking = 0;
-    if (line && state === "speaking") {
+    if (line?.live && state === "speaking") {
+      const a = line.audio;
+      if (liveFor !== a) {
+        live?.close();
+        live = liveVisemes(a);
+        liveFor = a;
+      }
+      if (live && !a.paused && !a.ended) {
+        Object.assign(want, live.read(dt));
+        talking = 1 - (want.sil ?? 0);
+      }
+    } else if (line && state === "speaking") {
       const a = line.audio;
       plan(line);
       if (!a.paused && !a.ended && segs.length > 0) {

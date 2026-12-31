@@ -33,6 +33,8 @@ export function Avatar3D({
   gesture = null,
   framing = "bust",
   kind = "3d",
+  lips = "text",
+  maxFps,
   onStatus,
 }: {
   state: AvatarState;
@@ -57,6 +59,10 @@ export function Avatar3D({
   framing?: Framing;
   /** The 3D figure, or the 2.5D one (her own picture in layers, `renderer: "2.5d"`). */
   kind?: "3d" | "2.5d";
+  /** Mouth shapes from the line's text on the voice's clock, or (live speech) from the voice's sound. */
+  lips?: "text" | "live";
+  /** Demo only: draw at most this many frames a second (a slow kiosk's rate). */
+  maxFps?: number;
   onStatus?: (s: Avatar3DStatus, why?: string) => void;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -93,7 +99,7 @@ export function Avatar3D({
         // The 2.5D figure is two pictures: light enough for a software renderer (it still falls back if too slow).
         if (!force && soft && !flat) return give("fallback", "software renderer");
         const onSlow = (fps: number) => !force && give("fallback", `slow (${fps} fps)`);
-        made = flat ? await flat.createAvatarScene25(el, { background, reducedMotion: false, onSlow }) : await createAvatarScene(el, { glb, background, reducedMotion: false, onSlow });
+        made = flat ? await flat.createAvatarScene25(el, { background, reducedMotion: false, onSlow }) : await createAvatarScene(el, { glb, background, reducedMotion: false, onSlow, maxFps });
         if (off) return made.dispose();
         sceneRef.current = made;
         window.__avatar3d = () => made?.stats() ?? null;
@@ -110,7 +116,7 @@ export function Avatar3D({
       window.__avatar3d = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one scene per asset and mode
-  }, [reduced, glb, force, background, kind]);
+  }, [reduced, glb, force, background, kind, maxFps]);
 
   useEffect(() => {
     sceneRef.current?.setState(state);
@@ -139,7 +145,7 @@ export function Avatar3D({
     if (!s) return;
     const bind = () => {
       const audio = voiceElement();
-      s.speak(text && audio ? { text, audio } : null);
+      s.speak(text && audio ? { text, audio, live: lips === "live" } : null);
     };
     bind();
     const off = onVoiceElement(bind);
@@ -147,7 +153,7 @@ export function Avatar3D({
       off();
       s.speak(null);
     };
-  }, [text, status]);
+  }, [text, status, lips]);
 
   return (
     <>

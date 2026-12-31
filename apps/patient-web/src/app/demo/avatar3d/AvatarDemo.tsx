@@ -8,6 +8,9 @@ import type { AvatarState, Emotion, Framing, Gesture } from "@/stage/avatar3d/sc
 const LINE = "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.";
 /** The demo line's voice: made in CI from the text (an open speech synthesiser), served with the demo build. */
 const AUDIO = "/stage/avatar3d/demo-line.wav";
+/** Demo only: one Russian line (its voice made in CI), for lip sync in a second language. */
+const LINE_RU = "Пока доктор вас не вызвал, давайте немного поговорим. Расскажите, что вас беспокоит, а я запишу.";
+const AUDIO_RU = "/stage/avatar3d/demo-line-ru.wav";
 
 const BG = "#f1ece6";
 
@@ -63,6 +66,7 @@ function record(a: HTMLAudioElement): (() => void) | null {
  * few steps to the side and back), idle again. Query: `state=` holds one state instead of the tour, `force=1` runs
  * even on a software renderer (CI has no GPU), `glb=` another rigged asset, `glb=standin` the procedural stand-in,
  * `framing=full` her whole figure, `renderer=2.5d` the 2.5D figure (her own picture in layers) instead of the 3D one.
+ * `line=ru` says one Russian line instead, `lips=live` takes the mouth from the voice's sound (as for live speech), `fps=12` caps the frame rate.
  * By default she is the built figure (`/stage/avatar3d/viva.glb`).
  */
 const VIVA_GLB = "/stage/avatar3d/viva.glb";
@@ -78,7 +82,7 @@ export function AvatarDemo() {
   const [step, setStep] = useState("");
   const [opts] = useState(() => {
     const q = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1", kind: (q.get("renderer") === "2.5d" ? "2.5d" : "3d") as "3d" | "2.5d", framing: (q.get("framing") === "full" ? "full" : "bust") as Framing };
+    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1", kind: (q.get("renderer") === "2.5d" ? "2.5d" : "3d") as "3d" | "2.5d", framing: (q.get("framing") === "full" ? "full" : "bust") as Framing, ru: q.get("line") === "ru", lips: (q.get("lips") === "live" ? "live" : "text") as "text" | "live", fps: Number(q.get("fps")) || undefined };
   });
   const listen = useRef(0);
   const state: AvatarState = opts.hold ?? touring;
@@ -186,7 +190,9 @@ export function AvatarDemo() {
       <Avatar3D
         className="sg-viva"
         state={state}
-        text={state === "speaking" ? LINE : null}
+        text={state === "speaking" ? (opts.ru ? LINE_RU : LINE) : null}
+        lips={opts.lips}
+        maxFps={opts.fps}
         force={opts.force}
         background={opts.record ? BG : null}
         glb={opts.glb}
@@ -202,7 +208,7 @@ export function AvatarDemo() {
         // eslint-disable-next-line @next/next/no-img-element -- her bundled still, as the video host's rest pose
         fallback={<div className="sg-actor sg-viva" aria-hidden="true"><img className="is-on" src="/stage/viva.jpg" alt="" /></div>}
       />
-      <audio ref={audio} src={AUDIO} preload="auto" />
+      <audio ref={audio} src={opts.ru ? AUDIO_RU : AUDIO} preload="auto" />
     </main>
   );
 }

@@ -15,6 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  NODE_VERSION: "22"
+  NEXT_PUBLIC_ONVIZIT_AVATAR3D_DEMO: "1"
+  LINE: "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın."
+  LINE_RU: "Пока доктор вас не вызвал, давайте немного поговорим. Расскажите, что вас беспокоит, а я запишу."
   BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz
   RAIN_URL: https://studio.blender.org/download-source/files/10/1033fad76f67bba3e362065d68c85791/1033fad76f67bba3e362065d68c85791.zip
 
@@ -75,4 +79,94 @@ jobs:
         with:
           name: rain-figure
           path: out/
+          retention-days: 14
+
+  checks:
+    name: typecheck, lint, unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onvizit/patient-web typecheck
+      - run: pnpm --filter @onvizit/patient-web lint
+      - run: pnpm --filter @onvizit/patient-web exec vitest run tests/unit/avatar3dVisemes.test.ts tests/unit/avatar3dVisemesIntl.test.ts
+
+  demo:
+    name: demo (macOS, WebKit, 1440x900 and 1080x1920)
+    needs: bake
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      AVATAR_RAIN: "1"
+    # Two app files differ only in case: built on a case-sensitive disk image (as in avatar3d-demo.yml).
+    defaults:
+      run:
+        working-directory: /Volumes/cs/repo
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: case-sensitive copy of the checkout
+        working-directory: ${{ github.workspace }}
+        run: |
+          hdiutil create -size 12g -fs "Case-sensitive APFS" -volname cs -type SPARSE "$RUNNER_TEMP/cs.sparseimage" >/dev/null
+          hdiutil attach "$RUNNER_TEMP/cs.sparseimage" -mountpoint /Volumes/cs >/dev/null
+          mkdir -p /Volumes/cs/repo
+          git ls-files -z | rsync -a --from0 --files-from=- ./ /Volumes/cs/repo/
+      - uses: actions/download-artifact@v4
+        with:
+          name: rain-figure
+          path: ${{ runner.temp }}/figure
+      - run: mkdir -p apps/patient-web/public/stage/rain && cp "$RUNNER_TEMP/figure/rain.glb" apps/patient-web/public/stage/rain/
+      - run: pnpm install --frozen-lockfile
+      - name: the demo lines' voices (espeak-ng; CI only, not shipped)
+        run: |
+          brew install espeak-ng ffmpeg >/dev/null
+          mkdir -p apps/patient-web/public/stage/avatar3d
+          espeak-ng -v tr -s 140 -p 62 -w apps/patient-web/public/stage/avatar3d/demo-line.wav "$LINE"
+          espeak-ng -v ru -s 140 -p 62 -w apps/patient-web/public/stage/avatar3d/demo-line-ru.wav "$LINE_RU"
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install webkit
+      - name: demo checks
+        working-directory: /Volumes/cs/repo/apps/patient-web
+        run: pnpm exec playwright test -c playwright.rain.config.ts
+      - name: clips (voice laid in), side by side with the current Viva, numbers
+        if: always()
+        working-directory: /Volumes/cs/repo/apps/patient-web
+        run: |
+          d=test-results/rain
+          mkdir -p $d/clips
+          for p in webkit-1440x900 webkit-1080x1920; do
+            for k in tr fps12; do
+              [ -f $d/$p-$k-offset.txt ] || continue
+              vid="$(cat $d/$p-$k-video-dir.txt)/video.webm"; off=$(cat $d/$p-$k-offset.txt)
+              [ -f "$vid" ] && ffmpeg -loglevel error -y -i "$vid" -itsoffset "$off" -i public/stage/avatar3d/demo-line.wav \
+                -map 0:v -map 1:a -c:v libx264 -crf 22 -pix_fmt yuv420p -c:a aac -shortest $d/clips/rain-$k-$p.mp4 || true
+            done
+          done
+          # Side by side at kiosk height: the current Viva (her video host's speaking loop) and Rain saying the line.
+          if [ -f $d/clips/rain-tr-webkit-1080x1920.mp4 ]; then
+            ffmpeg -loglevel error -y -stream_loop -1 -i public/stage/clips/speaking.mp4 -i $d/clips/rain-tr-webkit-1080x1920.mp4 \
+              -filter_complex "[0:v]scale=-2:960,crop=540:960[a];[1:v]scale=540:960[b];[a][b]hstack=inputs=2[v]" \
+              -map "[v]" -map 1:a? -c:v libx264 -crf 22 -pix_fmt yuv420p -c:a aac -shortest $d/clips/side-by-side-viva-rain.mp4 || true
+          fi
+          ls -la $d $d/clips
+          {
+            echo "## Rain demo"
+            for j in $d/*-tr.json; do [ -f "$j" ] && node -e 'const m=require(process.argv[1]);console.log(`- ${m.project}: load ${m.loadMs} ms (glb ${m.glb?.transfer} B in ${m.glb?.ms} ms), ${m.triangles} tris, ${m.drawCalls} draws, fps idle ${m.fpsIdle} / speaking ${m.fpsSpeaking}, GPU ${m.gpu}`)' "$PWD/$j"; done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$GITHUB_WORKSPACE/out" && cp -R $d "$GITHUB_WORKSPACE/out/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rain-demo-macos
+          path: out/rain/
           retention-days: 14
