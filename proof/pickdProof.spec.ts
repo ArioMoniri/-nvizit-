@@ -324,14 +324,37 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
           inner.style.maxWidth = `${cap}px`;
           return cap;
         });
+        // second pass: what is still free on the line (between the controls, and before the mark) goes back to the
+        // capsule, so the section name keeps every letter the row can hold (the first pass cannot see the
+        // capsule's padding while its name overflows)
+        const settle = async () => {
+          for (let i = 0; i < 2; i++) {
+            await page.evaluate(() => {
+              const top = document.querySelector<HTMLElement>(".sg-top")!;
+              const vx = document.querySelector(".vx-corner")!.getBoundingClientRect();
+              const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+              const bar = top.querySelector<HTMLElement>(":scope > .sg-bar")!;
+              const inner = bar.querySelector<HTMLElement>(".sg-in")!;
+              const bt = bar.getBoundingClientRect();
+              const line = ([...top.children] as HTMLElement[]).filter((k) => k.getBoundingClientRect().height > 0 && Math.abs(k.getBoundingClientRect().top - bt.top) < 4).map((k) => k.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+              const used = line.reduce((s2, b) => s2 + b.width, 0) + gap * (line.length - 1);
+              const room = vx.left - gap - line[0]!.left;
+              const slack = Math.floor(room - used);
+              inner.style.maxWidth = `${Math.max(0, parseFloat(inner.style.maxWidth || "0") + slack)}px`;
+            });
+            await page.waitForTimeout(500);
+          }
+        };
         await reserve();
         await page.waitForTimeout(700);
+        await settle();
         out.mockB1 = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mockB1-${w}x${h}-${lang}-worst.png`) });
         await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync(".stg .sg-top .rp-entry .rp-entry__label{display:none}"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window as unknown as { __mockB: CSSStyleSheet }).__mockB = sh; document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"); });
         await page.waitForTimeout(400);
         await reserve();
         await page.waitForTimeout(700);
+        await settle();
         out.mockB2 = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mockB2-${w}x${h}-${lang}-worst.png`) });
         await page.evaluate(() => { const sh = (window as unknown as { __mockB: CSSStyleSheet }).__mockB; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"); });
@@ -421,6 +444,19 @@ for (const [w, h] of [[1080, 1920], [768, 1024]] as const) for (const lang of ["
           return { band: Math.round(band), rowW: Math.round(rowW), otherW: Math.round(otherW), cap };
         });
         await page.waitForTimeout(700);
+        for (let i = 0; i < 2; i++) {
+          await page.evaluate((rowW) => {
+            const top = document.querySelector<HTMLElement>(".sg-top")!;
+            const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+            const bar = top.querySelector<HTMLElement>(":scope > .sg-bar")!;
+            const inner = bar.querySelector<HTMLElement>(".sg-in")!;
+            const bt = bar.getBoundingClientRect();
+            const line = ([...top.children] as HTMLElement[]).filter((k) => k.getBoundingClientRect().height > 0 && Math.abs(k.getBoundingClientRect().top - bt.top) < 4).map((k) => k.getBoundingClientRect());
+            const used = line.reduce((s2, b) => s2 + b.width, 0) + gap * (line.length - 1);
+            inner.style.maxWidth = `${Math.max(0, parseFloat(inner.style.maxWidth || "0") + Math.floor(rowW - used))}px`;
+          }, fix.rowW);
+          await page.waitForTimeout(500);
+        }
         out[`fix-${tag}`] = { ...(await measure(page)), fix };
         await page.screenshot({ path: join(OUT, "capm", `fix-${w}x${h}-${lang}-${tag}.png`) });
         await page.evaluate(() => document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"));
