@@ -261,7 +261,10 @@ const measure = (page: Page) => page.evaluate(() => {
     const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
     const hitE = document.elementFromPoint(cx, cy);
     const label = n.querySelector<HTMLElement>(".nm, .rp-entry__label");
-    return { cls: (n as HTMLElement).className.toString().split(" ")[0], box: R(n), overMark: ov(b), hits: !!hitE && n.contains(hitE), hitCls: hitE ? (hitE as HTMLElement).className?.toString().slice(0, 30) : null, label: shown(label) };
+    // centre and the four corners, 3 px inside: which of them reach the control (not the mark or anything else)
+    const pts = [[cx, cy], [b.left + 3, b.top + 3], [b.right - 3, b.top + 3], [b.left + 3, b.bottom - 3], [b.right - 3, b.bottom - 3]];
+    const at = pts.map(([x, y]) => { const e = document.elementFromPoint(x!, y!); return !e ? "none" : n.contains(e) ? "ctl" : vxE.contains(e) ? "mark" : ((e as HTMLElement).className?.toString().split(" ")[0] || e.tagName).slice(0, 20); });
+    return { cls: (n as HTMLElement).className.toString().split(" ")[0], box: R(n), overMark: ov(b), hits: !!hitE && n.contains(hitE), at, hitCls: hitE ? (hitE as HTMLElement).className?.toString().slice(0, 30) : null, label: shown(label) };
   });
   const vxHit = document.elementFromPoint(vx.left + vx.width / 2, vx.top + vx.height / 2);
   return {
@@ -302,7 +305,38 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
         await page.evaluate(() => { const sh = (window as unknown as { __mock: CSSStyleSheet }).__mock; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); });
       }
     }
-    console.log("MARK " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, worstName: worst.name, ...out }));
+    // a real tap (mouse down/up at the centre) on the control lying over the mark with the worst name, and on a
+    // corner: does the control get the click, and does it answer (a sheet, a dialog or aria-expanded changes)?
+    await setName(worst.name);
+    await page.waitForTimeout(400);
+    const tap: Record<string, unknown>[] = [];
+    for (const where of ["centre", "corner"] as const) {
+      const t = await page.evaluate((where) => {
+        const vx = (document.querySelector(".vx-corner") ?? document.querySelector(".sg-foot"))!.getBoundingClientRect();
+        const kids = [...document.querySelector(".sg-top")!.children].filter((n) => n.getBoundingClientRect().height > 0);
+        const ovr = (b: DOMRect) => Math.max(0, Math.min(b.right, vx.right) - Math.max(b.left, vx.left)) * Math.max(0, Math.min(b.bottom, vx.bottom) - Math.max(b.top, vx.top));
+        const n = kids.sort((a, c) => ovr(c.getBoundingClientRect()) - ovr(a.getBoundingClientRect()))[0]!;
+        const b = n.getBoundingClientRect();
+        (window as unknown as { __tapN: Element; __tapT: string }).__tapN = n;
+        (window as unknown as { __tapT: string }).__tapT = "";
+        document.addEventListener("click", (e) => { (window as unknown as { __tapT: string }).__tapT = n.contains(e.target as Node) ? "ctl" : ((e.target as HTMLElement).className?.toString().split(" ")[0] || (e.target as HTMLElement).tagName).slice(0, 20); }, { capture: true, once: true });
+        const sig = () => `${document.querySelectorAll("[role=dialog],dialog[open],.sheet,[data-sheet]").length}|${[...document.querySelectorAll("[aria-expanded=true]")].length}|${location.pathname}`;
+        (window as unknown as { __tapSig: string }).__tapSig = sig();
+        return { cls: (n as HTMLElement).className.toString().split(" ")[0], x: where === "centre" ? b.left + b.width / 2 : b.right - 4, y: where === "centre" ? b.top + b.height / 2 : b.top + 4 };
+      }, where);
+      await page.mouse.click(t.x, t.y);
+      await page.waitForTimeout(700);
+      const r = await page.evaluate(() => {
+        const sig = `${document.querySelectorAll("[role=dialog],dialog[open],.sheet,[data-sheet]").length}|${[...document.querySelectorAll("[aria-expanded=true]")].length}|${location.pathname}`;
+        return { got: (window as unknown as { __tapT: string }).__tapT || "no click", before: (window as unknown as { __tapSig: string }).__tapSig, after: sig };
+      });
+      tap.push({ where, cls: t.cls, ...r, answered: r.before !== r.after });
+      if (where === "centre" && r.before !== r.after) await page.screenshot({ path: join(OUT, "mark", `${REF}-${w}x${h}-${lang}-tapped.png`) });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(500);
+      if (r.before !== r.after) { const close = page.getByRole("button", { name: /kapat|close|закрыть/i }).first(); if (await close.isVisible().catch(() => false)) await close.click().catch(() => {}); await page.waitForTimeout(500); }
+    }
+    console.log("MARK " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, worstName: worst.name, ...out, tap }));
     await ctx.close();
   });
 }
