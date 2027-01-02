@@ -389,6 +389,30 @@ for (const [w, h] of [[1080, 1920], [768, 1024]] as const) for (const lang of ["
         out[`mock-${tag}`] = await measure(page);
         await page.screenshot({ path: join(OUT, "capm", `mock-${w}x${h}-${lang}-${tag}.png`) });
         await page.evaluate(() => { const sh = (window as unknown as { __mock: CSSStyleSheet }).__mock; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); });
+        // the upright fix: the capsule's cap is what a centred, symmetric row has before the mark (the same clear
+        // band on both sides), less the round controls on its line as measured; not rem reservations
+        const fix = await page.evaluate(() => {
+          const top = document.querySelector<HTMLElement>(".sg-top")!;
+          const vx = document.querySelector(".vx-corner")!.getBoundingClientRect();
+          const vw = document.documentElement.clientWidth;
+          const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+          const kids = [...top.children].filter((n) => n.getBoundingClientRect().height > 0) as HTMLElement[];
+          const bar = top.querySelector<HTMLElement>(":scope > .sg-bar")!;
+          const bt = bar.getBoundingClientRect();
+          const band = Math.max(vw - vx.left, vx.right) + gap;
+          const rowW = vw - 2 * band;
+          const others = kids.filter((k) => k !== bar && Math.abs(k.getBoundingClientRect().top - bt.top) < 4);
+          const otherW = others.reduce((s, k) => s + k.getBoundingClientRect().width + gap, 0);
+          const inner = bar.querySelector<HTMLElement>(".sg-in")!;
+          const pad = bt.width - inner.getBoundingClientRect().width;
+          const cap = Math.floor(rowW - otherW - pad);
+          top.style.setProperty("--bar-max", `${cap}px`);
+          return { band: Math.round(band), rowW: Math.round(rowW), otherW: Math.round(otherW), cap };
+        });
+        await page.waitForTimeout(700);
+        out[`fix-${tag}`] = { ...(await measure(page)), fix };
+        await page.screenshot({ path: join(OUT, "capm", `fix-${w}x${h}-${lang}-${tag}.png`) });
+        await page.evaluate(() => document.querySelector<HTMLElement>(".sg-top")!.style.removeProperty("--bar-max"));
       }
     }
     console.log("CAPM " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, longest, ...out }));
