@@ -307,23 +307,34 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
         // (today it reserves one round control, 3.75rem, for a pill that is several times wider), so the row ends
         // before the mark. B1: the pill's label as it is. B2: the pill as its icon only (its label kept as the
         // accessible name), when the row is short. Mock only: the real fix would measure the pill the same way.
+        // the capsule's inner gets what the row has from its start to the mark (less a gap), less every other
+        // control on the line as measured, less the capsule's own padding
         const reserve = () => page.evaluate(() => {
           const top = document.querySelector<HTMLElement>(".sg-top")!;
-          const rp = top.querySelector(":scope > .rp-slot")!;
+          const vx = document.querySelector(".vx-corner")!.getBoundingClientRect();
           const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
-          top.style.setProperty("--t-rp", `${Math.ceil(rp.getBoundingClientRect().width + gap)}px`);
+          const bar = top.querySelector<HTMLElement>(":scope > .sg-bar")!;
+          const inner = bar.querySelector<HTMLElement>(".sg-in")!;
+          const bt = bar.getBoundingClientRect();
+          const others = ([...top.children] as HTMLElement[]).filter((k) => k !== bar && k.getBoundingClientRect().height > 0 && Math.abs(k.getBoundingClientRect().top - bt.top) < 4);
+          const otherW = others.reduce((s, k) => s + k.getBoundingClientRect().width + gap, 0);
+          const rtl = getComputedStyle(top).direction === "rtl";
+          const room = rtl ? bt.right - vx.right - gap : vx.left - gap - bt.left;
+          const cap = Math.floor(room - otherW - (bt.width - inner.getBoundingClientRect().width));
+          inner.style.maxWidth = `${cap}px`;
+          return cap;
         });
         await reserve();
         await page.waitForTimeout(700);
         out.mockB1 = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mockB1-${w}x${h}-${lang}-worst.png`) });
-        await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync(".stg .sg-top .rp-entry .rp-entry__label{display:none}"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window as unknown as { __mockB: CSSStyleSheet }).__mockB = sh; document.querySelector<HTMLElement>(".sg-top")!.style.removeProperty("--t-rp"); });
+        await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync(".stg .sg-top .rp-entry .rp-entry__label{display:none}"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window as unknown as { __mockB: CSSStyleSheet }).__mockB = sh; document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"); });
         await page.waitForTimeout(400);
         await reserve();
         await page.waitForTimeout(700);
         out.mockB2 = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mockB2-${w}x${h}-${lang}-worst.png`) });
-        await page.evaluate(() => { const sh = (window as unknown as { __mockB: CSSStyleSheet }).__mockB; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); document.querySelector<HTMLElement>(".sg-top")!.style.removeProperty("--t-rp"); });
+        await page.evaluate(() => { const sh = (window as unknown as { __mockB: CSSStyleSheet }).__mockB; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"); });
         await page.waitForTimeout(400);
       }
     }
