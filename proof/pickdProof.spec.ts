@@ -234,7 +234,7 @@ const MOCK = `
 `;
 const measure = (page: Page) => page.evaluate(() => {
   const R = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(b.right), b: Math.round(b.bottom) }; };
-  const vxE = document.querySelector(".vx-corner")!;
+  const vxE = (document.querySelector(".vx-corner") ?? document.querySelector(".sg-foot"))!;
   const vx = vxE.getBoundingClientRect();
   const ov = (b: DOMRect) => Math.round(Math.max(0, Math.min(b.right, vx.right) - Math.max(b.left, vx.left)) * Math.max(0, Math.min(b.bottom, vx.bottom) - Math.max(b.top, vx.top)));
   // letters shown: characters whose box ends inside the element's own clip box
@@ -265,7 +265,7 @@ const measure = (page: Page) => page.evaluate(() => {
   });
   const vxHit = document.elementFromPoint(vx.left + vx.width / 2, vx.top + vx.height / 2);
   return {
-    mark: R(vxE), markHit: !!vxHit && vxE.contains(vxHit), markHitCls: vxHit ? (vxHit as HTMLElement).className?.toString().slice(0, 30) : null,
+    markSel: vxE.classList.contains("vx-corner") ? ".vx-corner" : ".sg-foot", mark: R(vxE), markHit: !!vxHit && vxE.contains(vxHit), markHitCls: vxHit ? (vxHit as HTMLElement).className?.toString().slice(0, 30) : null,
     overMark: Math.max(0, ...ctl.map((c) => c.overMark)), ctl,
     say: R(document.querySelector(".sg-say")), line: R(document.querySelector(".sg-line")), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")),
     fonts: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family).filter((v, i, a) => a.indexOf(v) === i),
@@ -282,7 +282,7 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
     let worst = { name: orig, over: -1 };
     for (const name of names(lang)) {
       await setName(name);
-      const over = await page.evaluate(() => { const vx = document.querySelector(".vx-corner")!.getBoundingClientRect(); return Math.max(0, ...[...document.querySelector(".sg-top")!.children].map((n) => { const b = n.getBoundingClientRect(); return Math.max(0, Math.min(b.right, vx.right) - Math.max(b.left, vx.left)) * Math.max(0, Math.min(b.bottom, vx.bottom) - Math.max(b.top, vx.top)); })); });
+      const over = await page.evaluate(() => { const vx = (document.querySelector(".vx-corner") ?? document.querySelector(".sg-foot"))!.getBoundingClientRect(); return Math.max(0, ...[...document.querySelector(".sg-top")!.children].map((n) => { const b = n.getBoundingClientRect(); return Math.max(0, Math.min(b.right, vx.right) - Math.max(b.left, vx.left)) * Math.max(0, Math.min(b.bottom, vx.bottom) - Math.max(b.top, vx.top)); })); });
       if (over > worst.over || (over === worst.over && name.length > worst.name.length)) worst = { name, over };
     }
     mkdirSync(join(OUT, "mark"), { recursive: true });
@@ -294,11 +294,12 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
       await freeze(page);
       await page.screenshot({ path: join(OUT, "mark", `${REF}-${w}x${h}-${lang}-${tag}.png`) });
       if (REF === "gate" && tag === "worst") {
-        const st = await page.addStyleTag({ content: MOCK });
+        // the page's CSP allows no inline <style>: the mock goes in as a constructed sheet (CSSOM)
+        await page.evaluate((css) => { const sh = new CSSStyleSheet(); sh.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window as unknown as { __mock: CSSStyleSheet }).__mock = sh; }, MOCK);
         await page.waitForTimeout(600);
         out.mock = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mock-${w}x${h}-${lang}-worst.png`) });
-        await st.evaluate((n) => (n as Element).remove());
+        await page.evaluate(() => { const sh = (window as unknown as { __mock: CSSStyleSheet }).__mock; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); });
       }
     }
     console.log("MARK " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, worstName: worst.name, ...out }));
