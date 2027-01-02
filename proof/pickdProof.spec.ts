@@ -298,7 +298,7 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
         await page.waitForTimeout(600);
         out.mock = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mock-${w}x${h}-${lang}-worst.png`) });
-        await st.evaluate((n) => n.remove());
+        await st.evaluate((n) => (n as Element).remove());
       }
     }
     console.log("MARK " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, worstName: worst.name, ...out }));
