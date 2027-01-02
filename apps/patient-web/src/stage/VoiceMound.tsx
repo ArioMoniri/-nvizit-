@@ -12,7 +12,7 @@ import { crest, moundState, moundStep, moundText, particle, wordOpacity, wordsOf
 const INK = "26, 102, 224"; // the stage's one accent (the glass palette's blue, the edge glow's); never a red
 const GLYPHS = ["·", ":", "-", "=", "+", "*", "#", "%"];
 
-type Probe = { t: number; alpha: number; h: number; slow: boolean; flying: number; particles: number; landed: number; parts: { x: number; y: number; a: number }[] };
+type Probe = { t: number; alpha: number; h: number; slow: boolean; flying: number; particles: number; landed: number; parts: { x: number; y: number; a: number }[]; hush: boolean; sounding: boolean; live: boolean };
 
 export function VoiceMound({ variant, input, text, dir, placeholder }: { variant: MoundVariant; input: GlowInput; text: string; dir: "ltr" | "rtl"; placeholder?: string }) {
   const root = useRef<HTMLSpanElement>(null);
@@ -146,7 +146,7 @@ export function VoiceMound({ variant, input, text, dir, placeholder }: { variant
         el.style.filter = o >= 1 || m.slow || still || wd.phase === 3 ? "" : `blur(${((1 - o) * 3).toFixed(2)}px)`;
       });
       const probe = (window as unknown as { __vmProbe?: (p: Probe) => void }).__vmProbe;
-      probe?.({ t, alpha: +m.alpha.toFixed(3), h: +m.h.toFixed(3), slow: m.slow, flying, particles: parts.length, landed, parts });
+      probe?.({ t, alpha: +m.alpha.toFixed(3), h: +m.h.toFixed(3), slow: m.slow, flying, particles: parts.length, landed, parts, hush: now.current.hush, sounding: now.current.sounding, live: now.current.live });
       if (!m.rest) raf = requestAnimationFrame(frame);
       else s.last = 0;
     };

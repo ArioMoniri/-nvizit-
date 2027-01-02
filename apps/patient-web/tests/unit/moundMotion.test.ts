@@ -36,7 +36,10 @@ describe("voice mound: with the glow", () => {
     }
   });
   it("12 and 60 fps reach about the same height after the same time", () => {
-    expect(Math.abs(run(12, 600).out.at(-1)!.h - run(60, 600).out.at(-1)!.h)).toBeLessThan(0.08);
+    // the loop is already running (quiet) when they start to speak, as on the stage: its first frame is not a step
+    const quiet = { ...speaking, level: 0, speech: false };
+    const at = (fps: number) => run(fps, 500, speaking, run(fps, 300, quiet).st, 300).out.at(-1)!.h;
+    expect(Math.abs(at(12) - at(60))).toBeLessThan(0.08);
   });
 });
 
