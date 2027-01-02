@@ -192,3 +192,27 @@ for (const lang of ["ar", "ru"] as const) {
     await ctx.close();
   });
 }
+
+// CAP (orchestrator, 2027-01-02): the section name in the capsule on the upright kiosk (1080x1920 still: ticks and
+// ring, no name) against the other sizes: every box and style on the way from the row to the name, and a still.
+for (const [w, h] of [[1080, 1920], [768, 1024], [1280, 800], [1440, 900], [1920, 1080]] as const) {
+  test(`cap ${w}x${h}`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { ctx, page } = await ctxFor(browser, w, h);
+    await openQuestion(page, "tr", "plain");
+    await page.waitForTimeout(2500);
+    const m = await page.evaluate(() => {
+      const box = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: (e as HTMLElement).className?.toString().slice(0, 40), x: Math.round(b.left), w: Math.round(b.width), h: Math.round(b.height), sw: (e as HTMLElement).scrollWidth, cw: (e as HTMLElement).clientWidth, disp: s.display, op: s.opacity, maxW: s.maxWidth, minW: s.minWidth, flex: s.flex, vis: s.visibility, fs: s.fontSize }; };
+      const nm = document.querySelector(".sg-top .sg-bar .nm");
+      const chain: unknown[] = [];
+      for (let e: Element | null = nm; e && !e.classList.contains("stg"); e = e.parentElement) chain.push(box(e));
+      const top = document.querySelector(".sg-top");
+      const vars = top ? (["--t-hist", "--t-rp", "--bar-max", "--vx-w", "--logo-w"] as const).map((v) => `${v}=${getComputedStyle(top).getPropertyValue(v).trim()}`) : [];
+      return { vw: innerWidth, stage: document.querySelector(".stg")?.getAttribute("data-stage"), text: nm?.textContent, chain, row: [...(top?.children ?? [])].map(box), vars };
+    });
+    mkdirSync(join(OUT, "cap"), { recursive: true });
+    await page.screenshot({ path: join(OUT, "cap", `${w}x${h}-top.png`), clip: { x: 0, y: 0, width: w, height: Math.min(h, 320) } });
+    console.log("CAP " + JSON.stringify({ ref: REF, size: `${w}x${h}`, ...m }));
+    await ctx.close();
+  });
+}
