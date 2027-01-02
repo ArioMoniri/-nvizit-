@@ -192,3 +192,116 @@ for (const lang of ["ar", "ru"] as const) {
     await ctx.close();
   });
 }
+
+// CAP (orchestrator, 2027-01-02): the section name in the capsule on the upright kiosk (1080x1920 still: ticks and
+// ring, no name) against the other sizes: every box and style on the way from the row to the name, and a still.
+for (const [w, h] of [[1080, 1920], [768, 1024], [1280, 800], [1440, 900], [1920, 1080]] as const) {
+  test(`cap ${w}x${h}`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { ctx, page } = await ctxFor(browser, w, h);
+    await openQuestion(page, "tr", "plain");
+    await page.waitForTimeout(2500);
+    const m = await page.evaluate(() => {
+      const box = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: (e as HTMLElement).className?.toString().slice(0, 40), x: Math.round(b.left), w: Math.round(b.width), h: Math.round(b.height), sw: (e as HTMLElement).scrollWidth, cw: (e as HTMLElement).clientWidth, disp: s.display, op: s.opacity, maxW: s.maxWidth, minW: s.minWidth, flex: s.flex, vis: s.visibility, fs: s.fontSize }; };
+      const nm = document.querySelector(".sg-top .sg-bar .nm");
+      const chain: unknown[] = [];
+      for (let e: Element | null = nm; e && !e.classList.contains("stg"); e = e.parentElement) chain.push(box(e));
+      const top = document.querySelector(".sg-top");
+      const vars = top ? (["--t-hist", "--t-rp", "--bar-max", "--vx-w", "--logo-w"] as const).map((v) => `${v}=${getComputedStyle(top).getPropertyValue(v).trim()}`) : [];
+      return { vw: innerWidth, stage: document.querySelector(".stg")?.getAttribute("data-stage"), text: nm?.textContent, chain, row: [...(top?.children ?? [])].map(box), vars };
+    });
+    mkdirSync(join(OUT, "cap"), { recursive: true });
+    await page.screenshot({ path: join(OUT, "cap", `${w}x${h}-top.png`), clip: { x: 0, y: 0, width: w, height: Math.min(h, 320) } });
+    console.log("CAP " + JSON.stringify({ ref: REF, size: `${w}x${h}`, ...m }));
+    await ctx.close();
+  });
+}
+
+// MARK (C-MED via the orchestrator, 2027-01-02): the control over the Vivax mark with long names, landscape kiosks.
+// (a) v1.0.0 vs the gate: boxes of the mark and every top-row control, overlap px², with the name that overlaps most.
+// (b) the gate: the control over the mark whole, a tap at its centre hits it, the mark itself unobstructed.
+// Mock (gate only): (d)'s own centred second row for the report pill, put on landscape too, for the owner's stills.
+const MOCK = `
+.stg .sg-top:has(> .rp-slot){left:calc(0.75rem + var(--vx-w));margin-left:0;--t-rp:0px;flex-wrap:wrap;justify-content:center;row-gap:0}
+.stg .sg-top:has(> .rp-slot)::after{content:"";flex:0 0 100%;order:1;height:0}
+.stg .sg-top:has(> .rp-slot) > .rp-slot{order:2;margin-inline:auto;margin-top:0.5rem}
+.stg .sg-top:has(> .rp-slot) > .sg-bar .sg-in{max-width:max(3.95rem,calc(100cqi - var(--t-hist,3.75rem) - 1.25rem))}
+.stg .sg-top:has(> .rp-slot):has(.sg-hist ~ .sg-hist) > .sg-bar .sg-in{max-width:max(3.95rem,calc(100cqi - var(--t-hist,7.5rem) - 1.25rem))}
+.stg .sg-top:has(> .rp-slot) .rp-entry{max-inline-size:100cqi}
+.stg .sg-top:has(> .rp-slot) .rp-entry .rp-entry__label{white-space:nowrap}
+.stg:not([data-stage="pip"],[data-stage="done"]):has(.sg-top > .rp-slot) .sg-say{margin-top:calc(3.25rem + 0.5rem)}
+.stg:not([data-stage="pip"],[data-stage="done"]):has(.sg-top > .rp-slot) .sg-chip.sg-notch{--isl-top:calc(0.75rem + 3.25rem + 0.5rem + 3.25rem + 0.5rem)}
+`;
+const measure = (page: Page) => page.evaluate(() => {
+  const R = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(b.right), b: Math.round(b.bottom) }; };
+  const vxE = document.querySelector(".vx-corner")!;
+  const vx = vxE.getBoundingClientRect();
+  const ov = (b: DOMRect) => Math.round(Math.max(0, Math.min(b.right, vx.right) - Math.max(b.left, vx.left)) * Math.max(0, Math.min(b.bottom, vx.bottom) - Math.max(b.top, vx.top)));
+  // letters shown: characters whose box ends inside the element's own clip box
+  const shown = (e: HTMLElement | null) => {
+    if (!e) return null;
+    const clip = e.getBoundingClientRect();
+    const text = e.textContent ?? "";
+    const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    let n = 0, total = 0;
+    for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
+      for (let i = 0; i < t.length; i++) {
+        if (/\s/.test(t.data[i]!)) continue;
+        total++;
+        const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1);
+        const b = r.getBoundingClientRect();
+        if (b.width > 0 && b.left >= clip.left - 0.5 && b.right <= clip.right + 0.5) n++;
+      }
+    }
+    return { shown: n, total, cut: e.scrollWidth > e.clientWidth + 0.5, text: text.slice(0, 60) };
+  };
+  const top = document.querySelector(".sg-top")!;
+  const ctl = [...top.children].filter((n) => n.getBoundingClientRect().height > 0).map((n) => {
+    const b = n.getBoundingClientRect();
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    const hitE = document.elementFromPoint(cx, cy);
+    const label = n.querySelector<HTMLElement>(".nm, .rp-entry__label");
+    return { cls: (n as HTMLElement).className.toString().split(" ")[0], box: R(n), overMark: ov(b), hits: !!hitE && n.contains(hitE), hitCls: hitE ? (hitE as HTMLElement).className?.toString().slice(0, 30) : null, label: shown(label) };
+  });
+  const vxHit = document.elementFromPoint(vx.left + vx.width / 2, vx.top + vx.height / 2);
+  return {
+    mark: R(vxE), markHit: !!vxHit && vxE.contains(vxHit), markHitCls: vxHit ? (vxHit as HTMLElement).className?.toString().slice(0, 30) : null,
+    overMark: Math.max(0, ...ctl.map((c) => c.overMark)), ctl,
+    say: R(document.querySelector(".sg-say")), line: R(document.querySelector(".sg-line")), viva: R(document.querySelector(".sg-viva:not(.sg-rest)")),
+    fonts: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family).filter((v, i, a) => a.indexOf(v) === i),
+  };
+});
+for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (const lang of ["en", "ru"] as const) {
+  test(`mark ${w}x${h} ${lang}`, async ({ browser }) => {
+    test.setTimeout(300_000);
+    const { ctx, page } = await ctxFor(browser, w, h);
+    await openQuestion(page, lang, "plain");
+    await page.waitForTimeout(1500);
+    const setName = async (name: string) => { await page.evaluate((name) => { document.querySelector<HTMLElement>(".sg-top .nm")!.textContent = name; }, name); await page.waitForTimeout(250); };
+    const orig = await page.evaluate(() => document.querySelector<HTMLElement>(".sg-top .nm")?.textContent ?? "");
+    let worst = { name: orig, over: -1 };
+    for (const name of names(lang)) {
+      await setName(name);
+      const over = await page.evaluate(() => { const vx = document.querySelector(".vx-corner")!.getBoundingClientRect(); return Math.max(0, ...[...document.querySelector(".sg-top")!.children].map((n) => { const b = n.getBoundingClientRect(); return Math.max(0, Math.min(b.right, vx.right) - Math.max(b.left, vx.left)) * Math.max(0, Math.min(b.bottom, vx.bottom) - Math.max(b.top, vx.top)); })); });
+      if (over > worst.over || (over === worst.over && name.length > worst.name.length)) worst = { name, over };
+    }
+    mkdirSync(join(OUT, "mark"), { recursive: true });
+    const out: Record<string, unknown> = {};
+    for (const [tag, name] of [["demo", orig], ["worst", worst.name]] as const) {
+      await setName(name);
+      await page.waitForTimeout(400);
+      out[tag] = await measure(page);
+      await freeze(page);
+      await page.screenshot({ path: join(OUT, "mark", `${REF}-${w}x${h}-${lang}-${tag}.png`) });
+      if (REF === "gate" && tag === "worst") {
+        const st = await page.addStyleTag({ content: MOCK });
+        await page.waitForTimeout(600);
+        out.mock = await measure(page);
+        await page.screenshot({ path: join(OUT, "mark", `mock-${w}x${h}-${lang}-worst.png`) });
+        await st.evaluate((n) => n.remove());
+      }
+    }
+    console.log("MARK " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, worstName: worst.name, ...out }));
+    await ctx.close();
+  });
+}
