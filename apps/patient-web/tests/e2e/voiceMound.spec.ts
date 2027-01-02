@@ -161,13 +161,13 @@ for (const [w, h] of SIZES) for (const lang of LANGS) {
       if (!shotSpeak && i === 2) { await page.waitForTimeout(120); await page.screenshot({ path: `${OUT}/${name}-2-speaking.png` }); shotSpeak = true; }
       if (!shotFlight && i === 6) { await page.waitForTimeout(200); await page.screenshot({ path: `${OUT}/${name}-3-flight.png` }); shotFlight = true; }
     }
+    const textOf = () => page.evaluate(() => (document.querySelector(".sg-heard .vm-t") ?? document.querySelector(".sg-heard .t"))?.textContent?.replace(/\s+/g, " ").trim() ?? "(tile gone)");
     marks.lastWord = await now();
     await page.waitForTimeout(FLIGHT_WAIT);
     const textAtLast = await textOf();
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${OUT}/${name}-4-landed.png` });
     const boxesSpeaking = await page.evaluate(() => [".sg-heard", ".sg-dock", ".sg-say", ".sg-line", ".vx-corner", ".sg-top", ".sg-edge"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return `${s}:${r ? [r.left, r.top, r.width, r.height].map(Math.round).join(",") : "-"}`; }));
-    const textOf = () => page.evaluate(() => (document.querySelector(".sg-heard .vm-t") ?? document.querySelector(".sg-heard .t"))?.textContent?.replace(/\s+/g, " ").trim() ?? "(tile gone)");
     const landedText = await textOf();
     // the final at the stop; with "what we heard" off the answer goes at once and her next line is asked for
     await page.waitForTimeout(400);
