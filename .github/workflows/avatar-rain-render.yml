@@ -1,0 +1,198 @@
+# Rain offline line render (side track, demo only; Rain Rig © Blender Foundation, CC BY 4.0). Measures the offline
+# path of a "pro 3D host": one Turkish line rendered at film quality from the full rig on CI runners' CPUs (Cycles),
+# split into chunks that render in parallel, then joined with the voice. Also times a short EEVEE sample on a
+# software OpenGL stack. Nothing here ships: the output is a demo artifact.
+name: avatar-rain-render
+
+on:
+  push:
+    branches: [claude/avatar-rain-demo]
+    paths:
+      - .github/workflows/avatar-rain-render.yml
+      - apps/patient-web/asset-src/rain/render_rain_line.py
+      - apps/patient-web/asset-src/rain/line_timeline.mjs
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: Cycles samples per pixel (adaptive, denoised)
+        default: "48"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: avatar-rain-render-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LINE: "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın."
+  BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz
+  RAIN_URL: https://studio.blender.org/download-source/files/10/1033fad76f67bba3e362065d68c85791/1033fad76f67bba3e362065d68c85791.zip
+  CHUNKS: "10"
+  FPS: "24"
+
+jobs:
+  prep:
+    name: the line's voice and timeline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng >/dev/null
+      - name: voice (espeak-ng, CI only) and the per-frame timeline
+        run: |
+          mkdir -p line
+          espeak-ng -v tr -s 140 -p 62 -w line/line.wav "$LINE"
+          node --experimental-strip-types apps/patient-web/asset-src/rain/line_timeline.mjs line/line.wav "$LINE" "$FPS" line/timeline.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rain-line
+          path: line/
+          retention-days: 14
+
+  render:
+    name: render chunk ${{ matrix.chunk }} (Cycles, CPU)
+    needs: prep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v5
+      - &cache
+        name: cache Blender and the Rain rig
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/dl/blender.tar.xz
+            ~/dl/rain.zip
+          key: blender-4.2.9-rain-v2-1033fad7
+      - &getblender
+        name: Blender 4.2 LTS and the Rain rig
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/dl && cd ~/dl
+          get() { for u in "${@:2}"; do for i in 1 2 3; do curl -sSfL -A "Mozilla/5.0" --retry 3 "$u" -o "$1.part" && mv "$1.part" "$1" && return 0; sleep 5; done; done; return 1; }
+          [ -s blender.tar.xz ] || get blender.tar.xz "$BLENDER_URL" "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz" "https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz"
+          [ -s rain.zip ] || get rain.zip "$RAIN_URL"
+          cd "$RUNNER_TEMP"
+          tar -xJf ~/dl/blender.tar.xz && mv blender-4.2.*-linux-x64 blender
+          unzip -q ~/dl/rain.zip -d rain
+      - uses: actions/download-artifact@v4
+        with:
+          name: rain-line
+          path: line
+      - name: render
+        shell: bash
+        run: |
+          set -o pipefail
+          nproc; mkdir -p out
+          "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 \
+            --python apps/patient-web/asset-src/rain/render_rain_line.py -- line/timeline.json out ${{ matrix.chunk }} "$CHUNKS" CYCLES "${{ github.event.inputs.samples || '48' }}" 2>&1 \
+            | grep -E "^(ATOMS|BONES|BODY|ARMS|KEYED|FRAME|TIMING|MISSING|Traceback|  File|[A-Za-z]*Error)" | cut -c1-3000
+          ls out/frames | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rain-render-${{ matrix.chunk }}
+          path: out/
+          retention-days: 14
+
+  eevee:
+    name: EEVEE sample (software OpenGL, timing only)
+    needs: prep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - *cache
+      - *getblender
+      - uses: actions/download-artifact@v4
+        with:
+          name: rain-line
+          path: line
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxkbcommon0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 >/dev/null
+      - name: render 1/8 of the line with EEVEE under a virtual display (Mesa llvmpipe)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/blender/blender" -b -y "$RUNNER_TEMP/rain/rain_rig.blend" --python-exit-code 1 \
+            --python apps/patient-web/asset-src/rain/render_rain_line.py -- line/timeline.json out 0 8 EEVEE 32 2>&1 \
+            | grep -E "^(KEYED|FRAME|TIMING|Traceback|  File|[A-Za-z]*Error|.*(EGL|OpenGL|GPU).*)" | cut -c1-2000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rain-render-eevee
+          path: out/
+          retention-days: 14
+
+  assemble:
+    name: the clip with the voice, the side by side, the numbers
+    needs: [render, eevee]
+    if: always() && needs.render.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rain-render-*
+          path: parts
+      - uses: actions/download-artifact@v4
+        with:
+          name: rain-line
+          path: line
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core >/dev/null
+      - name: the real-time clip of the same line (the earlier demo run), for the side by side
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52868834143 -R "${{ github.repository }}" -n rain-demo-macos -D realtime || echo "no real-time clip"
+      - name: join
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/frames
+          for d in parts/rain-render-[0-9]*; do cp "$d"/frames/*.png out/frames/; cp "$d"/timing-*.json out/; done
+          [ -d parts/rain-render-eevee ] && cp parts/rain-render-eevee/timing-*.json out/ 2>/dev/null || true
+          [ -d parts/rain-render-eevee/frames ] && mkdir -p out/eevee && cp parts/rain-render-eevee/frames/*.png out/eevee/ 2>/dev/null || true
+          ls out/frames | wc -l
+          ffmpeg -loglevel error -y -framerate "$FPS" -i out/frames/%04d.png -i line/line.wav -map 0:v -map 1:a \
+            -c:v libx264 -crf 17 -preset slow -pix_fmt yuv420p -c:a aac -b:a 160k -shortest out/rain-offline-tr-1080x1920.mp4
+          RT=$(ls realtime/clips/rain-tr-webkit-1080x1920.mp4 2>/dev/null || true)
+          if [ -n "$RT" ]; then
+            # The real-time demo spends its first seconds on the tour; cut it where the line starts.
+            OFF=$(cat realtime/webkit-1080x1920-tr-offset.txt)
+            ffmpeg -loglevel error -y -ss "$OFF" -i "$RT" -i out/rain-offline-tr-1080x1920.mp4 -filter_complex \
+              "[0:v]scale=540:960,setsar=1,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='real time (three.js, 60 fps)':x=20:y=20:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.5[a];[1:v]scale=540:960,setsar=1,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='offline (Blender Cycles)':x=20:y=20:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.5[b];[a][b]hstack=inputs=2[v]" \
+              -map "[v]" -map 1:a -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a aac -shortest out/side-by-side-realtime-offline.mp4 || true
+          fi
+          N=$(ls out/frames | wc -l)
+          ffmpeg -loglevel error -y -i "out/frames/$(printf %04d $((N/3)))".png -vf scale=540:-1 out/still-a.jpg
+          ffmpeg -loglevel error -y -i "out/frames/$(printf %04d $((N*2/3)))".png -vf scale=540:-1 out/still-b.jpg
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, json
+          cyc = [json.load(open(f)) for f in sorted(glob.glob("out/timing-cycles-*.json"))]
+          t = [s for c in cyc for s in c["seconds_per_frame"]]
+          fps = cyc[0]["fps"]; n = cyc[0]["total_frames"]
+          mean = sum(t) / len(t)
+          print(f"## Rain offline render\n- Cycles CPU, {cyc[0]['samples']} spp adaptive + denoise, 1080x1920, {cyc[0]['cpu_count']} vCPU runner")
+          print(f"- {len(t)} frames ({n/fps:.1f} s at {fps} fps): {mean:.1f} s/frame mean, min {min(t):.1f}, max {max(t):.1f}")
+          print(f"- one runner: {mean*fps/60:.1f} min of CPU per second of video; this run used {len(cyc)} runners in parallel")
+          print(f"- arms: {cyc[0].get('arms')}; bones: {cyc[0].get('bones')}; hair: {cyc[0].get('hair')}")
+          for f in glob.glob("out/timing-eevee-*.json"):
+              e = json.load(open(f)); s = e["seconds_per_frame"]
+              print(f"- EEVEE (software OpenGL): {len(s)} frames, {sum(s)/len(s):.1f} s/frame mean")
+          PY
+          rm -rf out/frames
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rain-offline
+          path: out/
+          retention-days: 30
