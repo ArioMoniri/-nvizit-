@@ -67,6 +67,7 @@ import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, vo
 import { useSettledTaps } from "./settleGuard";
 import { useStageLayout } from "./useStageLayout";
 import { useEdgeGlow } from "./edgeGlow";
+import { VoiceMound } from "./VoiceMound";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
 /** Step lengths of the choreography (ms at natural speed): the glance at her notes, the turn away, the turn back. */
@@ -612,7 +613,8 @@ export default function StageScreen({
   const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : !turn.wordsOnly && overHer(stt.level, sustained, settings));
   const sayingSomething = speech.sounding !== null || speech.speaking !== null;
   // v1.0.1 (owner): the edges glow while the patient talks (edgeGlow.ts): out within 150 ms of her line being asked for, and on no frame while one of her voices sounds
-  useEdgeGlow({ level: micLive ? Math.min(1, stt.level * 2.2) : 0, speech: vadSpeech, hush: sayingSomething, sounding: speech.sounding !== null, live: micLive });
+  const glowInput = { level: micLive ? Math.min(1, stt.level * 2.2) : 0, speech: vadSpeech, hush: sayingSomething, sounding: speech.sounding !== null, live: micLive };
+  useEdgeGlow(glowInput);
   useEffect(() => {
     if (patientOver && sayingSomething) hush();
   }, [patientOver, sayingSomething, hush]);
@@ -1986,7 +1988,11 @@ export default function StageScreen({
   // A notice is shown only once its line is signed (the no-speech notice: owner decision 166).
   const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech" && boothErrorSigned("mic.noSpeech"))) && dock.kind !== "type" ? stt.fault : null;
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
-  const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
+  const heardPlace = dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
+  // v1.0.1 option (voice.mound, off until the owner picks): the mound under the heard words, fed by the same voice as the
+  // edge glow; the tile stands while they speak, before the first word (its words land into it as they are heard)
+  const mound = presentation.voice.mound !== "off" && heardPlace ? presentation.voice.mound : null;
+  const heardShown = heardPlace && (!!heard || (!!mound && micLive && (vadSpeech || !!heardWords)));
   const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;
   // Walkthrough item 10: what the patient typed or said, once sent, stays quietly on screen (an echo of what
   // was recorded) until their next answer. A tapped key needs none: the key itself showed the answer.
@@ -2280,13 +2286,13 @@ export default function StageScreen({
           <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
 
           <div ref={heardRef}>
-            <Glass lens={lens} className="sg-heard" gone={!heardShown} aria-label={s.heard}>
+            <Glass lens={lens} className={mound ? "sg-heard has-vm" : "sg-heard"} gone={!heardShown} aria-label={s.heard}>
               {/* #472: the words being heard are edited in place: a tap opens them in the field, the caret at their end.
                   Only where the patient answers in their own words (the listening dock): on an option or yes/no screen
                   the words are a spoken pick (decision 208), and a touch on them never turns it into typed text. */}
               <p {...(heardWords && dock.kind === "listen" ? { role: "button", tabIndex: 0, "data-edit": "", onClick: openKb, onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openKb()) } : {})}>
                 <Ico name="mic" />
-                <span className="t">{heard}</span>
+                {mound ? <VoiceMound variant={mound} input={glowInput} text={heardWords} dir={lang === "ar" ? "rtl" : "ltr"} placeholder={heardWords ? undefined : heard} /> : <span className="t">{heard}</span>}
               </p>
             </Glass>
           </div>

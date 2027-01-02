@@ -27,6 +27,9 @@ const Voice = z.object({
   heard_pick_ms: z.number().int().min(500).max(5000).catch(1500).default(1500),
   /** #443, owner decision 210: the microphone level (0..1) at which the patient's detected speech stops her voice. */
   barge_level: z.number().min(0.03).max(0.6).catch(0.12).default(0.12),
+  /** v1.0.1 option (owner, through the orchestrator): the voice mound under the heard words while the patient speaks
+   * (stage/voiceMound.ts), glyphs or dots; off until the owner picks a variant. */
+  mound: z.enum(["off", "glyph", "dots"]).catch("off").default("off"),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });
