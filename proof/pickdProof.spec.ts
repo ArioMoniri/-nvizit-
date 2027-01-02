@@ -424,6 +424,31 @@ for (const [w, h] of [[1080, 1920], [768, 1024]] as const) for (const lang of ["
         out[`fix-${tag}`] = { ...(await measure(page)), fix };
         await page.screenshot({ path: join(OUT, "capm", `fix-${w}x${h}-${lang}-${tag}.png`) });
         await page.evaluate(() => document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"));
+        // U2: the capsule on its own centred line (the round controls and the pill below it), capped by the
+        // symmetric row before the mark, less its own padding
+        await page.evaluate(() => {
+          const sh = new CSSStyleSheet();
+          sh.replaceSync(".stg .sg-top{flex-wrap:wrap;justify-content:center;row-gap:0.5rem}.stg .sg-top>.sg-bar{order:-2}.stg .sg-top::before{content:\"\";flex:0 0 100%;order:-1;height:0}");
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh];
+          (window as unknown as { __u2: CSSStyleSheet }).__u2 = sh;
+        });
+        await page.waitForTimeout(300);
+        const u2 = await page.evaluate(() => {
+          const top = document.querySelector<HTMLElement>(".sg-top")!;
+          const vx = document.querySelector(".vx-corner")!.getBoundingClientRect();
+          const vw = document.documentElement.clientWidth;
+          const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+          const bar = top.querySelector<HTMLElement>(":scope > .sg-bar")!;
+          const inner = bar.querySelector<HTMLElement>(".sg-in")!;
+          const band = (vx.left > vw / 2 ? vw - vx.left : vx.right) + gap;
+          const cap = Math.floor(vw - 2 * band - (bar.getBoundingClientRect().width - inner.getBoundingClientRect().width));
+          inner.style.maxWidth = `${cap}px`;
+          return { band: Math.round(band), cap };
+        });
+        await page.waitForTimeout(700);
+        out[`u2-${tag}`] = { ...(await measure(page)), fix: u2 };
+        await page.screenshot({ path: join(OUT, "capm", `u2-${w}x${h}-${lang}-${tag}.png`) });
+        await page.evaluate(() => { const sh = (window as unknown as { __u2: CSSStyleSheet }).__u2; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); document.querySelector<HTMLElement>(".sg-top .sg-in")!.style.removeProperty("max-width"); });
       }
     }
     console.log("CAPM " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, longest, ...out }));
