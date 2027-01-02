@@ -1,0 +1,75 @@
+# PROOF ONLY (C-UI): voice mound option (v1.0.1, off by default) films, stills and per-frame JSONL; glyph and dots; TR
+# and AR; Chromium, Chromium CPU-throttled (about 12 fps), key frost off, WebKit Linux, WebKit macOS, reduced motion.
+# Also the unit pins, typecheck (build) and lint of the new files. Demo fixture only. Never merged.
+name: voice-mound-proof
+on:
+  push:
+    branches: ["claude/v101-vmproof*"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: build (typecheck)
+        run: pnpm --filter "@onvizit/patient-web..." build
+      - name: unit
+        working-directory: apps/patient-web
+        run: npx vitest run tests/unit/moundMotion.test.ts tests/unit/edgeGlow.test.ts
+      - name: lint
+        working-directory: apps/patient-web
+        run: npx eslint src/stage/moundMotion.ts src/stage/VoiceMound.tsx src/stage/StageScreen.tsx src/lib/presentation.ts tests/unit/moundMotion.test.ts
+  p:
+    runs-on: ${{ matrix.lane.os || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [glyph, dots]
+        include:
+          # baseline: the same scene with the option off (the heard tile as it is today), for layout shift
+          - variant: "off"
+            lane: { tag: chromium, throttle: "0", frost: "", langs: "tr,ar" }
+        lane:
+          - { tag: chromium, throttle: "0", frost: "", langs: "tr,ar" }
+          - { tag: throttled, throttle: "6", frost: "", langs: "tr,ar" }
+          - { tag: frostoff, throttle: "0", frost: "off", langs: "tr" }
+          - { tag: webkit, throttle: "0", frost: "", engine: webkit, novideo: "1", langs: "tr" }
+          - { tag: webkit-mac, throttle: "0", frost: "", engine: webkit, novideo: "1", os: macos-latest, langs: "tr,ar" }
+          - { tag: reduced, throttle: "0", frost: "", reduced: "1", langs: "tr" }
+    env:
+      R: ${{ matrix.lane.os && 'cs' || '.' }}
+    steps:
+      - if: matrix.lane.os
+        run: |
+          hdiutil create -size 12g -fs "Case-sensitive APFS" -volname cs -type SPARSE "$RUNNER_TEMP/cs"
+          mkdir -p "$GITHUB_WORKSPACE/cs"
+          hdiutil attach "$RUNNER_TEMP/cs.sparseimage" -mountpoint "$GITHUB_WORKSPACE/cs"
+      - uses: actions/checkout@v5
+        with: { path: "${{ env.R }}" }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: "${{ env.R }}/package.json" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: "${{ matrix.lane.os && '' || 'pnpm' }}", cache-dependency-path: "${{ env.R }}/pnpm-lock.yaml" }
+      - name: build
+        working-directory: ${{ env.R }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@onvizit/patient-web..." build
+          pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium webkit
+      - name: run
+        working-directory: ${{ env.R }}/apps/patient-web
+        run: |
+          set +e
+          mkdir -p vm-out
+          EG_OUT=vm-out EG_TAG=${{ matrix.lane.tag }} EG_THROTTLE=${{ matrix.lane.throttle }} EG_FROST=${{ matrix.lane.frost }} EG_REDUCED=${{ matrix.lane.reduced }} EG_ENGINE=${{ matrix.lane.engine }} EG_NOVIDEO=${{ matrix.lane.novideo }} VM_VARIANT=${{ matrix.variant }} VM_LANGS=${{ matrix.lane.langs }} npx playwright test tests/e2e/voiceMound.spec.ts --project=booth --workers=1 --retries=1 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^VMOUND|✘|Error|passed|failed" out.txt
+          true
+      - uses: actions/upload-artifact@v4
+        with: { name: "vm-${{ matrix.variant }}-${{ matrix.lane.tag }}", path: "${{ env.R }}/apps/patient-web/vm-out", retention-days: 2 }
