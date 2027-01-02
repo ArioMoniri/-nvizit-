@@ -303,6 +303,28 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
         out.mock = await measure(page);
         await page.screenshot({ path: join(OUT, "mark", `mock-${w}x${h}-${lang}-worst.png`) });
         await page.evaluate(() => { const sh = (window as unknown as { __mock: CSSStyleSheet }).__mock; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); });
+        // Mock B (the mark only): the pill stays on the top row; the capsule's cap reserves the pill's real width
+        // (today it reserves one round control, 3.75rem, for a pill that is several times wider), so the row ends
+        // before the mark. B1: the pill's label as it is. B2: the pill as its icon only (its label kept as the
+        // accessible name), when the row is short. Mock only: the real fix would measure the pill the same way.
+        const reserve = () => page.evaluate(() => {
+          const top = document.querySelector<HTMLElement>(".sg-top")!;
+          const rp = top.querySelector(":scope > .rp-slot")!;
+          const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+          top.style.setProperty("--t-rp", `${Math.ceil(rp.getBoundingClientRect().width + gap)}px`);
+        });
+        await reserve();
+        await page.waitForTimeout(700);
+        out.mockB1 = await measure(page);
+        await page.screenshot({ path: join(OUT, "mark", `mockB1-${w}x${h}-${lang}-worst.png`) });
+        await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync(".stg .sg-top .rp-entry .rp-entry__label{display:none}"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window as unknown as { __mockB: CSSStyleSheet }).__mockB = sh; document.querySelector<HTMLElement>(".sg-top")!.style.removeProperty("--t-rp"); });
+        await page.waitForTimeout(400);
+        await reserve();
+        await page.waitForTimeout(700);
+        out.mockB2 = await measure(page);
+        await page.screenshot({ path: join(OUT, "mark", `mockB2-${w}x${h}-${lang}-worst.png`) });
+        await page.evaluate(() => { const sh = (window as unknown as { __mockB: CSSStyleSheet }).__mockB; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); document.querySelector<HTMLElement>(".sg-top")!.style.removeProperty("--t-rp"); });
+        await page.waitForTimeout(400);
       }
     }
     // a real tap (mouse down/up at the centre) on the control lying over the mark with the worst name, and on a

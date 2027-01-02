@@ -35,8 +35,8 @@ jobs:
         run: |
           set +e
           mkdir -p pd-out
-          PD_OUT=pd-out PD_REF=${{ matrix.ref }} npx playwright test tests/e2e/pickdProof.spec.ts --project=booth --grep "capm " --workers=2 --retries=1 --reporter=list --trace off > out.txt 2>&1
-          grep -E "^CAPM|✘|✓|Error|passed|failed|flaky" out.txt
+          PD_OUT=pd-out PD_REF=${{ matrix.ref }} npx playwright test tests/e2e/pickdProof.spec.ts --project=booth --grep "mark " --workers=2 --retries=1 --reporter=list --trace off > out.txt 2>&1
+          grep -E "^MARK|✘|✓|Error|passed|failed|flaky" out.txt
           grep -E "^PDPIX" out.txt | wc -l
           true
       - name: checks
