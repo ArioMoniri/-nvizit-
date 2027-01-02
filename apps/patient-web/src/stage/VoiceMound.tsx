@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { GlowInput } from "./edgeGlow";
-import { crest, moundState, moundStep, moundText, particle, wordOpacity, wordsOf, type MoundVariant, type Pt } from "./voiceMound";
+import { crest, moundState, moundStep, moundText, particle, wordOpacity, wordsOf, type MoundVariant, type Pt } from "./moundMotion";
 
 /**
- * The heard tile's words with the mound under them (voiceMound.ts has the motion and why). One canvas over the tile
+ * The heard tile's words with the mound under them (moundMotion.ts has the motion and why). One canvas over the tile
  * (the mound at its foot, the particles inside the tile only: never over the dock, her words or the Vivax mark) and the
  * real words as text in the line (their shaping, their direction and their reading order are the browser's, exactly as
  * the plain transcript). Per frame only the canvas and each word's opacity are written; every box is read once, when the

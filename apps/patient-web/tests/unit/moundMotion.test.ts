@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { glowState, glowStep } from "@/stage/edgeGlow";
-import { FLIGHT_MS, H_FALL, H_RISE, HUSH_MS, MAX_PARTICLES, moundState, moundStep, moundText, particle, STILL_H, WORD_GAP_MS, wordOpacity } from "@/stage/voiceMound";
+import { FLIGHT_MS, H_FALL, H_RISE, HUSH_MS, MAX_PARTICLES, moundState, moundStep, moundText, particle, STILL_H, WORD_GAP_MS, wordOpacity } from "@/stage/moundMotion";
 
 // v1.0.1 option, the voice mound (C-MOTION's bar): the glow's own gate and smoother, time-based, gone before her voice.
 const speaking = { level: 0.9, speech: true, hush: false, sounding: false, live: true };

@@ -1261,7 +1261,7 @@ vsc-controller,
 .sg-heard.is-gone {
   transform: translateY(0.6rem) scale(0.96);
 }
-/* v1.0.1 option, the voice mound (stage/voiceMound.ts): the tile keeps one width while they speak and has a low band at
+/* v1.0.1 option, the voice mound (stage/moundMotion.ts): the tile keeps one width while they speak and has a low band at
    its foot for the mound; the canvas lies over the tile's own box only (never over the dock, her words or the mark),
    under the words. The words take their room before they land (transparent), so the line never moves. */
 .sg-heard.has-vm {
