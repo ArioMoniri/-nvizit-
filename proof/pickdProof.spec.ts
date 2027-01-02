@@ -340,3 +340,36 @@ for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]] as const) for (con
     await ctx.close();
   });
 }
+
+// CAPM (orchestrator, owner packet): the upright kiosk capsule (its name at width 0 since v1.0.0) with the same
+// second-row mock: the report pill on its own centred row and the capsule capped by the row's real width (100cqi)
+// instead of rem reservations. Demo name and the longest name, 1080x1920 and 768x1024, four languages.
+for (const [w, h] of [[1080, 1920], [768, 1024]] as const) for (const lang of ["tr", "en", "ru", "ar"] as const) {
+  test(`capm ${w}x${h} ${lang}`, async ({ browser }) => {
+    test.setTimeout(300_000);
+    const { ctx, page } = await ctxFor(browser, w, h);
+    await openQuestion(page, lang, "plain");
+    await page.waitForTimeout(1500);
+    const setName = async (name: string) => { await page.evaluate((name) => { document.querySelector<HTMLElement>(".sg-top .nm")!.textContent = name; }, name); await page.waitForTimeout(250); };
+    const orig = await page.evaluate(() => document.querySelector<HTMLElement>(".sg-top .nm")?.textContent ?? "");
+    const longest = names(lang).sort((a, b) => b.length - a.length)[0] ?? orig;
+    mkdirSync(join(OUT, "capm"), { recursive: true });
+    const out: Record<string, unknown> = {};
+    for (const [tag, name] of [["demo", orig], ["long", longest]] as const) {
+      await setName(name);
+      await page.waitForTimeout(400);
+      out[tag] = await measure(page);
+      await freeze(page);
+      await page.screenshot({ path: join(OUT, "capm", `${REF}-${w}x${h}-${lang}-${tag}.png`) });
+      if (REF === "gate") {
+        await page.evaluate((css) => { const sh = new CSSStyleSheet(); sh.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window as unknown as { __mock: CSSStyleSheet }).__mock = sh; }, MOCK);
+        await page.waitForTimeout(600);
+        out[`mock-${tag}`] = await measure(page);
+        await page.screenshot({ path: join(OUT, "capm", `mock-${w}x${h}-${lang}-${tag}.png`) });
+        await page.evaluate(() => { const sh = (window as unknown as { __mock: CSSStyleSheet }).__mock; document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); });
+      }
+    }
+    console.log("CAPM " + JSON.stringify({ ref: REF, size: `${w}x${h}`, lang, longest, ...out }));
+    await ctx.close();
+  });
+}
